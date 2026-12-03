@@ -100,6 +100,7 @@ def discovered_packages() -> tuple:
 #: already decided against once (the scope note in
 #: .github/workflows/quality.yml): clean first, then widen, in that order.
 KNOWN_UNACCOUNTED_PACKAGES = (
+    "audio",
     "evaluation",
     "in_processing",
     "legal",
@@ -108,13 +109,22 @@ KNOWN_UNACCOUNTED_PACKAGES = (
     "operations",
     "post_processing",
     "preprocessing",
+    "reference_data",
     "rendering",
     "validity",
     "vision",
     "xai",
 )
 
-UNACCOUNTED_OUTSIDE_THE_GATE = 253
+#: Raised from 253 to 256 on 24 Nov 2026, deliberately: reference_data (G-43, G-44,
+#: G-45) adds reference_shares, reference_catalogue and deprivation_index, data
+#: lookups rather than fairness analyses, declared unaccounted above until the
+#: registry gains a data-source convention.
+#: Raised from 256 to 258 on 25 Nov 2026, deliberately: audio (G-41) adds
+#: asr_error_disparity and fleurs_references. The analysis is a candidate for the
+#: registry once an engine task dispatches it; until then the platform has no
+#: surface that could show it as covered.
+UNACCOUNTED_OUTSIDE_THE_GATE = 258
 
 
 def test_every_implemented_xai_adapter_is_registered_or_deferred():

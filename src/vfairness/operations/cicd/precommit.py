@@ -24,10 +24,15 @@ import os
 import sys
 from typing import Optional, Sequence
 
+# Matched as substrings of the lowercased card. "metrics" used to be one of
+# them, and "Metrics" is a standard section of EVERY model card (Mitchell et al.
+# 2019), so a card reading only "## Metrics / Accuracy 0.93" passed as carrying
+# fairness documentation (measured 2026-11-28: exit 0). A word every card holds
+# cannot tell a card with a fairness section from one without.
 REQUIRED_FAIRNESS_SECTIONS = [
     "fairness",
     "protected_attributes",
-    "metrics",
+    "protected attribute",
     "bias",
     "demographic",
     "equit",
@@ -84,6 +89,11 @@ RATE_DIFFERENCE_METRICS = frozenset(
         "fnr_parity_difference",
         "accuracy_parity_difference",
         "negative_predictive_value_difference",
+        # The constraint names the threshold and in-processing layers accept,
+        # added to the runtime table on 2026-11-29 (each an FPR or TPR gap).
+        "false_positive_parity",
+        "fpr_parity",
+        "tpr_parity",
         # A max difference of per-group AUROCs, each in [0, 1].
         "auroc_parity",
     }
@@ -380,9 +390,16 @@ def check_model_card(filenames: Sequence[str]) -> int:
     Returns:
         0 if all valid, 1 if any issues found.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: check_model_card. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -424,9 +441,16 @@ def _is_fairness_config(filename: str) -> bool:
 
 
 def _is_model_card(filename: str) -> bool:
-    """Check if a file looks like a model card."""
+    """Check if a file looks like a model card.
+
+    The hook's own ``files:`` pattern in .pre-commit-hooks.yaml is
+    ``model.card``, so pre-commit hands this hook ``model card.md`` and
+    ``model.card.md``. Matching only ``model_card`` / ``model-card`` /
+    ``modelcard`` here skipped those files unread and exited 0: a card the
+    hook was given and never checked passed as checked (measured 2026-11-28).
+    """
     basename = os.path.basename(filename).lower()
-    patterns = ["model_card", "model-card", "modelcard"]
+    patterns = ["model_card", "model-card", "modelcard", "model card", "model.card"]
     return any(p in basename for p in patterns) and filename.endswith((".md", ".markdown"))
 
 

@@ -1,0 +1,32 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "education",
+  "jurisdiction": "uk",
+  "entries": [
+    {
+      "id": "pulse-education-citations-0",
+      "jurisdiction": "uk",
+      "countries": [],
+      "kind": "incident",
+      "grounds": [],
+      "sector": "education",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "UK Ofqual 2020 A-level grading algorithm: downgrades concentrated on students from historically lower-attaining schools; withdrawn after public outcry",
+        "short": null,
+        "url": null,
+        "year": 2020,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "UK Ofqual 2020 A-level grading algorithm: downgrades concentrated on students from historically lower-attaining schools; withdrawn after public outcry",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2020
+    }
+  ]
+}

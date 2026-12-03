@@ -43,6 +43,7 @@ from ._statistics import (
     # Bayesian methods
     bayesian_proportion_ci,
     benjamini_hochberg_correction,
+    benjamini_yekutieli_correction,
     # Multiple testing corrections
     bonferroni_correction,
     # Bootstrap methods
@@ -103,6 +104,15 @@ from .classification import (
     worst_group_accuracy,
 )
 
+# Public API - Explained/unexplained decomposition (G-21)
+from .decomposition import disparity_decomposition
+
+# Public API - Conditional fairness tests (G-18; statsmodels via the stats extra)
+from .differential_prediction import (
+    differential_prediction,
+    feature_dif,
+)
+
 # Public API - Auto-Discovery
 from .discovery import (
     ColumnRole,
@@ -127,6 +137,9 @@ from .explainer import (
     print_explanations,
 )
 
+# How much group-wise label error or selection overturns a finding (G-15)
+from .fragility import FRAGILITY_METRICS, finding_fragility
+
 # Public API - MLOps Integration
 from .integrations import (
     FairnessAssertionError,
@@ -146,6 +159,12 @@ from .intersectional import (
     intersectional_disparity_analysis,
 )
 
+# Public API - Multiplicity and a less discriminatory alternative (G-28)
+from .multiplicity import alternative_model_probe
+
+# Public API - Outcome test with an infra-marginality guard (G-23)
+from .outcome_test import outcome_test
+
 # Public API - Ranking Metrics
 from .ranking import (
     RankingFairnessResult,
@@ -159,7 +178,10 @@ from .ranking import (
 # Public API - Regression Metrics (point estimates)
 # Public API - Regression Metrics with CI
 from .regression import (
+    LegitimateFactor,
+    LegitimateFactorSet,
     compute_regression_effect_sizes,
+    legitimate_factor_gap,
     mae_parity_difference,
     mae_parity_difference_with_ci,
     mean_prediction_difference,
@@ -209,6 +231,32 @@ from .robustness import (
     # Subgroup robustness audit
     subgroup_robustness_audit,
     test_equalized_odds_chi_square,
+)
+
+# Public API - Root cause of an error gap: variance, model class, noise (G-29)
+from .root_cause import disparity_root_cause
+
+# Small groups: raw and partially pooled rates side by side (G-04)
+from .small_groups import (
+    POOLED_ESTIMATE_USE,
+    intersection_cell_counts,
+    pooled_group_rates,
+)
+
+# Public API - Stratified analysis (G-20; statsmodels via the stats extra)
+from .stratified import (
+    stratified_disparity,
+    stratified_disparity_screen,
+)
+
+# Public API - Weights, clusters and post-stratification (G-06)
+from .weighting import (
+    design_difference,
+    design_group_rates,
+    design_wald_test,
+    kish_effective_n,
+    poststratified_disparity,
+    rake,
 )
 
 
@@ -327,6 +375,8 @@ __all__ = [
     "conditional_demographic_disparity",
     "auroc_parity",
     "net_benefit_parity",
+    # Outcome test with an infra-marginality guard (G-23)
+    "outcome_test",
     "conditional_adverse_impact",
     "disparate_impact_ratio_with_ci",
     "fpr_parity_difference_with_ci",
@@ -340,12 +390,24 @@ __all__ = [
     "compute_effect_sizes",
     "get_group_metrics_with_ci",
     "selection_rate_disparity_matrix",
+    # Conditional fairness tests (G-18)
+    "differential_prediction",
+    "feature_dif",
+    # Stratified analysis (G-20)
+    "stratified_disparity",
+    "stratified_disparity_screen",
+    # Explained/unexplained decomposition (G-21)
+    "disparity_decomposition",
     # Regression metrics (point estimates)
     "mae_parity_difference",
     "rmse_parity_difference",
     "mean_prediction_difference",
     "pricing_disparity",
     "pricing_disparity_with_ci",
+    # Governed legitimate-factor regression (G-22)
+    "LegitimateFactor",
+    "LegitimateFactorSet",
+    "legitimate_factor_gap",
     # Regression metrics with CI
     "mae_parity_difference_with_ci",
     "rmse_parity_difference_with_ci",
@@ -388,6 +450,7 @@ __all__ = [
     "bayesian_mean_ci",
     "bonferroni_correction",
     "benjamini_hochberg_correction",
+    "benjamini_yekutieli_correction",
     "apply_multiple_testing_correction",
     "cohens_d",
     "risk_ratio",
@@ -440,6 +503,24 @@ __all__ = [
     "subgroup_robustness_audit",
     "SubgroupAuditResult",
     "comprehensive_fairness_test",
+    # Weights, clusters and post-stratification (G-06)
+    "kish_effective_n",
+    "design_group_rates",
+    "design_difference",
+    "design_wald_test",
+    "rake",
+    "poststratified_disparity",
+    # Fragility of a finding (G-15)
+    "finding_fragility",
+    "FRAGILITY_METRICS",
+    # Small groups (G-04)
+    "pooled_group_rates",
+    "intersection_cell_counts",
+    "POOLED_ESTIMATE_USE",
+    # Multiplicity and a less discriminatory alternative (G-28)
+    "alternative_model_probe",
+    # Root cause of an error gap (G-29)
+    "disparity_root_cause",
     # Visualization
     "plot_fairness_metrics",
     "plot_group_comparison",

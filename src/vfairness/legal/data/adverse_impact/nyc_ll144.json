@@ -1,0 +1,16 @@
+{
+  "name": "nyc_ll144",
+  "title": "New York City Local Law 144: impact ratios of an automated employment decision tool",
+  "jurisdictions": ["nyc"],
+  "domains": ["employment"],
+  "pass_mark": null,
+  "severe_ratio": null,
+  "pass_mark_qualified_by_significance": false,
+  "report_standard_deviations": false,
+  "tone_mode": "ratio_is_heuristic",
+  "reading": "The bias audit publishes each category's selection rate and its impact ratio (its rate over the rate of the most selected category). The law sets no pass mark: the ratios are published, not graded.",
+  "citations": [
+    "NYC Admin. Code 20-870 to 20-874 (Local Law 144 of 2021)",
+    "6 RCNY 5-300 to 5-304 (DCWP rules), 5-301 bias audit"
+  ]
+}

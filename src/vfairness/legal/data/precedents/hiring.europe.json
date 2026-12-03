@@ -1,0 +1,188 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "europe",
+  "entries": [
+    {
+      "id": "lippens2021-europe-ethnicity",
+      "jurisdiction": "europe",
+      "countries": [],
+      "kind": "meta_analysis",
+      "grounds": [
+        "race_ethnicity",
+        "national_origin"
+      ],
+      "sector": "hiring",
+      "claim": "In correspondence experiments run in Europe and published from 2005 to 2020, candidates of a minority race or national origin received about two thirds of the call-backs of otherwise identical majority candidates.",
+      "effect_size": {
+        "measure": "pooled discrimination ratio: call-back rate of the minority candidates over that of the majority candidates (below 1 = fewer call-backs)",
+        "value": 0.6607,
+        "ci": [
+          0.6234,
+          0.7001
+        ],
+        "ci_level": 0.95,
+        "k_experiments": 94
+      },
+      "source": {
+        "citation": "Lippens, L., Vermeiren, S. & Baert, S. (2021). The State of Hiring Discrimination: A Meta-Analysis of (Almost) All Recent Correspondence Experiments. IZA Discussion Paper No. 14966 (revised version in European Economic Review 151, 2023, 104315)",
+        "short": "Lippens, Vermeiren and Baert 2021 (IZA DP 14966)",
+        "url": "https://docs.iza.org/dp14966.pdf",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Figures are those of the discussion paper as read; the journal version may differ. Effect sizes are cited; the register's data are not reused (their licence was not checked).",
+        "locator": "Table 3, sub-group heterogeneity by region, row 'Race and national origin', level 'Europe' (PDF page 43)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    },
+    {
+      "id": "lippens2021-europe-age",
+      "jurisdiction": "europe",
+      "countries": [],
+      "kind": "meta_analysis",
+      "grounds": [
+        "age"
+      ],
+      "sector": "hiring",
+      "claim": "In European correspondence experiments, older candidates received about half the call-backs of otherwise identical younger candidates; the authors report age discrimination in hiring as more pronounced in Europe than in the United States.",
+      "effect_size": {
+        "measure": "pooled discrimination ratio: call-back rate of the minority candidates over that of the majority candidates (below 1 = fewer call-backs)",
+        "value": 0.5367,
+        "ci": [
+          0.441,
+          0.653
+        ],
+        "ci_level": 0.95,
+        "k_experiments": 13
+      },
+      "source": {
+        "citation": "Lippens, L., Vermeiren, S. & Baert, S. (2021). The State of Hiring Discrimination: A Meta-Analysis of (Almost) All Recent Correspondence Experiments. IZA Discussion Paper No. 14966 (revised version in European Economic Review 151, 2023, 104315)",
+        "short": "Lippens, Vermeiren and Baert 2021 (IZA DP 14966)",
+        "url": "https://docs.iza.org/dp14966.pdf",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Figures are those of the discussion paper as read; the journal version may differ. Effect sizes are cited; the register's data are not reused (their licence was not checked).",
+        "locator": "Table 3, sub-group heterogeneity by region, row 'Age', level 'Europe' (PDF page 43)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    },
+    {
+      "id": "lippens2021-europe-religion",
+      "jurisdiction": "europe",
+      "countries": [],
+      "kind": "meta_analysis",
+      "grounds": [
+        "religion"
+      ],
+      "sector": "hiring",
+      "claim": "In European correspondence experiments, candidates signalling a religious affiliation (in most experiments a Muslim one) received about two thirds of the call-backs of otherwise identical candidates.",
+      "effect_size": {
+        "measure": "pooled discrimination ratio: call-back rate of the minority candidates over that of the majority candidates (below 1 = fewer call-backs)",
+        "value": 0.6832,
+        "ci": [
+          0.5588,
+          0.8353
+        ],
+        "ci_level": 0.95,
+        "k_experiments": 14
+      },
+      "source": {
+        "citation": "Lippens, L., Vermeiren, S. & Baert, S. (2021). The State of Hiring Discrimination: A Meta-Analysis of (Almost) All Recent Correspondence Experiments. IZA Discussion Paper No. 14966 (revised version in European Economic Review 151, 2023, 104315)",
+        "short": "Lippens, Vermeiren and Baert 2021 (IZA DP 14966)",
+        "url": "https://docs.iza.org/dp14966.pdf",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Figures are those of the discussion paper as read; the journal version may differ. Effect sizes are cited; the register's data are not reused (their licence was not checked).",
+        "locator": "Table 3, sub-group heterogeneity by region, row 'Religion', level 'Europe' (PDF page 43)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    },
+    {
+      "id": "lippens2021-europe-disability",
+      "jurisdiction": "europe",
+      "countries": [],
+      "kind": "meta_analysis",
+      "grounds": [
+        "disability"
+      ],
+      "sector": "hiring",
+      "claim": "In European correspondence experiments, candidates disclosing a disability received fewer call-backs on average, but the European pooled estimate is imprecise and its interval includes no difference.",
+      "effect_size": {
+        "measure": "pooled discrimination ratio: call-back rate of the minority candidates over that of the majority candidates (below 1 = fewer call-backs)",
+        "value": 0.4722,
+        "ci": [
+          0.211,
+          1.0569
+        ],
+        "ci_level": 0.95,
+        "k_experiments": 8
+      },
+      "source": {
+        "citation": "Lippens, L., Vermeiren, S. & Baert, S. (2021). The State of Hiring Discrimination: A Meta-Analysis of (Almost) All Recent Correspondence Experiments. IZA Discussion Paper No. 14966 (revised version in European Economic Review 151, 2023, 104315)",
+        "short": "Lippens, Vermeiren and Baert 2021 (IZA DP 14966)",
+        "url": "https://docs.iza.org/dp14966.pdf",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Figures are those of the discussion paper as read; the journal version may differ. Effect sizes are cited; the register's data are not reused (their licence was not checked).",
+        "locator": "Table 3, sub-group heterogeneity by region, row 'Disability', level 'Europe' (PDF page 43)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    },
+    {
+      "id": "lippens2021-europe-gender",
+      "jurisdiction": "europe",
+      "countries": [],
+      "kind": "meta_analysis",
+      "grounds": [
+        "gender"
+      ],
+      "sector": "hiring",
+      "claim": "In European correspondence experiments on gender and motherhood status, no average call-back penalty for women was shown (pooled ratio close to 1); this does not rule out penalties in particular occupations.",
+      "effect_size": {
+        "measure": "pooled discrimination ratio: call-back rate of the minority candidates over that of the majority candidates (below 1 = fewer call-backs)",
+        "value": 1.0141,
+        "ci": [
+          0.9423,
+          1.0914
+        ],
+        "ci_level": 0.95,
+        "k_experiments": 48
+      },
+      "source": {
+        "citation": "Lippens, L., Vermeiren, S. & Baert, S. (2021). The State of Hiring Discrimination: A Meta-Analysis of (Almost) All Recent Correspondence Experiments. IZA Discussion Paper No. 14966 (revised version in European Economic Review 151, 2023, 104315)",
+        "short": "Lippens, Vermeiren and Baert 2021 (IZA DP 14966)",
+        "url": "https://docs.iza.org/dp14966.pdf",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Figures are those of the discussion paper as read; the journal version may differ. Effect sizes are cited; the register's data are not reused (their licence was not checked).",
+        "locator": "Table 3, sub-group heterogeneity by region, row 'Gender and motherhood status', level 'Europe' (PDF page 43)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    }
+  ]
+}

@@ -273,10 +273,12 @@ def _gids(ax) -> list[str]:
 def test_the_ci_chart_marks_an_unmeasurable_report_instead_of_raising():
     """BEFORE: ValueError: Axis limits cannot be NaN or Inf, from ax.set_xlim, on a
     report built only from the public API (one group, include_ci=True), whose three
-    interval fields are all nan with metadata.warning 'Bootstrap failed'."""
+    interval fields are all nan with metadata.warning 'Bootstrap failed'. Since
+    FU-06 the report carries them as None (each comes through a to_dict), so the
+    chart must read None as unmeasured too."""
     report = _analyzer_report(single_group=True)
     entry = report["metrics_with_ci"]["demographic_parity_difference"]
-    assert all(np.isnan(entry[k]) for k in ("point_estimate", "lower_bound", "upper_bound")), entry
+    assert all(entry[k] is None for k in ("point_estimate", "lower_bound", "upper_bound")), entry
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

@@ -1,0 +1,133 @@
+{
+  "_what_this_is": "Fix wave P4 (CB-02 interval coverage, CB-03 error rates). A PROVEN grade says a unit does not report a number it did not measure; this wave measured whether intervals cover at their stated level and tests reject at their stated rate, by simulation with fixed seeds and binomial tolerance bands (tests/test_statistical_validity_coverage.py, tests/test_statistical_validity_error_rates.py). Five statistical defects fixed (permutation null for conditional rates in two entry points, floating-point ties in permutation_test, the chi-square reference on sparse wide tables, the plug-in-variance posterior of bayesian_mean_ci, the zero-disagreement and Wald intervals of ppi_mean), the zero-width bootstrap interval refused in three resamplers, and the ECE interval's estimand disclosed. Each pinned, controlled and sabotaged: 11 sabotages, each turning its pin red, each file restored byte for byte. Documented limitations without a clear fix are xfail(strict=True) tests. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 10
+  },
+  "measured_on": "2026-11-29",
+  "wave": "p4-validity",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._statistics.bayesian_mean_ci": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, fixed. The posterior of the mean was normal with the sample variance plugged in as known, which under-covered as a calibration under its own stated prior (mean ~ N(0, 10^2), sd 1): 0.876 at n = 5, 0.912 at n = 10, 0.937 at n = 30 (2,000 replicates, nominal 95%). It is now Student-t with n - 1 degrees of freedom around the same centre and scale (the reference prior 1/sigma^2 on the variance, stated in metadata and docstring). After: 0.951 at n = 5, 0.945 at n = 10, 0.946 at n = 30, 0.965 with an informative prior (errs wide). No internal caller. Control: n = 400 keeps a half-width of 1.966 se.",
+      "sabotage": "(S5) bayesian_mean_ci normal posterior with a plug-in variance again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_bayesian_mean_ci_small_sample_is_calibrated` -> RED: 1 failed in 1.75s (test_bayesian_mean_ci_small_sample_is_calibrated); source restored byte-identical (sha256 98c7ef84cdca5675); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, fixed. When every resample gives the same statistic (thirty 0/1 rows all 0, which a rate of 0.05 produces one time in five) every construction returned the zero-width point [t, t], claiming the statistic known exactly: coverage 0.806 at a rate of 0.05 and n = 30, every miss one of those samples. Now NaN bounds, metadata interval_not_estimated (not the whole-result could_not_check: the point estimate is measured and kept) and a UserWarning (_degenerate_bootstrap_result). The broken-data harness spec for bootstrap_ci on constant scores, which expected the zero-width interval, now records the refusal as the documented behaviour (scripts/broken_data_check.py skip entry). After: 0.988 over the 329 of 400 measured replicates. Docstring now states the measured small-sample coverage (skewed n = 30, basic near a bound). Callers traced: bootstrap_over_index, validity.aggregate._bootstrap_ci and label_choice (already treat non-finite bounds as no interval), feature_engineering.significance (reports the bounds). Control: a varying sample keeps a normal-width interval.",
+      "sabotage": "(S8a) bootstrap_ci zero-spread guard removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_bootstrap_ci_rare_events_no_longer_report_a_zero_width_interval tests/test_statistical_validity_coverage.py::test_bootstrap_ci_constant_sample_is_could_not_check` -> RED: 2 failed in 3.04s (test_bootstrap_ci_rare_events_no_longer_report_a_zero_width_interval, test_bootstrap_ci_constant_sample_is_could_not_check); source restored byte-identical (sha256 98c7ef84cdca5675); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.compute_metric_with_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, fixed. Its own resampler (the path of every metric without a closed form) had the same zero-width point: equalized_odds_difference_with_ci on a model predicting 0 for every row returned [0.0, 0.0]. Now NaN bounds with interval_not_estimated, the point estimate, group_sizes and the closed-form note kept (the broken-data harness still reads the point estimate as measured). Coverage of its folded paths measured: equalized odds 0.957 to 0.977 (300 replicates), MAE and mean-prediction spreads 0.920 to 0.983 (300); the closed-form rate paths 0.939 to 1.000 (2,000). Callers: every *_with_ci wrapper returns the result; the CI/CD gate uses _rate_disparity_interval, not this path. Control: varying predictions keep a finite interval from the same path.",
+      "sabotage": "(S8c) compute_metric_with_ci zero-spread guard removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_metric_bootstrap_with_no_variation_is_could_not_check` -> RED: 1 failed in 1.61s (test_metric_bootstrap_with_no_variation_is_could_not_check); source restored byte-identical (sha256 98c7ef84cdca5675); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.stratified_bootstrap_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, fixed. The general case of the existing single-row-strata guard: every replicate identical returned a zero-width interval; now NaN bounds with interval_not_estimated (_degenerate_bootstrap_result). Docstring states the measured shortfall for a rare outcome in a small stratum (0.919 percentile, 0.901 basic at a rate of 0.1 in 100/30). Callers traced: bootstrap_over_index, decomposition (its _ci already reads non-finite bounds as could_not_check), statistical PSI interval (same), CDD and pricing *_with_ci (return the result). Coverage measured 0.931 to 0.959 on five regimes (2,000 replicates).",
+      "sabotage": "(S8b) stratified_bootstrap_ci zero-spread guard removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_stratified_bootstrap_ci_constant_strata_are_could_not_check` -> RED: 1 failed in 1.60s (test_stratified_bootstrap_ci_constant_strata_are_could_not_check); source restored byte-identical (sha256 98c7ef84cdca5675); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.comprehensive_fairness_test": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-03, fixed. The equal-opportunity and predictive-parity members permuted the labels over every row (the same defect as permutation_test_equal_opportunity): type I error 0.297 and 0.290 at nominal 0.05 with base or selection rates 0.5/0.05 (300 replicates, this seed). Each metric now passes the rows its rate reads (y_true == 1, y_pred == 1) to permutation_test, so the null and the design floor are those rows'. After: 0.027 and 0.027. Demographic parity reads every row and is unchanged. Control: the healthy three-metric test in test_bgl_final_d04 still tests and finds all three; its moderately thin design moved to 4 readable rows per group because 3 per group floors at 0.1 under the valid null.",
+      "sabotage": "(S2) comprehensive_fairness_test conditional rates permuted over every row again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_comprehensive_fairness_test_conditional_rates_hold_their_size` -> RED: 2 failed in 5.23s (test_comprehensive_fairness_test_conditional_rates_hold_their_size[equal_opportunity], test_comprehensive_fairness_test_conditional_rates_hold_their_size[predictive_parity]); source restored byte-identical (sha256 7717779f9e287606); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.contingency_test": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-03, fixed. A table of more than two groups with an expected count below min_expected used the chi-square reference distribution (Fisher covers only two groups) and over-rejected: 0.0908 for 2000/30/30/30 at a rate of 0.005, 0.0715 for 500/40/40/40 at 0.01, 0.0583 for the six-group intersectional shape (6,000 tables each). That branch now takes the margins-fixed permutation p-value of the same Pearson statistic (monte_carlo_chi2_pvalue, seeded), test_used 'chi_square_monte_carlo'. After: 0.021, 0.037, 0.049. Caller traced: test_equalized_odds_chi_square inherits it (0.055 and 0.057 on the six-group regime, inside the ceiling). Control: a well-filled 2x4 table still uses 'chi_square'.",
+      "sabotage": "(S4) sparse wide table back on the chi-square reference: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_sparse_wide_table_uses_the_permutation_reference tests/test_statistical_validity_error_rates.py::test_sparse_wide_contingency_table_holds_its_size_full` -> RED: 3 failed, 1 passed in 1.98s (test_sparse_wide_table_uses_the_permutation_reference, test_sparse_wide_contingency_table_holds_its_size_full[sizes0-0.005], test_sparse_wide_contingency_table_holds_its_size_full[sizes1-0.01]); source restored byte-identical (sha256 7717779f9e287606); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.permutation_test": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-03, fixed. A null draw that ties the observed statistic counts as at least as extreme, but the same value computed along a different path compared unequal (2/3 - 0 = 0.6666666666666666, 1 - 1/3 = 0.6666666666666667), so ties were dropped and the p-value came out too small: 0.127 where the exact tail is 0.221 on a 3/3/100 TPR design. Draws within a relative 1e-9 of the observed value now count as ties, the tolerance monte_carlo_chi2_pvalue uses. Docstring now states the null is equal distributions and measures the Behrens-Fisher failure of a raw mean difference (0.352 at 200/20, sd 1/3), with the studentized statistic measured at 0.041. Callers traced: permutation_test_demographic_parity, permutation_test_equal_opportunity, comprehensive_fairness_test; the 60 test files naming robustness pass (7 environment failures pre-exist on the base branch).",
+      "sabotage": "(S3) permutation tie tolerance removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_permutation_tie_is_counted_as_at_least_as_extreme` -> RED: 1 failed in 1.63s (test_permutation_tie_is_counted_as_at_least_as_extreme); source restored byte-identical (sha256 7717779f9e287606); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.permutation_test_equal_opportunity": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-03, fixed. Under a true null (equal TPR) the labels were shuffled over every row, which also reshuffled each group's positive count: type I error 0.252 at nominal 0.05 for base rates 0.5/0.05 in two groups of 500, 0.344 for 0.5/0.03 (1,000 replicates, 499 permutations). The labels are now permuted among the y_true == 1 rows, exact for the TPR-equality null; the design floors are computed over those rows and the refusal note names the subset. After: 0.033 and 0.033 on the same regimes, 0.018 on the pin. Pins that encoded the old null were updated with the floors and the exact multivariate-hypergeometric p recomputed independently (test_bgl_w4_eval_rest, test_bgl_final_d04, test_bgl_stage2b_s2b02). Control: a real TPR gap (0.9 against 0.6) under unequal base rates is still significant at p < 0.01.",
+      "sabotage": "(S1) equal opportunity permuted over every row again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_permutation_test_equal_opportunity_size_with_unequal_base_rates tests/test_statistical_validity_error_rates.py::test_permutation_tie_is_counted_as_at_least_as_extreme tests/test_bgl_w4_eval_rest.py::test_control_a_real_third_label_is_unaffected` -> RED: 3 failed in 7.42s (test_permutation_test_equal_opportunity_size_with_unequal_base_rates, test_permutation_tie_is_counted_as_at_least_as_extreme, test_control_a_real_third_label_is_unaffected); source restored byte-identical (sha256 7717779f9e287606); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.llm.judge_inference.ppi_mean": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, fixed, two defects. (1) When the judge agreed with every labelled output the correction's variance was estimated as zero and the interval was as narrow as the judge's own noise: coverage 0.679 over every zero-disagreement replicate of a 48-cell grid, 0.409 at 10 labels and a rate of 0.05. It is now not_estimated with the reason, the labels' own interval kept (the existing zero-spread guard caught only a judge that was also constant). (2) The labels-alone interval for 0/1 labels was Wald: 0.846 at 30 labels and a rate of 0.1, 0.875 at 100 and 0.05; it is now Wilson. After: 1.000 over the 96 estimated replicates of the pin, 0.928 to 0.980 across the full regimes, classical 0.969 to 0.977. Caller traced: ppi_difference (0.937 coverage on its regime). Control: a judge that errs on some of 60 labels is still estimated.",
+      "sabotage": "(S6) ppi_mean trusts a judge never seen to err again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_ppi_mean_does_not_trust_a_judge_never_seen_to_err tests/test_statistical_validity_coverage.py::test_ppi_mean_zero_disagreement_is_not_estimated` -> RED: 2 failed in 1.67s (test_ppi_mean_does_not_trust_a_judge_never_seen_to_err, test_ppi_mean_zero_disagreement_is_not_estimated); source restored byte-identical (sha256 61bfed978ea4381f); (S7) ppi_mean labels-alone interval back to Wald: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_ppi_mean_classical_interval_is_wilson_for_01_labels` -> RED: 1 failed in 1.54s (test_ppi_mean_classical_interval_is_wilson_for_01_labels); source restored byte-identical (sha256 61bfed978ea4381f); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    },
+    "vfairness.post_processing.calibration.metrics.ece_confidence_intervals": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2026-11-29",
+      "judgement": "P4 CB-02, disclosed (no clear fix). The binned plug-in ECE is biased upward, so its percentile interval under-covers the population ECE well away from the near-null case the docstring already named: 0.878 at 300 rows and a true ECE of 0.095, 0.842 at 1,000 rows and 0.049, 0.000 at 0; 0.948 at 1,000 rows and 0.095. A basic interval was measured and does not repair it. Every row (including an undersized group's) now carries interval_estimand saying it is not a confidence interval for the population ECE; the docstring records the measurements; the shortfall is an xfail(strict=True) test. No internal caller.",
+      "sabotage": "(S9) ECE rows without interval_estimand: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_ece_rows_say_what_their_interval_bounds` -> RED: 1 failed in 1.64s (test_ece_rows_say_what_their_interval_bounds); source restored byte-identical (sha256 f4f271b0a295efbb); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage.py",
+      "wave": "p4-validity"
+    }
+  }
+}

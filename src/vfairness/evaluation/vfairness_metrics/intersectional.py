@@ -18,7 +18,8 @@ Features:
 Configuration parameters (callers should override per audit when needed):
     min_group_size (default 30):
         Minimum samples required for a cell to be included in the ranked
-        analysis. 30 is the Turing M3 standard for reporting; smaller cells
+        analysis. 30 is the library default (the common n >= 30 rule of
+        thumb for a normal-approximation interval); smaller cells
         produce selection-rate estimates too noisy to rank against each
         other. Lower for exploratory work or when small protected groups
         matter; never let it drive the *only* signal you act on.
@@ -57,6 +58,8 @@ from typing import Any, Dict, List, Literal, Optional
 
 import numpy as np
 import pandas as pd
+
+from vfairness._json_boundary import _json_boundary
 
 from ..._triage import is_measured
 from ._grouping import GroupManager
@@ -100,14 +103,20 @@ class GroupAdvantage:
     relative_to_best: float
     disparity_contribution: float
     severity: str
-    ground_truth_rate: float = 0.0
+    # NOT SUPPLIED IS NOT MEASURED (P2 audit, 2026-11-29). These three defaulted
+    # to 0.0, so a cell built without them reported FPR 0.0 (the BEST value,
+    # "never wrongly selected"), a ground-truth rate of 0.0 and a perfect
+    # prediction delta, with `unmeasured` empty, claiming every field measured.
+    # The only producer in the library passes all three; any other construction
+    # now gets NaN and the field named in `unmeasured` (see __post_init__).
+    ground_truth_rate: float = float("nan")
     # FPR for this cell, or NaN when it could NOT be computed because the cell
     # has no actual negatives (the denominator fp + tn is zero). NaN is a third
     # state and must never be read as 0.0, which on this scale is the BEST
     # possible FPR: "this group is never wrongly selected". `unmeasured` names
     # every such field on this cell.
-    false_positive_rate: float = 0.0
-    prediction_delta: float = 0.0
+    false_positive_rate: float = float("nan")
+    prediction_delta: float = float("nan")
     # Confidence caveat for cells that survived the size gate but are still
     # small enough that the rate is noisy. Frontend should annotate these.
     low_n_warning: bool = False
@@ -116,6 +125,21 @@ class GroupAdvantage:
     # a number. Empty means every field above is a real measurement.
     unmeasured: Dict[str, str] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        # Empty `unmeasured` promises every field is a measurement, so a NaN
+        # field nobody named is named here. A reason the producer gave is kept.
+        for name in (
+            "positive_rate",
+            "ground_truth_rate",
+            "false_positive_rate",
+            "prediction_delta",
+            "relative_to_overall",
+            "relative_to_best",
+        ):
+            if name not in self.unmeasured and not is_measured(getattr(self, name)):
+                self.unmeasured[name] = "not measured for this cell (no value was supplied)"
+
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -180,7 +204,8 @@ def identify_privileged_groups(
         y_pred: Predicted binary labels (0/1)
         sensitive_attr: Protected attribute values (can be intersectional)
         min_group_size: Minimum samples required for a cell to be included
-            in the ranked analysis. Default 30 (Turing M3 reporting standard).
+            in the ranked analysis. Default 30 (library default, the n >= 30
+            rule of thumb).
             Lower (15 / 10 / 5) for exploratory or small-cell-aware audits;
             the engine still surfaces transparency about everything it dropped.
         low_n_warning_threshold: Cells with n below this threshold AND at or
@@ -224,16 +249,16 @@ def identify_privileged_groups(
               n_zero_selection_alerts, overall_rate,
               overall_ground_truth_rate}.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: identify_privileged_groups. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -529,7 +554,8 @@ def intersectional_disparity_analysis(
         single_attributes: Optional dict of single attributes for comparison
                           e.g., {'gender': gender_array, 'race': race_array}
         min_group_size: Minimum samples required for a cell to be ranked.
-            Default 30 (Turing M3 standard). Lower for small-cell-aware
+            Default 30 (library default, the n >= 30 rule of thumb). Lower for
+            small-cell-aware
             audits; transparency outputs (excluded_groups,
             zero_selection_alerts) still surface everything filtered out.
         low_n_warning_threshold: Cells with n below this threshold but at or
@@ -558,18 +584,26 @@ def intersectional_disparity_analysis(
               treatment bucket. See identify_privileged_groups() for the
               full schema.
             - statistical_summary: BH-FDR-corrected finding counts.
+            - pairwise_rates: one entry per pair of ``single_attributes``
+              (empty when fewer than two could be used), the share of
+              positive predictions in every cell of the pair, for a heatmap:
+              ``{x_attr, y_attr, matrix: {y_value: {x_value: rate}},
+              counts: {y_value: {x_value: n}}, n_cells_below_floor,
+              min_group_size}``. A cell with fewer than ``min_group_size``
+              rows has rate None (not measured), never 0.0; its n stays in
+              ``counts``.
             - data_info: validate_inputs() telemetry (n, n_dropped, etc.).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: intersectional_disparity_analysis. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -616,6 +650,7 @@ def intersectional_disparity_analysis(
     # validate_inputs kept; one that fits neither length is named, not dropped.
     single_analyses = {}
     unusable_singles: Dict[str, str] = {}
+    aligned_singles: Dict[str, np.ndarray] = {}
     if single_attributes:
         n_input = info.get("original_size")
         keep = _kept_row_mask(y_true, y_pred, sensitive_attr, missing_strategy, len(y_true_v))
@@ -638,6 +673,7 @@ def intersectional_disparity_analysis(
                     "its rows could not be aligned with the intersectional analysis"
                 )
                 continue
+            aligned_singles[attr_name] = np.asarray(values)
             single_analyses[attr_name] = identify_privileged_groups(
                 y_true_v,
                 y_pred_v,
@@ -648,6 +684,8 @@ def intersectional_disparity_analysis(
                 missing_strategy="exclude",
                 outcome_polarity=outcome_polarity,
             )
+
+    pairwise_rates = _pairwise_rate_matrices(y_pred_v, aligned_singles, min_group_size)
 
     # Generate comparison
     comparison = _generate_comparison(intersectional, single_analyses)
@@ -701,7 +739,61 @@ def intersectional_disparity_analysis(
             "n_groups_tested": len(intersectional.get("all_groups", [])),
         },
         "data_info": info,
+        "pairwise_rates": pairwise_rates,
     }
+
+
+def _pairwise_rate_matrices(
+    y_pred: np.ndarray,
+    attributes: Dict[str, np.ndarray],
+    min_group_size: int,
+) -> List[Dict[str, Any]]:
+    """Share of positive predictions in every cell of every attribute pair.
+
+    The heatmap a reader sees for sex x race, sex x age group and so on. It
+    was computed outside the library, in each caller, from the raw columns;
+    the arithmetic lives here now, on exactly the rows the analysis kept.
+    A cell below ``min_group_size`` gets rate None (not measured), never 0.0:
+    a renderer cannot tell a 0.0 from a measured zero, and a drawn zero for a
+    six-row cell used to set the headline spread. Values are compared as text
+    (``str``), so 1 and "1" are one level, as the callers did.
+    """
+    from itertools import combinations
+
+    pred = np.asarray(y_pred, dtype=float)
+    out: List[Dict[str, Any]] = []
+    for attr_a, attr_b in combinations(list(attributes), 2):
+        col_a = pd.Series(attributes[attr_a]).astype(str).to_numpy()
+        col_b = pd.Series(attributes[attr_b]).astype(str).to_numpy()
+        if not (len(col_a) == len(col_b) == len(pred)):
+            continue
+        matrix: Dict[str, Dict[str, Optional[float]]] = {}
+        counts: Dict[str, Dict[str, int]] = {}
+        below = 0
+        for b_val in pd.unique(col_b):
+            matrix[str(b_val)] = {}
+            counts[str(b_val)] = {}
+            for a_val in pd.unique(col_a):
+                mask = (col_a == a_val) & (col_b == b_val)
+                n = int(mask.sum())
+                rate: Optional[float] = None
+                if n >= min_group_size:
+                    rate = float(pred[mask].mean())
+                else:
+                    below += 1
+                matrix[str(b_val)][str(a_val)] = rate
+                counts[str(b_val)][str(a_val)] = n
+        out.append(
+            {
+                "x_attr": attr_a,
+                "y_attr": attr_b,
+                "matrix": matrix,
+                "counts": counts,
+                "n_cells_below_floor": below,
+                "min_group_size": int(min_group_size),
+            }
+        )
+    return out
 
 
 def _kept_row_mask(
@@ -1005,6 +1097,9 @@ def generate_structured_findings(
         ``p_value_corrected`` and ``statistically_significant`` as None and are
         excluded from the Benjamini-Hochberg family.
     """
+    from ._statistics import validate_alpha
+
+    alpha = validate_alpha(alpha, fn="generate_structured_findings")
     findings: List[Dict[str, Any]] = []
     all_groups = intersectional.get("all_groups", [])
     if not all_groups:
@@ -1102,8 +1197,12 @@ def generate_structured_findings(
                 ],
                 "metric_values": {
                     # The count that was MEASURED, not a hardcoded 0: it was 0
-                    # for an analysis in which one cell had been analysed.
-                    "n_cells_analysed": 0 if n_included is None else n_included,
+                    # for an analysis in which one cell had been analysed. With
+                    # no inventory the count is not known either, and the
+                    # description says so, so it is None here. A 0 there
+                    # contradicted its own siblings: 3 seen and 2 excluded as
+                    # small leaves one cell that was not excluded.
+                    "n_cells_analysed": n_included,
                     "n_total_cells_seen": n_seen,
                     "n_cells_excluded_small": len(excluded),
                 },
@@ -1475,8 +1574,12 @@ def generate_structured_findings(
                 pw = power_warning(gsize, total_n, alpha=alpha)
                 if pw:
                     f["power_warning"] = pw
+                # Over the COMPLEMENT, the arm power_warning grades: total_n
+                # counted the subgroup on both sides, so the floor published
+                # here was smaller than the one the warning beside it read
+                # (950 of 1000: 0.063 here against 0.203 there). P2-04, 2026-11-29.
                 f["minimum_detectable_effect"] = round(
-                    minimum_detectable_effect(gsize, total_n, alpha=alpha), 4
+                    minimum_detectable_effect(gsize, total_n - gsize, alpha=alpha), 4
                 )
 
     # Confidence intervals on disparity estimates

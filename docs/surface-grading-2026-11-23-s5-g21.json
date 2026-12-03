@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 23 Nov 2026 for bias detection G-21: the explained and unexplained decomposition of a gap over declared legitimate factors (Kitagawa, Oaxaca-Blinder, risk-adjusted regression). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.decomposition.disparity_decomposition": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-decomposition-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the two-fold pooled Oaxaca-Blinder parts equal statsmodels' OaxacaBlinder to 1e-9 (sign read from the focal group), and the three-fold parts equal statsmodels' from the same viewpoint; the explained detail per covariate sums to the explained part; a planted direct part of -0.2 is shown with an interval that covers it, and a gap that is all composition shows none; Kitagawa's components sum to the gap on the common cells and its rate component covers a planted -0.05 within every department; the risk-adjusted gap of a decision that follows estimated risk alone shows no unexplained part, and a planted -0.08 beyond risk is shown and covered. Degenerate input: cells only one group occupies are counted off support and said; a gap whose interval reaches zero gets no share, with the reason; too few rows is could_not_check; an unknown method, reference or risk model, focal equal to comparison and risk_adjusted without a risk target raise; a mediator declared not resolving raises the included-variable warning, a resolving one does not; every result carries the bound statement. The planted-bias case decomposition measures the false rate, power and interval coverage per method over 400 seeds where only composition is planted (800 runs per method, n 2,000 and 4,000) and 50 where a direct part is, at 999 resamples per interval; with the same seeds and resamples the bincount Kitagawa and the per-draw reuse give numbers identical to the earlier per-cell loop.",
+      "sabotage": "(1) the pooled reference fitted without the group indicator: 1 test failed; (2) three-fold endowments priced at the focal coefficients: 1 test failed; (3) Kitagawa's composition weighted by one group's rates: 1 test failed; (4) rows off the common support kept: 1 test failed; (5) the risk adjustment reading the wrong coefficient: 1 test failed; (6) a resolving mediator warned about: 1 test failed; (7) a share read off a gap that reaches zero: 1 test failed; (8) every bootstrap draw's parts cached under one key: 5 tests failed; each restored byte-identical (SHA-256 prefix decomposition 0c7a54c9b6dee812), 19 of 19 pass",
+      "test_file": "tests/test_bias_stage5_decomposition.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

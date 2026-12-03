@@ -1,0 +1,190 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "lending",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "library-lending-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Hurtado & Sakong (2024) and the long ECOA/Reg-B line; FHA/HOLC redlining (1930s-): Rothstein (2017), 'The Color of Law'",
+        "short": null,
+        "url": null,
+        "year": 2024,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Hurtado & Sakong (2024) and the long ECOA/Reg-B line; FHA/HOLC redlining (1930s-): Rothstein (2017), 'The Color of Law'",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2024
+    },
+    {
+      "id": "library-lending-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Bartlett, Morse, Stanton & Wallace (2022), 'Consumer-Lending Discrimination in the FinTech Era', Journal of Financial Economics",
+        "short": null,
+        "url": null,
+        "year": 2022,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Bartlett, Morse, Stanton & Wallace (2022), 'Consumer-Lending Discrimination in the FinTech Era', Journal of Financial Economics",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2022
+    },
+    {
+      "id": "library-lending-regulatory-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US ECOA / Regulation B (adverse-action reasons)",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US ECOA / Regulation B (adverse-action reasons)",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "library-lending-regulatory-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Fair Housing Act",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Fair Housing Act",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-lending-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Munnell et al. 1996 (AER): Boston Fed study of race disparities in mortgage lending",
+        "short": null,
+        "url": null,
+        "year": 1996,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Munnell et al. 1996 (AER): Boston Fed study of race disparities in mortgage lending",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 1996
+    },
+    {
+      "id": "pulse-lending-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Bartlett, Morse, Stanton and Wallace 2022 (Journal of Financial Economics): consumer-lending discrimination in the FinTech era",
+        "short": null,
+        "url": null,
+        "year": 2022,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Bartlett, Morse, Stanton and Wallace 2022 (Journal of Financial Economics): consumer-lending discrimination in the FinTech era",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2022
+    },
+    {
+      "id": "pulse-lending-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US Fair Housing Act (1968) and Equal Credit Opportunity Act (1974): statutory record of redlining and credit discrimination",
+        "short": null,
+        "url": null,
+        "year": 1968,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US Fair Housing Act (1968) and Equal Credit Opportunity Act (1974): statutory record of redlining and credit discrimination",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 1968
+    }
+  ]
+}

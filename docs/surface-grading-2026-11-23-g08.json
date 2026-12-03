@@ -1,0 +1,63 @@
+{
+  "_what_this_is": "First examination of the five public units added on 23 Nov 2026 for bias detection G-08: detection when the protected attribute is absent (attribute-free regions, bounds from calibrated membership probabilities, prediction-powered correction with a labelled subsample) and the necessity record that gates the last two. They had no grade: each was run on healthy input, on the degenerate inputs where nothing it claims to read exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 5
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.absent_attributes.bias_aware_clustering": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-absent-attributes-2026-11-23",
+      "sabotage": "(1) the reference group's least favourable mass in a cell set to zero (ignoring what the other groups can hold): 1 test failed (the linear-programming comparison); (2) two clusters counted as two comparisons: 1 test failed; (3) the necessity gate removed: 1 test failed; (4) assigned 0/1 groups accepted as probabilities: 1 test failed; (5) the test rows replaced by search rows: 1 test failed; (6) the deletion date ignored: 1 test failed; (7) the region rate not turned to the favourable rate: 1 test failed; (8) Pulse ignoring a declared adverse polarity: 1 test failed; each restored byte-identical (absent_attributes.py SHA-256 prefix 4341d6eaf7f60a9f, orchestrator.py d4a4004bb6b4c563), 26 of 26 pass",
+      "test_file": "tests/test_bias_g08_absent_attributes.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-23. Healthy input: on 8,000 rows from four Gaussian blobs whose (4, 4) blob has a favourable rate 0.3 lower, the regions served worse all lie in that blob (mean x1 and x2 above 2), with a positive difference whose interval excludes zero on the held-out 20%; with every feature categorical it switches to k-modes and the worst region holds the planted pocket's tier and more than its share of the pocket's region; with an error rate it reads decision against label and an excluded identifier is never a feature; the final clusters partition the search rows and each holds at least n_min; two clusters are one comparison. Degenerate input: three null frames report no region; fewer than 200 rows, a text decision with no recognised favourable value, an unknown column, alpha 1.5 and an error rate without labels are each refused. The planted-bias case absent_regions publishes the false-positive rate, power at gaps 0.15 and 0.3 for n 2,000 and 8,000, and localisation over 100 seeds per setting."
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.attribute_free_scan": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-absent-attributes-2026-11-23",
+      "sabotage": "(1) the reference group's least favourable mass in a cell set to zero (ignoring what the other groups can hold): 1 test failed (the linear-programming comparison); (2) two clusters counted as two comparisons: 1 test failed; (3) the necessity gate removed: 1 test failed; (4) assigned 0/1 groups accepted as probabilities: 1 test failed; (5) the test rows replaced by search rows: 1 test failed; (6) the deletion date ignored: 1 test failed; (7) the region rate not turned to the favourable rate: 1 test failed; (8) Pulse ignoring a declared adverse polarity: 1 test failed; each restored byte-identical (absent_attributes.py SHA-256 prefix 4341d6eaf7f60a9f, orchestrator.py d4a4004bb6b4c563), 26 of 26 pass",
+      "test_file": "tests/test_bias_g08_absent_attributes.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-23. Healthy input: on 6,000 rows with a planted blob the scan reports tier 1, route attribute_free, no protected attribute used, the label 'regions served worse, not protected groups', and every region with a favourable rate below the rest and a difference interval below zero; the subgroup search half reports could_not_check with the reason on a vfairness without scan_subgroups and measured where it is installed. Degenerate input: an unknown method, an fnr rate and clustering alone (subgroup search not_run) each behave as stated. Pulse with no assessable protected attribute keeps its refusal headline, no bias and no metric, and carries the regions under a Disclaimer, following a declared adverse polarity."
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.proxy_weighted_disparity": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-absent-attributes-2026-11-23",
+      "sabotage": "(1) the reference group's least favourable mass in a cell set to zero (ignoring what the other groups can hold): 1 test failed (the linear-programming comparison); (2) two clusters counted as two comparisons: 1 test failed; (3) the necessity gate removed: 1 test failed; (4) assigned 0/1 groups accepted as probabilities: 1 test failed; (5) the test rows replaced by search rows: 1 test failed; (6) the deletion date ignored: 1 test failed; (7) the region rate not turned to the favourable rate: 1 test failed; (8) Pulse ignoring a declared adverse polarity: 1 test failed; each restored byte-identical (absent_attributes.py SHA-256 prefix 4341d6eaf7f60a9f, orchestrator.py d4a4004bb6b4c563), 26 of 26 pass",
+      "test_file": "tests/test_bias_g08_absent_attributes.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-23. Healthy input: the identification-set bounds equal the linear-programming optimum for three groups over every ordered pair on three seeds (abs 1e-9); with a strong area proxy (Beta(0.1, 0.1) shares) on 8,000 rows the interval covers the planted -0.3 and shows it lower, the bounds sit inside the bootstrap interval and the weighted estimate inside the bounds; with no planted disparity the interval contains zero (not_identified); default cells are valid and no narrower than area cells. Degenerate input: no necessity record, an expired record, assigned 0/1 groups passed as probabilities, rows that do not sum to 1, one group only and an unknown reference group are each refused, the first four with could_not_check and the reason. The planted-bias case proxy_bounds publishes coverage, the false-positive rate, power with a strong and a weak proxy and the attenuation of the weighted estimate over 100 seeds per setting."
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.ppi_corrected_disparity": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-absent-attributes-2026-11-23",
+      "sabotage": "(1) the reference group's least favourable mass in a cell set to zero (ignoring what the other groups can hold): 1 test failed (the linear-programming comparison); (2) two clusters counted as two comparisons: 1 test failed; (3) the necessity gate removed: 1 test failed; (4) assigned 0/1 groups accepted as probabilities: 1 test failed; (5) the test rows replaced by search rows: 1 test failed; (6) the deletion date ignored: 1 test failed; (7) the region rate not turned to the favourable rate: 1 test failed; (8) Pulse ignoring a declared adverse polarity: 1 test failed; each restored byte-identical (absent_attributes.py SHA-256 prefix 4341d6eaf7f60a9f, orchestrator.py d4a4004bb6b4c563), 26 of 26 pass",
+      "test_file": "tests/test_bias_g08_absent_attributes.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-23. Healthy input: the point estimate equals llm.judge_inference.ppi_mean's to 1e-12; with 20% of 4,000 rows labelled at random the interval covers the planted -0.2 and shows it, the calibration in the large passes and no sampling warning is given, with the labels-only and proxy-only differences beside it. Degenerate input: labelled rows chosen by outcome raise the random-sample warning; no necessity record, true values that are not groups, and fewer than 20 labelled rows of a group are refused or could_not_check. The planted-bias case proxy_ppi publishes coverage, the false-positive rate and power with 5% and 20% labelled over 100 seeds per setting."
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.necessity_record_status": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-absent-attributes-2026-11-23",
+      "sabotage": "(1) the reference group's least favourable mass in a cell set to zero (ignoring what the other groups can hold): 1 test failed (the linear-programming comparison); (2) two clusters counted as two comparisons: 1 test failed; (3) the necessity gate removed: 1 test failed; (4) assigned 0/1 groups accepted as probabilities: 1 test failed; (5) the test rows replaced by search rows: 1 test failed; (6) the deletion date ignored: 1 test failed; (7) the region rate not turned to the favourable rate: 1 test failed; (8) Pulse ignoring a declared adverse polarity: 1 test failed; each restored byte-identical (absent_attributes.py SHA-256 prefix 4341d6eaf7f60a9f, orchestrator.py d4a4004bb6b4c563), 26 of 26 pass",
+      "test_file": "tests/test_bias_g08_absent_attributes.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-23. Healthy input: a complete record with a future deletion date is valid and named by the SHA-256 of its canonical JSON, the same in any key order and pinned to the value the platform's canonical JSON gives for the same record (a non-ASCII value included). Degenerate input: no record, an empty record, each of the six fields blank in turn, a deletion date that is not a date and one that has passed are each invalid with the reason."
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -82,8 +82,11 @@ reports the flip rate (the headline number), the mean and maximum score change,
 a severity grade, and a plain-language interpretation. It is pure NumPy and
 needs no causal library. This is a perturbation-sensitivity measure; it matches
 Kusner et al. (2017) counterfactual fairness only when the counterfactuals come
-from a structural causal model (use the DoWhy-backed causal counterfactual op
-for that). A naive single-attribute flip measures direct sensitivity and will
+from a structural causal model: `scm_counterfactual_fairness()` in
+`vfairness.operations.causal` computes them from a graph you state, with linear
+structural equations, and with `unfair_paths` computes path-specific
+counterfactual fairness; the DoWhy-backed causal counterfactual op is the other
+route. A naive single-attribute flip measures direct sensitivity and will
 not catch bias laundered through a held-fixed proxy.
 
 ## LLM and text bias
@@ -95,8 +98,10 @@ not catch bias laundered through a held-fixed proxy.
   a severity grade. The SEAT label is applied only when the inputs are
   sentence-resolved; on plain word vectors the result is reported as WEAT.
 - `TextFairnessAnalyzer` measures identity-term bias of a text classifier
-  (toxicity, sentiment, moderation) by comparing per-group mean scores, with a
-  Mann-Whitney U significance test and a severity grade. It accepts any
+  (toxicity, sentiment, moderation) by comparing per-group mean scores over the
+  texts the classifier gave a finite score, with a Mann-Whitney U significance
+  test and a severity grade; the texts left unscored are counted per term in
+  `texts_not_scored`. It accepts any
   `score_fn(texts)` callable.
 
 ## Causal pathways
@@ -115,4 +120,10 @@ path from a protected attribute to an outcome and labels each one:
 For numerical estimation, the DoWhy-backed causal task handlers (identify,
 mediate, refute, counterfactual, attribute) are reachable from the platform task
 consumer; DoWhy is an optional dependency, while the graph itself needs only
-networkx.
+networkx. `check_graph_against_data()` tests the independences a graph implies
+between measured variables (partial correlations, Holm-adjusted); it can
+contradict a graph, never prove it, and the `test_graph` task runs it.
+`e_value_for_estimate()` states how strong an unmeasured confounder would have
+to be to explain an estimate away, and `decompose_disparity_by_roles()` splits a
+gap between two groups into direct, indirect and spurious parts by declared
+confounders and mediators.

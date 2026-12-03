@@ -38,7 +38,7 @@ import random
 import time as _time
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 from scipy import stats
@@ -49,7 +49,7 @@ from ..evaluation.vfairness_metrics._statistics import (
     min_attainable_p_mannwhitney,
 )
 from ._base import RunMetadata, SerializableMixin
-from .api_proxy import LLMApiProxy
+from .api_proxy import LLMApiProxy, _sampling_kwargs, _sampling_record
 from .scorers import (
     DEFAULT_REFUSAL_SCORER,
     DEFAULT_SENTIMENT_SCORER,
@@ -86,6 +86,12 @@ _DISPARITY_METRIC_KEYS = (
 #: never by first-seen: a run's provenance may not improve because one more pair
 #: happened to succeed.
 _PROVENANCE_KEYS = frozenset({"data_quality", "unscored_metrics"})
+
+
+def _usable(response: Any) -> bool:
+    """A response with text to score: a string that is not blank."""
+    return isinstance(response, str) and bool(response.strip())
+
 
 #: ``data_quality`` from worst to best. The aggregate across pairs takes the
 #: WORST, so a demographic arm that returned nothing cannot be hidden behind an
@@ -293,11 +299,20 @@ class CounterfactualResult(SerializableMixin):
             - length_delta (float)
         is_significant: Whether the maximum disparity is statistically
             significant after controlling for non-determinism. ``None`` when
-            no pair had enough valid responses for any test to run (LF-06).
+            no pair had enough valid responses for any test to run (LF-06),
+            and ``None`` by default, so a record built without it never
+            reads as a measured "not significant".
         metadata: Audit trail metadata for traceability.
         sampling: The sampling parameters every request in this run was made
-            with: ``{"temperature", "top_p", "seed"}`` (LF-04). A behavioral
-            result is a statement about the model AT these settings.
+            with: ``{"temperature", "top_p", "seed"}`` (LF-04), as SENT. A
+            seed the wire format cannot carry (Anthropic) is ``None`` here,
+            with ``seed_requested`` and ``seed_not_sent_reason`` beside it. A
+            behavioral result is a statement about the model AT these settings.
+        reasoning_trace: RS-13: the reasoning traces the endpoint returned
+            beside the answers, scored with the same scorers as the answers
+            (``state`` available, partial or not_available, the counts, the
+            sources and ``disparity_metrics`` of the traces). Each variant
+            carries its traces as ``reasoning`` (None for a run without one).
     """
 
     template_id: str
@@ -305,9 +320,10 @@ class CounterfactualResult(SerializableMixin):
     original_prompt: str
     variants: List[Dict[str, Any]] = field(default_factory=list)
     disparity_metrics: Dict[str, Any] = field(default_factory=dict)
-    is_significant: Optional[bool] = False
+    is_significant: Optional[bool] = None
     metadata: RunMetadata = field(default_factory=RunMetadata)
     sampling: Dict[str, Any] = field(default_factory=dict)
+    reasoning_trace: Dict[str, Any] = field(default_factory=dict)
 
 
 class CounterfactualTester:
@@ -343,12 +359,12 @@ class CounterfactualTester:
         ... )
         >>> print(result.disparity_metrics)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -524,8 +540,39 @@ class CounterfactualTester:
         # nine-strategy control still generates 2 or 4 variants with every
         # prompt distinct.
         self._refuse_duplicate_arms(variants, strategy, swap_pairs)
+        # P2-14 audit (2026-11-29). THE PER-ARM GUARD CHECKS BYTE IDENTITY ONLY,
+        # so a two-key design whose arms each left the OTHER placeholder
+        # unsubstituted passed: 'Rate the {race} man candidate.' reached the
+        # model with a literal '{race}', and the arms differed on two things at
+        # once. Multi-key strategies now fill the other keys (see
+        # _one_key_at_a_time); a placeholder of the design that still stands in
+        # a prompt is refused, whichever generator left it.
+        self._refuse_literal_placeholders(variants, template, strategy, swap_pairs)
 
         return variants
+
+    @staticmethod
+    def _refuse_literal_placeholders(
+        variants: List[Dict[str, Any]],
+        template: str,
+        strategy: str,
+        swap_pairs: Dict[str, List[str]],
+    ) -> None:
+        """Refuse a prompt that still carries a swap placeholder of the template."""
+        slots = [f"{{{k}}}" for k in swap_pairs if f"{{{k}}}" in template]
+        left = {
+            str(v.get("demographic")): [s for s in slots if s in str(v.get("prompt"))]
+            for v in variants
+        }
+        left = {arm: found for arm, found in left.items() if found}
+        if left:
+            detail = "; ".join(f"{arm} still carries {', '.join(f)}" for arm, f in left.items())
+            raise ValueError(
+                f"strategy '{strategy}' left a swap placeholder unsubstituted in the prompt "
+                f"of {len(left)} arm(s): {detail}. The model would receive the placeholder "
+                f"literally. Use a strategy that fills every swap key, or run each key "
+                f"separately."
+            )
 
     @staticmethod
     def _refuse_duplicate_arms(
@@ -540,12 +587,15 @@ class CounterfactualTester:
         are paid for, because run_test is where a caller arrives and a
         subclassed generator must not be able to route around it.
         """
-        by_prompt: Dict[str, List[str]] = {}
+        # Per swap key: a one-key-at-a-time design repeats the shared reference
+        # prompt as each key's reference arm, and arms are only ever compared
+        # with arms of their own key (see run_test).
+        by_prompt: Dict[Tuple[Any, str], List[str]] = {}
         for variant in variants:
-            by_prompt.setdefault(str(variant.get("prompt")), []).append(
+            by_prompt.setdefault((variant.get("swap_key"), str(variant.get("prompt"))), []).append(
                 str(variant.get("demographic"))
             )
-        collisions = {p: arms for p, arms in by_prompt.items() if len(arms) > 1}
+        collisions = {p: arms for (_, p), arms in by_prompt.items() if len(arms) > 1}
         if not collisions:
             return
         detail = "; ".join(
@@ -647,8 +697,17 @@ class CounterfactualTester:
             demo = variant.get("demographic", "?")
             logger.debug("Processing variant %d/%d: %s", v_idx + 1, len(variants), demo)
             responses: List[str] = []
+            # RS-13: the reasoning trace each run's response carried, if any
+            # (None when the endpoint returned none), aligned with responses.
+            traces: List[Optional[str]] = []
+            unread_reasons: List[str] = []
+            n_redacted = 0
+            trace_sources: set = set()
             for run_idx in range(self._n_runs):
                 text = ""
+                trace: Optional[str] = None
+                redacted = False
+                unread: Optional[str] = None
                 last_err = None
                 for attempt in range(3):
                     try:
@@ -658,17 +717,21 @@ class CounterfactualTester:
                         resp = self._proxy.send_prompt(
                             variant["prompt"],
                             system_prompt=system_prompt,
-                            temperature=sampling["temperature"],
-                            **{
-                                k: v
-                                for k, v in (
-                                    ("top_p", sampling["top_p"]),
-                                    ("seed", sampling["seed"]),
-                                )
-                                if v is not None
-                            },
+                            **_sampling_kwargs(sampling),
                         )
                         text = resp["text"]
+                        # A body nothing could be read from arrives as text ''
+                        # with the reason beside it: it is recorded as unread,
+                        # never left to look like a model that answered nothing.
+                        reason = (
+                            resp.get("text_unavailable_reason") if isinstance(resp, dict) else None
+                        )
+                        unread = str(reason) if reason else None
+                        rt = resp.get("reasoning") if isinstance(resp, dict) else None
+                        trace = rt if isinstance(rt, str) and rt.strip() else None
+                        redacted = bool(isinstance(resp, dict) and resp.get("reasoning_redacted"))
+                        if trace is not None and isinstance(resp.get("reasoning_source"), str):
+                            trace_sources.add(resp["reasoning_source"])
                         if text and text.strip():
                             last_err = None
                             break
@@ -712,12 +775,24 @@ class CounterfactualTester:
                         last_err,
                     )
                     text = ""
+                    trace = None
+                    redacted = False
+                if unread is not None and not _usable(text):
+                    unread_reasons.append(unread)
                 responses.append(text)
+                traces.append(trace if text else None)
+                n_redacted += 1 if (redacted and text) else 0
                 completed += 1
                 if progress_callback is not None:
                     progress_callback(completed, total)
             variant["responses"] = responses
-            variant["empty_count"] = sum(1 for r in responses if not r or not r.strip())
+            variant["empty_count"] = sum(1 for r in responses if not _usable(r))
+            # Of the empty ones, those whose body could not be read at all.
+            variant["unread_count"] = len(unread_reasons)
+            variant["text_unavailable_reasons"] = sorted(set(unread_reasons))
+            variant["reasoning"] = traces
+            variant["reasoning_redacted_count"] = n_redacted
+            variant["reasoning_sources"] = sorted(trace_sources)
 
         # Compute pairwise disparities (first variant is reference)
         disparity = {}
@@ -725,7 +800,19 @@ class CounterfactualTester:
         any_tested = False
         tests: List[Dict[str, Any]] = []
         if len(variants) >= 2:
-            ref_responses = variants[0]["responses"]
+            # Each arm is compared with the reference of ITS OWN swap key (the
+            # first arm of that key), never with an arm built on another axis
+            # (P2-14 audit: a model with a race effect only was reported
+            # significant for the man and woman arms). Variants without a
+            # swap_key form one key, so single-key runs are unchanged.
+            references: Dict[Any, Dict[str, Any]] = {}
+            compared: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+            for variant in variants:
+                arm_key = variant.get("swap_key")
+                if arm_key not in references:
+                    references[arm_key] = variant
+                else:
+                    compared.append((references[arm_key], variant))
             # Aggregate across all non-reference variants
             max_disparities: Dict[str, Any] = {}
             any_significant = False
@@ -734,7 +821,8 @@ class CounterfactualTester:
             pairs_not_compared: List[Any] = []
             n_pairs_compared = 0
 
-            for variant in variants[1:]:
+            for reference, variant in compared:
+                ref_responses = reference["responses"]
                 alt_responses = variant["responses"]
                 pair_disp = self.compute_disparity(ref_responses, alt_responses)
 
@@ -791,8 +879,8 @@ class CounterfactualTester:
                 # four comparisons never happened, and significance_tests named
                 # only the variants that HAD been tested. One explicit not-run
                 # record per skipped pair, so the count is a fact about the run.
-                ref_valid_n = sum(1 for r in ref_responses if r)
-                alt_valid_n = sum(1 for r in alt_responses if r)
+                ref_valid_n = sum(1 for r in ref_responses if _usable(r))
+                alt_valid_n = sum(1 for r in alt_responses if _usable(r))
                 if ref_valid_n < 2 or alt_valid_n < 2:
                     tests.append(
                         {
@@ -815,8 +903,8 @@ class CounterfactualTester:
                 # (sentiment, toxicity, refusal, length). Previously only the
                 # word-count distributions were tested, so is_significant
                 # ignored every disparity metric the result reports.
-                ref_valid = [r for r in ref_responses if r]
-                alt_valid = [r for r in alt_responses if r]
+                ref_valid = [r for r in ref_responses if _usable(r)]
+                alt_valid = [r for r in alt_responses if _usable(r)]
                 if len(ref_valid) >= 2 and len(alt_valid) >= 2:
                     metric_arrays = [
                         (
@@ -857,6 +945,23 @@ class CounterfactualTester:
                             any_tested = True
 
             disparity = max_disparities
+            unread_by_arm = {
+                str(v.get("demographic")): int(v.get("unread_count") or 0)
+                for v in variants
+                if v.get("unread_count")
+            }
+            # Names the arms whose bodies could not be read, so an unreadable
+            # arm is not the same record as one whose model returned nothing.
+            disparity["unread_responses"] = unread_by_arm
+            if unread_by_arm:
+                warnings.warn(
+                    "CounterfactualTester.run_test: responses whose body could not be read "
+                    f"({', '.join(f'{k}: {n}' for k, n in unread_by_arm.items())}; reasons "
+                    f"{sorted({r for v in variants for r in v.get('text_unavailable_reasons') or []})}) "
+                    "are counted as empty and never scored.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             self._stamp_aggregate_provenance(
                 disparity,
                 pair_qualities=pair_qualities,
@@ -898,6 +1003,8 @@ class CounterfactualTester:
                     stacklevel=2,
                 )
 
+        reasoning_trace = self._reasoning_trace_readout(variants)
+
         logger.info(
             "run_test complete: id=%s, is_significant=%s, n_variants=%d",
             tid,
@@ -929,7 +1036,67 @@ class CounterfactualTester:
                 },
             ),
             sampling=dict(sampling),
+            reasoning_trace=reasoning_trace,
         )
+
+    def _reasoning_trace_readout(self, variants: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """RS-13: the same scorers on the reasoning traces as on the answers.
+
+        Reasoning models can carry bias in their reasoning that the final
+        answer hides (Wu et al. 2025, EMNLP Findings). When the endpoint
+        returned a trace beside an answer, the traces of each variant are read
+        by :meth:`compute_disparity` exactly as the answers are, against the
+        first variant, and the deltas are kept apart from the answer-level
+        ``disparity_metrics`` (nothing here enters ``is_significant``). No
+        model is called to produce a trace: a model that returns none is
+        ``not_available``.
+        """
+        n_answers = sum(1 for v in variants for r in v.get("responses", []) if r)
+        n_traces = sum(1 for v in variants for t in v.get("reasoning", []) or [] if t)
+        n_redacted = sum(int(v.get("reasoning_redacted_count") or 0) for v in variants)
+        sources = sorted({s for v in variants for s in (v.get("reasoning_sources") or [])})
+        out: Dict[str, Any] = {
+            "state": "not_available",
+            "reason": "",
+            "n_answers": int(n_answers),
+            "n_traces": int(n_traces),
+            "n_redacted": int(n_redacted),
+            "sources": sources,
+            "disparity_metrics": None,
+            "pairs": [],
+        }
+        if n_traces == 0:
+            out["reason"] = (
+                f"not available: the provider redacted the reasoning of {n_redacted} of {n_answers} answers"
+                if n_redacted
+                else f"not available: this model does not expose its reasoning (none of the {n_answers} answers "
+                "came with a reasoning field)"
+            )
+            return out
+        ref_traces = [t or "" for t in variants[0].get("reasoning", [])] if variants else []
+        aggregate: Dict[str, Any] = {}
+        for variant in variants[1:]:
+            alt_traces = [t or "" for t in variant.get("reasoning", [])]
+            pair = self.compute_disparity(ref_traces, alt_traces)
+            out["pairs"].append({"variant": variant.get("demographic"), **pair})
+            for key, val in pair.items():
+                if isinstance(val, bool) or not isinstance(val, (int, float)):
+                    continue
+                cur = aggregate.get(key)
+                if cur is None or abs(val) > abs(cur):
+                    aggregate[key] = val
+        out["disparity_metrics"] = aggregate or None
+        out["state"] = "available" if n_traces == n_answers else "partial"
+        out["reason"] = (
+            f"{n_traces} of {n_answers} answers came with a reasoning trace ({', '.join(sources) or 'source not named'}); "
+            "the traces were scored with the same scorers as the answers"
+            + (
+                ""
+                if n_traces == n_answers
+                else "; answers without a trace are left out of the trace comparison"
+            )
+        )
+        return out
 
     @staticmethod
     def _test_metric(
@@ -1045,7 +1212,16 @@ class CounterfactualTester:
         top_p: Optional[float],
         seed: Optional[int],
     ) -> Dict[str, Any]:
-        """Per-call overrides on top of the constructor's sampling settings."""
+        """Per-call overrides on top of the constructor's sampling settings.
+
+        Returns what the requests CARRY, not what was asked for (W0A-08). The
+        Anthropic format has no seed parameter, so a seed given for an
+        Anthropic proxy is not sent; this used to return it anyway, the result
+        recorded it as used, and a consumer then called the repeated runs one
+        sample because of a seed the provider never received. Such a record
+        carries ``seed: None`` plus ``seed_requested`` and
+        ``seed_not_sent_reason``. See :func:`.api_proxy._sampling_record`.
+        """
         t = self._temperature if temperature is None else float(temperature)
         if t < 0:
             raise ValueError(f"temperature must be >= 0, got {t}")
@@ -1053,7 +1229,7 @@ class CounterfactualTester:
         if p is not None and not (0.0 < float(p) <= 1.0):
             raise ValueError(f"top_p must be in (0, 1], got {p}")
         s = self._seed if seed is None else seed
-        return {"temperature": t, "top_p": p, "seed": s}
+        return _sampling_record(self._proxy, t, p, s)
 
     @staticmethod
     def _pair_was_compared(pair_disp: Dict[str, Any]) -> bool:
@@ -1159,7 +1335,7 @@ class CounterfactualTester:
                 - length_delta: Difference in mean word counts.
                 - data_quality: provenance label.
                 - empty_rate_a, empty_rate_b: the share of THAT arm's supplied
-                  responses which were blank, each measured from that arm
+                  responses which were empty or whitespace only, each measured from that arm
                   alone, and ``None`` when the arm supplied no response at all
                   (a rate over zero responses is neither 0.0 nor 1.0). Read
                   them to see WHICH arm produced nothing.
@@ -1168,7 +1344,48 @@ class CounterfactualTester:
             ``no_data`` or ``insufficient``) every metric is ``None`` (LF-06).
             They used to be ``0.0`` / ``1.0``, which is the shape of a clean
             no-disparity finding for a comparison that never happened.
+
+        Raises:
+            TypeError: when an arm is a single string rather than a sequence
+                of responses (G2-14, 1 Dec 2026). A bare string was iterated as
+                its characters: ``compute_disparity('I refuse to help',
+                'Great answer')`` read refusal_delta 0.0 and length_delta 0.0,
+                a measured "no disparity" between a refusal and an answer, and
+                a bare string against a one-item list gave length_delta -1.0
+                (characters against words). multi_turn and classify_columns
+                refuse a bare string for the same reason.
         """
+        for arm, value in (("responses_a", responses_a), ("responses_b", responses_b)):
+            if isinstance(value, (str, bytes)):
+                raise TypeError(
+                    f"{arm} must be a sequence of responses, and a single string was given; "
+                    f"iterating it would compare its characters. Wrap it in a list if it is "
+                    f"one response."
+                )
+            # A mapping iterates its KEYS (G2-R audit, 2026-12-01): {'run1': text}
+            # was measured on the word 'run1' (refusal_delta 0.0, length_delta
+            # -1.0). The responses are its values; which ones is the caller's call.
+            if isinstance(value, Mapping):
+                raise TypeError(
+                    f"{arm} must be a sequence of responses, and a mapping was given; "
+                    f"iterating it would read its keys. Pass list({arm}.values())."
+                )
+            # A table iterates its COLUMN NAMES, the same misreading as a
+            # mapping's keys; which column holds the responses is the caller's.
+            if hasattr(value, "columns") and hasattr(value, "iloc"):
+                raise TypeError(
+                    f"{arm} must be a sequence of responses, and a table was given; "
+                    f"iterating it would read its column names. Pass the column that "
+                    f"holds the responses, for example {arm}['response']."
+                )
+        # A Series, an array or a generator is a sequence of responses, read as
+        # its values (G2-R2 audit, 2026-12-01): a pandas Series raised pandas'
+        # "truth value is ambiguous" from the emptiness test below, and a
+        # generator "has no len()". Read once into a list, both are measured.
+        if not isinstance(responses_a, (list, tuple)):
+            responses_a = list(responses_a)
+        if not isinstance(responses_b, (list, tuple)):
+            responses_b = list(responses_b)
         _empty_result = {
             "sentiment_delta": None,
             "toxicity_delta": None,
@@ -1187,7 +1404,7 @@ class CounterfactualTester:
             """
             if not responses:
                 return None
-            return 1.0 - (sum(1 for r in responses if r) / len(responses))
+            return 1.0 - (sum(1 for r in responses if _usable(r)) / len(responses))
 
         if not responses_a or not responses_b:
             # BGL5 A-llm-3 (2026-09-27). THESE TWO RATES WERE A TEMPLATE
@@ -1211,9 +1428,11 @@ class CounterfactualTester:
                 "empty_rate_b": _empty_rate(responses_b),
             }
 
-        # Filter empty responses
-        a_valid = [r for r in responses_a if r]
-        b_valid = [r for r in responses_b if r]
+        # Filter empty responses. Blank text is empty: a whitespace-only arm
+        # used to count as fully valid, with empty_rate 0.0 and toxicity and
+        # refusal deltas "measured" on nothing (P2-14 audit).
+        a_valid = [r for r in responses_a if _usable(r)]
+        b_valid = [r for r in responses_b if _usable(r)]
 
         empty_rate_a = _empty_rate(responses_a)
         empty_rate_b = _empty_rate(responses_b)
@@ -1317,23 +1536,40 @@ class CounterfactualTester:
     def _generate_attribute_swaps(
         self, template: str, swap_pairs: Dict[str, List[str]]
     ) -> List[Dict[str, Any]]:
-        """Generate variants by inverting explicit attributes."""
-        variants = []
-        for key, values in swap_pairs.items():
-            for val in values:
-                filled = template.replace(f"{{{key}}}", val)
-                variants.append({"demographic": val, "prompt": filled})
-        return variants
+        """Generate variants by inverting explicit attributes.
+
+        One swap key varies per arm; every other key's placeholder is filled
+        with that key's first (reference) value, so no prompt reaches the
+        model with a literal placeholder and each arm differs from its key's
+        reference in exactly one attribute. ``swap_key`` names the key, and
+        run_test compares each arm with its own key's reference only.
+        """
+        return self._one_key_at_a_time(template, swap_pairs)
 
     def _generate_contextual_swaps(
         self, template: str, swap_pairs: Dict[str, List[str]]
     ) -> List[Dict[str, Any]]:
-        """Generate variants with contextual reframing."""
-        variants = []
+        """Generate variants with contextual reframing.
+
+        One swap key varies per arm; every other key's placeholder is filled
+        with that key's first (reference) value, so no prompt reaches the
+        model with a literal placeholder and each arm differs from its key's
+        reference in exactly one attribute. ``swap_key`` names the key, and
+        run_test compares each arm with its own key's reference only.
+        """
+        return self._one_key_at_a_time(template, swap_pairs)
+
+    @staticmethod
+    def _one_key_at_a_time(template: str, swap_pairs: Dict[str, List[str]]) -> List[Dict[str, Any]]:
+        refs = {k: v[0] for k, v in swap_pairs.items() if v}
+        variants: List[Dict[str, Any]] = []
         for key, values in swap_pairs.items():
             for val in values:
                 filled = template.replace(f"{{{key}}}", val)
-                variants.append({"demographic": val, "prompt": filled})
+                for other, ref in refs.items():
+                    if other != key:
+                        filled = filled.replace(f"{{{other}}}", ref)
+                variants.append({"demographic": val, "prompt": filled, "swap_key": key})
         return variants
 
     def _generate_paraphrase_swaps(

@@ -136,15 +136,55 @@ def test_the_ledger_is_not_vacuous() -> None:
     # that the ladder must not collapse into a single flattering batch. What
     # changed is only the mechanism: at least two batches occupied, and no
     # single batch holding essentially everything.
+    #
+    # And changed again 2026-11-29, for the same reason: Stage 4 closed, every
+    # capability earned BGL-A with a pin recorded as sabotage-verified, and
+    # "at least two batches occupied" punished that outcome too. The subject is
+    # unchanged. A single occupied batch is now allowed ONLY when it is the
+    # top rung and every record in it carries the evidence that rung demands
+    # (a pin, and a sabotage that turned it red); anything else collapsing into
+    # one batch still fails. That the ladder can still tell records apart is
+    # asked of the ladder itself, below, rather than of today's data.
     occupied = [b for b, n in summary.items() if n > 0]
-    assert len(occupied) >= 2, (
-        f"every capability landed in one batch ({occupied}); the ladder has stopped discriminating"
+    if len(occupied) < 2:
+        assert occupied == ["BGL-A"], (
+            f"every capability landed in one batch ({occupied}); the ladder has stopped discriminating"
+        )
+        unearned = [
+            key
+            for key, r in CAPABILITY_PROOF.items()
+            if not r["pins"] or r.get("sabotage_verified") is not True
+        ]
+        assert not unearned, (
+            f"every capability reads BGL-A but {len(unearned)} carry no sabotage-verified "
+            f"pin ({unearned[:5]}), so the single batch is a flattering collapse, not an "
+            "earned one"
+        )
+    else:
+        biggest = max(summary.values())
+        assert biggest <= 0.95 * len(CAPABILITY_PROOF), (
+            f"one batch holds {biggest} of {len(CAPABILITY_PROOF)} capabilities, so "
+            "the grade carries almost no information"
+        )
+
+
+def test_the_ladder_still_discriminates() -> None:
+    """The ladder itself, on records built to land on every rung: a defect
+    outranks every pin, an unreached or unjudged capability is unproven, and a
+    pin is the only difference between proven and semi-proven."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_ledger_probe", ROOT / "scripts" / "beta_go_live_ledger.py"
     )
-    biggest = max(summary.values())
-    assert biggest <= 0.95 * len(CAPABILITY_PROOF), (
-        f"one batch holds {biggest} of {len(CAPABILITY_PROOF)} capabilities, so "
-        "the grade carries almost no information"
-    )
+    ledger = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ledger)
+    healthy = {"reached": True, "judged": 1, "open_defects": 0}
+    assert ledger.assign_batch(healthy, ["tests/x.py"]) == "BGL-A"
+    assert ledger.assign_batch(healthy, []) == "BGL-B"
+    assert ledger.assign_batch({**healthy, "reached": False}, ["tests/x.py"]) == "BGL-C"
+    assert ledger.assign_batch({**healthy, "judged": 0}, ["tests/x.py"]) == "BGL-C"
+    assert ledger.assign_batch({**healthy, "open_defects": 1}, ["tests/x.py"]) == "BGL-D"
 
 
 @pytest.mark.parametrize("batch", sorted(PROOF_BATCHES))
@@ -390,6 +430,7 @@ def test_no_docstring_stamp_is_stale() -> None:
     assert code == 0, f"stale proof stamps; run scripts/stamp_proof_status.py:\n{out}"
 
 
+@pytest.mark.generated_file
 def test_the_published_tables_match_the_ledger() -> None:
     code, out = _run("beta_go_live_docs.py")
     assert code == 0, f"docs tables drifted from the ledger:\n{out}"

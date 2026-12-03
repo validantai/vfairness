@@ -360,15 +360,18 @@ class TestHealthyRowsAreUnchanged:
         assert "PASS" in _drawn(svg)
         assert ">FAIR<" in svg
 
-    def test_an_unmeasurable_ranking_value_still_fails_closed(self):
-        """A NaN VALUE was reported, and this page has always failed closed on
-        it. It is not the same as no value at all."""
+    def test_an_unmeasurable_ranking_value_is_not_assessed(self):
+        """A NaN VALUE is NOT ASSESSED, never FAIL: the owner's decision of
+        2026-11-29 (fix wave P2-03, pinned in test_adapters_ranking_verdicts).
+        This page used to fail closed on it, which badged FAIL a metric the
+        producer could not compute for one group."""
         svg = ranking_fairness_to_svg(
             [{"metric_name": "exposure_parity", "value": float("nan"), "threshold": 0.1}], GROUPS
         )
 
-        assert ">UNFAIR<" in svg
-        assert "0/1" in svg
+        assert ">UNFAIR<" not in svg
+        assert ">NOT ASSESSED<" in svg
+        assert "0/1" not in svg
 
     def test_a_measured_ranking_zero_is_still_a_measurement(self):
         """Absent and zero are different: an exact 0.0 is a real reading."""

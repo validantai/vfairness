@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for batch P2-11 (threshold analysis and fairness-aware training). The second examiner overturned 11 grades. Nine DEFECT OPEN units were reproduced on harden/p2-wave1, fixed, their callers traced, pinned with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte). The shared causes were fixed once: ThresholdAnalyzer.__init__ reads its labels (reject_swapped_labels_and_scores, then read_binary), one tolerance-vacuity helper covers the analyzer's three sweep entry points, one predicate (_region_not_a_search, keyed on score_resolution_sufficient as well as n_distinct_decisions) drives the report summary, the recommendations and the explainer, and the range registry carries every constraint name the two mitigation layers grade. The out-of-batch create_constraint defect (no vacuity check in the in-processing layer) is a row here. MethodComparison.to_dict (SEMI-PROVEN, confirmed) got the missing pins; TrainingRecommendation.to_dict is recorded PROVEN as the auditor showed. Residuals fixed without a grade change of their own (not rows): FairnessTrainingReport.summary counts the critical issues and action items it cuts at five, ThresholdResult.summary prints an undefined metric as NOT MEASURED instead of nan. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.in_processing.analyzer.FairnessTrainingAnalyzer.evaluate_baseline": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. predict_proba output scored accuracy 0.0 with accuracy_measured True and 1/2 labels against 0/1 predictions scored a measured accuracy, both silent (reproduced: (0.0, True) twice). For classification both y_pred and y must now read as 0/1 through read_binary, else ValueError naming the column and examples; absent rows are left to the existing unscorable-row path. The vacuous tolerance it forwarded is closed in the constraint layer (create_constraint row). Callers: full_analysis. Control: 0/1 predictions as int, float and bool measure accuracy equal to np.mean(pred == y).",
+      "sabotage": "(S8) new classification scale block -> `if False:`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestEvaluateBaselineScale\"` -> 4 failed, 1 passed ([probabilities], [two-valued scores], [yes/no], 1/2 labels: DID NOT RAISE); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.in_processing.analyzer.FairnessTrainingAnalyzer.generate_recommendation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. `constraint_satisfied is True` dropped a numpy.bool_(True) satisfying method: [A 0.9 np.bool_(True), B 0.7 True] recommended B 'best accuracy (0.700)' (reproduced). A local _flag_is_true (is_flag from _triage and bool) now reads the satisfied flag and the degenerate_constant_predictions flag; compare_methods' two reads of the forwarded degenerate flag use the same reader. None stays unknown, np.bool_(False) unset. The vacuous-tolerance HIGH recommendation is closed in the constraint layer. Control: [np.bool_(False), None, np.bool_(True)] picks the only satisfying method; a numpy degenerate flag is excluded with the warning.",
+      "sabotage": "(S9) back to `c.constraint_satisfied is True`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestGenerateRecommendationReadsNumpyFlags\"` -> 1 failed, 3 passed (test_the_better_satisfying_method_wins_whatever_its_flag_type[flag0]: 'B' == 'A'); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.in_processing.analyzer.MethodComparison.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (CONFIRMED SEMI-PROVEN), pinned. No live defect: to_dict keeps None and parameters whole. Only the constraint_satisfied half was held; test_method_comparison_to_dict_drops_nothing_and_substitutes_nothing now pins fairness_violation None (not 0.0), the parameters dict equal to what was passed (accuracy_measured, its reason, constraint_evaluated), and keys equal to the dataclass fields; control: a measured 0.0 and True stay.",
+      "sabotage": "(S11c) `self.fairness_violation or 0.0`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestSmallRenderers\"` -> 1 failed, 5 passed (assert 0.0 is None); (S11d) parameters -> {} -> 1 failed, 5 passed; restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.in_processing.analyzer.TrainingRecommendation.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED SEMI-PROVEN to PROVEN), recorded. The auditor showed the existing pin does fail when a None trade-off value is substituted with 0.0, the behaviour the grade is about; re-run here on harden/p2-wave1 with the same result. The plain string and list fields carry no third state. No code change.",
+      "sabotage": "expected_tradeoff None -> 0.0 inside to_dict: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_bgl_g10_inproc_analyzer.py` -> 1 failed, 15 passed (test_training_recommendation_carries_optional_tradeoffs_without_substituting_zero); restored byte-identical (cmp)",
+      "test_file": "tests/test_bgl_g10_inproc_analyzer.py",
+      "wave": "fix-1"
+    },
+    "vfairness.in_processing.analyzer.baseline_comparison_summary": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. _first_violation was taken on each dict independently, so a NaN first metric or a different key order compared two metrics and claimed 'reduced disparity' while both rose (reproduced: True, 'reduced disparity by 0.300' and 'by 0.050'); probabilities as y_pred_fair scored accuracy 0.0 measured (reproduced). New _paired_violation takes the first violation-type metric (baseline order) measured on BOTH sides, names it in a new 'violation_metric' key and in the verdict, and answers fairness_improved None with the reason when no metric is shared; _first_violation keeps its contract (now over _violation_values). New _label_scale_problem, decided once per model on the whole column and applied to the overall and per-group scoring: labels reading 0/1 need predictions reading 0/1, any other two-valued label column needs every prediction among those two values. Callers: in_processing.__init__ re-export; no other producer. Controls: the same metric on both sides gives gain 0.20 recomputed; text labels with text predictions are measured at np.mean(fair == labels).",
+      "sabotage": "(S10a) pairing back to the fair side's first metric (`if fair_values:` / `next(iter(fair_values.values()))`): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestBaselineComparisonComparesOneMetric\"` -> 3 failed, 1 passed (nan-first, key order, no common metric); (S10b) `if scale_problem:` -> `if False:`: -k TestBaselineComparisonScoresOnTheLabelScale -> 4 failed, 1 passed ([probabilities], [yes/no], [1/2 labels], [a third value]); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.in_processing.constraints.base.create_constraint": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "Out-of-batch defect named in the P2-11 audit (evaluate_baseline and generate_recommendation rows), fixed. The in-processing constraint layer had no vacuity check: FairnessTrainingAnalyzer(tolerance=2.0).evaluate_baseline on a disparity of 1.0 answered constraint_satisfied True (reproduced) and full_analysis recommended at HIGH. BaseFairnessConstraint.__init__, above the subclass selection, now refuses (ConfigurationError) a difference-bound tolerance that vacuous_bound_reason says no rate gap can exceed, keyed on a new ClassVar rate_gap_metric on the four rate-gap classes; BoundedGroupLossConstraint (ratio bound, its own _vacuous_relative_bound_reason) is untouched and still accepts 1.0. Callers traced: create_constraint, FairnessTrainingAnalyzer.__init__, sklearn_wrappers._create_constraint, reductions (three create_constraint calls) and every direct construction. tests/test_bgl_g10_constraints.py::test_control_a_real_tolerance_including_zero_is_accepted listed 1.0 and 10.0 as accepted and now lists 0.999 as the top.",
+      "sabotage": "(S6) `if bound_type == \"difference\" and metric is not None:` -> `if False:`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestEveryGradedConstraintIsInTheRangeRegistry or TestTheTrainingAnalyzerRefusesAVacuousTolerance\"` -> 5 failed, 3 passed (test_the_in_processing_layer, test_refused_at_construction[demographic_parity|equalized_odds|equal_opportunity|fpr_parity]); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalysisReport": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. summary() printed the NOT A SEARCH caveat only for n_distinct_decisions <= 1, so identical scores (two decisions, approve-all and reject-all, score_resolution_sufficient False) printed 'demographic_parity: [0.010, 0.990]' and 'Multiple constraints can be satisfied' with no caveat. Reproduced on harden/p2-wave1. One predicate, analyzer._region_not_a_search (n_distinct_decisions <= 1 OR score_resolution_sufficient is False), now drives the caveat on the region line, a recommendation line for low-resolution regions and the explainer; the verdict on those decisions is kept (the policy of _qualified_feasibility) and disclosed. Callers traced: summary(), _generate_recommendations, explainer._explain_threshold_analysis (the only readers of n_distinct_decisions). Pinned on all-0.5, all-0.37 and two-valued scores; control: continuous scores carry no caveat in summary, recommendations or explanation.",
+      "sabotage": "(S4) predicate back to `<= 1` only (`return False` for the resolution arm): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestASweepThatSeparatesNothingSaysSo\"` -> 4 failed, 1 passed ([all 0.5], [all 0.37], [two values]: assert 'NOT A SEARCH' in '  demographic_parity: [0.010, 0.990]'; explanation test); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.analyze_threshold": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. Two causes. (1) __init__ read no labels: `.astype(int)` truncated probability-valued y_true to all 0 and scored 1/2 labels with 1 as positive (reproduced: soft labels -> cm {'tp': 0, 'tn': 91, 'fp': 109, 'fn': 0}; 1/2 -> {'tp': 46, 'tn': 0, 'fp': 0, 'fn': 43}). __init__ now reuses reject_swapped_labels_and_scores (non-integral -> the swap refusal the optimisers give) and read_binary (anything not 0/1, including -1/1, text and an object None, -> InvalidDataError); this closes analyze_threshold, find_feasible_region, find_optimal_threshold and full_analysis at once. (2) analyze_threshold(5.0) approved nobody and reported demographic_parity violation 0.0 satisfied. A cut that approves every row or none now warns ('rejects every row' / 'approves every row') and withdraws the rate-gap verdicts (DP, EO, EOdds, FPP) to violation NaN / is_satisfied None; confusion matrix and performance metrics stay (true of the decision), predictive parity stays (at approve-all it is the measured base-rate gap). Callers: analyze_threshold_range and full_analysis go through analyze_threshold. Controls: 0/1 as int, float, bool and str give the same matrix; an interior threshold's DP gap equals the independently recomputed selection-rate gap. tests/test_threshold_analyzer.py::test_a_threshold_below_every_score_accepts_everyone asserted the old 0.0 and was updated to the new state.",
+      "sabotage": "(S1a) swap check -> `pass`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestTheAnalyzerReadsItsLabels\"` -> 2 failed, 5 passed (test_probability_valued_labels_are_refused_as_a_swap[0], [1]); (S1b) `if label_problem is not None` -> `if False` -> 3 failed, 4 passed ([1/2], [-1/1], [yes/no]); (S2) constant-decision branch -> `if False`: -k TestAConstantDecisionIsNotParity -> 3 failed, 2 passed ([5.0-rejects], [1.01-rejects], [-1.0-approves]); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.find_feasible_region": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. tolerance was handed to compute_constraint_violation with no vacuity check, so tolerance=1.0 on a disparity-1.0 fixture returned (0.01, 0.99) 'feasible', 100 of 100 (reproduced). analyzer._refuse_unusable_tolerance applies vacuous_bound_reason (THRESHOLD role), the rule ThresholdConstraint already uses, before the sweep; finiteness and sign stay with compute_constraint_violation. Soft labels closed by the shared __init__ fix. Callers: full_analysis (refuses before the threshold range is analysed). Pinned for DP, EOdds, EO, PP and FPP at 1.0, 2.0 and 100.0; control: 0.999 is searched and measured feasible.",
+      "sabotage": "(S3) `reason = None` in _refuse_unusable_tolerance: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestTheAnalyzerRefusesAVacuousTolerance\"` -> 15 failed, 1 passed (test_every_sweep_entry_point_refuses[1.0-demographic_parity] ... [100.0-false_positive_parity]); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.find_optimal_threshold": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. Same open door as find_feasible_region: tolerance 1.0 / 2.0 answered is_feasible True at 0.01 (reproduced). Refused by the same _refuse_unusable_tolerance after the grid floor; soft labels closed by the __init__ fix. Callers: full_analysis (three objectives per constraint). Control: at tolerance 0.05 the chosen threshold's selection-rate gap, recomputed from the scores, is within 0.05.",
+      "sabotage": "(S3) as find_feasible_region, same run: the find_optimal_threshold and full_analysis calls in test_every_sweep_entry_point_refuses go green under the sabotage and the parametrised cases fail (15 failed, 1 passed); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.get_explanation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. On identical scores the explanation said '3 constraint(s) are satisfiable within the threshold range' at INFO: explainer._explain_threshold_analysis read the region status and nothing else (reproduced). It now imports the analyzer's _region_not_a_search, adds a 'NOT A SEARCH for <constraints>' clause to the evaluation and summary and raises severity to the could-not-check floor (_UNKNOWN_SEV, medium). Control: continuous scores keep the old wording and no clause.",
+      "sabotage": "(S12) `if not_a_search:` -> `if False:` in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestASweepThatSeparatesNothingSaysSo\"` -> 1 failed, 4 passed (test_explanation_carries_the_caveat_and_is_not_info: 'NOT A SEARCH' not in summary); S4 also reddens it; restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. pop('b', []) returned [] for a not-assessed group, copy() and `|` returned a plain dict without not_assessable (after which .get('b', []) minted the fabrication), json.dumps dropped the group (reproduced). pop now raises the could-not-check KeyError exactly as indexing and get do; copy() and __or__ return a FeasibleThresholds carrying not_assessable and unmeasurable_thresholds (deep enough that mutating the copy leaves the original alone); to_dict() is the JSON form with feasible, not_assessable, unmeasurable_thresholds and all_groups_assessed. A bare json.dumps(ft) still encodes the mapping alone: the encoder writes a dict subclass from its items and the not-assessed groups are deliberately not items, so the documented serialised form is to_dict(). Callers: find_feasible_thresholds is the only producer; nothing in the package serialises it. Control: assessed and absent keys pop as a dict does.",
+      "sabotage": "(S7a) pop guard removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestFeasibleThresholdsDoors\"` -> 1 failed, 3 passed (test_pop_of_an_unassessed_group_raises_the_could_not_check); (S7b) copy -> `return dict(self)` -> 1 failed (test_copy_and_or_keep_not_assessable); (S7c) to_dict not_assessable -> {} -> 1 failed (test_the_json_form_carries_not_assessable); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.threshold_optimization.optimizer.ThresholdConstraint": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-11-2026-11-29",
+      "judgement": "P2-11 audit finding (OVERTURNED to DEFECT OPEN), fixed. The vacuity guard delegates to vacuous_bound_reason and the range registry had no entry for false_positive_parity, so GroupThresholdOptimizer(constraint='false_positive_parity', tolerance=2.0) fitted is_feasible True (reproduced). 'false_positive_parity' (and the in-processing 'fpr_parity' and 'tpr_parity') added to UNIT_INTERVAL_METRICS and LOWER_IS_BETTER_METRICS in _metric_direction and to precommit.RATE_DIFFERENCE_METRICS (the sibling table test_w3_gate_unusable_bounds holds equal). A test enumerates every FairnessConstraintType that compute_constraint_violation grades (calibration and custom are refused there and asserted to be the only two) and checks range, refusal at 1.0, acceptance at 0.999, ThresholdConstraint and GroupThresholdOptimizer. Callers: BaseThresholdOptimizer.__init__, from_string, create_threshold_optimizer.",
+      "sabotage": "(S5) 'false_positive_parity' removed from UNIT_INTERVAL_METRICS: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_11_threshold_training.py -k \"TestEveryGradedConstraintIsInTheRangeRegistry\"` -> 2 failed, 1 passed (test_the_threshold_layer: metric_value_range('false_positive_parity') is None; test_false_positive_parity_end_to_end: DID NOT RAISE); restored byte-identical (sha256)",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

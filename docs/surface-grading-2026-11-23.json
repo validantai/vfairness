@@ -1,0 +1,53 @@
+{
+  "_what_this_is": "First examination of the four public units added on 23 Nov 2026 for bias detection G-30: the individual-level readings moved out of Pulse into evaluation/vfairness_metrics/individual.py (knn_consistency, theil_decomposition, counterfactual_flip and similarity_columns). None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 4
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.individual.counterfactual_flip": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-individual-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a model deciding on the attribute alone flips every row (one call for the base scores, one for the swap); a model that ignores a two-level and a three-level attribute flips none, with three calls for the level scan; probability scores are read at 0.5 and flip some rows; raw scores report only the size of the change (mean absolute delta exactly 3.0 for a coefficient of 3). Pulse's flip pass now calls it and gives a byte-identical block on eight model shapes. Degenerate input: no attribute the model takes is not applicable with the reason; eight levels exceed the cap of six and are skipped with no model call; a level scan on raw scores is skipped rather than given an assumed threshold.",
+      "sabotage": "(1) the swapped frame scored as the base: 2 tests failed; (2) the level cap ignored: 1 test failed; (3) raw scores read at the threshold: 1 test failed; each restored byte-identical (SHA-256 prefix individual 6cb3d39af0b4e131), 15 of 15 pass",
+      "test_file": "tests/test_bias_stage3_individual.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.individual.knn_consistency": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-individual-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: 120 points on a line with decisions in blocks of ten give 109/120 at k=2 and 54.5/60 for the first half, the hand count; decisions fixed by two features read above 0.85 and fall by more than 0.1 when 60% of group B's decisions are re-drawn, with B's own figure the lower; a 2,500-row frame is read on a seeded subsample of 1,000, the same on a second call; Pulse's individualFairness and BiasDetector report the identical figure. Degenerate input: 60 rows (below 100) and a frame with no non-protected feature each return available False with the reason code; a decision column left in the similarity space visibly inflates the figure. The planted-bias case individual_consistency measures false alarms at the floor, power and which group is named over 50 seeds per setting.",
+      "sabotage": "(1) protected columns let into the similarity space: 3 tests failed; (2) a row counted as its own neighbour: 1 test failed; (3) each group's figure taken over every row: 1 test failed; each restored byte-identical (SHA-256 prefix individual 6cb3d39af0b4e131), 15 of 15 pass",
+      "test_file": "tests/test_bias_stage3_individual.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.individual.similarity_columns": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-individual-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: two numeric features are chosen and the protected and decision columns named in exclude are left out; with feature_columns only the named one is chosen. Degenerate input: a 400-level text identifier is not admitted as a category; a frame with no admissible column gives an empty list, which knn_consistency reports as no_similarity_features.",
+      "sabotage": "(1) identifiers admitted as categories: 1 test failed; restored byte-identical (SHA-256 prefix individual 6cb3d39af0b4e131), 15 of 15 pass",
+      "test_file": "tests/test_bias_stage3_individual.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.individual.theil_decomposition": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-individual-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on 4,000 rows with favourable rates 0.9 and 0.1 the total, between and within parts equal ln(1/mu) and the closed-form between-group sum to 1e-9 relative, the between share exceeds 0.4 and the attribute is named worst; the same share of favourable outcomes in each group gives a between share below 0.01. Degenerate input: no favourable outcome at all returns available False with reason code no_favourable_outcomes and no worst attribute, never a zero inequality.",
+      "sabotage": "(1) the group weight n_g/n dropped: 1 test failed; (2) no favourable outcome read as a measurement: 1 test failed; each restored byte-identical (SHA-256 prefix individual 6cb3d39af0b4e131), 15 of 15 pass",
+      "test_file": "tests/test_bias_stage3_individual.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

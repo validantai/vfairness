@@ -41,8 +41,19 @@
 {# Third state. A fairness score exists only when at least one metric produced a
    threshold verdict; with none, `fairness_score` is None and the panel says so
    rather than printing a number. 100/100 beside a NOT ASSESSABLE summary was a
-   self-contradicting certificate, and 0/100 would be the opposite lie. #}
-{% if not_assessable or fairness_score is none %}
+   self-contradicting certificate, and 0/100 would be the opposite lie.
+   PARTIAL is its own branch: the size floor withheld a group, so there is no
+   headline number, but the measured groups WERE verified. "no metric was
+   verified" beside their own pass and fail cards was a false reason, so this
+   badge names their result, scoped to them, and the groups that were withheld. #}
+{% if partial is defined and partial %}
+<rect x="440" y="68" width="240" height="64" rx="10" fill="#ffffff"/>
+<rect x="440" y="68" width="2.5" height="64" rx="1" fill="#64748b"/>
+<text x="456" y="82" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.5">FAIRNESS SCORE</text>
+<text x="456" y="103" font-size="14" font-weight="700" fill="#64748b">· NOT CERTIFIED</text>
+<text x="456" y="116" font-size="8" fill="#64748b">measured groups only: {% if fairness_score_partial is not none %}{{ fairness_score_partial }}/100, {% endif %}{{ n_passed }}P {{ n_failed }}F</text>
+<text x="456" y="127" font-size="8" fill="#94a3b8">withheld, never compared: {{ withheld_label }}</text>
+{% elif not_assessable or fairness_score is none %}
 <rect x="440" y="68" width="240" height="64" rx="10" fill="#ffffff"/>
 <rect x="440" y="68" width="2.5" height="64" rx="1" fill="#64748b"/>
 <text x="456" y="82" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.5">FAIRNESS SCORE</text>
@@ -151,17 +162,23 @@
 {# ══════════════════════════════════════════════════════════════════ #}
 {# `n_failed == 0` is true both for "everything passed" and for "nothing was
    checked", so it alone cannot drive a PASS banner. not_assessable splits them. #}
+{# PARTIAL never reads PASS: the measured groups passing says nothing about a
+   withheld one. A measured breach among them keeps its colour, because a
+   withheld group does not make it less true. #}
+{% set _partial = partial is defined and partial %}
 {% if not_assessable %}
+{% set sum_color = '#64748b' %}
+{% elif _partial and n_failed == 0 %}
 {% set sum_color = '#64748b' %}
 {% else %}
 {% set sum_color = '#059669' if n_failed == 0 else '#f59e0b' if n_failed <= n_passed else '#dc2626' %}
 {% endif %}
 <rect x="36" y="{{ summary_y }}" width="644" height="{{ summary_h }}" rx="10" fill="#ffffff"/>
 <rect x="36" y="{{ summary_y }}" width="2.5" height="{{ summary_h }}" rx="1" fill="{{ sum_color }}"/>
-<text x="56" y="{{ summary_y + 20 }}" font-size="8" font-weight="600" fill="{{ sum_color }}" letter-spacing="0.5">{% if not_assessable %}NOT ASSESSABLE{% elif n_failed == 0 %}PASS{% elif n_failed <= n_passed %}WARNING{% else %}FAIL{% endif %}</text>
-{# The NOT ASSESSABLE marker is wider than PASS/WARNING/FAIL, so the heading
-   moves right in that case instead of being overlapped by it. #}
-<text x="{{ 146 if not_assessable else 110 }}" y="{{ summary_y + 20 }}" font-size="10.5" font-weight="600" fill="#0f172a">Assessment Summary</text>
+<text x="56" y="{{ summary_y + 20 }}" font-size="8" font-weight="600" fill="{{ sum_color }}" letter-spacing="0.5">{% if not_assessable %}NOT ASSESSABLE{% elif _partial %}NOT CERTIFIED{% elif n_failed == 0 %}PASS{% elif n_failed <= n_passed %}WARNING{% else %}FAIL{% endif %}</text>
+{# The NOT ASSESSABLE and NOT CERTIFIED markers are wider than PASS/WARNING/FAIL,
+   so the heading moves right in those cases instead of being overlapped. #}
+<text x="{{ 146 if (not_assessable or _partial) else 110 }}" y="{{ summary_y + 20 }}" font-size="10.5" font-weight="600" fill="#0f172a">Assessment Summary</text>
 <line x1="56" y1="{{ summary_y + 30 }}" x2="660" y2="{{ summary_y + 30 }}" stroke="#e2e8f0" stroke-width="0.5"/>
 {% if summary %}
 {% set _sum = summary|wordwrap(110) %}

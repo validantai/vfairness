@@ -166,12 +166,16 @@ def test_measure_fairness_still_measures_the_real_disparity(missing_attribute_fr
     assert "demographic parity difference 0.400" in out["summary"]
 
 
-def test_a_group_genuinely_named_none_is_still_measured():
-    """OVER-CORRECTION CONTROL. The refusal is about MISSINGNESS, not the word.
+def test_a_label_spelling_absence_is_excluded_and_counted_the_real_groups_measured():
+    """THE LIBRARY'S ABSENCE RULE (G2 consolidation, 2026-12-01).
 
-    A dataset whose group column really holds the string "None" (a category, a
-    dropdown default, a literal export) must still be measured as three groups.
-    A fix that filtered on the rendered name would silently delete a real one.
+    This control used to require a group column holding the text "None" to be
+    measured as a third group. The MCP CSV path already reads that text as
+    missing, so the same table measured three groups as a DataFrame and two as a
+    CSV, and a phantom 'None' group drew audit_agent's largest gap (0.500 where A
+    against B is 0.000). _group_labels now applies absent_group_mask, the rule the
+    proxy screens use: the rows are excluded and COUNTED (n_excluded), and the
+    real groups are still measured at their true rates.
     """
     df = pd.DataFrame(
         {
@@ -183,10 +187,10 @@ def test_a_group_genuinely_named_none_is_still_measured():
     out, _ = _call(tools.measure_fairness, df, ["race"], "p", "y")
     stats = out["per_attribute"]["race"]["group_stats"]
 
-    assert set(stats) == {"a", "b", "None"}
-    assert stats["None"]["size"] == 100
-    assert stats["None"]["positive_rate"] == pytest.approx(0.50)
-    assert out["per_attribute"]["race"]["data_info"]["n_excluded"] == 0
+    assert set(stats) == {"a", "b"}
+    assert stats["a"]["positive_rate"] == pytest.approx(0.80)
+    assert stats["b"]["positive_rate"] == pytest.approx(0.40)
+    assert out["per_attribute"]["race"]["data_info"]["n_excluded"] == 100
 
 
 def test_audit_agent_gap_is_not_drawn_against_attribute_less_rows(
@@ -502,10 +506,10 @@ def test_explain_decision_clean_frame_reports_no_unmeasured_features(hiring_fram
 def string_labels_with_missing_predictions() -> pd.DataFrame:
     """300 rows, a string prediction column, 50 of them with no prediction.
 
-    Hand-computed over the 250 rows that DO carry a prediction. Category codes
-    are built alphabetically from the present values, so "approve" is 0 and
-    "deny" is 1 and the measured positive rate is the deny rate: group a is
-    30/150 = 0.20, group b is 50/100 = 0.50, a difference of exactly 0.30.
+    Hand-computed over the 250 rows that DO carry a prediction, with "approve"
+    declared favourable (P2-22: text labels are no longer coded alphabetically,
+    which made "deny" the positive class): group a approves 120/150 = 0.80,
+    group b 50/100 = 0.50, a difference of exactly 0.30.
     """
     return pd.DataFrame(
         {
@@ -528,12 +532,20 @@ def test_a_missing_string_label_is_not_a_third_class(string_labels_with_missing_
     mean_prediction_difference 0.200, a battery computed over a class nobody
     recorded, with n_excluded reported as 0.
     """
-    codes = tools._numeric_labels(string_labels_with_missing_predictions["p"])
+    coded, _ = tools._code_outcomes(
+        string_labels_with_missing_predictions, ["p"], favourable_value="approve"
+    )
+    codes = coded["p"]
     assert sorted(np.unique(codes[~np.isnan(codes)])) == [0.0, 1.0]
     assert np.isnan(codes).sum() == 50
 
     out, _ = _call(
-        tools.measure_fairness, string_labels_with_missing_predictions, ["race"], "p", "y"
+        tools.measure_fairness,
+        string_labels_with_missing_predictions,
+        ["race"],
+        "p",
+        "y",
+        favourable_value="approve",
     )
     metrics = out["per_attribute"]["race"]["metrics"]
     # A classification battery, not a regression one over an invented class.
@@ -546,30 +558,36 @@ def test_a_missing_string_label_is_not_a_third_class(string_labels_with_missing_
 def test_the_real_disparity_survives_dropping_the_unlabelled_rows(
     string_labels_with_missing_predictions,
 ):
-    """OVER-CORRECTION CONTROL. 0.20 against 0.50 is a 0.30 difference,
+    """OVER-CORRECTION CONTROL. 0.80 against 0.50 is a 0.30 difference,
     computed from the fixture above rather than read back from the code."""
     out, _ = _call(
-        tools.measure_fairness, string_labels_with_missing_predictions, ["race"], "p", "y"
+        tools.measure_fairness,
+        string_labels_with_missing_predictions,
+        ["race"],
+        "p",
+        "y",
+        favourable_value="approve",
     )
     stats = out["per_attribute"]["race"]["group_stats"]
 
     assert stats["a"]["size"] == 150
     assert stats["b"]["size"] == 100
-    assert stats["a"]["positive_rate"] == pytest.approx(0.20)
+    assert stats["a"]["positive_rate"] == pytest.approx(0.80)
     assert stats["b"]["positive_rate"] == pytest.approx(0.50)
     assert out["per_attribute"]["race"]["metrics"][
         "demographic_parity_difference"
     ] == pytest.approx(0.30)
 
 
-def test_a_complete_string_column_encodes_exactly_as_before():
-    """OVER-CORRECTION CONTROL. The fix touches only the -1 sentinel. A column
-    with nothing missing must encode to the same codes it always did:
-    alphabetical categories, "approve" 0 and "deny" 1."""
-    codes = tools._numeric_labels(pd.Series(["deny", "approve", "approve", "deny"]))
-    assert list(codes) == [1.0, 0.0, 0.0, 1.0]
-    numeric = tools._numeric_labels(pd.Series([1, 0, 1]))
-    assert list(numeric) == [1, 0, 1]
+def test_a_complete_string_column_encodes_by_its_declared_favourable_label():
+    """OVER-CORRECTION CONTROL. A column with nothing missing is coded with the
+    declared favourable label as 1. It used to pin the alphabetical coding
+    ("approve" 0, "deny" 1), which was the P2-22 defect itself: it made "deny"
+    the positive class. A numeric 0/1 column is read as recorded."""
+    frame = pd.DataFrame({"p": ["deny", "approve", "approve", "deny"], "n": [1, 0, 1, 0]})
+    coded, _ = tools._code_outcomes(frame, ["p", "n"], favourable_value="approve")
+    assert list(coded["p"]) == [0.0, 1.0, 1.0, 0.0]
+    assert list(coded["n"]) == [1, 0, 1, 0]
 
 
 # ---------------------------------------------------------------------------
@@ -591,7 +609,12 @@ def proxy_frame() -> pd.DataFrame:
             "race": ["a"] * 50 + ["b"] * 50,
             "zipc": [1] * 50 + [2] * 50,
             "const": ["X"] * 100,
-            "noise": list(range(100)),
+            # A numeric column that rises with race. It was list(range(100)),
+            # the row number of a frame sorted by race, which the proxy scans
+            # refuse as an identifier since 2026-11-01 (the row order is not a
+            # proxy). Repeated values keep the same association without being
+            # a row number.
+            "noise": [i % 25 for i in range(50)] + [25 + i % 25 for i in range(50)],
         }
     )
 

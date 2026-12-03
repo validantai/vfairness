@@ -38,8 +38,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
 from ..._triage import is_flag, is_measured, unmeasurable_reason
 from ...branding import branding_enabled
+from ...evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
+    MetricDirection,
+    ThresholdOutcome,
+    check_threshold,
+    metric_direction,
+    vacuous_bound_reason,
+)
 from .store import HealthScore, MetricsStore, PrivacyLevel
 
 # Enums & Config
@@ -115,6 +125,7 @@ class GeneratedReport:
         with open(path, "w", encoding="utf-8") as f:
             f.write(self.content)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "title": self.title,
@@ -140,6 +151,20 @@ def _format_score(score: "Optional[float]", places: int = 0) -> str:
     a reader scanning for a figure must not find one where none was computed.
     """
     return "not assessed" if score is None else f"{score:.{places}f}"
+
+
+def _format_slope(slope: Any, places: int) -> str:
+    """Render a health-score slope per day, or say that none was measured.
+
+    P2-02, 2026-11-29. ``compute_health_score`` set ``trend_slope`` to 0.0 on
+    every path where the trend could not be computed, so the reports printed
+    "The trend is unknown (slope: +0.0000/day)", a measured-looking flat slope
+    beside the word unknown. It is None there now, and None, NaN or a flag
+    prints as "not measured".
+    """
+    if not is_measured(slope):
+        return "not measured"
+    return f"{float(slope):+.{places}f}/day"
 
 
 def _format_stat(value: Any, places: int = 4) -> str:
@@ -256,10 +281,28 @@ def _severity_word(severity: Any) -> str:
     determined.
 
     A recorded severity is never altered: it prints as recorded.
+
+    P2-02, 2026-11-29. A NULL is not only ``None``. A pandas row gives NaN for a
+    missing severity cell (``df.to_dict('records')``), and ``pd.NA`` and
+    ``pd.NaT`` are the nulls of the nullable and datetime dtypes; measured
+    before this line, the three titled the page "Alert Report: nan",
+    "Alert Report: <NA>" and "Alert Report: NaT". The strings those nulls
+    print as (``'nan'``, ``'<NA>'``, ``'NaT'``, ``'None'``) arrive the same way
+    through a CSV or ``default=str`` and are not severities either.
     """
     if severity is None or str(severity).strip() == "":
         return "UNSCORED (not determined)"
+    try:
+        is_null = bool(pd.isna(severity))
+    except (TypeError, ValueError):  # a list-like has no single null answer
+        is_null = False
+    if is_null or str(severity).strip().lower() in _NULL_WORDS:
+        return "UNSCORED (not determined)"
     return str(severity)
+
+
+#: How a null prints once something has turned it into text.
+_NULL_WORDS = frozenset({"nan", "<na>", "nat", "none", "null"})
 
 
 def _drift_verdict_word(detected: Any) -> str:
@@ -412,13 +455,13 @@ def _narrate_health(hs: HealthScore, tier: ReportTier) -> str:
             f"({_format_score(hs.components.get('metric_compliance'), 0)}), "
             f"alert frequency ({_format_score(hs.components.get('alert_frequency'), 0)}), and "
             f"drift stability ({_format_score(hs.components.get('drift_stability'), 0)}). "
-            f"The trend is {hs.trend} (slope: {hs.trend_slope:+.4f}/day)."
+            f"The trend is {hs.trend} (slope: {_format_slope(hs.trend_slope, 4)})."
         )
     else:
         return (
             f"Composite Health Score: {_format_score(hs.score, 2)}/100.00 | "
             f"Status: {hs.status.upper()} | Trend: {hs.trend} "
-            f"(slope={hs.trend_slope:+.6f}/day)\n"
+            f"(slope={_format_slope(hs.trend_slope, 6)})\n"
             # `.get(name, 0)` is the wrong guard twice over: the default does
             # not fire when the key is PRESENT holding None, and when the key
             # is genuinely absent a 0 is the most alarming figure this line
@@ -719,16 +762,14 @@ class ReportGenerator:
     >>> report = gen.generate_executive_report()
     >>> report.save("executive_report.html")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: report_generation. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1391,15 +1432,53 @@ class ReportGenerator:
         current_measured = float(current_value) if comparable else None
         threshold_measured = float(threshold) if comparable else None
 
+        # P2-02, 2026-11-29. `comparable` established only that both inputs are
+        # numbers; nothing ever COMPARED them, and the page asserted a breach
+        # for any pair. Measured before: ('disparate_impact_ratio', 0.9, 0.8),
+        # a value that passes the four-fifths rule, published "Breach
+        # Magnitude: 12.5% beyond threshold", "has breached its 0.80 threshold"
+        # and comparison_made true; ('demographic_parity_difference', 0.05,
+        # 0.10) published a 50.0% breach; and a metric with no known direction a
+        # 200% one. The comparison is now made by the library's one rule,
+        # check_threshold, in the metric's own direction, and only its FAIL is
+        # reported as a breach. PASS says no breach was measured; an unknown
+        # direction or a bound no value can breach is could-not-check.
+        outcome: Optional[ThresholdOutcome] = None
+        outcome_message = ""
+        if comparable and current_measured is not None and threshold_measured is not None:
+            outcome, outcome_message = check_threshold(
+                metric_name, current_measured, threshold_measured
+            )
+            # G2-08, 2026-12-01. check_threshold refuses only the degenerate
+            # bounds it sees without a range, so a finite maximum no value can
+            # exceed still read as a measured pass. Measured before:
+            # ('demographic_parity_difference', 0.9, 5.0) and (..., 0.9, 1.0)
+            # published "no breach measured" and "the value is within its
+            # threshold". vacuous_bound_reason is the gate's rule for that bound.
+            vacuous = vacuous_bound_reason(metric_name, threshold_measured, BoundRole.THRESHOLD)
+            if vacuous and outcome is not ThresholdOutcome.COULD_NOT_CHECK:
+                outcome = ThresholdOutcome.COULD_NOT_CHECK
+                outcome_message = (
+                    f"{metric_name} has {vacuous}; the bound was never applied and "
+                    f"nothing was graded"
+                )
+        breached = outcome is ThresholdOutcome.FAIL
+
         # A threshold of 0 has no "percent beyond" it, and the old `else 0`
         # printed "0.0% beyond threshold" for a breach of any size: the calmest
         # possible reading of a page whose entire subject is a breach. The
         # magnitude is withheld and said in words instead. R-2.
-        breach_pct: Optional[float] = (
-            abs(current_measured - threshold_measured) / threshold_measured * 100
-            if current_measured is not None and threshold_measured
-            else None
-        )
+        #
+        # Measured as check_threshold compares: the MAGNITUDE above a maximum
+        # for a lower-is-better metric (a gap of -0.45 against 0.10 is 350%, as
+        # 0.45 is), the shortfall below a minimum for a higher-is-better one.
+        breach_pct: Optional[float] = None
+        if breached and threshold_measured and current_measured is not None:
+            if metric_direction(metric_name) is MetricDirection.LOWER_IS_BETTER:
+                excess = abs(current_measured) - threshold_measured
+            else:
+                excess = threshold_measured - current_measured
+            breach_pct = excess / threshold_measured * 100
         current_value_word = _format_stat(current_value)
         if not comparable:
             # WHY it could not be checked, not only that it could not. The three
@@ -1422,6 +1501,10 @@ class ReportGenerator:
                 f"number ({reason}), so no comparison was made and no breach was "
                 f"established"
             )
+        elif outcome is ThresholdOutcome.PASS:
+            breach_magnitude = "none: the value is within its threshold, so no breach was measured"
+        elif not breached:
+            breach_magnitude = f"COULD NOT CHECK: {outcome_message}, so no breach was established"
         elif breach_pct is None:
             breach_magnitude = (
                 "not measurable (the threshold is 0, so a percentage beyond it is undefined)"
@@ -1443,11 +1526,25 @@ class ReportGenerator:
         ]
         if drift_section is not None:
             sections.append(drift_section)
-        if comparable:
+        if breached:
             recs = [
-                f"The {metric_name} metric has breached its {threshold:.2f} threshold.",
+                f"The {metric_name} metric has breached its {threshold_measured:.2f} threshold.",
                 "Immediate investigation is recommended.",
                 "Consider threshold optimization or post-processing fairness interventions.",
+            ]
+        elif outcome is ThresholdOutcome.PASS:
+            recs = [
+                f"No breach: the {metric_name} value of {current_value_word} is within its "
+                f"{threshold_measured:.2f} threshold. This report was requested as a breach "
+                f"report, but the comparison does not establish one.",
+                "Check what triggered the report; continue routine monitoring.",
+            ]
+        elif comparable:
+            recs = [
+                f"COULD NOT CHECK: {outcome_message}. This report does not establish a "
+                f"breach and it does not clear the metric.",
+                "Declare the metric's direction or a bound a value can breach, then re-run "
+                "this check.",
             ]
         else:
             recs = [
@@ -1458,6 +1555,14 @@ class ReportGenerator:
                 "Investigate why the metric could not be measured, then re-run this check.",
             ]
 
+        # The title is a claim too: "Breach" only over a measured breach.
+        if breached:
+            report_title = "Threshold Breach Report"
+        elif outcome is ThresholdOutcome.PASS:
+            report_title = "Threshold Check Report: no breach measured"
+        else:
+            report_title = "Threshold Check Report: COULD NOT CHECK"
+
         fmt = output_format
         if fmt == OutputFormat.MARKDOWN:
             content = self._render_markdown(
@@ -1466,7 +1571,7 @@ class ReportGenerator:
                 recs,
                 ReportTier.OPERATIONAL,
                 self.config.time_window,
-                title="Threshold Breach Report",
+                title=report_title,
             )
         elif fmt == OutputFormat.JSON:
             content = json.dumps(
@@ -1478,7 +1583,12 @@ class ReportGenerator:
                     # The machine-readable half of the same three states: a
                     # consumer must be able to tell "breached by this much" from
                     # "nothing was compared" without parsing prose.
-                    "comparison_made": comparable,
+                    "comparison_made": outcome in (ThresholdOutcome.PASS, ThresholdOutcome.FAIL),
+                    # True only for a measured breach, False for a measured
+                    # pass, null when no comparison could be made.
+                    "breach": (
+                        True if breached else False if outcome is ThresholdOutcome.PASS else None
+                    ),
                     "health_score": hs.to_dict(),
                     "recommendations": recs,
                 },
@@ -1492,7 +1602,7 @@ class ReportGenerator:
                 recs,
                 ReportTier.OPERATIONAL,
                 self.config.time_window,
-                title="Threshold Breach Report",
+                title=report_title,
             )
 
         return GeneratedReport(
@@ -1500,7 +1610,7 @@ class ReportGenerator:
             format=fmt,
             tier=ReportTier.OPERATIONAL,
             timestamp=now,
-            title="Threshold Breach Report",
+            title=report_title,
             health_score=hs,
             sections=sections,
             recommendations=recs,

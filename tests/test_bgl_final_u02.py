@@ -283,15 +283,40 @@ def test_all_nan_feature_is_reported_unassessed_while_the_others_still_measure()
 
 
 def test_high_cardinality_free_text_does_not_cost_the_real_findings() -> None:
-    """Unreadable text: a per-row free-text column is dropped by the cardinality
-    filter. It must not disturb the features that CAN be screened."""
+    """Unreadable text: a per-row free-text column. Since G-10 it is screened by
+    out-of-fold target encoding, where a value seen once carries nothing, so it
+    stays quiet; it must not disturb the features that CAN be screened."""
+    df = _proxy_frame()
+    df["notes"] = [f"free text {i}" for i in range(len(df))]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        results = identify_proxy_variables(
+            df, protected_attributes=["race"], include_known_patterns=False
+        )
+    by_feature = _by_feature(results)
+    assert "notes" not in by_feature
+    assert {"credit_rating", "zip_code"} <= set(by_feature)
+    row = next(r for r in results.test_ledger if r["outcome"] == "notes")
+    # Unique per row: the encoding has nothing to learn, so not testable with the
+    # reason, never clean (G2-R re-audit, 2026-12-01).
+    assert row["status"] == "not_testable"
+    assert "occurs more than once" in row["reason"]
+
+
+def test_high_cardinality_free_text_skipped_on_request_is_disclosed() -> None:
+    """With high_cardinality="skip" (the behaviour before G-10) the column is
+    dropped by the cardinality filter, and the drop is disclosed."""
     df = _proxy_frame()
     df["notes"] = [f"free text {i}" for i in range(len(df))]
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         results = identify_proxy_variables(
-            df, protected_attributes=["race"], include_known_patterns=False
+            df,
+            protected_attributes=["race"],
+            include_known_patterns=False,
+            high_cardinality="skip",
         )
 
     by_feature = _by_feature(results)
@@ -350,9 +375,12 @@ def test_single_pair_correlation_refuses_an_unmeasurable_pair() -> None:
         warnings.simplefilter("always")
         out = compute_proxy_correlations(df, "credit_rating", "race")
 
-    assert "correlation_ratio" not in out["all_correlations"], (
+    # Since G-24 the estimator's key is present and holds NaN: an absent key and
+    # a NaN are both "not measured", and the NaN is the one a reader can see.
+    assert math.isnan(out["all_correlations"]["correlation_ratio"]), (
         "fixture no longer reproduces the unmeasurable case"
     )
+    assert out["pvalue"] is None, "an unmeasured pair was tested"
     assert math.isnan(out["primary_correlation"]), (
         f"an unmeasured association came back as {out['primary_correlation']!r}"
     )

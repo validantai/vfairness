@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 24 Nov 2026 for bias detection G-51: rank intervals and tie groups for a ranking of findings (rank_intervals). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.rank_intervals.rank_intervals": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-rank-intervals-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: the shortfall and the rate gap match a hand-worked 25-row frame in both orientations; three well-separated findings at 20,000 rows get ranks [1,1], [2,2], [3,3] and three tie groups; over 25 seeds of four findings with one tie the simultaneous sets hold every true range in at least 20 runs and 90% of intervals; simultaneous sets are never narrower than marginal ones; findings from BiasDetector.analyze_disparities, as objects or dicts, give the same estimates; resampling whole clusters of 20 identical decisions more than doubles the estimate intervals; in Pulse, overlapping gap intervals are chained into one tie group, a row without an interval is left unplaced, and the displayed list keeps its keys, values and order. Degenerate input: four equal shortfalls stay one tie group with every interval [1, 4]; under five equal shortfalls the bootstrap rank percentiles cover the true range under 60% of the time while the rank sets hold at least 85% (the reason the percentile reading is labelled descriptive); a finding naming no column or a text outcome without a favourable value is listed not_rankable; fewer than two measurable findings is could_not_check; malformed arguments raise. The planted-bias case rank_intervals publishes coverage per finding and for all at once, false order among equal shortfalls, resolution and percentile coverage under ties, 200 seeds per setting.",
+      "sabotage": "(1) simultaneous computed as marginal: 1 test failed; (2) percentile intervals reported as the rank interval: 1 test failed; (3) shortfall scaled by the reference size: 1 test failed; (4) clusters ignored in the resample: 1 test failed; (5) Pulse ties not chained: 1 test failed; (6) a pointwise 1.645 in place of the max-t critical value: 1 test failed; each restored byte-identical (SHA-256 prefix rank_intervals 0ba257c7e21c45d4, orchestrator a797a62adc138827), 11 of 11 pass",
+      "test_file": "tests/test_bias_stage5_rank_intervals.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

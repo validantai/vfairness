@@ -150,7 +150,15 @@ jobs:
         # tests), and coverage measured 66.88% locally on the same extras. 55
         # leaves headroom for runner-to-runner variation while making the gate a
         # real ratchet again rather than one nothing could trip.
+        #
+        # Raised 55 -> 88 on 2026-11-30. On exactly the extras installed above
+        # the suite measured 91.90% line and branch (78,994 statements, 30,696
+        # branches) in a local run on Python 3.12 at 74c3ebaa, with the CPU torch
+        # wheel and VFAIRNESS_REQUIRE_BACKENDS=1. At 55 roughly 37 points of
+        # regression passed unnoticed. 88 is the measurement minus three points,
+        # rounded down, for runner-to-runner and interpreter variation: the same
+        # rule, and the same number, as the monorepo gate.
         env:
           # A missing backend must be a named failure, never a silent skip.
           VFAIRNESS_REQUIRE_BACKENDS: "1"
-        run: python -m pytest --cov=vfairness --cov-report=term-missing --cov-report=xml --cov-fail-under=55
+        run: python -m pytest --cov=vfairness --cov-report=term-missing --cov-report=xml --cov-fail-under=88

@@ -93,12 +93,14 @@ def test_to_json_is_strict_json_and_uses_null_for_a_non_finite_number(value):
 
 
 @pytest.mark.parametrize("value", NON_FINITE)
-def test_to_dict_keeps_the_non_finite_float_for_in_process_consumers(value):
-    """The split G005-JSON established: to_dict is the in-process surface and its
-    consumers test it with np.isfinite, so it must NOT be flattened to None."""
-    kept = _Result(score=value).to_dict()["score"]
-    assert kept is not None
-    assert not np.isfinite(kept)
+def test_to_dict_writes_null_and_the_object_keeps_the_non_finite_float(value):
+    """The rule decided 2026-11-29 (FU-06) replaced the G005-JSON split: to_dict is
+    a JSON boundary and writes None with the key kept, while the result object
+    keeps the non-finite float its in-process consumers test with np.isfinite."""
+    result = _Result(score=value)
+    out = result.to_dict()
+    assert "score" in out and out["score"] is None
+    assert not np.isfinite(result.score)
 
 
 # ------------------------------------------------------------------- D4: minted content
@@ -251,7 +253,8 @@ def test_run_metadata_parameters_are_plain_and_json_safe():
     assert type(plain["threshold"]) is float
     assert plain["n"] == 7 and type(plain["n"]) is int
     assert plain["strict"] is False
-    assert not np.isfinite(plain["unmeasured"]), "to_dict keeps NaN for np.isfinite consumers"
+    assert "unmeasured" in plain and plain["unmeasured"] is None, "null at the boundary (FU-06)"
+    assert np.isnan(meta.parameters["unmeasured"]), "the object keeps its NaN"
 
     parsed = _strict(_Result(meta=meta).to_json())["meta"]["parameters"]
     assert parsed["threshold"] == pytest.approx(0.25, abs=1e-6)

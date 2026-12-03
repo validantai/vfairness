@@ -1,0 +1,63 @@
+name: Scorecard
+
+# OpenSSF Scorecard: the supply-chain posture report for the PUBLIC repo
+# (pinned actions, branch protection, token permissions, signed releases and the
+# rest of its checks), published to the Scorecard API and uploaded to code
+# scanning so each finding shows up beside the CodeQL alerts.
+#
+# ROOT-RELATIVE BY DESIGN. This file lives in the vfairness/ subtree of the
+# private development monorepo and becomes active only in the PUBLIC repo
+# (validantai/vfairness), where that subtree IS the repo root. The monorepo has
+# its own scorecard.yml, which skips itself while that repo is private:
+# publish_results needs a public repository, and so does the SARIF upload
+# without paid code scanning. Here neither condition can fail, so there is no
+# such guard. Added 2026-11-30, because until then Scorecard had never run on
+# the one repository it can actually score.
+#
+# publish_results: true puts constraints on this file that the Scorecard API
+# verifies before it accepts a result: no workflow-level write permission, no
+# top-level env or defaults, and only allow-listed actions in this job
+# (checkout, scorecard-action, upload-sarif). Adding a step or an env block
+# here breaks publishing, not just this job.
+
+on:
+  # Re-score when the branch protection the Branch-Protection check reads changes.
+  branch_protection_rule:
+  schedule:
+    # Weekly, Monday 04:17 UTC, so the score tracks drift between releases.
+    - cron: "17 4 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only for everything; the job below asks for the two writes it needs.
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    permissions:
+      # Job-level permissions REPLACE the workflow-level block, so the read the
+      # checkout needs is repeated here rather than inherited.
+      contents: read
+      # Upload the SARIF to code scanning.
+      security-events: write
+      # The OIDC token publish_results signs the result with.
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Run analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5  # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+
+      - name: Upload SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6  # v3.39.5
+        with:
+          sarif_file: results.sarif

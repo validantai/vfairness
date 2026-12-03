@@ -138,7 +138,9 @@ def test_default_benchmark_labelled_default_us_census_with_warning():
     """
     df = pd.DataFrame({"gender": ["male"] * 60 + ["female"] * 40})
     with pytest.warns(UserWarning, match="default_us_census"):
-        results = detect_representation_bias(df, ["gender"], include_intersectional=False)
+        results = detect_representation_bias(
+            df, ["gender"], include_intersectional=False, use_default_benchmarks=True
+        )
     r = results[0]
     assert r.benchmark_source == "default_us_census"
 
@@ -164,7 +166,9 @@ def test_the_default_benchmark_grades_its_own_distribution_adequate():
     """
     df = pd.DataFrame({"gender": ["male"] * 4900 + ["female"] * 5100})
     with pytest.warns(UserWarning, match="default_us_census"):
-        results = detect_representation_bias(df, ["gender"], include_intersectional=False)
+        results = detect_representation_bias(
+            df, ["gender"], include_intersectional=False, use_default_benchmarks=True
+        )
     r = results[0]
 
     assert r.benchmark_source == "default_us_census"
@@ -233,10 +237,17 @@ def test_categorical_ci_uses_positive_class_column():
     assert result is not None
     p_a = result.group_statistics["groupA"]["positive_rate"]
     p_b = result.group_statistics["groupB"]["positive_rate"]
-    diff = p_a - p_b
+    # Since G-03/G-05 (2026-11-21) the interval is the Newcombe interval of the
+    # compared group MINUS THE REFERENCE group (here groupA, the most favourable),
+    # so its sign follows the reference group and not the crosstab row order.
+    assert result.reference_group == "groupA"
+    diff = p_b - p_a
     lo, hi = result.confidence_interval
     assert lo is not None and hi is not None
     # The CI must straddle the point estimate computed on the same
-    # positive-class column (row order in the crosstab is groupA, groupB).
+    # positive-class column, and sit below zero: groupB is approved less.
     assert lo <= diff <= hi
-    assert (lo + hi) / 2 == pytest.approx(diff, abs=1e-9)
+    assert hi < 0
+    assert result.group_statistics["groupB"]["difference_vs_reference"] == pytest.approx(
+        diff, abs=1e-12
+    )

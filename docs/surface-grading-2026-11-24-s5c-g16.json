@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 24 Nov 2026 for bias detection G-16: selective labels, the labelled rows against every decided row (selection_diagnostics). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.selection.selection_diagnostics": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-selection-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: on 4,000 applicants with no population gap whose selection depends on an outcome-related feature and on the group, the collider warning fires naming that feature, the labelled rows show a gap that excludes zero, the worst-case bounds do not claim a sign, the weighted estimate's interval covers the population gap, and the feature is imbalanced between labelled and unlabelled rows while a noise column is not; on five data sets the bounds contain every group's population rate and their width equals the unlabelled share; selection on the group alone, and selection on the outcome feature alone, raise no warning; on 40 data sets with selection completely at random at most 5 warn. full_audit(selection_column=) reports it with a review line and keeps the decision column out of the features; Pulse's block reads the flipped polarity and shows no weighted estimate. Degenerate input: no selection column without the confirmation, every row selected, an unreadable selection column, a text outcome without a declared favourable value and a missing attribute are could_not_check with the reason; a confidence level outside (0, 1) raises ConfigurationError; selected rows without an outcome are counted and left out of the rates. The planted-bias case selection publishes the warning's false-positive rate and power, the coverage of the bounds and of the weighted interval over 100 seeds per setting.",
+      "sabotage": "(1) the upper bound read on the labelled rows only: 1 failed, 11 passed; (2) the weights not inverted (pi instead of 1/pi): 1 failed, 11 passed; (3) the collider warning without the group condition: 1 failed, 11 passed; (4) a missing outcome read as selected: 3 failed, 9 passed; (5) Pulse ignores the flipped polarity: 1 failed, 11 passed; (6) full_audit lets the decision columns in as selection features: 1 failed, 11 passed; each restored byte-identical (SHA-256 prefix selection 0251856dfe979baf, orchestrator deb0695f7f06a44f, detector b384377eeb88f9bd)",
+      "test_file": "tests/test_bias_stage5_selection.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

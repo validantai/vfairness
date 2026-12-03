@@ -383,12 +383,15 @@ class TestGetExplanation:
         assert "COULD NOT CHECK" not in explanation.summary
         assert explanation.severity in ("medium", "high", "critical")
         assert item.severity != "could_not_check"
-        assert "MEDIUM band" in item.evaluation
+        # HIGH since G-50 (2026-11-21): the critical disparity findings of this
+        # audit now count toward the critical floor (four critical issues, so
+        # at least 0.75); it was MEDIUM at 0.50 when only the other modules did.
+        assert "HIGH band" in item.evaluation
 
     def test_a_real_audit_still_reports_its_score_in_the_summary(self):
         explanation = self._healthy()
 
-        assert "0.50" in explanation.summary
+        assert "0.75" in explanation.summary
 
 
 # ── 4. the caches answer the question they were asked ───────────────────────
@@ -414,13 +417,17 @@ class TestCachesAreKeyedByTheirArguments:
         detector = BiasDetector(
             _biased_frame(), protected_attributes=["gender"], outcome_column="approved"
         )
+        # The outcome column is no longer screened as its own proxy (G-24), so
+        # the fixture's one proxy, zipcode at ~1.0, is the only finding; the
+        # strictest threshold the screen accepts (1.0, since R-03 refuses one
+        # outside [0, 1]) is the strict call that must find nothing.
         permissive = _silent(detector.identify_proxies, correlation_threshold=0.05)
-        strict = _silent(detector.identify_proxies, correlation_threshold=0.99)
+        strict = _silent(detector.identify_proxies, correlation_threshold=1.0)
 
         fresh = BiasDetector(
             _biased_frame(), protected_attributes=["gender"], outcome_column="approved"
         )
-        expected = _silent(fresh.identify_proxies, correlation_threshold=0.99)
+        expected = _silent(fresh.identify_proxies, correlation_threshold=1.0)
 
         assert len(permissive) > len(strict)
         assert [p.feature for p in strict] == [p.feature for p in expected]
@@ -642,7 +649,7 @@ class TestGetDatasetSummary:
         assert summary["n_rows"] == 100
 
 
-# ── 6. STILL OPEN: the canvas grades what the report refuses ────────────────
+# ── 6. CLOSED 2026-09-25: the canvas graded what the report refuses ─────────
 
 
 def _visible(svg: str) -> str:
@@ -651,7 +658,8 @@ def _visible(svg: str) -> str:
 
 
 class TestTheCanvasStillGradesAnAuditThatAssessedNothing:
-    """DEFECT OPEN, batch g021, 2026-09-17. The fix is in rendering/adapters.py.
+    """CLOSED 2026-09-25 (found DEFECT OPEN, batch g021, 2026-09-17). The fix is in
+    rendering/adapters.py.
 
     ``BiasDetector(2-row frame).full_audit().to_svg()`` renders "OVERALL RISK 0%
     MINIMAL" in emerald, over a report whose ``execution_coverage()`` is

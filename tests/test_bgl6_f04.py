@@ -591,7 +591,10 @@ def test_is_degenerate_is_a_fabricated_false_and_flips_the_theorem_verdict():
         f"out of an overall base rate of "
         f"{out['plus_unlabelled']['overall_base_rate']}"
     )
-    assert out["plus_unlabelled"]["impossibility_applies"] is False, (
+    # Leftovers wave (2026-11-30): C took no part in the comparison, so the
+    # clean "does not apply" is withheld (None) for every group. What must never
+    # happen is the fabricated True this test was written against.
+    assert out["plus_unlabelled"]["impossibility_applies"] is None, (
         "the headline verdict flipped because a group nobody labelled was added"
     )
     assert out["plus_unlabelled"]["groups_without_measured_base_rate"] == ["C"]
@@ -628,7 +631,9 @@ def test_a_group_excluded_for_size_cannot_flip_the_degeneracy_verdict():
         "the degeneracy test folded in a group the comparison excluded for size"
     )
     assert diagnosis["is_degenerate"] is True
-    assert diagnosis["impossibility_applies"] is False
+    # Leftovers wave (2026-11-30): D was left out, so "does not apply" is not a
+    # finding for every group and is withheld; it is never the True D would force.
+    assert diagnosis["impossibility_applies"] is None
 
 
 def test_a_population_with_no_label_at_all_reports_degeneracy_as_could_not_check():
@@ -707,10 +712,15 @@ def test_the_tradeoff_analysis_publishes_the_flipped_theorem_verdict():
         lines[label] = [r for r in result.recommendations if "IMPOSSIBILITY THEOREM" in r]
 
     assert lines["labelled_only"] == []
-    assert lines["plus_unlabelled"] == [], (
+    # Leftovers wave (2026-11-30): C has no measured base rate, so the producer
+    # withholds "does not apply" and the consumer says COULD NOT BE CHECKED. It
+    # must never publish the APPLIES line the fabricated False used to produce.
+    assert not [r for r in lines["plus_unlabelled"] if "APPLIES" in r], (
         f"the consumer still publishes a theorem verdict the producer did not "
         f"measure: {lines['plus_unlabelled']}"
     )
+    assert len(lines["plus_unlabelled"]) == 1, lines["plus_unlabelled"]
+    assert lines["plus_unlabelled"][0].startswith("IMPOSSIBILITY THEOREM: COULD NOT BE CHECKED")
 
     # AND THE COULD-NOT-CHECK ARM, so that a deleted branch cannot make the pin
     # above pass: two groups above the size gate of which one carries no label, so

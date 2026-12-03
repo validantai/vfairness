@@ -442,7 +442,7 @@ class TestToDictKeepsTheThirdState:
         payload, _ = _catch(prioritizer.create_alert, _FULL_EVENT)
         data = payload.to_dict()
 
-        assert math.isnan(data["drift_score"]), "an unmeasured drift score became a number"
+        assert data["drift_score"] is None, "an unmeasured drift score became a number"
         assert math.isnan(data["mean_shift"]) is False  # mean_shift WAS supplied
         assert data["mean_shift"] == pytest.approx(0.07)
         assert "NOT MEASURED" in data["message"]
@@ -452,7 +452,7 @@ class TestToDictKeepsTheThirdState:
         payload, _ = _catch(prioritizer.create_alert, {"metric_name": "dp"})
         data = payload.to_dict()
         assert data["severity"] == "UNSCORED"
-        assert math.isnan(data["priority_score"])
+        assert data["priority_score"] is None
         assert "COULD NOT be computed" in data["message"]
 
     def test_control_measured_values_round_trip_exactly(self):

@@ -1,0 +1,341 @@
+{
+  "_what_this_is": "Re-grade of the 32 public units of batch P3-S2 that carried SEMI-PROVEN: each had been run and judged honest, but no test that fails on a regression had been sabotaged for that unit alone. Each was re-run on healthy data carrying a findable difference (expected values recomputed in the test) and on the degenerate input where its claim is undefined, pinned, and the pin seen RED with the defect put back. Four were not honest on re-run and were fixed. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 32
+  },
+  "items": {
+    "vfairness.operations.experimentation.analysis.CausalDecomposition.to_dict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Driven from ExperimentAnalysis.mediation_analysis on 300 rows per arm where the outcome moves through the mediator and directly: total, direct and indirect effects and the proportion mediated equal a numpy least-squares recomputation. On a mediator with no value at all every effect stays NaN and every Baron and Kenny step None in the dict. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) total_effect serialised through np.nan_to_num (could-not-check becomes 0.0): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_causal_decomposition_to_dict_keeps_every_could_not_check; (2) steps_satisfied None flattened to False: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_causal_decomposition_to_dict_keeps_every_could_not_check. Each restored byte for byte (SHA-256 of the source unchanged, prefix 529d2c9c24b6da84), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.experimentation.analysis.ExperimentRecommendation.to_dict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Driven from decision_recommendation: the dict carries the decision's wire value, the rounded confidence, the reasoning quoting the measured overall effect, and every caveat. On an experiment whose treatment arm has no outcome the could-not-test reasoning and the 'not as a negative result' caveat survive serialisation. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) caveats dropped from the serialised recommendation: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_experiment_recommendation_to_dict_carries_the_measured_recommendation; tests/test_p3_pins_experimentation.py::test_experiment_recommendation_to_dict_keeps_the_could_not_check_caveats. Each restored byte for byte (SHA-256 of the source unchanged, prefix 529d2c9c24b6da84), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.experimentation.experiment.ExperimentResult.save": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. DEFECT, fixed 2026-11-28. Re-run on an experiment whose treatment arm carries no outcome, save() wrote bare NaN tokens (overall_effect, overall_p_value, every intersection's power), which no strict JSON parser reads, so the one result saying nothing could be compared was the one a browser could not open. It now writes null under the same key (a local helper, json.dump with allow_nan=False as a backstop); to_dict() keeps the float NaN. Healthy control: the file parses strictly and the overall and per-intersection effects equal the arm-mean differences; a measured 0.0 stays 0.0. Callers traced: save is called by no library code; ExperimentResult.to_dict and FairnessExperiment.to_dataframe are unchanged. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) save writes to_dict() raw with allow_nan=True (the bare NaN tokens): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_experiment_result_save_writes_null_not_a_bare_nan. Each restored byte for byte (SHA-256 of the source unchanged, prefix 5d0524148852b6f4), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.experimentation.experiment.create_factorial_design": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. DEFECT, fixed 2026-11-28. A factor named like an existing column replaced that column with the random 0/1 draw and returned it under the same name (the suite's own test did this to its group column 'g'), and a repeated factor ['f', 'f'] encoded only cells 0 and 3 of a claimed 2^2 design. Both now raise ValueError naming the columns; the existing test was moved to a fresh factor name. Healthy control: on 4000 rows and three factors the input columns are untouched, the cell index equals f1 + 2 f2 + 4 f3 recomputed, and all eight cells occur near 1/8 each. Callers traced: no library code calls it; it is re-exported from vfairness, vfairness.operations and operations.experimentation. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) column collision guard removed (overwrite in silence): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_create_factorial_design_refuses_to_overwrite_a_column; (2) repeated factor guard removed: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_create_factorial_design_refuses_a_repeated_factor; (3) cell index weights dropped (sum of factors instead of binary encoding): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_create_factorial_design_encodes_every_cell_of_the_design. Each restored byte for byte (SHA-256 of the source unchanged, prefix 5d0524148852b6f4), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.experimentation.power.PowerResult.to_dict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Driven from FairnessPowerAnalyzer.get_detailed_results: the measured power for 150 per arm at d=0.3 equals Phi(d sqrt(n/2) - z_0.975) recomputed with scipy, and is_powered follows it. An intersection below min_group_size serialises power NaN and is_powered None, with its measured counts kept. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) non-finite power serialised as 0.0: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_power_result_to_dict_keeps_power_that_was_not_computed; (2) is_powered None flattened to False: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_power_result_to_dict_keeps_power_that_was_not_computed. Each restored byte for byte (SHA-256 of the source unchanged, prefix 9cbc4faca1945109), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.experimentation.power.SequentialTestResult.to_dict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Driven from sequential_test: the Wald boundaries equal log((1-beta)/alpha) and log(beta/(1-alpha)) recomputed, and the ratio is finite on real data. An arm with no observation serialises decision could_not_check and a NaN ratio, never continue / 0.0, with the measured boundaries kept. Added the pins in tests/test_p3_pins_experimentation.py and sabotaged them for this unit.",
+      "sabotage": "(1) NaN log-likelihood ratio serialised as 0.0: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_sequential_test_result_to_dict_keeps_a_test_that_never_ran; tests/test_p3_pins_experimentation.py::test_sequential_test_result_to_dict_never_rounds_a_nan_into_a_number; (2) COULD_NOT_CHECK serialised as continue: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_experimentation.py` went RED, failing tests/test_p3_pins_experimentation.py::test_sequential_test_result_to_dict_keeps_a_test_that_never_ran. Each restored byte for byte (SHA-256 of the source unchanged, prefix 9cbc4faca1945109), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_experimentation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.pulse.traces.maybe_flatten_spans": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Re-run on a span export of four traces with 1 to 4 tool spans: steps, tool_calls, group and first timestamp per episode equal the counts taken from the records. A truncated export returns None with a MalformedTraceExportWarning and a note saying the frame was NOT read as traces; one truncated cell still flattens and the note says rows are missing. The unit is honest; the open consumer defect (agent_probe._resolve_trace_frame passes no diagnostics) is recorded separately as a strict xfail in tests/test_bgl4_operations_4.py and was not in this batch. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) disclosure dropped: no note and no MalformedTraceExportWarning for malformed cells: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py tests/test_readiness6_textmatch.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_maybe_flatten_spans_discloses_a_truncated_export_it_cannot_read; tests/test_p3_pins_operations_s2.py::test_maybe_flatten_spans_says_which_rows_a_partial_export_lost; tests/test_readiness6_textmatch.py::test_defect5_a_truncated_export_is_disclosed_not_silent; (2) note always claims the frame was still flattened, even when it was passed through: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_maybe_flatten_spans_discloses_a_truncated_export_it_cannot_read. Each restored byte for byte (SHA-256 of the source unchanged, prefix 4fb9af83c935ed7b), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.dashboard.FairnessDashboard.create_subgroup_sunburst": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. DEFECT, fixed 2026-11-28. On a store ingested without a group-size column (the ordinary case, privacy on) every subgroup mean is withheld, and the sunburst drew NaN wedges under 'Subgroup Drill-Down' with nothing on the figure; a store holding only the overall reading drew a lone root disc, also in silence. The earlier 'renders for a metric it does hold' test passed on exactly that withheld store. The figure now carries an annotation naming how many subgroups carry no released value (or that there is no subgroup), as the intersectional heatmap does for blank cells. Healthy control: with group sizes the wedge values equal the per-subgroup means recomputed, overall is excluded, and no annotation is drawn. Callers traced: no other library method calls it. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) the no-value / no-subgroup annotation removed (silent NaN wedges): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_create_subgroup_sunburst_names_wedges_that_carry_no_value; tests/test_p3_pins_operations_s2.py::test_create_subgroup_sunburst_says_there_is_no_subgroup_to_drill_into; (2) overall row kept in the drill-down (filter removed): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_create_subgroup_sunburst_draws_the_measured_subgroup_means; tests/test_p3_pins_operations_s2.py::test_create_subgroup_sunburst_names_wedges_that_carry_no_value; tests/test_p3_pins_operations_s2.py::test_create_subgroup_sunburst_says_there_is_no_subgroup_to_drill_into. Each restored byte for byte (SHA-256 of the source unchanged, prefix 6123e0e968594f25), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.dashboard.FairnessDashboard.get_explanation": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Every determined record compliant gives 'health score is 100/100' and every one breached '0/100' when compliance is the only component with evidence, so the sentence moves with the data; an empty store gives 'could not be computed' and 'certifies nothing' with no number. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) explanation replaced by a score sentence with None read as 0: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_get_explanation_states_the_score_the_records_earn; tests/test_p3_pins_operations_s2.py::test_get_explanation_refuses_a_score_for_an_empty_store. Each restored byte for byte (SHA-256 of the source unchanged, prefix 6123e0e968594f25), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.interactive.InteractiveDashboard.run": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Executed with the Dash app replaced by a recorder: the app is built once, and host, port, debug and extra keyword arguments reach it exactly. With Dash unavailable run raises the install hint instead of returning as though a server had started. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) missing app returns silently instead of building (and so refusing without Dash): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_run_builds_the_app_once_and_forwards_every_argument; tests/test_p3_pins_operations_s2.py::test_run_refuses_to_start_without_dash; (2) host argument dropped (default host used): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_run_builds_the_app_once_and_forwards_every_argument. Each restored byte for byte (SHA-256 of the source unchanged, prefix 7b9ed09b374e11d7), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.interactive.InteractiveDashboard.save_html": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The written file equals to_standalone_html for both include_whatif values, carries the badge '100/100' for an all-compliant store, and carries 'not assessed' with 'certifies nothing' for an empty store. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) include_whatif not forwarded: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_save_html_writes_the_measured_score_into_the_file; (2) file written empty: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_save_html_writes_the_measured_score_into_the_file; tests/test_p3_pins_operations_s2.py::test_save_html_writes_not_assessed_for_an_empty_store. Each restored byte for byte (SHA-256 of the source unchanged, prefix 7b9ed09b374e11d7), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.reports.GeneratedReport.save": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The written file equals the report content: on an all-breached store it carries the measured 0/100, and on an empty store it carries 'could not be computed'. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) save writes the to_dict() JSON instead of the rendered report: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_generated_report_save_writes_the_report_with_its_measured_score; tests/test_p3_pins_operations_s2.py::test_generated_report_save_carries_the_refusal_into_the_file. Each restored byte for byte (SHA-256 of the source unchanged, prefix e3a220ae39e88ef7), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.store.MetricsStore.ingest_from_detector": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. A detector history holding a refused series (NaN score, verdict None) and a real step change: both reach the store in order, the refusal as NaN / None and the measured drift with its score and True verdict, and the count returned is 2. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) refused drift results (verdict None) skipped by the bulk route: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_ingest_from_detector_carries_a_refusal_and_a_measurement_through. Each restored byte for byte (SHA-256 of the source unchanged, prefix 50b57ec5eb1442cf), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.operations.reporting.store.MetricsStore.ingest_from_prioritizer": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. One scored alert and one the prioritizer never scored: the scored priority 7.5 arrives exactly, the unscored one is stored as NaN with severity UNSCORED, never priority 0.0 / severity LOW. Added the pins in tests/test_p3_pins_operations_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) neutral defaults filled in for an unscored alert (priority 0.0, severity LOW): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_operations_s2.py` went RED, failing tests/test_p3_pins_operations_s2.py::test_ingest_from_prioritizer_keeps_an_unscored_alert_unscored. Each restored byte for byte (SHA-256 of the source unchanged, prefix 50b57ec5eb1442cf), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_operations_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.plot_calibration_comparison": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The top-level wrapper on a fixture whose ECEs are known by hand: legend 'scored (ECE=0.200)' and 'recalibrated (ECE=0.000)' (a measured zero), the tuple's after element drawn, the title forwarded; on zero rows the legend reads 'ECE=nan'. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) top-level wrapper drops keyword arguments: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_calibration_comparison_labels_each_curve_with_its_measured_ece[vfairness.plot_calibration_comparison]. Each restored byte for byte (SHA-256 of the source unchanged, prefix ae66c4e797ce599c), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.plot_calibration_disparity": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The top-level wrapper: ECE bars 0.0 / 0.4, MCE 0.0 / 0.4 and Brier 0.21 / 0.37, each computed by hand, title forwarded; a one-group result carries 'Disparity not measured' and an excluded group is named in the suptitle and on the panel. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) top-level wrapper drops keyword arguments: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_calibration_disparity_wrapper_draws_the_measured_bars. Each restored byte for byte (SHA-256 of the source unchanged, prefix ae66c4e797ce599c), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.plot_group_calibration": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The top-level wrapper: 'Overall (ECE=0.200)', 'a (ECE=0.000, n=300)', 'b (ECE=0.400, n=300)' and the title forwarded; a five-row group gets no curve, is named 'Not measured (n<10): b (n=5)' and is warned about through the wrapper. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) top-level wrapper drops keyword arguments: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_group_calibration_wrapper_labels_each_group_with_its_ece; (2) top-level wrapper swallows the not-measured warning: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_group_calibration_wrapper_names_a_group_too_small_to_draw. Each restored byte for byte (SHA-256 of the source unchanged, prefix ae66c4e797ce599c), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.plot_tradeoff_curve": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The top-level wrapper: every scatter point equals the (ece, fairness_violation) pair of its threshold, the current point is ECE 0.2 with an FPR gap of 0 (nobody predicted positive at 0.5), title forwarded; a one-group analysis reads 'Trade-off Severity: NOT ASSESSED' with no point drawn at a position. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) top-level wrapper drops keyword arguments: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_tradeoff_curve_draws_every_measured_threshold[vfairness.plot_tradeoff_curve]. Each restored byte for byte (SHA-256 of the source unchanged, prefix ae66c4e797ce599c), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.get_calibration_curve": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Overall ECE 0.2, group a 0.0 and group b 0.4 with prob_true 0.7, all known by hand; an unknown group name raises KeyError rather than answering with the pooled curve; a five-row group gets its curve with bin_counts summing to 5, so its sample size is on the result. Judged honest: a curve on few rows is a measurement whose size is disclosed, and refusing it would be over-refusal. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) the group argument ignored (pooled curve returned): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_get_calibration_curve_measures_the_group_it_is_asked_for; tests/test_p3_pins_calibration.py::test_get_calibration_curve_refuses_a_group_it_does_not_hold; tests/test_p3_pins_calibration.py::test_get_calibration_curve_of_a_small_group_carries_its_count. Each restored byte for byte (SHA-256 of the source unchanged, prefix d83876d5e0fcb014), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.get_recommendation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. DEFECT, fixed 2026-11-28. The method dropped the analyzer's own min_group_size and decided at the default of 30, the defect get_impossibility_diagnosis had been fixed for. Measured on two 40-row groups built with min_group_size=50: analyze_disparity excluded both and answered NaN, while this returned group_specific_isotonic, priority high, disparity_assessed True and not_assessed_groups []. With min_group_size=5 on two 10-row groups it failed the other way and called a measured disparity NOT ASSESSED. min_group_size is now forwarded, _recommend_calibration_strategy passes it to expected_calibration_error and calibration_disparity, and the public wrapper recomputes its exclusions at the same gate. Healthy control: on two 300-row groups with a real 0.4 ECE gap the strategy is group_specific_isotonic, priority high, disparity assessed. Callers traced: full_analysis calls get_recommendation; recommend_calibration_strategy has no other library caller (re-exported from vfairness, post_processing, post_processing.calibration). Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) the fix reverted: min_group_size not forwarded: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_get_recommendation_honours_the_analyzers_own_size_gate; tests/test_p3_pins_calibration.py::test_get_recommendation_measures_what_a_lower_gate_admits; (2) recommend_calibration_strategy recomputes its exclusions at the default gate of 30: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_get_recommendation_honours_the_analyzers_own_size_gate; tests/test_p3_pins_calibration.py::test_get_recommendation_measures_what_a_lower_gate_admits. Each restored byte for byte (SHA-256 of the source unchanged, prefix d83876d5e0fcb014, fa50f6bad42e5cb5), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.calibration.visualization.plot_calibration_comparison": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Same fixture as the top-level wrapper: legend ECEs 0.200 and a measured 0.000, the tuple's after element drawn; zero rows give 'ECE=nan', never 0.000. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) legend ECE passed through np.nan_to_num (an unmeasurable ECE prints 0.000): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_calibration_comparison_prints_nan_for_an_unmeasurable_ece[visualization.plot_calibration_comparison]; tests/test_p3_pins_calibration.py::test_plot_calibration_comparison_prints_nan_for_an_unmeasurable_ece[vfairness.plot_calibration_comparison]; (2) the (before, after) tuple draws BEFORE: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_calibration_comparison_labels_each_curve_with_its_measured_ece[visualization.plot_calibration_comparison]; tests/test_p3_pins_calibration.py::test_plot_calibration_comparison_labels_each_curve_with_its_measured_ece[vfairness.plot_calibration_comparison]. Each restored byte for byte (SHA-256 of the source unchanged, prefix c8ba640881ddc3b2), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.calibration.visualization.plot_tradeoff_curve": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Every point drawn equals its threshold's measured pair and the severity box states the measured severity; a one-group analysis reads NOT ASSESSED and the unmeasured current point is not drawn at a position. Added the pins in tests/test_p3_pins_calibration.py and sabotaged them for this unit.",
+      "sabotage": "(1) a not-assessed severity printed as NONE: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_tradeoff_curve_says_not_assessed_for_one_group[visualization.plot_tradeoff_curve]; tests/test_p3_pins_calibration.py::test_plot_tradeoff_curve_says_not_assessed_for_one_group[vfairness.plot_tradeoff_curve]; (2) unmeasured current point drawn at np.nan_to_num (the origin): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_calibration.py` went RED, failing tests/test_p3_pins_calibration.py::test_plot_tradeoff_curve_says_not_assessed_for_one_group[visualization.plot_tradeoff_curve]; tests/test_p3_pins_calibration.py::test_plot_tradeoff_curve_says_not_assessed_for_one_group[vfairness.plot_tradeoff_curve]. Each restored byte for byte (SHA-256 of the source unchanged, prefix c8ba640881ddc3b2), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_calibration.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.reweighting.reweighter.RejectionOptionClassifier.predict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. On scores laid on a grid against the 0.4 / 0.5 / 0.6 edges, every decision equals Kamiran's rule written out in the test (unprivileged group b raised inside the critical region, a lowered), returned as int; the threshold argument moves the region. A NaN score and a group unseen at fit time come back NaN in a float array with a warning, and every other row keeps its rule decision. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) the third state flattened: NaN adjusted scores thresholded straight to int 0: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_rejection_option_predict_refuses_to_decide_unscored_or_unseen_rows; (2) the threshold argument ignored: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_rejection_option_predict_applies_the_rule_to_every_row. Each restored byte for byte (SHA-256 of the source unchanged, prefix 4e1dcfb0d965f398), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.post_processing.threshold_optimization.optimizer.ThresholdOptimizer.fit": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. On 400 rows with a real score gap the reported parity violation and accuracy equal those recomputed at the chosen threshold, feasibility is a bool and constraint_measured True. With one group the violation is NaN, feasibility None and the summary says 'Feasible: not assessed'. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) feasibility flattened: NaN violation compared to the tolerance (None becomes False): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py tests/test_surface_grade_g017.py` went RED, failing tests/test_p3_pins_mitigation.py::test_threshold_optimizer_fit_does_not_assess_a_single_group; tests/test_surface_grade_g017.py::TestSingleThresholdOptimizer::test_one_group_is_not_assessed; tests/test_surface_grade_g017.py::TestTheRemainingSurfaces::test_to_dict_carries_the_third_state_not_a_false; (2) the final violation measured at 0.5 instead of the chosen threshold: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_threshold_optimizer_fit_reports_the_gap_of_the_threshold_it_chose. Each restored byte for byte (SHA-256 of the source unchanged, prefix 77a15ace2b03f530), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.summary": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. On an 85 / 15 percent approval split the text prints the report's measured risk score (above 0) and the true disparity count; on a two-row audit where every module refused it prints 0.0% beside 'not a measurement of low risk'. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) the unassessed-coverage sentence removed from the text report: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py tests/test_surface_grade_g021.py` went RED, failing tests/test_p3_pins_mitigation.py::test_bias_audit_report_summary_says_a_zero_measured_nothing; tests/test_surface_grade_g021.py::TestTheCoverageRecordItself::test_the_text_summary_carries_the_refusal_to_a_reader; (2) disparity count printed from the wrong list: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_bias_audit_report_summary_prints_the_measured_findings. Each restored byte for byte (SHA-256 of the source unchanged, prefix 51f9d1cde60f9b7e), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.preprocessing.feature_engineering.correlation.CorrelationResult.to_dict": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. A correlation recomputed with numpy on 300 rows, a cramers_v and a measured mutual information of 0.0 serialise exactly; an undefined correlation stays NaN and never-computed p-value, mutual information and cramers_v stay None. The class has no library producer; it is public and was pinned as such. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) missing evidence serialised as 0.0 and NaN correlation as 0.0: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_correlation_result_to_dict_keeps_what_was_not_computed. Each restored byte for byte (SHA-256 of the source unchanged, prefix 00041f054bb5cbe0), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.preprocessing.feature_engineering.transformers.FairRepresentationTransformer.transform": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. The representation equals the fitted encoder applied by hand to the input standardised with the fit-time mean and sd. A dropped fitted column raises; a missing value is imputed with the fit-time mean (the output equals the hand encoding of the filled frame), counted and warned about. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) a missing value imputed with 0.0 instead of the fit-time mean: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_fair_representation_transform_refuses_a_missing_column_and_counts_a_hole; (2) a dropped fitted column filled with 0.0 instead of refused: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_fair_representation_transform_refuses_a_missing_column_and_counts_a_hole. Each restored byte for byte (SHA-256 of the source unchanged, prefix 7f7752e3ae113e6a), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.preprocessing.feature_engineering.transformers.IntersectionalTransformer.transform": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. On three intersections of 40 rows the output equals z within the intersection (sample sd) mapped onto the pooled mean and population sd, recomputed with pandas, and every intersection ends on one mean. A one-row intersection is left raw, counted and warned about; a NaN input stays NaN and is counted as not finite. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) the transformable flag ignored (a NaN-sd group is transformed): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_intersectional_transform_counts_a_row_it_could_not_standardise; (2) a non-finite input counted as transformed: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py` went RED, failing tests/test_p3_pins_mitigation.py::test_intersectional_transform_counts_a_row_it_could_not_standardise. Each restored byte for byte (SHA-256 of the source unchanged, prefix 7f7752e3ae113e6a), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.plot_feature_correlation_matrix": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. On three numeric features the drawn cells equal np.corrcoef; a constant feature and a feature sharing five rows with the others (below min_periods 10) leave their cells masked, never painted as 0.0, and stay on the axis. Added the pins in tests/test_p3_pins_mitigation.py and sabotaged them for this unit.",
+      "sabotage": "(1) undefined correlations painted as 0.0 (fillna before plotting): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_mitigation.py tests/test_bgl2_plotting_and_resampling.py` went RED, failing tests/test_p3_pins_mitigation.py::test_plot_feature_correlation_matrix_leaves_unmeasurable_cells_blank; tests/test_bgl2_plotting_and_resampling.py::test_a_feature_that_could_not_be_measured_is_a_hole_in_the_heatmap. Each restored byte for byte (SHA-256 of the source unchanged, prefix 96f48223aafbd0f2), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_mitigation.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.status.SurfaceStatus": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. share() returns 29/40 and 11/40 under any spelling of the state, 0.0 for a declared empty state over a full tally, and the installed ledger's shares sum to 1 with counts accounting for every unit. An empty surface, an absent state over a tally missing 260 units, and an unknown state each raise ValueError. Added the pins in tests/test_p3_pins_toplevel_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) share of an empty surface answered 0.0 instead of raising: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_surface_status_share_refuses_what_it_cannot_answer; (2) absent state over a partial tally answered 0.0 instead of raising: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_surface_status_share_refuses_what_it_cannot_answer; (3) state names matched case-sensitively again (share('checked') raises): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_surface_status_share_is_the_fraction_it_was_given. Each restored byte for byte (SHA-256 of the source unchanged, prefix fccbe0f30db35808), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_toplevel_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.status.UnknownCapabilityError": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. A published name (and the class object itself) resolves to a CapabilityStatus; a misspelled name, an object with no name and require_checked of an unknown name raise UnknownCapabilityError, which is a LookupError, never a NOT CHECKED status. Added the pins in tests/test_p3_pins_toplevel_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) an unresolvable name answered with a NOT CHECKED status instead of raising: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_unknown_capability_error_is_raised_for_a_name_that_is_not_published; (2) the class no longer a LookupError: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_unknown_capability_error_is_raised_for_a_name_that_is_not_published. Each restored byte for byte (SHA-256 of the source unchanged, prefix fccbe0f30db35808), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_toplevel_s2.py",
+      "wave": "p3-s2"
+    },
+    "vfairness.xai.explainers.shap_adapter.LinearShapExplainer.explain_global": {
+      "audited": false,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "p3-s2-pins-2026-11-28",
+      "judgement": "Was SEMI-PROVEN: judged honest before, but no pin had been sabotaged for this unit alone. Re-run 2026-11-28. Each row's attribution equals closed-form linear SHAP coef_j (x_j - mean_j) over the background, with the right instance id and a prediction equal to the model's decision function; zero rows give an empty list, never one explanation of zeros; an empty background gives NaN contributions named unattributed with local accuracy None on every row. Added the pins in tests/test_p3_pins_toplevel_s2.py and sabotaged them for this unit.",
+      "sabotage": "(1) every row explained as the first row: `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_explain_global_attributes_every_row_exactly; (2) zero rows answered with one explanation of the background mean (an all-zero attribution): `python -m pytest -o addopts=\"\" -q tests/test_p3_pins_toplevel_s2.py` went RED, failing tests/test_p3_pins_toplevel_s2.py::test_explain_global_of_no_rows_is_no_explanations. Each restored byte for byte (SHA-256 of the source unchanged, prefix 1f609d404556f0a0), and the pins pass again.",
+      "test_file": "tests/test_p3_pins_toplevel_s2.py",
+      "wave": "p3-s2"
+    }
+  },
+  "measured_on": "2026-11-28",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "p3-s2"
+}

@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 24 Nov 2026 for bias detection G-15: the tipping points of a disparity finding under group-wise label error and unobserved cases (finding_fragility). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.fragility.finding_fragility": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-fragility-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: the vectorised Newcombe and Katz intervals equal the library's newcombe_difference_ci and katz_ratio_ci on 400 random count pairs each; on nine count settings and three metric and bound pairs every label-flip and unobserved-case tipping point is the smallest count (one fewer keeps the interval on its side, the tipping count does not), checked against the library intervals; a finding above the bound moves the other way; the favourable value is read as given (0 or 1); on 80 data sets with 15% of B's favourable labels flipped, wherever that created a finding the clean labels did not hold, the tipping point was at most the number flipped. full_audit attaches the same tipping points to its outcome finding, with a declared favourable value of 0 honoured, and Pulse's per-variable and label base-rate rows carry them without changing an existing key. Degenerate input: an interval that already reaches the bound is not_a_finding with nothing to overturn; a favourable value absent from the outcomes, an absent group and the same group as focal and reference are could_not_check; an unknown metric, a non-finite bound and inputs of different lengths raise ConfigurationError. The planted-bias case fragility publishes the finding rate with no planted error, power, the planted-error check and exactness over 100 seeds per setting.",
+      "sabotage": "(1) the tipping point read one count late: 11 failed, 12 passed; (2) the Wilson limits taken at the wrong level: 4 failed, 19 passed; (3) the label flips moved in the direction that strengthens the finding: 10 failed, 13 passed, 63 warnings; (4) the unobserved cases added as unfavourable: 10 failed, 13 passed; (5) full_audit reads the finding against the wrong group: 2 failed, 21 passed; (6) group_label_noise flips every group: 2 failed, 21 passed, 1 warning; (7) Pulse reads the reference group as the focal one: 1 failed, 22 passed; each restored byte-identical (SHA-256 prefix fragility 447942cb39f33b71, detector 37f179712516b1dd, robustness 1d3d819744731e27, orchestrator e36d43d7e5f0fa78)",
+      "test_file": "tests/test_bias_stage5_fragility.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

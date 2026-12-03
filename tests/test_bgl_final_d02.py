@@ -43,8 +43,12 @@ from vfairness.preprocessing.feature_engineering import correlation as fe_corr
 # Both copies of the correlation-ratio helper. Anything asserted about one is
 # asserted about the other: the whole point of the d02 finding is that a guard
 # reached one copy and not the twin the proxy detector actually calls.
-_ETA_MODULES = [fe_corr, bd_proxy]
-_ETA_IDS = ["feature_engineering.correlation", "bias_detection.proxy"]
+# bias_detection.proxy no longer has its own eta helper: since G-24 it measures
+# through association_strength with a permutation test, whose one-row-per-level
+# refusal is pinned in tests/test_association_strength.py and at the public
+# entry below.
+_ETA_MODULES = [fe_corr]
+_ETA_IDS = ["feature_engineering.correlation"]
 
 
 # ---------------------------------------------------------------------------
@@ -178,7 +182,10 @@ def test_control_a_genuine_continuous_proxy_still_reads_critical_in_proxy_py():
     assert found.feature == "income"
     assert found.correlation > 0.99
     assert found.risk_level is bd_proxy.ProxyRiskLevel.CRITICAL
-    assert found.pvalue is not None and found.pvalue < 1e-50
+    # A permutation p-value: with 199 draws and none reaching the observed
+    # statistic it is 1 / 200, the smallest this test can give (G-24). The
+    # ANOVA p of 7e-201 it replaced is no longer published.
+    assert found.pvalue is not None and found.pvalue <= 1 / 200 + 1e-12
 
 
 # ---------------------------------------------------------------------------
@@ -505,15 +512,18 @@ def test_run_full_analysis_does_not_publish_a_row_derived_power():
 def test_control_a_fully_observed_experiment_still_reports_the_same_power():
     """OVER-CORRECTION CONTROL, and the number that makes the defect visible.
 
-    0.7818 is the correct answer for 60 observations per arm at d=0.5, and it
-    is the SAME number the broken code returned for an arm holding nothing.
+    0.7819 is the correct answer for 60 observations per arm at d=0.5,
+    Phi(0.5 * sqrt(30) - z_0.975) = 0.78191, and it is the SAME number the broken
+    code returned for an arm holding nothing. (It read 0.7818 while the normal
+    quantile was the Abramowitz and Stegun approximation; exact since the G2
+    consolidation, 2026-12-01.)
     Healthy data must be untouched by the fix, and must raise no warning."""
     exp = FairnessExperiment(_arm(60, 0, "real"), _arm(60, 1, "real"), ["gender"], "y")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         power = exp.calculate_intersectional_power(effect_size=0.5)
 
-    assert power == {("f",): 0.7818, ("m",): 0.7818}
+    assert power == {("f",): 0.7819, ("m",): 0.7819}
     assert not [w for w in caught if "outcome observation" in str(w.message)]
 
 

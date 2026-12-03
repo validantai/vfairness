@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
@@ -131,6 +132,7 @@ class ReweightingResult:
     groups_not_compared: Optional[List[str]] = None
     unfittable_groups: Optional[Dict[str, str]] = None
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -862,14 +864,14 @@ class PredictionReweighter(BaseReweighter):
         >>> reweighter.fit(y_true, y_prob, gender)
         >>> y_prob_fair = reweighter.transform(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: prediction_reweighting. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1242,14 +1244,14 @@ class RejectionOptionClassifier(BaseReweighter):
         >>> roc.fit(y_true, y_prob, gender)
         >>> y_pred_fair = roc.predict(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: rejection_option_classification. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -1635,7 +1637,7 @@ class CalibratedEqualizer(BaseReweighter):
         >>> equalizer.fit(y_true, y_prob, gender)
         >>> y_prob_equal = equalizer.transform(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -1878,14 +1880,14 @@ class DistributionMatcher(BaseReweighter):
         >>> matcher.fit(y_true, y_prob, gender)
         >>> y_prob_matched = matcher.transform(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: distribution_matching. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2138,16 +2140,16 @@ def create_reweighter(
         ...     theta=0.15
         ... )
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: create_reweighter. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

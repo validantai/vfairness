@@ -17,6 +17,7 @@ counterpart of the pricing_disparity fix).
 """
 
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -148,6 +149,48 @@ def test_ci_covers_planted_gap_with_correlated_controls():
     assert result.point_estimate == pytest.approx(5.0, abs=0.25)
     # The whole interval must sit above the old attenuated regime (~3.1).
     assert result.lower_bound > 4.0
+
+
+def test_pricing_disparity_with_ci_refuses_an_unidentified_group_effect():
+    """Census pin (2026-11-28). A control that IS the protected attribute leaves
+    the adjusted group effect unidentified, on the full frame and on every
+    resample. pricing_disparity_with_ci must carry that as NaN through the point
+    estimate and both bounds, never as a minimum-norm split with an interval
+    around it, which would read as a measured price gap."""
+    rng = np.random.default_rng(19)
+    n = 600
+    a01 = rng.integers(0, 2, n)
+    price = 5.0 * a01 + rng.normal(0, 1.0, n)
+    groups = np.where(a01 == 1, "G1", "G0")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = pricing_disparity_with_ci(
+            price, groups, a01.astype(float), n_bootstrap=200, random_state=0
+        )
+    assert math.isnan(result.point_estimate), (
+        f"an unidentified group effect was published as {result.point_estimate!r}"
+    )
+    assert result.lower_bound is None or math.isnan(result.lower_bound)
+    assert result.upper_bound is None or math.isnan(result.upper_bound)
+    assert any("not identified" in str(w.message) for w in caught)
+
+
+def test_control_pricing_disparity_with_ci_measures_the_adjusted_gap_exactly():
+    """CONTROL for the pin above: an identified design is measured, and the point
+    estimate equals the group coefficient of an independently parametrised OLS
+    (intercept, one indicator, the control) rather than the module's one-hot fit."""
+    rng = np.random.default_rng(31)
+    n = 2000
+    a01 = rng.integers(0, 2, n)
+    controls = 0.8 * a01 + rng.normal(0, 0.5, n)
+    price = 3.0 * a01 + 2.0 * controls + rng.normal(0, 1.0, n)
+    groups = np.where(a01 == 1, "G1", "G0")
+    design = np.column_stack([np.ones(n), a01.astype(float), controls])
+    beta, *_ = np.linalg.lstsq(design, price, rcond=None)
+    result = pricing_disparity_with_ci(price, groups, controls, n_bootstrap=200, random_state=0)
+    assert result.point_estimate == pytest.approx(abs(beta[1]), abs=1e-9)
+    assert result.lower_bound <= result.point_estimate <= result.upper_bound
+    assert result.lower_bound > 2.0, "a planted 3.0 adjusted gap at n=2000 is resolved"
 
 
 class TestConditionalAdverseImpact:

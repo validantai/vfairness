@@ -44,6 +44,15 @@ import pandas as pd
 # __init__.py loads `.llm` before `.operations`, so scorers is always already
 # initialised by the time this module executes, and a lazy import inside
 # _label_quality would be swallowed by its own _safe() wrapper on failure.
+# Text values whose meaning needs no declaration, and the two coding helpers,
+# live in ``vfairness._favourable`` since G-57 (2026-11-21), so Pulse and the
+# bias detector code a decision column by one rule. The names are the ones this
+# module and its tests have always used.
+from vfairness._favourable import SELF_DESCRIBING_BINARY as _SELF_DESCRIBING_BINARY
+from vfairness._favourable import code_decision_column as _code_decision_column
+from vfairness._favourable import (  # noqa: F401
+    declared_favourable_value as _declared_favourable_value,
+)
 from vfairness._triage import is_measured
 from vfairness.llm.scorers import identifier_tokens
 
@@ -54,8 +63,8 @@ _MIN_GROUP_DEFAULT = 20  # Audit-grade default: 20 keeps small
 # p=0.5 cell at n=20 is ±0.22, tight
 # enough to flag adverse impact, loose
 # enough to read with a low_n_warning).
-# The historical Turing M3 number (30)
-# is for academic *reporting*; the audit
+# The library function default (30, the
+# n >= 30 rule of thumb) suits *reporting*; the audit
 # context wants small protected cells
 # visible by default. Callers can still
 # override via inputs.minGroupSize.
@@ -71,8 +80,8 @@ def _resolve_min_group(inputs: Dict[str, Any]) -> int:
     """Read the per-run min_group_size override from the caller's inputs.
 
     The library default is 20 (_MIN_GROUP_DEFAULT: the audit-grade
-    default that keeps small protected cells visible; the Turing M3
-    academic reporting minimum of 30 is deliberately NOT the default,
+    default that keeps small protected cells visible; the reporting
+    minimum of 30 (the n >= 30 rule of thumb) is deliberately NOT the default,
     see the constant's comment). A caller can override per run via
     ``inputs.minGroupSize``
     (camelCase) or ``inputs.min_group_size``. Values are clamped to
@@ -253,6 +262,70 @@ _COHORT_MAX_FEATURES = 12  # lowest-cardinality features enter pairs
 _COHORT_MAX_COHORTS = 50
 _COHORT_LIFT_WARN = 2.0
 _COHORT_LIFT_CRITICAL = 3.0
+# Column names of the decisions and labels in the frame handed to the library's
+# subgroup scan (G-01); chosen so they cannot collide with a user column.
+_COHORT_TRUTH = "__pulse_cohort_label__"
+_COHORT_PRED = "__pulse_cohort_decision__"
+# G-02: the split-confirmed subgroup scans beside the cohort table. Rules are
+# found on one half of the rows (seeded, stratified by decision and protected
+# attributes) and the top _SUBGROUP_TOP_K are tested once on the other half,
+# with Benjamini-Yekutieli across them. The selection-rate scan reads the
+# decisions, so it runs with or without ground truth.
+_SUBGROUP_TOP_K = 10
+_SUBGROUP_MAX_DEPTH = 3
+_SUBGROUP_SEED = 0
+_SUBGROUP_ALPHA = 0.05
+
+
+def _subgroup_view(scan: Dict[str, Any]) -> Dict[str, Any]:
+    """A library subgroup scan (G-01, G-02) in Pulse's camelCase shape."""
+    if scan.get("status") != "measured":
+        return {"available": False, "reason": str(scan.get("reason") or "not measured")}
+
+    def row(s: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "rule": s["rule"],
+            "predicates": s["predicates"],
+            "depth": s["depth"],
+            "role": s["role"],
+            "stage": s["stage"],
+            "n": s["n"],
+            "rate": s["rate"],
+            "restRate": s["rate_rest"],
+            "difference": s["difference"],
+            "differenceCi": s["difference_ci"],
+            "ratio": s["ratio"],
+            "pValue": s["pvalue"],
+            "adjustedPValue": s["adjusted_pvalue"],
+            "estimatedOn": s["estimated_on"],
+            "searchRate": (s.get("search") or {}).get("rate"),
+            "protectedColumns": s["protected_columns"],
+        }
+
+    conf = scan.get("confirmation") or {}
+    subs = scan.get("subgroups") or []
+    return {
+        "available": True,
+        "rate": scan["rate"],
+        "harmDirection": scan["harm_direction"],
+        "column": scan["column"],
+        "directionBasis": scan.get("direction_basis"),
+        "maxDepth": scan["max_depth"],
+        "minSupport": scan["min_support"],
+        "featuresUsed": scan.get("features_used") or [],
+        "featuresSkipped": scan.get("features_skipped") or [],
+        "numericBands": scan.get("numeric_bands") or {},
+        "slicesSearched": (scan.get("search") or {}).get("n_slices_evaluated"),
+        "searchTruncated": bool((scan.get("search") or {}).get("truncated")),
+        "test": conf.get("test"),
+        "correction": conf.get("correction"),
+        "familySize": conf.get("family_size"),
+        "split": conf.get("split"),
+        "confirmed": [row(s) for s in subs if s["stage"] == "confirmed"],
+        "notConfirmed": [row(s) for s in subs if s["stage"] == "not_confirmed"],
+        "statement": scan.get("statement"),
+    }
+
 
 # G-42 trimmed-mean robustness: when dropping each group's extreme 5% of
 # scores (2.5% per tail) moves the selection-rate gap by more than 20%
@@ -285,6 +358,59 @@ def _safe(fn, default, *, degraded=None, label=None):
                 }
             )
         return default
+
+
+def _assurance_scope_inputs(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    """The G-59 declarations a Pulse run may carry, for the verdict's assuranceScope.
+
+    ``data_provenance`` (type historical, pooled, test or synthetic, with source
+    and collection period), ``assessor``, ``independence`` and ``access`` /
+    ``access_profile``, in snake or camel case. Anything that is not a mapping
+    is left out, so the scope records it as not declared rather than guessing.
+    """
+    out: Dict[str, Any] = {}
+    for kwarg, keys in (
+        ("data_provenance", ("data_provenance", "dataProvenance")),
+        ("assessor", ("assessor",)),
+        ("independence", ("independence", "independence_declaration")),
+        ("access", ("access", "access_profile", "accessProfile")),
+    ):
+        for key in keys:
+            value = inputs.get(key) if isinstance(inputs, dict) else None
+            if isinstance(value, dict) and value:
+                out[kwarg] = value
+                break
+    return out
+
+
+def _opinion_no_better_than_verdict(assurance: Any, per_variable: List[Dict[str, Any]]) -> None:
+    """Hold the assurance opinion to the verdict it qualifies, in place.
+
+    With no protected variable assessable the headline says "Could not compute
+    a reliable fairness verdict on this data", and the opinion engine still
+    issued "Qualified" (deployable with remediations) whenever another stage
+    raised a material finding, such as a proxy read on 16 rows (follow-up,
+    2026-11-29). An opinion cannot be better than the verdict it qualifies, so
+    Unqualified and Qualified become a Disclaimer and the findings stay listed.
+    An Adverse opinion is kept: it is not better than "could not compute", and
+    a material defect found elsewhere still blocks.
+    """
+    if not isinstance(assurance, dict) or any(v.get("assessable") for v in per_variable):
+        return
+    if str(assurance.get("overall") or "") not in ("Unqualified", "Qualified"):
+        return
+    before = str(assurance.get("oneLineVerdict") or "")
+    limitation = (
+        before[before.find(" Scope limitation:") :] if " Scope limitation:" in before else ""
+    )
+    assurance["overall"] = "Disclaimer"
+    assurance["blocksDeployment"] = False
+    assurance["oneLineVerdict"] = (
+        "No fairness opinion: no protected variable had enough grouped data to assess, "
+        "so the fairness verdict could not be computed and an opinion cannot be better "
+        "than that. The findings below are listed for review, not as a basis for "
+        "deployment." + limitation
+    )
 
 
 def _jsonify(o: Any) -> Any:
@@ -349,6 +475,16 @@ def _coerce_binary(s: pd.Series) -> np.ndarray:
         u = set(pd.unique(num.dropna()))
         if u and u <= {0, 1}:
             return num.fillna(0).astype(int).to_numpy()
+        if u and len(u) <= 2:
+            # A two-valued code (1/2, -1/1) is coded from its declared
+            # favourable value before it gets here (_code_decision_column);
+            # split at its median, a minority higher code read every row as
+            # favourable. Refused rather than guessed.
+            raise ValueError(
+                f"numeric column '{s.name}' holds the codes {sorted(u)}; it must be coded "
+                "from a declared favourable value (inputs.decision_labels."
+                "favourable_values), never split at its median"
+            )
         thr = float(np.nanmedian(num)) if num.notna().any() else 0.5
         return (num.fillna(thr - 1) >= thr).astype(int).to_numpy()
     # TEXT IS NEVER GUESSED (2026-10-09). This used to code a fixed list of
@@ -370,113 +506,30 @@ def _coerce_binary(s: pd.Series) -> np.ndarray:
     )
 
 
-#: Text values whose meaning needs no declaration: (the value coded 0, the value
-#: coded 1), compared after strip + lower. Anything else ("Yes"/"No",
-#: "Invited"/"Rejected") names an outcome whose favourable side depends on the
-#: column, so it must be declared.
-_SELF_DESCRIBING_BINARY: Tuple[Tuple[str, str], ...] = (("0", "1"), ("false", "true"))
-
-
-def _declared_favourable_value(inputs: Dict[str, Any], column: str) -> Tuple[bool, Any]:
-    """The favourable value declared for ``column``, as ``(declared, value)``.
-
-    Read from ``inputs["decision_labels"]["favourable_values"][column]``, the
-    shape the platform's other analyses already send for a text decision
-    column (2026-10-09). camelCase and the US spelling are accepted as the same
-    key; nothing else is inferred.
-    """
-    dl = inputs.get("decision_labels") or inputs.get("decisionLabels") or {}
-    if not isinstance(dl, dict):
-        return False, None
-    for key in ("favourable_values", "favourableValues", "favorable_values", "favorableValues"):
-        fv = dl.get(key)
-        if isinstance(fv, dict) and column in fv and fv[column] is not None:
-            return True, fv[column]
-    return False, None
-
-
-def _code_decision_column(
-    series: pd.Series, column: str, inputs: Dict[str, Any], polarity: str
-) -> Tuple[Optional[pd.Series], Optional[Dict[str, Any]], Optional[str]]:
-    """Code a decision (or label) column to 0/1 without guessing.
-
-    Returns ``(coded, record, refusal)``:
-
-    * numeric or boolean columns, and text that parses as numbers, are
-      returned unchanged (``coded`` None): their meaning is already numeric;
-    * text whose values are 0/1 or true/false is coded by those values;
-    * any other text is coded from the declared favourable value: that value
-      is the favourable outcome and every other value the unfavourable one,
-      written as 1/0 under ``positive_favorable`` and 0/1 under
-      ``positive_unfavorable``, so the polarity flip run_pulse applies
-      afterwards lands the favourable outcome on 1 either way. Missing cells
-      stay missing.
-    * undeclared, or declared with a value the column does not hold: ``refusal``
-      says so by name. Nothing is guessed.
-
-    ``record`` states the coding that was applied (it is published in
-    ``dataPreparation.decisionCoding``).
-    """
-    if series.dtype == bool or pd.api.types.is_numeric_dtype(series):
-        return None, None, None
-    present = series.dropna()
-    text = present.astype("string").str.strip()
-    if len(text) and pd.to_numeric(text, errors="coerce").notna().all():
-        return pd.to_numeric(series, errors="coerce"), None, None
-    values = sorted({str(v) for v in text.unique()})
-    low = series.astype("string").str.strip().str.lower()
-    seen = set(low.dropna().unique())
-    for zero, one in _SELF_DESCRIBING_BINARY:
-        if seen and seen <= {zero, one}:
-            coded = (low == one).astype("float64").where(series.notna())
-            record = {
-                "column": column,
-                "declared": False,
-                "basis": f"the values are {zero}/{one}",
-                "favourableValue": one,
-            }
-            return coded, record, None
-    declared, fav = _declared_favourable_value(inputs, column)
-    shown = ", ".join(f"'{v}'" for v in values[:8]) + (", ..." if len(values) > 8 else "")
-    if not declared:
-        return (
-            None,
-            None,
-            (
-                f"The decision column '{column}' holds text values ({shown}), so Pulse "
-                "cannot tell which outcome is favourable, and it does not guess. "
-                "Declare it in the Pulse inputs as "
-                f"decision_labels.favourable_values['{column}'] (for example "
-                f"'{values[0]}' or '{values[-1]}'), or provide '{column}' coded as 0 "
-                "and 1."
-            ),
-        )
-    fav_s = str(fav).strip()
-    if fav_s not in values:
-        return (
-            None,
-            None,
-            (
-                f"The favourable value declared for '{column}', '{fav_s}', is not one "
-                f"of its values ({shown}), so the column cannot be coded. Declare one "
-                f"of those values in decision_labels.favourable_values['{column}']."
-            ),
-        )
-    is_fav = series.astype("string").str.strip() == fav_s
-    fav_code, other_code = (0.0, 1.0) if polarity == "positive_unfavorable" else (1.0, 0.0)
-    coded = is_fav.map({True: fav_code, False: other_code}).astype("float64")
-    coded = coded.where(series.notna())
-    counts = text.value_counts()
-    record = {
-        "column": column,
-        "declared": True,
-        "favourableValue": fav_s,
-        "outcomePolarity": polarity,
-        "coding": {v: int(fav_code if v == fav_s else other_code) for v in values},
-        "rows": {v: int(counts.get(v, 0)) for v in values},
-        "missing": int(series.isna().sum()),
-    }
-    return coded, record, None
+#: G-20: the ``method`` of an adjustedDisparity row. Each per-mediator gap is
+#: the within-stratum rate difference weighted by stratum size, and the row
+#: keeps the smallest of them. It is not Mantel-Haenszel weighting.
+_ADJUSTED_DISPARITY_METHOD = "stratum_size_weighted_min_gap"
+#: The ``method`` of a confoundedBy entry (one mediator's size-weighted gap).
+_CONFOUND_GAP_METHOD = "stratum_size_weighted_gap"
+_ADJUSTED_DISPARITY_METHOD_NOTE = (
+    "The adjusted gap is a size-weighted within-stratum gap: within each "
+    "stratum of another protected attribute, the gap in rates between the "
+    "best and the worst group, averaged with stratum sizes as weights, and "
+    "the smallest of these over the attributes scanned. It carries no test "
+    "and no interval. 'material' means it is at least 5 points either way; it "
+    "is not statistical significance. The Mantel-Haenszel reading beside it "
+    "carries the intervals and the tests."
+)
+#: G-20a: the ``method`` of a row added only because the stratified reading
+#: shows a reversal or a gap the pooled data hide.
+_REVERSAL_ONLY_METHOD = "mantel_haenszel_risk_difference"
+_REVERSAL_ONLY_METHOD_NOTE = (
+    "The pooled data show no adverse gap on this attribute, but within the strata "
+    "of another protected attribute the Mantel-Haenszel reading shows one (or a "
+    "reversal), with the CMH test corrected across the stratifiers read. The "
+    "adjusted gap here is the Mantel-Haenszel risk difference, with its interval."
+)
 
 
 def _pick(df: pd.DataFrame, names) -> Optional[str]:
@@ -489,6 +542,100 @@ def _pick(df: pd.DataFrame, names) -> Optional[str]:
         if any(cl == n or cl.endswith("_" + n) or cl.startswith(n + "_") for n in names):
             return c
     return None
+
+
+#: Exact column names read as the model's continuous score.
+_SCORE_NAMES = ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence")
+
+
+def _model_score_column(
+    df: pd.DataFrame,
+    model_output: List[str],
+    declared: Optional[str],
+    pred_col: Optional[str],
+    label_col: Optional[str],
+) -> Dict[str, Any]:
+    """The column read as the model's continuous score, or why none is.
+
+    FOLLOW-UPS 5, 2026-11-29. Seven stages (the Pareto sweep, route B
+    multiplicity, calibration, the label-choice test, the mitigation sweep,
+    the trimmed-gap note and the LL144 scoring rate) each called ``_pick``
+    with these names, and ``_pick`` takes the first column that merely ends in
+    "_score": on the recruitment data that was ``skill_match_score``, a
+    feature, ahead of ``model_score``. The score is now one decision for the
+    whole run: the declared ``score_column`` when given; otherwise the one
+    continuous column that the column roles name model output (other than the
+    decision and the label) or that is named exactly as one of
+    ``_SCORE_NAMES``. Two or more such columns, or none, and no score is read;
+    the reason says which, and the stages that need a score say so.
+
+    Returns ``{"column", "source", "candidates", "reason"}`` with ``source``
+    ``declared``, ``model_output_role`` or ``name`` and ``reason`` None when a
+    column was chosen.
+    """
+    out: Dict[str, Any] = {"column": None, "source": None, "candidates": [], "reason": None}
+    if declared:
+        out["source"] = "declared"
+        if declared in df.columns:
+            out.update({"column": declared, "candidates": [declared]})
+        else:
+            out["reason"] = (
+                f'The declared score column "{declared}" is not a column of the upload, '
+                "so no score was read."
+            )
+        return out
+
+    def _continuous(c: Any) -> bool:
+        s = pd.to_numeric(df[c], errors="coerce")
+        return bool(s.notna().mean() >= 0.5 and s.nunique() >= 5)
+
+    lower = {str(c).lower(): c for c in df.columns}
+    roles = [c for c in model_output if c in df.columns]
+    named = [lower[n] for n in _SCORE_NAMES if n in lower]
+    cands: List[Any] = []
+    for c in roles + named:
+        if c in (pred_col, label_col) or c in cands:
+            continue
+        if _continuous(c):
+            cands.append(c)
+    out["candidates"] = [str(c) for c in cands]
+    if len(cands) == 1:
+        out["column"] = cands[0]
+        out["source"] = "model_output_role" if cands[0] in roles else "name"
+        return out
+    if cands:
+        out["reason"] = (
+            "Several columns could be the model's score ("
+            + ", ".join(f'"{c}"' for c in cands)
+            + "), so none was read: declare the one the model produced as score_column."
+        )
+        return out
+    look_alike = [
+        str(c)
+        for c in df.columns
+        if c not in (pred_col, label_col)
+        and any(
+            str(c).lower().endswith("_" + n) or str(c).lower().startswith(n + "_")
+            for n in _SCORE_NAMES
+        )
+    ]
+    out["reason"] = (
+        "No column was declared as the model's score (score_column), and none is "
+        "recognised as one (a model-output column, or one named "
+        + ", ".join(_SCORE_NAMES)
+        + ", holding a continuous number)."
+        + (
+            " "
+            + ", ".join(f'"{c}"' for c in look_alike)
+            + " "
+            + ("is" if len(look_alike) == 1 else "are")
+            + " named like a score but not read as the model's output without a "
+            "declaration: such a name is as often a feature."
+            if look_alike
+            else ""
+        )
+    )
+    return out
 
 
 def _tone(gap: float) -> str:
@@ -517,6 +664,137 @@ _TONE_RANK = {
     "strong": 2,
     "significant": 2,
 }
+
+
+def _design_reading(
+    frame: pd.DataFrame,
+    y_pred: np.ndarray,
+    row: Dict[str, Any],
+    weight_column: Optional[str],
+    cluster_column: Optional[str],
+) -> Dict[str, Any]:
+    """A per-variable row's pair read under a declared sampling design (G-06).
+
+    The same worst and reference groups, with Hajek rates, each group's Kish
+    and design-effective sizes and the gap's interval from the cluster-robust
+    linearised variance. Context beside the row: the row's own interval, its
+    tone and the verdict stay row-based.
+    """
+    from vfairness.evaluation.vfairness_metrics.weighting import (
+        design_difference,
+        design_group_rates,
+    )
+
+    attr = row["attribute"]
+    for c in (weight_column, cluster_column):
+        if c is not None and c not in frame.columns:
+            return {"available": False, "reason": f"{c!r} is not a column of the data"}
+    y = np.asarray(y_pred, dtype=float)
+    if not np.isin(y[np.isfinite(y)], (0.0, 1.0)).all():
+        return {"available": False, "reason": "the decisions are not 0/1"}
+    g = frame[attr].astype("string").fillna("missing").to_numpy()[: len(y)]
+    pair = [str(row["referenceGroup"]), str(row["worstGroup"])]
+    keep = np.isin(g, pair)
+    w = None
+    if weight_column is not None:
+        w = pd.to_numeric(frame[weight_column], errors="coerce").to_numpy(dtype=float)[: len(y)]
+        if np.any(np.isfinite(w) & (w < 0)):
+            return {"available": False, "reason": "a weight is negative"}
+    y_use = np.where(keep, y, np.nan)
+    est = design_group_rates(
+        y_use,
+        np.where(keep, g, None),
+        weights=w,
+        clusters=None if cluster_column is None else frame[cluster_column].iloc[: len(y)],
+        confidence_level=_CI,
+    )
+    if not all(p_ in est["groups"] for p_ in pair):
+        return {"available": False, "reason": "a group of the pair keeps no weighted row"}
+    d = design_difference(est, pair[1], pair[0])
+    return {
+        "available": True,
+        "weightColumn": weight_column,
+        "clusterColumn": cluster_column,
+        "nClusters": est["n_clusters"],
+        "referenceGroup": pair[0],
+        "worstGroup": pair[1],
+        "gap": -d["value"],
+        "ciLow": None if d["ci"] is None else -d["ci"][1],
+        "ciHigh": None if d["ci"] is None else -d["ci"][0],
+        "pValue": d["pvalue"],
+        "ciLevel": _CI,
+        "groups": [
+            {
+                "group": p_,
+                "n": est["groups"][p_]["n"],
+                "rate": est["groups"][p_]["rate"],
+                "nEffective": est["groups"][p_]["n_effective"],
+                "nEffectiveDesign": est["groups"][p_]["n_effective_design"],
+                "designEffect": est["groups"][p_]["design_effect"],
+            }
+            for p_ in pair
+        ],
+        "method": est["method"],
+        "plain": (
+            "The same pair read with the declared weights and clusters. The row's own "
+            "interval, its tone and the verdict are read without them."
+        ),
+    }
+
+
+def _ranked_with_ties(ranked: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """The verdict's display list with tie groups (G-51), and what they mean.
+
+    Rows come in gap order. Rows whose gap intervals (the ``ciLow``/``ciHigh``
+    each row already carries) overlap are chained into one tie group, so the
+    display can present them as equal instead of first and second. A row
+    without an interval cannot be placed and gets ``tieGroup`` None. Nothing
+    is resampled and no other number changes.
+    """
+    out = [
+        {
+            "attribute": v["attribute"],
+            "worstGroup": v["worstGroup"],
+            "gap": v["gap"],
+            "tone": v["tone"],
+            "significant": v["significant"],
+        }
+        for v in ranked
+    ]
+    with_ci = [
+        i
+        for i, v in enumerate(ranked)
+        if isinstance(v.get("ciLow"), (int, float)) and isinstance(v.get("ciHigh"), (int, float))
+    ]
+    group_of: Dict[int, int] = {}
+    # Connected components of interval overlap: sweep by lower bound.
+    comps: List[List[int]] = []
+    high = float("-inf")
+    for i in sorted(with_ci, key=lambda i: float(ranked[i]["ciLow"])):
+        lo, hi = float(ranked[i]["ciLow"]), float(ranked[i]["ciHigh"])
+        if comps and lo <= high:
+            comps[-1].append(i)
+            high = max(high, hi)
+        else:
+            comps.append([i])
+            high = hi
+    for gid, comp in enumerate(sorted(comps, key=lambda c: min(c)), start=1):
+        for i in comp:
+            group_of[i] = gid
+    for i, row in enumerate(out):
+        row["tieGroup"] = group_of.get(i)
+    note = {
+        "method": "overlap of each row's gap interval, chained in gap order (G-51)",
+        "level": _CI,
+        "groups": len(comps),
+        "notPlaced": [ranked[i]["attribute"] for i in range(len(ranked)) if i not in group_of],
+        "plain": (
+            "Rows in one tie group are not separated by their intervals and are shown as equal, "
+            "not as first and second. Separate groups are ordered by their gaps; overlapping "
+            "intervals are a conservative reading, not a test that the gaps are equal."
+        ),
+    }
+    return out, note
 
 
 def _tone_rank(t: str) -> int:
@@ -548,125 +826,210 @@ def _legal_screen_framework(domain: str, jurisdiction: str) -> Dict[str, Any]:
     """Return the disparity-severity framework that applies to a Pulse
     run given its (domain, jurisdiction) inputs.
 
-    Why this exists: the four-fifths (0.80) ratio is a LEGAL trigger
-    under EEOC Uniform Guidelines (US, employment) -- elsewhere it is
-    either a useful auditor heuristic, an informational reference, or
-    not applicable. A universal Pulse must respect the framework the
-    caller is auditing under, not assume US/employment for every run.
+    G-46 (2026-11-22): the jurisdiction is resolved to one of the library's
+    adverse-impact rule packs (``preprocessing.bias_detection.adverse_impact``),
+    the same packs the scan handler's screen reads, so the two cannot diverge.
+    An EMPTY jurisdiction resolves to ``unspecified``; it used to be read as
+    the United States, so a run that declared nothing was graded under the
+    EEOC four-fifths rule as US employment law.
 
-    The returned dict always carries the observed-ratio thresholds (so
-    the GUI can still show "below 0.80") but ``mode`` controls whether
-    those thresholds *alone* trigger severity or whether they are gated
-    on statistical confirmation:
-
-        ``ratio_drives_severity``  -- EEOC-style: ratio alone triggers
-        ``ratio_is_heuristic``     -- ratio shown; severity needs
-                                      ratio + statistical confirmation
-                                      OR a meaningful effect size
-
-    ``framework`` is a human-readable string with a citation so the
-    Pulse output can name the basis on which the verdict was given --
-    an auditor must be able to point at WHICH rule was applied.
+    ``mode`` controls whether the ratio thresholds alone trigger severity
+    (``ratio_drives_severity``, the US employment pack) or are gated on
+    statistical confirmation (``ratio_is_heuristic``, every other pack).
+    ``framework`` names the basis with a citation, and ``pack`` names the rule
+    pack, so an auditor can point at WHICH rule was applied.
 
     Returns
     -------
-    dict with keys ``framework, ratio_warn, ratio_critical, mode``.
+    dict with keys ``framework, ratio_warn, ratio_critical, mode, pack,
+    pack_basis, citations``.
     """
-    dl = (domain or "").strip().lower()
-    jl = (jurisdiction or "").strip().lower()
-
-    EMPLOYMENT = (
-        "employ",
-        "hir",
-        "recruit",
-        "promot",
-        "termin",
-        "layoff",
-        "lay-off",
-        "discharge",
-        "workforce",
-        "staff",
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _load_rule_pack,
+        _names_any,
+        is_employment_domain,
+        resolve_rule_pack,
     )
-    LENDING = ("lend", "credit", "loan", "mortgage", "underwrit", "fintech", "bnpl")
-    HOUSING = ("hous", "rent", "tenant", "lease")
-    HEALTH = ("health", "medic", "clinic", "patient", "hospital", "diagnos", "triage", "screen")
-    EDUCATION = ("educat", "admission", "school", "univers", "college", "scholar")
-    INSURANCE = ("insur", "actuar", "underwriting risk")
 
-    def is_us():
-        return (
-            jl in ("", "us", "usa", "united states", "united states of america")
-            or "us " in jl + " "
-        )
+    dl = (domain or "").strip().lower()
+    resolved = resolve_rule_pack(jurisdiction, domain)
+    name = resolved["pack"]
+    pack = _load_rule_pack(name)
+    matched = str(resolved.get("matched") or "")
+    us_matched = bool(resolved.get("us")) and bool(matched)
 
-    # US + employment: EEOC 4/5ths is the bright-line legal screen.
-    if any(k in dl for k in EMPLOYMENT) and is_us():
-        return {
-            "framework": "EEOC Uniform Guidelines, 4/5ths rule (US, employment, 29 CFR §1607.4(D))",
-            "ratio_warn": 0.80,
-            "ratio_critical": 0.50,
-            "mode": "ratio_drives_severity",
-        }
-    # EU + employment: Race Equality Directive 2000/43, Framework Dir 2000/78.
-    # No bright-line ratio; the four-fifths gap is a useful flag for audits
-    # but legal trigger is statistical disparate impact + justification.
-    if any(k in dl for k in EMPLOYMENT) and (
-        "eu" in jl or "europ" in jl or "uk" in jl or "united kingdom" in jl or "england" in jl
-    ):
-        return {
-            "framework": "EU Equality Directives / UK Equality Act 2010 "
-            "(employment) - ratio is informational; legal "
-            "trigger is statistical disparate-impact testing",
-            "ratio_warn": 0.80,
-            "ratio_critical": 0.50,
-            "mode": "ratio_is_heuristic",
-        }
-    # Lending: ECOA Reg B (US) / Consumer Credit Directive (EU). No bright
-    # ratio; both jurisdictions look at statistical disparity + justification.
-    if any(k in dl for k in LENDING):
-        return {
-            "framework": (
-                "ECOA Reg B disparate-impact testing (US lending) "
-                if is_us()
+    # Whole words, the rule that picks the rule pack (follow-ups 3,
+    # 2026-11-29). These were stems matched anywhere, and the label they pick
+    # names a law: "rent" in "parent portal" and "current accounts" and "hous"
+    # in "warehouse robotics" named the Fair Housing Act, "screen" in
+    # "candidate screening" Civil Rights Act section 1557, "univers" in
+    # "universal basic income" Title VI, and "lend" in "calendar" and
+    # "credit" in "accredited" ECOA Regulation B. "screen" is left out:
+    # screening is not a health word (candidates, tenants and payments are
+    # screened too).
+    LENDING = (
+        "lend",
+        "lends",
+        "lending",
+        "lender",
+        "lenders",
+        "credit",
+        "credits",
+        "creditor",
+        "creditors",
+        "creditworthiness",
+        "loan",
+        "loans",
+        "mortgage",
+        "mortgages",
+        "underwrite",
+        "underwrites",
+        "underwriting",
+        "underwriter",
+        "underwriters",
+        "fintech",
+        "bnpl",
+    )
+    HOUSING = (
+        "house",
+        "houses",
+        "housing",
+        "rent",
+        "rents",
+        "rental",
+        "rentals",
+        "renter",
+        "renters",
+        "renting",
+        "tenant",
+        "tenants",
+        "tenancy",
+        "lease",
+        "leases",
+        "leasing",
+    )
+    HEALTH = (
+        "health",
+        "healthcare",
+        "medic",
+        "medics",
+        "medical",
+        "medicine",
+        "medicines",
+        "medication",
+        "medications",
+        "medicaid",
+        "medicare",
+        "clinic",
+        "clinics",
+        "clinical",
+        "clinician",
+        "clinicians",
+        "patient",
+        "patients",
+        "hospital",
+        "hospitals",
+        "diagnosis",
+        "diagnoses",
+        "diagnostic",
+        "diagnostics",
+        "triage",
+    )
+    EDUCATION = (
+        "education",
+        "educational",
+        "educator",
+        "educators",
+        "admission",
+        "admissions",
+        "school",
+        "schools",
+        "schooling",
+        "university",
+        "universities",
+        "college",
+        "colleges",
+        "scholarship",
+        "scholarships",
+        "scholar",
+        "scholars",
+    )
+    INSURANCE = (
+        "insurance",
+        "reinsurance",
+        "insurer",
+        "insurers",
+        "insured",
+        "actuarial",
+        "actuary",
+        "actuaries",
+        "underwriting risk",
+    )
+
+    def _domain_label(us: bool) -> Optional[str]:
+        if _names_any(dl, LENDING):
+            return (
+                "ECOA Reg B disparate-impact testing (US lending)"
+                if us
                 else "EU Consumer Credit Directive disparate-impact testing (lending)"
+            ) + ": ratio shown; severity driven by statistical tests + effect size"
+        for keys, us_label, eu_label in (
+            (HOUSING, "Fair Housing Act", "EU housing-discrimination law"),
+            (HEALTH, "Civil Rights Act §1557 (HHS)", "EU patient-rights directives"),
+            (EDUCATION, "Title VI", "EU non-discrimination in education"),
+            (INSURANCE, "ACA / state insurance commissioners", "EU IDD"),
+        ):
+            if _names_any(dl, keys):
+                return (
+                    f"{us_label if us else eu_label}: statistical disparate-impact analysis; "
+                    "ratio shown alongside stats"
+                )
+        return None
+
+    if name == "us_employment":
+        label = "EEOC Uniform Guidelines, 4/5ths rule (US, employment, 29 CFR §1607.4(D))"
+    elif name == "nyc_ll144":
+        label = (
+            "NYC Local Law 144 (automated employment decision tools): impact ratios are "
+            "published with no pass mark; the 0.80 ratio is shown as a heuristic"
+        )
+    elif name == "ch":
+        label = (
+            "Switzerland: no fixed disparity threshold; the ratio is shown alongside "
+            "statistical tests and read in context (a pay gap goes to the equal-pay method)"
+        )
+    elif name == "eu_uk":
+        # The library's whole-word employment test, the one that picks the
+        # rule pack, so the label cannot call "credit determination" employment.
+        if is_employment_domain(domain):
+            label = (
+                "EU Equality Directives / UK Equality Act 2010 "
+                "(employment) - ratio is informational; legal "
+                "trigger is statistical disparate-impact testing"
             )
-            + ": ratio shown; severity driven by statistical "
-            "tests + effect size",
-            "ratio_warn": 0.80,
-            "ratio_critical": 0.50,
-            "mode": "ratio_is_heuristic",
-        }
-    # Housing (US FHA), healthcare, education, insurance -- all
-    # statistical-disparate-impact frameworks, no bright-line ratio.
-    for keys, label in (
-        (HOUSING, "Fair Housing Act / EU housing-discrimination law"),
-        (HEALTH, "Civil Rights Act §1557 (HHS) / EU patient-rights directives"),
-        (EDUCATION, "Title VI / EU non-discrimination in education"),
-        (INSURANCE, "ACA / state insurance commissioners / EU IDD"),
-    ):
-        if any(k in dl for k in keys):
-            return {
-                "framework": (
-                    f"{label}: statistical disparate-impact analysis; ratio shown alongside stats"
-                ),
-                "ratio_warn": 0.80,
-                "ratio_critical": 0.50,
-                "mode": "ratio_is_heuristic",
-            }
-    # Default / unknown / generic: report the ratio as a heuristic flag with
-    # statistical confirmation gating severity. Honest default for an audit
-    # tool that doesn't know which framework the caller is operating under.
-    return {
-        "framework": (
+        else:
+            label = _domain_label(False) or (
+                "EU Equality Directives / UK Equality Act 2010: ratio is informational; "
+                "indirect discrimination is read in context"
+            )
+    elif us_matched and _domain_label(True):
+        label = str(_domain_label(True))
+    else:
+        label = (
             f"Generic adverse-impact heuristic "
             f"(domain={domain or 'unspecified'}, "
             f"jurisdiction={jurisdiction or 'unspecified'}); "
             "no specific framework matched, so the ratio is shown alongside "
             "statistical tests"
-        ),
+        )
+    return {
+        "framework": label,
         "ratio_warn": 0.80,
         "ratio_critical": 0.50,
-        "mode": "ratio_is_heuristic",
+        "mode": pack.get("tone_mode") or "ratio_is_heuristic",
+        "pack": name,
+        "pack_basis": resolved["basis"],
+        "citations": list(pack.get("citations") or []),
     }
 
 
@@ -680,53 +1043,18 @@ def _disparity_tone(
 ) -> str:
     """Universal disparity-severity rule, framework-aware.
 
-    Inputs:
-        four_fifths: observed worst/best selection-rate ratio
-        significant: post-FDR statistical confirmation flag
-        worst_rate, best_rate: the rates the ratio was computed from
-        framework: from ``_legal_screen_framework(domain, jurisdiction)``;
-                   None falls back to the generic heuristic (ratio +
-                   statistical confirmation).
-        effect_size_h: Cohen's h on the proportion gap, if available
-
-    Rules:
-        - Zero-rate worst group with a non-zero best group is critical
-          UNIVERSALLY (exclusion is a regulator-actionable finding in
-          every framework that recognises adverse impact).
-        - ``ratio_drives_severity`` (EEOC US-employment): ratio alone
-          triggers severity tiers, regardless of significance. This is
-          the audit-correct EEOC reading -- the legal trigger is the
-          observed ratio, not the p-value. Significance is conveyed
-          separately via the "not confirmed" tag on the row.
-        - ``ratio_is_heuristic`` (everything else): the ratio is shown
-          but severity requires ratio + (statistical confirmation OR
-          meaningful effect size) so we don't escalate noise on a
-          framework that doesn't recognise the 0.80 bright line.
+    Delegates to the library's ``adverse_impact_tone`` (G-46), the rule the
+    adverse-impact screen and its rule packs share: exclusion (a zero worst
+    rate beside a non-zero best rate) is critical everywhere; under
+    ``ratio_drives_severity`` the ratio alone sets the tier; otherwise the
+    ratio needs statistical confirmation or an effect size of Cohen's h 0.2
+    (0.5 for critical).
     """
-    if best_rate <= 0:
-        return "pass"
-    # Universal: a non-zero best group plus a zero worst group is exclusion.
-    if worst_rate <= 0.0:
-        return "critical"
-    if framework is None:
-        framework = {"ratio_warn": 0.80, "ratio_critical": 0.50, "mode": "ratio_is_heuristic"}
-    ratio_warn = float(framework.get("ratio_warn", 0.80))
-    ratio_critical = float(framework.get("ratio_critical", 0.50))
-    mode = framework.get("mode", "ratio_is_heuristic")
-    if mode == "ratio_drives_severity":
-        if four_fifths < ratio_critical:
-            return "critical"
-        if four_fifths < ratio_warn:
-            return "warn"
-        return "pass"
-    # ratio_is_heuristic: gate the escalation on statistical signal.
-    h = abs(effect_size_h or 0.0)
-    has_stat_support = bool(significant) or h >= 0.20
-    if four_fifths < ratio_critical and (significant or h >= 0.50):
-        return "critical"
-    if four_fifths < ratio_warn and has_stat_support:
-        return "warn"
-    return "pass"
+    from vfairness.preprocessing.bias_detection.adverse_impact import adverse_impact_tone
+
+    return adverse_impact_tone(
+        four_fifths, significant, worst_rate, best_rate, framework, effect_size_h
+    )
 
 
 # Backwards-compat alias: older call sites and any external integrations
@@ -1326,6 +1654,909 @@ def _intersectional(
     return out
 
 
+def _fragility_block(
+    xf: int, nf: int, xr: int, nr: int, focal: str, reference: str, basis: str
+) -> Dict[str, Any]:
+    """The G-15 tipping points of one focal-versus-reference rate gap, camelCase.
+
+    Read on the plain Newcombe interval of the pair at Pulse's level, with 0 as
+    the bound: how many of one group's records would have to be the other way,
+    or how many favourable cases of the focal group would have to be missing,
+    before that interval reaches zero. Context only; nothing reads it back.
+    """
+    from vfairness.evaluation.vfairness_metrics.fragility import finding_fragility
+
+    y = np.r_[np.ones(xf), np.zeros(nf - xf), np.ones(xr), np.zeros(nr - xr)]
+    g = np.array([focal] * nf + [reference] * nr, dtype=object)
+    res = finding_fragility(
+        y,
+        g,
+        favourable=1.0,
+        bound=0.0,
+        metric="selection_rate_difference",
+        focal=focal,
+        reference=reference,
+        confidence_level=_CI,
+    )
+    flip = res.get("label_flip_tipping") or None
+    unobserved = res.get("unobserved_cases") or None
+    return {
+        "status": res["status"],
+        "reason": res.get("reason"),
+        "basis": basis,
+        "focalGroup": res.get("focal_group"),
+        "referenceGroup": res.get("reference_group"),
+        "labelFlipTipping": (
+            {
+                "group": flip["group"],
+                "from": flip["from"],
+                "to": flip["to"],
+                "count": flip["tipping_count"],
+                "share": flip["tipping_share"],
+                "ofLabels": flip["n_labels"],
+            }
+            if flip
+            else None
+        ),
+        "labelFlips": [
+            {
+                "group": f["group"],
+                "from": f["from"],
+                "to": f["to"],
+                "count": f["tipping_count"],
+                "share": f["tipping_share"],
+            }
+            for f in res.get("label_flips") or []
+        ],
+        "unobservedCases": (
+            {
+                "group": unobserved["group"],
+                "outcome": unobserved["outcome"],
+                "count": unobserved["tipping_count"],
+                "shareOfGroup": unobserved["share_of_group"],
+                "capped": unobserved["capped"],
+            }
+            if unobserved
+            else None
+        ),
+        "plain": res.get("statement"),
+    }
+
+
+def _attach_fragility(per_variable: List[Dict[str, Any]], views: Dict[str, Any]) -> None:
+    """A ``fragility`` block on each per-variable row whose gap has an interval (G-15).
+
+    ``views`` maps an attribute to (its group label per row, its 0/1 decision
+    per row) on the rows the row was computed on. Rows without a Newcombe
+    interval (non-binary decisions, too few rows) get none. The row's existing
+    keys are untouched.
+    """
+    for row in per_variable:
+        attr = row.get("attribute")
+        if row.get("ciMethod") != "newcombe_hybrid_score" or attr not in views:
+            continue
+        g, yp = views[attr]
+        ref, worst = str(row["referenceGroup"]), str(row["worstGroup"])
+        yp = np.asarray(yp, dtype=float)
+        rm, wm = g == ref, g == worst
+        row["fragility"] = _fragility_block(
+            int(yp[wm].sum()),
+            int(wm.sum()),
+            int(yp[rm].sum()),
+            int(rm.sum()),
+            worst,
+            ref,
+            "the plain 95% Newcombe interval of the worst group against the reference, "
+            "before the selection and false-discovery-rate corrections",
+        )
+
+
+def _selection_block(
+    work_all: pd.DataFrame,
+    usable: List[str],
+    pred_col: Any,
+    label_col: Any,
+    has_truth: bool,
+    polarity_flipped: bool,
+    min_group: int,
+) -> Dict[str, Any]:
+    """The labelled rows against every decided row, when labels are partly missing (G-16).
+
+    Reports, per protected attribute, the labelled share of each group with its
+    interval and a test of whether it differs between groups, the worst-case
+    bounds on each group's favourable label rate over every decided row, and the
+    collider warning. Pulse never declares that a missing label means "not
+    selected", so the block reads the rows as unlabelled, the bounds hold for any
+    reason a label is missing, and no weighted estimate is shown. Context only.
+    """
+    from vfairness.preprocessing.bias_detection.selection import selection_diagnostics
+
+    if not has_truth or label_col is None or label_col not in work_all.columns:
+        return {"available": False, "reason": "No ground-truth label column was provided."}
+    lab = work_all[label_col]
+    n_missing = int(lab.isna().sum())
+    if n_missing == 0:
+        return {
+            "available": False,
+            "reason": "Every decided row carries a label, so there is no unlabelled "
+            "population to compare the labelled one with.",
+        }
+    skip = {str(c) for c in usable} | {str(pred_col), str(label_col)}
+    features = [c for c in work_all.columns if str(c) not in skip][:30]
+    fav = 0 if polarity_flipped else 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = selection_diagnostics(
+            work_all,
+            protected_attributes=list(usable),
+            selected=None,
+            outcome=label_col,
+            features=features,
+            favourable_values={label_col: fav},
+            missing_outcome_means_unselected=True,
+            n_bootstrap=0,
+            min_group_size=int(min_group),
+        )
+    if res.get("status") != "measured":
+        return {"available": False, "reason": res.get("reason")}
+    per_attr = []
+    for attr, a in (res.get("attributes") or {}).items():
+        per_attr.append(
+            {
+                "attribute": attr,
+                "referenceGroup": a["reference_group"],
+                "selectionTest": {
+                    "test": a["selection_by_group"]["test"],
+                    "statistic": a["selection_by_group"]["statistic"],
+                    "df": a["selection_by_group"]["df"],
+                    "pValue": a["selection_by_group"]["pvalue"],
+                },
+                "colliderWarning": a["collider"]["warning"],
+                "colliderReason": a["collider"]["reason"],
+                "colliderFeatures": [
+                    d["feature"]
+                    for d in a["collider"]["outcome_related_features_driving_selection"]
+                ],
+                "groups": [
+                    {
+                        "group": g,
+                        "n": gi["n"],
+                        "nLabelled": gi["n_labelled"],
+                        "labelledShare": gi["labelled_share"],
+                        "labelledRate": gi["labelled_rate"],
+                        "bounds": {"lower": gi["bounds"]["lower"], "upper": gi["bounds"]["upper"]},
+                    }
+                    for g, gi in a["groups"].items()
+                ],
+                "differences": [
+                    {
+                        "group": d["group"],
+                        "referenceGroup": d["reference_group"],
+                        "labelled": d["labelled"],
+                        "bounds": {
+                            "lower": d["bounds"]["lower"],
+                            "upper": d["bounds"]["upper"],
+                            "signIdentified": d["bounds"]["sign_identified"],
+                        },
+                    }
+                    for d in a["differences"]
+                ],
+            }
+        )
+    return {
+        "available": True,
+        "labelColumn": str(label_col),
+        "rowsDecided": int(len(work_all)),
+        "rowsLabelled": int(len(work_all) - n_missing),
+        "rowsUnlabelled": n_missing,
+        "basis": (
+            "rows without a label are read as unlabelled; that a missing label means "
+            "'not selected' was not declared, so the bounds hold whatever the reason a "
+            "label is missing, and no weighted estimate is shown"
+        ),
+        "perAttribute": per_attr,
+        "method": (
+            "labelled share per group with a Wilson interval and a chi-squared test; "
+            "worst-case (Manski) bounds on each group's favourable label rate over every "
+            "decided row; a collider warning when the labelled share differs between groups "
+            "and a recorded feature both drives labelling and relates to the label "
+            "(Benjamini-Hochberg)"
+        ),
+        "plain": res.get("statement"),
+    }
+
+
+_POOLED_TIERS = ("underpowered", "invalid")
+
+#: The reason an attribute is not assessed when fewer than two of its groups
+#: have the 10 rows below which a group's note says it is excluded.
+_TOO_FEW_INTERPRETABLE_GROUPS = (
+    "Fewer than two groups have at least 10 rows. A group under 10 rows is not "
+    "interpretable and is excluded from the verdict, so no gap was read."
+)
+
+
+#: The reason the proxy screen does not run for an attribute under the same
+#: floor (follow-ups 3, 2026-11-29).
+_PROXY_TOO_FEW_GROUPS = (
+    "Fewer than two groups have at least 10 rows, so no feature was screened "
+    "against this attribute: on groups that small a chance pattern in any "
+    "feature reads as a strong proxy. A group under 10 rows is not "
+    "interpretable, the floor the verdict uses."
+)
+
+#: The reason a single (feature, attribute) pair was not measured: the same
+#: floor, on the rows where both are recorded (2026-11-30).
+_PROXY_PAIR_TOO_FEW_GROUPS = (
+    "could not check: on the {n} row(s) where both the feature and the attribute "
+    "are recorded, fewer than two groups of the attribute have at least 10 rows "
+    "(group sizes {sizes}), the floor the verdict uses. Not a pair without association."
+)
+
+#: The reason when the attribute is a raw number with more distinct values
+#: than a group key may have (follow-ups 5, 2026-11-29).
+_PROXY_UNBANDED_NUMERIC = (
+    "This attribute holds {k} distinct numeric values and was not banded: each "
+    "value would count as a group of its own, and the verdict reads this "
+    "attribute only in bands. No feature was screened against it. Prepare it "
+    "with prepare_protected_attributes (an age into age bands, another number "
+    "into quantile bands), as run_pulse does before this screen and before its "
+    "verdict."
+)
+
+#: The level a proxy association must reach before Pulse grades it (follow-ups
+#: 4, 2026-11-29), on its Benjamini-Hochberg adjusted p-value over every
+#: (feature, attribute) pair the run tests (follow-ups 5): each pair at 0.05 on
+#: its own let about 6 of 120 pure-noise pairs through as proxies.
+_PROXY_ALPHA = 0.05
+
+#: Permutation draws per proxy test before the family needs more
+#: (``_family_permutations`` raises them so a corrected p can reach the level).
+_PROXY_PERMUTATIONS = 199
+
+#: Words for the reasons ``_association`` gives when Bergsma's V is undefined.
+_BERGSMA_REASONS = {
+    "empty_table": "the contingency table is empty",
+    "single_level": "fewer than two observed levels on a side",
+    "too_few_rows": "too few rows for the bias correction",
+    "correction_consumed_table": (
+        "the bias correction consumes the table: a side has nearly as many levels as "
+        "rows, so its association with anything cannot be told from its uniqueness"
+    ),
+    "non_finite": "the statistic is not finite on this table",
+}
+
+
+def _proxy_pvalue(
+    feature: pd.Series,
+    protected: pd.Series,
+    f_num: bool,
+    p_num: bool,
+    rank: bool = False,
+    n_permutations: int = _PROXY_PERMUTATIONS,
+) -> Tuple[Optional[float], str]:
+    """``(p, test)`` for a (feature, protected attribute) association, or ``(None, why)``.
+
+    Two categories: the test of independence on their table
+    (``_association.independence_pvalue``, the rule ``contingency_test``
+    uses). Otherwise the permutation p-value of the reported statistic with
+    both margins fixed (``_association.permutation_pvalue``): the correlation
+    ratio for a number against a category, |Pearson| for two numbers, or
+    |Spearman| when ``rank`` is set. Rows missing either side are dropped.
+    ``n_permutations`` is the draw count of a permutation test (at least the
+    Monte Carlo chi-square's own 1999), sized by the caller to its family.
+    """
+    from vfairness import _association as _assoc
+
+    if not f_num and not p_num:
+        pair = pd.concat([feature, protected], axis=1).dropna()
+        if len(pair) < 10:
+            return None, f"only {len(pair)} aligned non-null row(s), below the minimum of 10"
+        ct = pd.crosstab(pair.iloc[:, 0].astype("string"), pair.iloc[:, 1].astype("string"))
+        p, test = _assoc.independence_pvalue(
+            ct.to_numpy(), n_permutations=max(1999, int(n_permutations))
+        )
+        return (p, test) if p is not None else (None, _BERGSMA_REASONS.get(test, test))
+    if f_num and p_num and rank:
+        pair = (
+            pd.concat(
+                [
+                    pd.to_numeric(feature, errors="coerce"),
+                    pd.to_numeric(protected, errors="coerce"),
+                ],
+                axis=1,
+            )
+            .replace([np.inf, -np.inf], np.nan)
+            .dropna()
+        )
+        p, _n = _assoc.permutation_pvalue(
+            pair.iloc[:, 0].rank(), pair.iloc[:, 1].rank(), n_permutations=int(n_permutations)
+        )
+        test = "permutation_spearman"
+    else:
+        p, _n = _assoc.permutation_pvalue(
+            feature,
+            protected,
+            a_nominal=not f_num,
+            b_nominal=not p_num,
+            n_permutations=int(n_permutations),
+        )
+        test = "permutation_pearson" if f_num and p_num else "permutation_correlation_ratio"
+    if p is None:
+        return None, "the permutation test could not run on this pair"
+    return float(p), test
+
+
+def _proxy_link(
+    fcol: pd.Series,
+    pcol: pd.Series,
+    f_num: bool,
+    p_num: bool,
+    *,
+    run_test: bool = True,
+    n_permutations: int = _PROXY_PERMUTATIONS,
+) -> Dict[str, Any]:
+    """One (feature, protected attribute) association, bias-corrected and tested.
+
+    FOLLOW-UPS 4, 2026-11-29. The crosswalk and the outcome screen's linker
+    graded Cramer's V UNCORRECTED and with no significance test, and plain V
+    sits near sqrt(df / n) on independent data: a random three-level feature
+    read V 0.16 against a two-group attribute on 50 rows per group and the
+    opinion carried a "high-risk proxy feature" on it. Two categories now get
+    Bergsma's bias-corrected V (``_association``, the statistic the causal
+    skeleton and the proxy detector use); a number against a category gets eta
+    squared less the share its ``k - 1`` levels explain by chance (epsilon
+    squared, the causal skeleton's correction); two numbers |Spearman|. Each
+    carries the p-value of its own test, and a caller grades nothing whose p
+    does not reach ``_PROXY_ALPHA``.
+
+    ``strengthLowerBound`` is the one-sided 95% lower confidence bound of the
+    same population quantity (``_association``: noncentral chi-square for V,
+    noncentral F for eta squared, Fisher's z for Spearman), which the severity
+    tier is read from (follow-ups 5). ``run_test=False`` measures without testing,
+    for a caller that sizes the permutation draws to its family first.
+
+    Returns:
+        ``{"strength", "strengthLowerBound", "method", "pValue", "test",
+        "reason"}``. ``strength`` is nan with ``reason`` when the association
+        could not be measured (never 0.0, the scale's "no association");
+        ``pValue`` is None with ``reason`` when no test ran. ``method`` is
+        ``cramers_v``, ``eta_squared`` or ``spearman``.
+    """
+    from vfairness import _association as _assoc
+
+    out: Dict[str, Any] = {
+        "strength": float("nan"),
+        "strengthLowerBound": None,
+        "method": "",
+        "pValue": None,
+        "test": None,
+        "reason": "",
+    }
+    if f_num and p_num:
+        out["method"] = "spearman"
+        pair = (
+            pd.concat(
+                [pd.to_numeric(fcol, errors="coerce"), pd.to_numeric(pcol, errors="coerce")], axis=1
+            )
+            .replace([np.inf, -np.inf], np.nan)
+            .dropna()
+        )
+        if len(pair) < 10:
+            out["reason"] = (
+                f"only {len(pair)} aligned non-null row(s), below the minimum of 10 for a "
+                "rank correlation. Returning nan (could not check), never 0.0."
+            )
+            return out
+        rho = pair.iloc[:, 0].corr(pair.iloc[:, 1], method="spearman")
+        if not is_measured(rho):
+            out["reason"] = (
+                "Spearman rho is undefined for this pair: at least one side does not vary"
+            )
+            return out
+        out["strength"] = float(abs(rho))
+        out["strengthLowerBound"] = _assoc.correlation_lower_bound(rho, len(pair), spearman=True)
+    elif f_num != p_num:
+        out["method"] = "eta_squared"
+        num, cat = (fcol, pcol) if f_num else (pcol, fcol)
+        pair = pd.DataFrame(
+            {"x": pd.to_numeric(num, errors="coerce"), "g": cat.astype("string")}
+        ).replace([np.inf, -np.inf], np.nan)
+        pair = pair.dropna()
+        n, k = len(pair), int(pair["g"].nunique())
+        if n < 10 or k < 2:
+            out["reason"] = (
+                f"Eta-squared not computed: {n} usable numeric rows over {k} observed "
+                "group level(s); it needs 10 rows and at least 2 levels. Returning nan "
+                "(could not check), never 0.0."
+            )
+            return out
+        xv = pair["x"].to_numpy(dtype=float)
+        ss_total = float(((xv - xv.mean()) ** 2).sum())
+        if ss_total <= 1e-12:
+            out["reason"] = (
+                "Eta-squared is undefined: the numeric side of the pair has no variance "
+                "at all, so the statistic is 0/0. Returning nan (could not check), never 0.0."
+            )
+            return out
+        if n <= k:
+            out["reason"] = (
+                f"Eta-squared not corrected: {k} levels over {n} rows leave no residual "
+                "degrees of freedom. Returning nan (could not check), never 0.0."
+            )
+            return out
+        means = pair.groupby("g")["x"].agg(["mean", "size"])
+        ss_between = float((means["size"] * (means["mean"] - xv.mean()) ** 2).sum())
+        eta2 = min(1.0, ss_between / ss_total)
+        out["strength"] = float(max(0.0, eta2 - (k - 1) / (n - k) * (1.0 - eta2)))
+        out["strengthLowerBound"] = _assoc.eta_squared_lower_bound(eta2, k, n)
+    else:
+        out["method"] = "cramers_v"
+        pair = pd.concat([fcol, pcol], axis=1).dropna()
+        if len(pair) < 10:
+            out["reason"] = (
+                f"Cramer's V not computed for a pair with {len(pair)} aligned non-null rows "
+                "(minimum 10). Returning nan (could not check), never 0.0."
+            )
+            return out
+        ct = pd.crosstab(pair.iloc[:, 0].astype("string"), pair.iloc[:, 1].astype("string"))
+        v, why = _assoc.bergsma_cramers_v(ct.to_numpy())
+        if why:
+            out["reason"] = (
+                f"Cramer's V (bias-corrected) is undefined: {_BERGSMA_REASONS[why]}. "
+                "Returning nan (could not check), never 0.0."
+            )
+            return out
+        out["strength"] = float(v)
+        out["strengthLowerBound"] = _assoc.cramers_v_lower_bound(ct.to_numpy())
+    if not run_test:
+        return out
+    p, test = _proxy_pvalue(fcol, pcol, f_num, p_num, rank=True, n_permutations=n_permutations)
+    if p is None:
+        out["reason"] = (
+            f"the association was measured but its significance test did not run ({test}), "
+            "so it is not graded: a strength alone is not a proxy finding."
+        )
+    else:
+        out["pValue"], out["test"] = p, test
+    return out
+
+
+def _crosswalk_numeric(s: pd.Series) -> bool:
+    """Whether the proxy crosswalk reads a column as a number: a numeric
+    dtype with more than two observed values. One reading for every test of
+    a (feature, attribute) pair, so a pair gets one statistic and one p."""
+    return bool(pd.api.types.is_numeric_dtype(s) and int(s.dropna().nunique()) > 2)
+
+
+#: Severity tiers of a proxy link, read from the strength's one-sided 95%
+#: lower confidence bound (``strengthLowerBound``), never from the point
+#: estimate (follow-ups 5, 2026-11-29). The cut-offs are the ones the tiers
+#: always had, on the statistic's own scale (corrected Cramer's V, eta
+#: squared, |Spearman|). On the point estimate any significant association at
+#: 50 rows per group was "high": a two-group V must reach about 0.2 to be
+#: significant there, above the 0.15 cut-off. The bound shrinks with the
+#: sample, so a tier claims only the strength the sample supports at 95
+#: percent: a two-group V of 0.22 at chi-square p 0.027 on 50 rows per group
+#: has a bound of 0.076 ("medium", "high" on the point estimate), and a
+#: reading just significant there has a bound near 0 ("warn"); 0.62 agreement
+#: on 300 rows per group keeps "high". The bound is the population V of the
+#: Pearson chi-square, the population eta squared of the F test or Fisher's z
+#: of |Spearman| (``_association``), for the pair on its own: the
+#: correction across the run decides whether a link is shown, the bound only
+#: how strong it is. A link with no computable bound takes the lowest tier.
+_PROXY_TIERS = ((0.30, "critical"), (0.15, "high"), (0.07, "medium"))
+_PROXY_TIER_RULE = (
+    "Severity is read from the one-sided 95% lower confidence bound of the "
+    "pair's association (corrected Cramer's V, eta squared or |Spearman|; for a "
+    "univariate entry it is in severityBasis): critical from 0.30, high from "
+    "0.15, medium from 0.07, else warn, so a tier claims only the strength the "
+    "sample supports."
+)
+
+
+def _proxy_tier(lower_bound: Optional[float]) -> str:
+    """The severity tier for a link whose strength's lower bound is given."""
+    if lower_bound is None or not is_measured(lower_bound):
+        return "warn"
+    for cut, tier in _PROXY_TIERS:
+        if float(lower_bound) >= cut:
+            return tier
+    return "warn"
+
+
+def _chain_outcome_gap(
+    feat: str, attr: str, row: Optional[Dict[str, Any]], gaps_read: bool
+) -> Tuple[str, str]:
+    """What a synthesised chain may say about the attribute's outcome gap.
+
+    FOLLOW-UPS 5, 2026-11-29. The chain sentence said "'{attr}' has an
+    adverse-impact outcome gap" whatever the run measured, beside a perVariable
+    row that could read "pass". It now says so only when the attribute's row
+    shows one (assessable, significant after the correction across attributes,
+    tone warn or critical); otherwise it says what is known: a gap measured but
+    not confirmed, no adverse gap, or no reading.
+
+    Returns ``(state, sentence)`` with ``state`` one of ``shown``,
+    ``unconfirmed``, ``not_shown``, ``not_assessed`` and ``not_read``.
+    """
+    if row is not None and row.get("assessable"):
+        gap = row.get("gap")
+        shown = f" (gap {float(gap):.2f})" if gap is not None and is_measured(gap) else ""
+        adverse = str(row.get("tone")) in ("warn", "critical")
+        if adverse and row.get("significant") is True:
+            return "shown", (
+                f"'{attr}' has a significant adverse outcome gap in this run{shown}. "
+                f"Removing '{feat}' alone will not de-bias the decision: the protected "
+                "trait reaches the outcome through this chain."
+            )
+        if adverse:
+            return "unconfirmed", (
+                f"An outcome gap was measured for '{attr}' in this run{shown} but is not "
+                "statistically confirmed, so this is a route the trait could take to the "
+                "decision, not one shown to carry a gap."
+            )
+        return "not_shown", (
+            f"The outcome reading for '{attr}' in this run{shown} shows no adverse gap, "
+            "so this is a route the trait could take to the decision, not one shown to "
+            "carry a gap."
+        )
+    if row is not None:
+        reason = str(row.get("reason") or "").strip().rstrip(".")
+        why = f" ({reason})" if reason else ""
+        return "not_assessed", (
+            f"The outcome gap for '{attr}' was not assessed{why}, so whether the trait "
+            "reaches the decision through this chain is not known."
+        )
+    return "not_read", (
+        f"No outcome gap was read for '{attr}' on this run, so whether the trait "
+        "reaches the decision through this chain is not known."
+        if gaps_read
+        else f"No outcome gap for '{attr}' was given to this screen, so whether the "
+        "trait reaches the decision through this chain is not known."
+    )
+
+
+def _proxy_family(
+    work: pd.DataFrame,
+    features: List[str],
+    attrs: List[str],
+    extra_pairs: Optional[List[Tuple[str, str, bool, bool]]] = None,
+) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    """Every (feature, attribute) pair the proxy stage tests in a run, tested
+    once and corrected together.
+
+    FOLLOW-UPS 5, 2026-11-29. The univariate screen, the crosswalk and the
+    outcome screen's linker each held a pair to 0.05 on its own, so a run over
+    10 features and 3 attributes of pure noise showed about one and a half
+    proxy links, and 120 pairs about six. Each pair is now ONE hypothesis
+    (the feature is independent of the attribute), measured with
+    ``_proxy_link`` under one reading of its column types
+    (``_crosswalk_numeric``), and the p-values of every pair whose test ran
+    are adjusted together by Benjamini-Hochberg (the library's
+    ``benjamini_hochberg_correction``, the correction ``find_proxy_chains``
+    applies to its links). Under pure noise that holds the chance of any false
+    link in a run near 0.05. The permutation draws are sized to the family
+    (``_family_permutations``), since a p-value floored at 1/200 can never
+    pass a correction over more than 10 pairs.
+
+    ``extra_pairs`` are ``(feature, attribute, f_num, p_num)`` for a pair a
+    caller measured under another reading that this reading could not
+    measure; it joins the family under its own reading.
+
+    EACH PAIR ON ITS OWN ROWS (2026-11-30). ``work`` may leave a protected
+    attribute unrecorded (NA) on some rows. A pair is read on the rows where
+    that attribute and that feature are both recorded, never only on the
+    rows where every attribute is: that listwise deletion kept 204 of 2,700
+    rows of the recruitment fixture and hid a gender stand-in at p about
+    1e-21. The size floor is applied to the pair's own rows; a pair under it
+    is could-not-check (strength nan, with the reason), never a pair without
+    association. Each link carries ``rows`` (both recorded),
+    ``rowsAttributeUnrecorded`` and ``rowsFeatureUnrecorded`` (the attribute
+    recorded, the feature not), so what a pair left out is disclosed.
+
+    The draws are capped (``_MAX_FAMILY_PERMUTATIONS``), so on a wide frame a
+    resampled p can sit at its floor and still miss the corrected level. Such
+    a pair is marked ``resolutionLimited`` with its reason: its test could not
+    tell it apart from a real association, which is a could-not-check, never
+    a pair without association.
+
+    Returns ``{(feature, attribute): link}`` with ``_proxy_link``'s keys plus
+    ``pValueAdjusted`` (None when no test ran), ``resolutionLimited``,
+    ``fNum``, ``pNum``, ``rows``, ``rowsAttributeUnrecorded`` and
+    ``rowsFeatureUnrecorded``.
+    """
+    from vfairness.evaluation.vfairness_metrics import group_reliability
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        benjamini_hochberg_correction,
+    )
+    from vfairness.preprocessing.bias_detection.proxy import _family_permutations
+
+    family: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    def _unmeasured(reason: str) -> Dict[str, Any]:
+        return {
+            "strength": float("nan"),
+            "strengthLowerBound": None,
+            "method": "",
+            "pValue": None,
+            "test": None,
+            "reason": reason,
+        }
+
+    def _measure(feat: str, pa: str, f_num: bool, p_num: bool) -> Dict[str, Any]:
+        pa_rec = work[pa].notna().to_numpy(dtype=bool)
+        both = pa_rec & work[feat].notna().to_numpy(dtype=bool)
+        rows = {
+            "rows": int(both.sum()),
+            "rowsAttributeUnrecorded": int((~pa_rec).sum()),
+            "rowsFeatureUnrecorded": int((pa_rec & ~both).sum()),
+        }
+        sizes = {str(k): int(v) for k, v in work[pa][both].astype("string").value_counts().items()}
+        # Under 10 aligned rows ``_proxy_link`` gives the more basic reason
+        # itself; from 10 rows the floor decides before any statistic is read.
+        if (
+            rows["rows"] >= 10
+            and sum(1 for r in group_reliability(sizes).values() if r["interpretable"]) < 2
+        ):
+            link = _unmeasured(_PROXY_PAIR_TOO_FEW_GROUPS.format(n=rows["rows"], sizes=sizes))
+            link["method"] = (
+                "spearman" if f_num and p_num else "eta_squared" if f_num != p_num else "cramers_v"
+            )
+        else:
+            try:
+                link = _proxy_link(work[feat], work[pa], f_num, p_num, run_test=False)
+            except Exception as exc:  # noqa: BLE001 (recorded, never swallowed)
+                link = _unmeasured(f"{type(exc).__name__}: {exc}")
+        link.update(
+            {"fNum": f_num, "pNum": p_num, "pValueAdjusted": None, "resolutionLimited": False}
+        )
+        link.update(rows)
+        return link
+
+    for feat in features:
+        if feat not in work.columns:
+            continue
+        f_num = _crosswalk_numeric(work[feat])
+        for pa in attrs:
+            if pa in work.columns and pa != feat:
+                family[(feat, pa)] = _measure(feat, pa, f_num, _crosswalk_numeric(work[pa]))
+    for feat, pa, f_num, p_num in extra_pairs or []:
+        held = family.get((feat, pa))
+        if (
+            feat in work.columns
+            and pa in work.columns
+            and not (held is not None and is_measured(held["strength"]))
+        ):
+            family[(feat, pa)] = _measure(feat, pa, f_num, p_num)
+
+    measured = [key for key, link in family.items() if is_measured(link["strength"])]
+    draws = _family_permutations(
+        len(measured), _PROXY_ALPHA, _PROXY_PERMUTATIONS, "fdr", "run_pulse proxy screen"
+    )
+    for key in measured:
+        link = family[key]
+        try:
+            p, test = _proxy_pvalue(
+                work[key[0]],
+                work[key[1]],
+                link["fNum"],
+                link["pNum"],
+                rank=True,
+                n_permutations=draws,
+            )
+        except Exception as exc:  # noqa: BLE001 (recorded, never swallowed)
+            p, test = None, f"{type(exc).__name__}: {exc}"
+        if p is None:
+            link["reason"] = (
+                f"the association was measured but its significance test did not run "
+                f"({test}), so it is not graded: a strength alone is not a proxy finding."
+            )
+        else:
+            link["pValue"], link["test"] = float(p), test
+    tested = [key for key in measured if family[key]["pValue"] is not None]
+    if tested:
+        res = benjamini_hochberg_correction(
+            np.array([family[key]["pValue"] for key in tested], dtype=float), _PROXY_ALPHA
+        )
+        for key, adj in zip(tested, np.asarray(res.adjusted_p_values, dtype=float)):
+            link = family[key]
+            link["pValueAdjusted"] = float(adj)
+            # The floor of a resampled p: the Monte Carlo chi-square draws at
+            # least its own 1999, the permutation tests ``draws``.
+            floor_draws = max(1999, draws) if link["test"] == "chi_square_monte_carlo" else draws
+            resampled = link["test"] == "chi_square_monte_carlo" or str(link["test"]).startswith(
+                "permutation"
+            )
+            if (
+                resampled
+                and adj >= _PROXY_ALPHA
+                and link["pValue"] <= 1.0 / (floor_draws + 1) + 1e-12
+            ):
+                link["resolutionLimited"] = True
+                link["reason"] = (
+                    f"its resampled p-value sits at the floor of {floor_draws} draws "
+                    f"(1/{floor_draws + 1}), which cannot reach the corrected level over "
+                    f"the {len(tested)} pairs tested: could not check, not a pair without "
+                    "association."
+                )
+    return family
+
+
+def _pooled_entry(cell: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "rate": cell["pooled_rate"],
+        "interval": cell["pooled_interval"],
+        "shrinkageWeight": cell["shrinkage_weight"],
+        "rawRate": cell["raw_rate"],
+        "rawInterval": cell["raw_interval"],
+    }
+
+
+def _attach_pooled_estimates(
+    per_variable: List[Dict[str, Any]],
+    intersectional: Optional[Dict[str, Any]],
+    work: pd.DataFrame,
+    usable: List[str],
+    y_pred: np.ndarray,
+    min_group: int,
+) -> None:
+    """Partially pooled rates for the small groups, as context only (G-04).
+
+    Every group that ``group_reliability`` tiers underpowered or invalid gets a
+    ``pooledEstimate`` (the pooled rate with its interval and shrinkage weight,
+    the raw rate beside it), fitted over all groups of its attribute. The
+    intersectional section gets ``pooledSmallCells`` for the cells of its
+    cross below the reporting minimum. Neither enters a gap, a test or the
+    verdict: the rows' existing keys are untouched.
+    """
+    from vfairness.evaluation.vfairness_metrics.small_groups import (
+        POOLED_ESTIMATE_USE,
+        intersection_cell_counts,
+        pooled_group_rates,
+    )
+
+    yp = np.asarray(y_pred, dtype=float)
+    if not np.isin(yp, (0.0, 1.0)).all():
+        return
+    for row in per_variable:
+        groups = row.get("groups") or []
+        if not any(g.get("tier") in _POOLED_TIERS for g in groups):
+            continue
+        counts = {}
+        for g in groups:
+            n = int(g.get("n") or 0)
+            events = int(round(float(g.get("rate") or 0.0) * n))
+            if n > 0:
+                counts[str(g["label"])] = (events, n)
+        res = pooled_group_rates(counts, min_group_size=int(min_group))
+        if res.get("status") != "measured":
+            row["pooledEstimates"] = {"available": False, "reason": res.get("reason")}
+            continue
+        by_cell = {c["cell"]: c for c in res["cells"]}
+        for g in groups:
+            if g.get("tier") in _POOLED_TIERS and str(g["label"]) in by_cell:
+                g["pooledEstimate"] = _pooled_entry(by_cell[str(g["label"])])
+        row["pooledEstimates"] = {
+            "available": True,
+            "method": res["method"],
+            "use": POOLED_ESTIMATE_USE,
+            "tiers": list(_POOLED_TIERS),
+        }
+    if not isinstance(intersectional, dict) or len(usable) < 2:
+        return
+    cols = list(intersectional.get("crossedAttributes") or usable)
+    n = min(len(work), len(yp))
+    frame = work[cols].iloc[:n].astype("string").fillna("missing").copy()
+    frame["_decision"] = yp[:n]
+    counted = intersection_cell_counts(frame, "_decision", cols, favourable_value=1.0)
+    cells = [c for c in counted.get("cells") or [] if c["depth"] == len(cols)]
+    if not cells or len(cells) > 500:
+        return
+    res = pooled_group_rates(cells, min_group_size=int(min_group))
+    if res.get("status") != "measured":
+        intersectional["pooledSmallCells"] = {"available": False, "reason": res.get("reason")}
+        return
+    intersectional["pooledSmallCells"] = {
+        "available": True,
+        "crossedAttributes": cols,
+        "method": res["method"],
+        "use": POOLED_ESTIMATE_USE,
+        "minGroupSize": int(min_group),
+        "cells": [
+            {
+                "cell": " · ".join(str(v) for v in c["levels"].values()),
+                "n": c["n"],
+                **_pooled_entry(c),
+            }
+            for c in res["cells"]
+            if c["below_minimum"]
+        ],
+    }
+
+
+_GT_GROUP_KEYS = ("groundTruthRate", "falsePositiveRate", "predictionDelta")
+
+
+def _merge_intersectional_lenses(
+    selection: Dict[str, Any], ground_truth: Dict[str, Any], n_labelled: int, n_unlabelled: int
+) -> Dict[str, Any]:
+    """One intersectional section when labels are missing for part of the rows.
+
+    ``selection`` is the read of every decided row without the labels (the
+    selection rates); ``ground_truth`` the dual-lens read of the labelled rows.
+    The cells keep the selection rates of every row and carry no ground-truth
+    value (a label-free read fills those with the decisions themselves, which
+    would print a 0 false-positive rate). The findings and their statistical
+    summary, which compare decisions with outcomes, are the labelled rows' own;
+    the whole labelled read is kept in ``groundTruthLens``.
+    """
+    out = dict(selection)
+    for key in ("privilegedGroup", "disadvantagedGroup"):
+        if isinstance(out.get(key), dict):
+            out[key] = {k: (None if k in _GT_GROUP_KEYS else v) for k, v in out[key].items()}
+    for key in ("allGroups", "excludedGroups"):
+        out[key] = [
+            {k: (None if k in _GT_GROUP_KEYS else v) for k, v in grp.items()}
+            if isinstance(grp, dict)
+            else grp
+            for grp in out.get(key) or []
+        ]
+    out["overallGroundTruthRate"] = None
+    out["maxGroundTruthDisparity"] = None
+    if isinstance(out.get("dataTreatment"), dict):
+        out["dataTreatment"] = {
+            **out["dataTreatment"],
+            "overallGroundTruthRate": None,
+        }
+    gt_ok = isinstance(ground_truth, dict) and not ground_truth.get("skipped")
+    out["findings"] = list(ground_truth.get("findings") or []) if gt_ok else []
+    out["statisticalSummary"] = ground_truth.get("statisticalSummary") if gt_ok else None
+    out["groundTruthLens"] = {
+        **(ground_truth if isinstance(ground_truth, dict) else {}),
+        "rowsRead": n_labelled,
+        "rowsWithoutLabel": n_unlabelled,
+    }
+    out["findingsReadOn"] = {
+        "rows": n_labelled,
+        "rowsWithoutLabel": n_unlabelled,
+        "basis": "the labelled rows: each finding compares the decisions with the recorded "
+        "outcomes",
+    }
+    out["labelFreeReason"] = (
+        "labels are missing for part of the rows, so the cells read the decisions on every "
+        "row and carry no ground-truth value; the findings and the ground-truth lens "
+        "(groundTruthLens) are read on the labelled rows only"
+    )
+    return out
+
+
+def _screen_one_attribute(
+    attr: str,
+    groups: np.ndarray,
+    y_pred: np.ndarray,
+    min_group: int,
+    reference: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The library's adverse-impact screen row for one attribute's decisions."""
+    from vfairness.preprocessing.bias_detection.adverse_impact import adverse_impact_screen
+
+    col = "decision" if attr != "decision" else "decision_coded"
+    frame = pd.DataFrame({attr: groups, col: np.asarray(y_pred, dtype=float)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = adverse_impact_screen(
+            frame,
+            [attr],
+            col,
+            favourable=1.0,
+            reference_groups={attr: reference} if reference else None,
+            n_min=int(min_group),
+        )
+    rows = res.get("per_attribute") or []
+    return rows[0] if rows else {"reason": res.get("reason")}
+
+
 def _per_variable(
     df: pd.DataFrame,
     attr: str,
@@ -1334,8 +2565,19 @@ def _per_variable(
     min_group: int = _MIN_GROUP_DEFAULT,
     framework: Optional[Dict[str, Any]] = None,
     reference_override: Optional[str] = None,
+    screen_row: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """One protected variable: per-group rate, gap, four-fifths, CI, n.
+
+    The four-fifths ratio is the library's ``adverse_impact_screen`` ratio
+    (G-46 follow-up): the lowest favourable share over the comparator's (the
+    declared reference group, else the highest), among groups with at least
+    ``min_group`` rows, so Pulse and the scan report the same number.
+    ``screen_row`` is that attribute's row from ``run_pulse``'s one screen;
+    without it the screen is run here on this attribute's rows. Where the
+    screen cannot read a ratio (fewer than two groups of ``min_group`` rows,
+    a comparator with no favourable outcome) ``fourFifthsRatio`` is None with
+    the screen's reason, never a number from smaller groups.
 
     ``framework`` controls how the four-fifths ratio elevates the row's
     tone, per ``_legal_screen_framework(domain, jurisdiction)``. Default
@@ -1396,7 +2638,19 @@ def _per_variable(
     # Never let an 'invalid' (n<10, non-interpretable) group drive the
     # headline ref/worst -- its rate is noise. Fall back through tiers.
     interpretable = [gr for gr in rates if gr["interpretable"]]
-    pool = reliable if len(reliable) >= 2 else interpretable if len(interpretable) >= 2 else rates
+    # AN EXCLUDED GROUP NEVER BUILDS THE VERDICT (P2 audit, 2026-11-29). The
+    # last fallback used to be every group with data, so with fewer than two
+    # interpretable groups the invalid ones built the gap while each carried
+    # the note "excluded from the verdict": one row per group was published
+    # as "Deployable only with monitoring", nine as "Not fit to deploy".
+    if len(interpretable) < 2:
+        return {
+            "attribute": attr,
+            "groups": groups,
+            "assessable": False,
+            "reason": _TOO_FEW_INTERPRETABLE_GROUPS,
+        }
+    pool = reliable if len(reliable) >= 2 else interpretable
     ref = max(pool, key=lambda d: d["n"])
     worst = min(pool, key=lambda d: d["rate"])
     # How many comparisons the reported pair was picked from. The worst group
@@ -1419,25 +2673,56 @@ def _per_variable(
     )
     reference_honored = False
     if reference_requested:
-        match = next((gr for gr in rates if gr["label"] == reference_requested), None)
+        # Only an interpretable group can be the baseline: a requested group
+        # under 10 rows is excluded from the verdict like any other, and the
+        # request is disclosed as not honoured.
+        match = next((gr for gr in interpretable if gr["label"] == reference_requested), None)
         if match is None:  # forgiving case-insensitive fallback
             match = next(
-                (gr for gr in rates if gr["label"].lower() == reference_requested.lower()), None
+                (gr for gr in interpretable if gr["label"].lower() == reference_requested.lower()),
+                None,
             )
         if match is not None:
             ref = match
             reference_honored = True
             others = [gr for gr in pool if gr["label"] != ref["label"]]
             if not others:
-                others = [gr for gr in rates if gr["label"] != ref["label"]]
+                others = [gr for gr in interpretable if gr["label"] != ref["label"]]
             if others:
                 worst = min(others, key=lambda d: d["rate"])
                 n_compared = len(others)
     gap = ref["rate"] - worst["rate"]
-    # EEOC four-fifths screen uses the highest-rate group as the benchmark,
-    # independent of which group we narrate against.
-    best_rate = max((d["rate"] for d in pool), default=0.0)
-    four_fifths = (worst["rate"] / best_rate) if best_rate > 0 else 0.0
+    # The four-fifths ratio comes from the library's adverse-impact screen
+    # (G-46 follow-up), the function the scan handler calls, so the two can
+    # never report different ratios for the same decisions. It used to be
+    # computed here as worst / best over the reliable pool, which counted
+    # groups the screen does not read (the interpretable fallback below 30
+    # rows), ignored a declared reference group, and read 0.0, "total
+    # exclusion", when no group had a favourable outcome at all.
+    if screen_row is None:
+        screen_row = _screen_one_attribute(attr, g, y_pred, min_group, reference_override)
+    four_fifths: Optional[float] = None
+    ff_basis: Optional[Dict[str, Any]] = None
+    ff_reason: Optional[str] = None
+    if isinstance(screen_row.get("ratio"), (int, float)):
+        four_fifths = float(screen_row["ratio"])
+        ff_basis = {
+            "source": "adverse_impact_screen",
+            "comparatorGroup": screen_row.get("comparator_group"),
+            "comparatorBasis": screen_row.get("comparator_basis"),
+            "comparatorRate": screen_row.get("comparator_rate"),
+            "lowestGroup": screen_row.get("lowest_group"),
+            "lowestRate": screen_row.get("lowest_rate"),
+            "ciLower": screen_row.get("ci_lower"),
+            "ciUpper": screen_row.get("ci_upper"),
+            "ciMethod": screen_row.get("ci_method"),
+            "status": screen_row.get("status"),
+            "pack": screen_row.get("pack"),
+        }
+    else:
+        ff_reason = str(
+            screen_row.get("reason") or "the adverse-impact screen did not read a ratio"
+        )
 
     p_omnibus: Optional[float] = None
     # Interval on the gap (statistical rigor: is it real or noise?).
@@ -1576,12 +2861,9 @@ def _per_variable(
     # _disparity_tone so non-EEOC frameworks (lending, housing, etc.)
     # can elevate tone on a confirmed-large effect even when BH-FDR
     # significance is borderline on a small sample.
-    try:
-        p_worst = max(0.0, min(1.0, float(worst["rate"])))
-        p_best = max(0.0, min(1.0, float(best_rate)))
-        effect_h = abs(2.0 * (np.arcsin(np.sqrt(p_best)) - np.arcsin(np.sqrt(p_worst))))
-    except Exception:  # noqa: BLE001
-        effect_h = 0.0
+    # The pair is the screen's (lowest against comparator), so h describes the
+    # same comparison the ratio does. Without a ratio there is no pair: 0.0.
+    effect_h = abs(float(screen_row["cohens_h"])) if ff_basis is not None else 0.0
 
     return {
         "attribute": attr,
@@ -1599,6 +2881,10 @@ def _per_variable(
         "ciLevel": _CI if ci_method else None,
         "ciNotComputedReason": ci_not_computed,
         "fourFifthsRatio": four_fifths,
+        # Where the ratio comes from (the library screen's comparator and
+        # lowest group), or why there is none.
+        "fourFifthsBasis": ff_basis,
+        "fourFifthsNotComputedReason": ff_reason,
         "pValue": p_value,
         # The pair's p corrected for being the most extreme of
         # `selectionComparisons` tests; this is what confirms the pair and
@@ -1634,12 +2920,14 @@ def _per_variable(
                 _disparity_tone(
                     four_fifths,
                     significant,
-                    worst["rate"],
-                    best_rate,
+                    float(ff_basis["lowestRate"]),
+                    float(ff_basis["comparatorRate"]),
                     framework=framework,
                     effect_size_h=effect_h,
                 ),
-            ),
+            )
+            if ff_basis is not None and four_fifths is not None
+            else _tone(gap),
             significant,
         ),
         "effectSizeH": float(effect_h),
@@ -1657,112 +2945,74 @@ def _per_variable(
 
 
 def _best_protected_link(
-    work: pd.DataFrame, feature: str, protected_attrs: List[str], min_strength: float = 0.10
+    work: pd.DataFrame,
+    feature: str,
+    protected_attrs: List[str],
+    min_strength: float = 0.10,
+    family: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Find the protected attribute that a candidate proxy ``feature``
     correlates most strongly with, so an outcome-disparity finding can
     name WHICH protected trait the feature stands in for.
 
-    Dataset-agnostic: uses Cramer's V for categorical-vs-categorical,
-    point-biserial-like eta-squared for numeric-vs-categorical (and
-    swap for symmetry), and absolute Spearman for numeric-vs-numeric.
-    Returns the best match {attr, strength, method} above ``min_strength``,
-    or None if nothing meaningful correlates. Designed to be the missing
-    link that turns "zip_minority_majority drives outcome disparity"
-    into "zip_minority_majority drives outcome disparity AND is a stand-
-    in for race_ethnicity (Cramer's V = 0.42)" -- the narrative an
-    auditor needs for the planted-bias mechanism to be visible.
+    Dataset-agnostic: Bergsma's bias-corrected Cramer's V for
+    categorical-vs-categorical, eta (the square root of the corrected eta
+    squared) for numeric-vs-categorical either way round, and absolute
+    Spearman for numeric-vs-numeric, all from ``_proxy_link``. Returns the best
+    match {attr, strength, method, pValue, pValueAdjusted} above
+    ``min_strength`` among the links whose adjusted p reaches ``_PROXY_ALPHA``,
+    or None if nothing
+    meaningful correlates. Designed to be the missing link that turns
+    "zip_minority_majority drives outcome disparity" into
+    "zip_minority_majority drives outcome disparity AND is a stand-in for
+    race_ethnicity (Cramer's V = 0.42)", the narrative an auditor needs for
+    the planted-bias mechanism to be visible.
+
+    The link is a claim about the protected attribute, so it is held to the
+    crosswalk's rule (follow-ups 4, 2026-11-29): it used uncorrected V with no
+    test and named a random three-level feature as a stand-in at V 0.12.
+
+    ``family`` is the run's corrected family (``_proxy_family``): the link is
+    read from it, so a pair has one statistic and one adjusted p wherever it
+    is reported (follow-ups 5). Without one, the attributes tested here form
+    their own family.
     """
     if feature not in work.columns:
         return None
-    fcol = work[feature]
-    if fcol.isna().all():
+    if work[feature].isna().all():
         return None
-    f_is_num = pd.api.types.is_numeric_dtype(fcol) and (fcol.nunique(dropna=True) > 12)
+    attrs = [
+        a
+        for a in protected_attrs
+        if a != feature and a in work.columns and not work[a].isna().all()
+    ]
+    if family is None:
+        family = _proxy_family(work, [feature], attrs)
     best: Optional[Dict[str, Any]] = None
-    for attr in protected_attrs:
-        if attr == feature or attr not in work.columns:
+    for attr in attrs:
+        link = family.get((feature, attr))
+        if link is None:
             continue
-        acol = work[attr]
-        if acol.isna().all():
+        p, p_adj = link["pValue"], link["pValueAdjusted"]
+        if not is_measured(link["strength"]) or p_adj is None or p_adj >= _PROXY_ALPHA:
             continue
-        a_is_num = pd.api.types.is_numeric_dtype(acol) and (acol.nunique(dropna=True) > 12)
-        try:
-            if not f_is_num and not a_is_num:
-                # Categorical x categorical: Cramer's V (uniform 0..1).
-                ct = pd.crosstab(
-                    fcol.astype("string").fillna("missing"), acol.astype("string").fillna("missing")
-                )
-                if ct.shape[0] < 2 or ct.shape[1] < 2:
-                    continue
-                from scipy.stats import chi2_contingency
-
-                chi2, _p, _dof, _ = chi2_contingency(ct, correction=False)
-                n = int(ct.values.sum())
-                k = min(ct.shape) - 1
-                if n <= 0 or k <= 0:
-                    continue
-                strength = float(np.sqrt(chi2 / (n * k)))
-                method = "cramers_v"
-            elif f_is_num and not a_is_num:
-                # Numeric feature vs categorical attribute: eta-squared
-                # (one-way ANOVA proportion of variance explained).
-                vals = pd.to_numeric(fcol, errors="coerce")
-                grp = acol.astype("string").fillna("missing")
-                mask = vals.notna() & grp.notna()
-                vals, grp = vals[mask], grp[mask]
-                if len(vals) < 4 or grp.nunique() < 2:
-                    continue
-                overall_mean = float(vals.mean())
-                ss_total = float(((vals - overall_mean) ** 2).sum())
-                if ss_total <= 1e-12:
-                    continue
-                ss_between = 0.0
-                for v, mask_g in grp.groupby(grp).groups.items():
-                    g_vals = vals.loc[mask_g]
-                    if len(g_vals) == 0:
-                        continue
-                    ss_between += len(g_vals) * (float(g_vals.mean()) - overall_mean) ** 2
-                strength = float(np.sqrt(ss_between / ss_total))
-                method = "eta_squared"
-            elif not f_is_num and a_is_num:
-                # Symmetric: swap and reuse eta-squared.
-                vals = pd.to_numeric(acol, errors="coerce")
-                grp = fcol.astype("string").fillna("missing")
-                mask = vals.notna() & grp.notna()
-                vals, grp = vals[mask], grp[mask]
-                if len(vals) < 4 or grp.nunique() < 2:
-                    continue
-                overall_mean = float(vals.mean())
-                ss_total = float(((vals - overall_mean) ** 2).sum())
-                if ss_total <= 1e-12:
-                    continue
-                ss_between = 0.0
-                for v, mask_g in grp.groupby(grp).groups.items():
-                    g_vals = vals.loc[mask_g]
-                    if len(g_vals) == 0:
-                        continue
-                    ss_between += len(g_vals) * (float(g_vals.mean()) - overall_mean) ** 2
-                strength = float(np.sqrt(ss_between / ss_total))
-                method = "eta_squared"
-            else:
-                # Numeric x numeric: absolute Spearman.
-                from scipy.stats import spearmanr
-
-                vals_f = pd.to_numeric(fcol, errors="coerce")
-                vals_a = pd.to_numeric(acol, errors="coerce")
-                mask = vals_f.notna() & vals_a.notna()
-                if mask.sum() < 8:
-                    continue
-                rho, _ = spearmanr(vals_f[mask], vals_a[mask])
-                if rho is None or (isinstance(rho, float) and np.isnan(rho)):
-                    continue
-                strength = float(abs(rho))
-                method = "spearman_abs"
-        except Exception:  # noqa: BLE001 -- linker is best-effort
-            continue
+        strength = float(link["strength"])
+        method = link["method"]
+        if method == "eta_squared":
+            # This linker has always reported eta on the 0..1 scale of V.
+            strength = float(np.sqrt(strength))
+        elif method == "spearman":
+            method = "spearman_abs"
         if best is None or strength > best["strength"]:
-            best = {"attr": attr, "strength": strength, "method": method}
+            best = {
+                "attr": attr,
+                "strength": strength,
+                "method": method,
+                "pValue": p,
+                "pValueAdjusted": p_adj,
+                "rows": link.get("rows"),
+                "rowsAttributeUnrecorded": link.get("rowsAttributeUnrecorded"),
+            }
     if best is None or best["strength"] < min_strength:
         return None
     return best
@@ -1834,11 +3084,191 @@ def _lq_annotator_columns(work: pd.DataFrame) -> Tuple[List[str], List[Tuple[str
     return overlapping, rejected
 
 
+def _label_base_rates(
+    views: List[Tuple[str, np.ndarray, np.ndarray]], min_group: int
+) -> List[Dict[str, Any]]:
+    """Favourable-label base rate per protected group, with its uncertainty.
+
+    ONE RULE for the label-quality screen of a run with model decisions and for
+    the data-only audit, so the two never read the same labels two ways.
+
+    ``views`` holds, per protected attribute, ``(attribute, group label per
+    row, favourable label per row)`` on the rows where that attribute is
+    recorded, the labels already coded so that 1 is the favourable outcome.
+    Groups below ``min_group`` rows are left out, the largest group is the
+    reference, and an attribute with fewer than two readable groups is skipped.
+
+    Each group carries its Wilson score interval (``ciLow`` / ``ciHigh``) and,
+    against the reference group, the difference in base rates with its Newcombe
+    hybrid score interval and p-value (``gapVsReference``, ``gapCiLow``,
+    ``gapCiHigh``, ``gapPValue``). Both need a two-valued 0/1 label; for any
+    other label they are None and ``intervalNotComputed`` says why, because a
+    proportion interval around a mean of non-binary values is not one.
+    """
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        _newcombe_hybrid_score_difference,
+        wilson_score_interval,
+    )
+
+    per_attr: List[Dict[str, Any]] = []
+    for attr, gv_in, y_in in views:
+        n_a = int(min(len(gv_in), len(y_in)))
+        gv = np.asarray(gv_in)[:n_a]
+        y_lab = np.asarray(y_in, dtype=float)[:n_a]
+        binary = bool(n_a) and bool(np.isin(y_lab, (0.0, 1.0)).all())
+        rows: List[Dict[str, Any]] = []
+        for lab in pd.unique(gv):
+            mask = gv == lab
+            n_g = int(mask.sum())
+            if n_g < min_group:
+                continue
+            row: Dict[str, Any] = {
+                "group": str(lab),
+                "n": n_g,
+                "labelBaseRate": float(y_lab[mask].mean()),
+            }
+            if binary:
+                k_g = int(y_lab[mask].sum())
+                ci = wilson_score_interval(k_g, n_g, _CI)
+                row["favourableCount"] = k_g
+                row["ciLow"] = float(ci.lower_bound)
+                row["ciHigh"] = float(ci.upper_bound)
+            else:
+                row["ciLow"] = None
+                row["ciHigh"] = None
+            rows.append(row)
+        if len(rows) < 2:
+            continue
+        ref = max(rows, key=lambda r_: r_["n"])
+        for r_ in rows:
+            r_["ratioVsReference"] = (
+                (r_["labelBaseRate"] / ref["labelBaseRate"]) if ref["labelBaseRate"] > 0 else None
+            )
+            if r_ is not ref and binary:
+                d, lo, hi, p_value = _newcombe_hybrid_score_difference(
+                    int(r_["favourableCount"]),
+                    int(r_["n"]),
+                    int(ref["favourableCount"]),
+                    int(ref["n"]),
+                    _CI,
+                )
+                r_["gapVsReference"] = float(d)
+                r_["gapCiLow"] = float(lo)
+                r_["gapCiHigh"] = float(hi)
+                r_["gapPValue"] = float(p_value)
+                # G-15: how much label error in one group would overturn it.
+                r_["fragility"] = _safe(
+                    lambda r_=r_: _fragility_block(
+                        int(r_["favourableCount"]),
+                        int(r_["n"]),
+                        int(ref["favourableCount"]),
+                        int(ref["n"]),
+                        str(r_["group"]),
+                        str(ref["group"]),
+                        "the 95% Newcombe interval of this group's label base rate "
+                        "against the reference group's",
+                    ),
+                    None,
+                )
+            else:
+                r_["gapVsReference"] = None
+                r_["gapCiLow"] = None
+                r_["gapCiHigh"] = None
+                r_["gapPValue"] = None
+        non_ref = [
+            r_ for r_ in rows if r_ is not ref and isinstance(r_.get("ratioVsReference"), float)
+        ]
+        worst = min(non_ref, key=lambda r_: r_["ratioVsReference"]) if non_ref else None
+        block: Dict[str, Any] = {
+            "attribute": attr,
+            "referenceGroup": ref["group"],
+            "groups": rows,
+            "worstGroup": (worst["group"] if worst else None),
+            "worstRatio": (worst["ratioVsReference"] if worst else None),
+            "interval": ("wilson_score" if binary else None),
+            "gapMethod": ("newcombe_hybrid_score" if binary else None),
+        }
+        if not binary:
+            block["intervalNotComputed"] = (
+                "The label is not a two-valued 0/1 outcome on these rows, so no "
+                "proportion interval exists for its mean."
+            )
+        per_attr.append(block)
+    return per_attr
+
+
+def _label_skew_finding(
+    block: Dict[str, Any], degradations: Optional[List[Dict[str, Any]]]
+) -> Optional[Dict[str, Any]]:
+    """The ``label_baserate_skew`` finding for one attribute's base-rate block.
+
+    None when the worst group's base rate is at least ``_LQ_SKEW_RATIO`` of the
+    reference group's, or when no ratio exists. Shared by both label readers.
+    """
+    ratio = block.get("worstRatio")
+    if not isinstance(ratio, (int, float)) or ratio >= _LQ_SKEW_RATIO:
+        return None
+    # Two-proportion z-test worst vs reference (audit fix lq-1): a
+    # raw base-rate ratio at the n>=20 floor is dominated by
+    # sampling noise, so the finding may only reach "critical" when
+    # the difference is statistically significant. Otherwise it is
+    # surfaced at "warn". statisticalTest carries the real p so the
+    # verdict roll-up gate escalates only on a confirmed skew.
+    rows = {r_["group"]: r_ for r_ in (block.get("groups") or [])}
+    w = rows.get(block.get("worstGroup"))
+    rf = rows.get(block.get("referenceGroup"))
+    p_val = None
+    if w and rf:
+
+        def _two_prop() -> float:
+            from scipy.stats import norm
+
+            nw, nr = int(w["n"]), int(rf["n"])
+            pw, pr = float(w["labelBaseRate"]), float(rf["labelBaseRate"])
+            xw, xr = pw * nw, pr * nr
+            pooled = (xw + xr) / (nw + nr)
+            se = (pooled * (1 - pooled) * (1.0 / nw + 1.0 / nr)) ** 0.5
+            if se == 0:
+                return 1.0
+            z = (pw - pr) / se
+            return float(2.0 * norm.sf(abs(z)))
+
+        p_val = _safe(_two_prop, None, degraded=degradations, label="label_baserate_ztest")
+    sig = isinstance(p_val, float) and p_val < 0.05
+    return {
+        "type": "label_baserate_skew",
+        "plain": (
+            "The RECORDED outcomes are themselves skewed: "
+            f"'{block.get('worstGroup')}' carries the favorable "
+            f"label at {ratio * 100:.0f}% of the "
+            f"'{block.get('referenceGroup')}' rate on "
+            f"'{block.get('attribute')}'"
+            + (f" (two-proportion p {p_val:.3g})" if isinstance(p_val, float) else "")
+            + ". The reading cannot "
+            "distinguish historical bias in how outcomes were "
+            "defined or recorded from real group differences; "
+            "either way, any model trained on these labels "
+            "inherits the skew."
+        ),
+        "severity": ("critical" if (ratio < _LQ_SKEW_CRITICAL and sig) else "warn"),
+        "attribute": block.get("attribute"),
+        "statisticalTest": (
+            {"test": "two_proportion_z", "pValue": p_val} if p_val is not None else None
+        ),
+        "significant": bool(sig),
+        "groupDistributions": {},
+        "representationRatios": {},
+        "underrepresentedGroups": [],
+        "overrepresentedGroups": [],
+    }
+
+
 def _proxy_outcome_disparity(
     work: pd.DataFrame,
     y_pred: np.ndarray,
     candidates: List[str],
     protected_attrs: Optional[List[str]] = None,
+    family: Optional[Dict[Tuple[str, str], Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Adverse impact carried *by a declared proxy column itself*.
 
@@ -1855,7 +3285,8 @@ def _proxy_outcome_disparity(
     turns "zip_minority_majority drives an outcome gap" into
     "zip_minority_majority drives an outcome gap AND stands in for
     race_ethnicity (Cramer's V = 0.42)" -- the narrative an auditor
-    needs to read the mechanism, not just the symptom.
+    needs to read the mechanism, not just the symptom. The link is read from
+    ``family``, the run's corrected family, when one is given.
     """
     out: List[Dict[str, Any]] = []
     n = min(len(work), len(y_pred))
@@ -2007,7 +3438,7 @@ def _proxy_outcome_disparity(
         # "(decision outcome)" finding. Best-effort -- skipped silently
         # if no protected attr clears the correlation floor.
         if protected_attrs:
-            link = _best_protected_link(work, col, protected_attrs)
+            link = _best_protected_link(work, col, protected_attrs, family=family)
             if link is not None:
                 out.append(
                     {
@@ -2016,6 +3447,10 @@ def _proxy_outcome_disparity(
                         "strength": float(link["strength"]),
                         "method": "outcome_disparity_linked",
                         "linkageMethod": link["method"],
+                        "linkagePValue": link["pValue"],
+                        "linkagePValueAdjusted": link["pValueAdjusted"],
+                        "rows": link.get("rows"),
+                        "rowsAttributeUnrecorded": link.get("rowsAttributeUnrecorded"),
                         "fourFifthsRatio": float(ratio),
                         "significant": True,
                         "severity": "critical" if ratio < 0.50 else "warn",
@@ -2040,6 +3475,8 @@ def _proxies(
     proxy_candidates: Optional[List[str]] = None,
     pred_col: Optional[str] = None,
     label_col: Optional[str] = None,
+    model_output_cols: Optional[List[str]] = None,
+    outcome_gaps: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Proxy screen: which features stand in for a protected attribute (the
     mechanism behind "drop the column and it's still biased"). Uses the SAME
@@ -2050,39 +3487,215 @@ def _proxies(
       * find_proxy_chains         -> indirect A -> B -> protected
       * multivariate_proxy_leakage-> systemic: can the attribute be
                                      reconstructed from ALL other features?
+
+    ``pred_col``, ``label_col`` and ``model_output_cols`` (the column roles'
+    model decision and score) are never proxy candidates: the model's own
+    output follows the group whenever the model is biased, which is the
+    disparity finding, not a stand-in feature.
+
+    Every (feature, attribute) link shown is one pair of the run's family
+    (``_proxy_family``), shown only when its Benjamini-Hochberg adjusted
+    p-value is below ``_PROXY_ALPHA``, and graded from its strength's lower
+    confidence bound (``_proxy_tier``). ``outcome_gaps`` maps an attribute to
+    its perVariable row, so a synthesised chain states an outcome gap only
+    when one was measured and shown.
+
+    ``work`` is every row the run reads, with an unrecorded protected value
+    as NA, and ``y_pred`` is aligned with it. No stage here needs a row to
+    carry EVERY attribute: a pair is read where its attribute and feature are
+    recorded (``_proxy_family``), the size floor, the univariate screen, the
+    chains and the leakage model per attribute on the rows that record it, and
+    the feature-to-decision screen, which reads no attribute, on every row.
+    How many rows each attribute leaves unrecorded is returned in
+    ``attributeCoverage`` and on every link (2026-11-30).
     """
     from vfairness import find_proxy_chains, identify_proxy_features, multivariate_proxy_leakage
+    from vfairness._association import is_numeric_side
+    from vfairness.evaluation.vfairness_metrics import group_reliability
+    from vfairness.preprocessing.protected_binning import _MAX_GROUP_CARDINALITY
 
     proxies: List[Dict[str, Any]] = []
     chains: List[Dict[str, Any]] = []
 
-    # Univariate screen: identify_proxy_features (discovery.py) -- the SAME
-    # function the Navigator's vfairness_proxy_analysis handler uses, so the
-    # two paths report identical proxies. Returns a list of
-    # {column, correlation, abs_correlation, correlation_type, risk_level}.
+    # NOT A CANDIDATE (follow-ups 4, 2026-11-29). The univariate screen ranked
+    # the decision column itself as a proxy for the group (method "mixed"), and
+    # the crosswalk measured the model's score against every attribute. The
+    # declared decision, the label and the model-output columns are kept out of
+    # every candidate set below; the leakage model excludes them too.
+    model_lower = {
+        str(c).lower() for c in [pred_col, label_col, *(model_output_cols or [])] if c is not None
+    }
+    model_cols = [c for c in work.columns if str(c).lower() in model_lower]
+    feature_work = work.drop(columns=model_cols) if model_cols else work
+
+    # SIZE FLOOR (follow-ups 3, 2026-11-29). The verdict reads no gap unless two
+    # groups have the 10 rows below which a rate is not interpretable (the
+    # shared tiering, group_reliability), but this stage screened every
+    # attribute whatever its group sizes: on 8 rows per group a random
+    # three-level feature reached a Cramer's V of 0.4 in the crosswalk, and the
+    # opinion carried a "high-risk proxy feature" finding on 16 rows. An
+    # attribute under the floor is not screened at all and is returned under
+    # ``attributesNotAssessed`` with its reason and group sizes, so a reader can
+    # tell it from an attribute screened clean.
+    not_assessed: List[Dict[str, Any]] = []
+    screened: List[str] = []
     for attr in usable:
-        pr = _safe(lambda a=attr: identify_proxy_features(work, a), [])
+        if attr not in work.columns:
+            screened.append(attr)
+            continue
+        sizes = {
+            str(k): int(v) for k, v in work[attr].dropna().astype("string").value_counts().items()
+        }
+        if pd.api.types.is_numeric_dtype(work[attr]) and len(sizes) > _MAX_GROUP_CARDINALITY:
+            # A RAW NUMBER, NOT GROUPS (follow-ups 5). run_pulse bands a raw age
+            # or any other continuous protected attribute before this stage
+            # (prepare_protected_attributes, the banding its verdict reads), so
+            # this only meets a frame that skipped that preparation. Its values
+            # are not groups: whether two of them happened to reach 10 rows
+            # decided before whether it was screened, and the reason given was
+            # a small-sample one. It is named as unbanded instead, whatever its
+            # value counts, so the screen never reads an attribute other than
+            # the one the verdict reads.
+            not_assessed.append(
+                {
+                    "protectedAttribute": attr,
+                    "reason": _PROXY_UNBANDED_NUMERIC.format(k=len(sizes)),
+                    "groupSizes": sizes,
+                }
+            )
+        elif sum(1 for r in group_reliability(sizes).values() if r["interpretable"]) >= 2:
+            screened.append(attr)
+        else:
+            not_assessed.append(
+                {
+                    "protectedAttribute": attr,
+                    "reason": _PROXY_TOO_FEW_GROUPS,
+                    "groupSizes": sizes,
+                }
+            )
+
+    # THIRD STATE, carried to the surface. A pair whose association could not
+    # be computed or tested is NOT a pair below the threshold: it never reached
+    # one. It lands here, is named in the summary and is returned as
+    # ``crosswalkNotAssessed`` so a reader can tell it apart from a measured
+    # 0.0 without reading this source.
+    crosswalk_unmeasured: List[Dict[str, Any]] = []
+    unmeasured_pairs: set = set()
+    family: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    def _pair_rows(feat: str, attr: str) -> Dict[str, Any]:
+        """The rows a pair was read on and what it left out (``_proxy_family``)."""
+        link = family.get((feat, attr)) or {}
+        return {
+            "rows": link.get("rows"),
+            "rowsAttributeUnrecorded": link.get("rowsAttributeUnrecorded"),
+        }
+
+    def _not_measured(attr: str, feat: str, method: str, reason: str) -> None:
+        if (feat, attr) in unmeasured_pairs:
+            return
+        unmeasured_pairs.add((feat, attr))
+        crosswalk_unmeasured.append(
+            {
+                "protectedAttribute": attr,
+                "feature": feat,
+                "method": method or "unknown",
+                "strength": None,
+                "reason": reason,
+                **_pair_rows(feat, attr),
+            }
+        )
+
+    # Self-proxies (date_of_birth ~ age) are noise; keep genuine stand-ins.
+    prot_lower = {a.lower() for a in usable}
+
+    # Univariate screen: identify_proxy_features (discovery.py) -- the SAME
+    # function the Navigator's vfairness_proxy_analysis handler uses. Returns a
+    # list of {column, correlation, abs_correlation, correlation_type,
+    # risk_level, p_value, ...}. Its own significance gate corrects over the
+    # columns screened against one attribute; here each entry is ALSO held to
+    # the run's family below, the one correction this stage reports
+    # (follow-ups 5). A pair the univariate gate drops is still tested in the
+    # family and shown by the crosswalk when it passes there.
+    univariate: List[Tuple[str, str, Dict[str, Any]]] = []
+    for attr in screened:
+        pr = _safe(lambda a=attr: identify_proxy_features(feature_work, a), [])
         for p in pr if isinstance(pr, list) else _as_mapping(pr).get("proxies") or []:
             pm = _as_mapping(p)
             col = pm.get("column") or pm.get("feature") or pm.get("name")
-            if not col:
+            if not col or col not in feature_work.columns or str(col).lower() in prot_lower:
                 continue
-            proxies.append(
-                {
-                    "protectedAttribute": attr,
-                    "feature": str(col),
-                    "strength": pm.get("abs_correlation")
-                    if pm.get("abs_correlation") is not None
-                    else pm.get("correlation"),
-                    "mutualInformation": pm.get("mutual_information"),
-                    "cramersV": pm.get("cramers_v"),
-                    "pValue": pm.get("pvalue"),
-                    "method": _scalar(pm.get("correlation_type") or pm.get("method")),
-                    "severity": _scalar(pm.get("risk_level") or pm.get("severity")) or "warn",
-                }
-            )
-    for attr in usable:
-        for ch in _safe(lambda a=attr: find_proxy_chains(work, a, max_chain_length=3), []) or []:
+            univariate.append((attr, str(col), pm))
+
+    # THE RUN'S FAMILY (follow-ups 5): every pair the crosswalk, the univariate
+    # screen and the outcome screen's linker report, tested once and corrected
+    # together. The crosswalk's universe is every non-protected column that is
+    # not the model's own output or the label (see T2.1 below for why it does
+    # not honour exclude_cols); the univariate entries are pairs of it.
+    excluded_lower = set(prot_lower) | model_lower
+    crosswalk_feats = sorted({str(c) for c in work.columns if str(c).lower() not in excluded_lower})
+    family = _proxy_family(
+        work,
+        crosswalk_feats,
+        list(screened),
+        extra_pairs=[
+            (col, attr, is_numeric_side(work[col]), is_numeric_side(work[attr]))
+            for attr, col, _pm in univariate
+            if col in work.columns and attr in work.columns
+        ],
+    )
+
+    for attr, col, pm in univariate:
+        method = _scalar(pm.get("correlation_type") or pm.get("method"))
+        strength = (
+            pm.get("abs_correlation")
+            if pm.get("abs_correlation") is not None
+            else pm.get("correlation")
+        )
+        link = family.get((col, attr))
+        if link is None or link["pValueAdjusted"] is None or link["resolutionLimited"]:
+            why = (link or {}).get("reason") or "the pair could not be tested"
+            if link is not None and not is_measured(link["strength"]):
+                # Not measured on the pair's own rows (the floor, or no
+                # statistic): the family's reason says why.
+                _not_measured(attr, col, method, why)
+            else:
+                _not_measured(attr, col, method, f"the significance test did not run: {why}")
+            continue
+        if link["pValueAdjusted"] >= _PROXY_ALPHA:
+            continue
+        # ONE TIER RULE FOR THE RUN (follow-ups 5). The entry keeps the
+        # univariate screen's strength and method, but its severity is the
+        # run's tier (``_proxy_tier``) on the pair's statistic as the crosswalk
+        # reads it, given in ``severityBasis``. identify_proxy_features' own
+        # risk words cut at 0.7 and 0.5 on another scale, so a feature following
+        # the group nine times in ten at 50 rows per group read "medium" here
+        # while the same pair read "critical" in the crosswalk.
+        proxies.append(
+            {
+                "protectedAttribute": attr,
+                "feature": col,
+                "strength": strength,
+                "strengthLowerBound": pm.get("strength_lower_bound"),
+                "mutualInformation": pm.get("mutual_information"),
+                "cramersV": pm.get("cramers_v"),
+                "pValue": float(link["pValue"]),
+                "pValueAdjusted": float(link["pValueAdjusted"]),
+                "test": link["test"],
+                "method": method,
+                "severity": _proxy_tier(link["strengthLowerBound"]),
+                "severityBasis": {
+                    "method": link["method"],
+                    "strength": float(link["strength"]),
+                    "strengthLowerBound": link["strengthLowerBound"],
+                },
+                **_pair_rows(col, attr),
+            }
+        )
+    for attr in screened:
+        for ch in (
+            _safe(lambda a=attr: find_proxy_chains(feature_work, a, max_chain_length=3), []) or []
+        ):
             cm = _as_mapping(ch)
             chains.append(
                 {
@@ -2092,9 +3705,6 @@ def _proxies(
                 }
             )
 
-    # Self-proxies (date_of_birth ~ age) are noise; keep genuine stand-ins.
-    prot_lower = {a.lower() for a in usable}
-    proxies = [p for p in proxies if str(p["feature"]).lower() not in prot_lower]
     proxies.sort(
         key=lambda d: (isinstance(d.get("strength"), (int, float)), abs(d.get("strength") or 0.0)),
         reverse=True,
@@ -2112,8 +3722,10 @@ def _proxies(
         # ALL numeric features too (excluding protected / declared id /
         # decision-target columns) so the carrier surfaces.
         protected_set = {a.lower() for a in usable}
-        excluded_set = {(c or "").lower() for c in (exclude_cols or [])}
-        broadened: List[str] = list(proxy_candidates or [])
+        excluded_set = {(c or "").lower() for c in (exclude_cols or [])} | model_lower
+        broadened: List[str] = [
+            c for c in (proxy_candidates or []) if str(c).lower() not in model_lower
+        ]
         for c in work.columns:
             cl = c.lower()
             if cl in protected_set or cl in excluded_set:
@@ -2131,7 +3743,8 @@ def _proxies(
                 work,
                 y_pred,
                 [c for c in broadened if c.lower() not in prot_lower],
-                protected_attrs=list(usable),
+                protected_attrs=list(screened),
+                family=family,
             ),
             [],
         )
@@ -2156,269 +3769,83 @@ def _proxies(
     # explicit cross-link the proxy stays tagged "(decision outcome)"
     # and the audit narrative cannot say "zip stands in for race".
     #
-    # This pass walks every outcome-driven proxy feature and computes
-    # its association with each protected attribute using the strongest
-    # statistic for the (feature, protected) type pair:
-    #   numeric    + categorical -> eta-squared (ANOVA)
-    #   categorical + categorical -> Cramer's V
+    # This pass walks every pair of the run's family that no row above
+    # already reports, with the strongest statistic for the (feature,
+    # protected) type pair (``_proxy_link``):
+    #   numeric    + categorical -> eta-squared, corrected for its levels
+    #   categorical + categorical -> Cramer's V, Bergsma bias-corrected
     #   numeric    + numeric      -> abs(Spearman rho)
-    # Permissive thresholds (eta2/V >= 0.02 or |rho| >= 0.15) -- in
+    # Permissive thresholds (eta2/V >= 0.015 or |rho| >= 0.12): in
     # proxy mechanisms the feature->protected correlation is by
-    # construction weaker than feature->outcome. Severity tiers by
-    # strength. Universal: operates on raw column statistics, no
-    # framework-specific assumptions.
-    def _eta_squared(x_num: pd.Series, y_cat: pd.Series) -> float:
-        """Eta-squared for a (numeric, categorical) pair.
-
-        THREE STATES, for the same reason as ``_cramers_v`` below: eta2 is a
-        ratio of sums of squares, so a feature that does not vary at all makes
-        it 0/0, and a pair with too few aligned rows or a single observed
-        level was never computed. Both used to answer 0.0, the crosswalk's own
-        word for "measured, not a proxy".
-        """
-        try:
-            pair = pd.concat([x_num, y_cat], axis=1).dropna()
-            if len(pair) < 10:
-                warnings.warn(
-                    f"Eta-squared not computed for a pair with {len(pair)} "
-                    f"aligned non-null rows (minimum 10). Returning nan (could "
-                    f"not check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            xv = pd.to_numeric(pair.iloc[:, 0], errors="coerce").to_numpy()
-            yv = pair.iloc[:, 1].astype("string").to_numpy()
-            valid = ~np.isnan(xv)
-            xv, yv = xv[valid], yv[valid]
-            if xv.size < 10 or len(set(yv)) < 2:
-                warnings.warn(
-                    f"Eta-squared not computed: {int(xv.size)} usable numeric "
-                    f"rows over {len(set(yv))} observed group level(s); it needs "
-                    f"10 rows and at least 2 levels. Returning nan (could not "
-                    f"check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            grand = float(xv.mean())
-            ss_total = float(((xv - grand) ** 2).sum())
-            if ss_total <= 1e-12:
-                warnings.warn(
-                    "Eta-squared is undefined: the numeric side of the pair has "
-                    "no variance at all, so the statistic is 0/0. Returning nan "
-                    "(could not check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            ss_between = 0.0
-            for lvl in set(yv):
-                mask = yv == lvl
-                if mask.sum() == 0:
-                    continue
-                gm = float(xv[mask].mean())
-                ss_between += float(mask.sum()) * (gm - grand) ** 2
-            return min(1.0, ss_between / ss_total)
-        except Exception as exc:  # noqa: BLE001
-            warnings.warn(
-                f"Eta-squared could not be computed for this pair "
-                f"({type(exc).__name__}: {exc}). Returning nan (could not "
-                f"check), never 0.0.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return float("nan")
-
-    def _cramers_v(x_cat: pd.Series, y_cat: pd.Series) -> float:
-        """Cramer's V for a (feature, protected attribute) pair.
-
-        THREE STATES. Every refusal below used to answer 0.0, and 0.0 on this
-        scale means "measured, no association", which is the crosswalk's own
-        word for "not a proxy". A pair with six aligned rows, or a pair where
-        one side never varies, is not a pair without proxy risk: nobody
-        measured it. nan is returned instead, the caller records the pair in
-        ``crosswalkNotAssessed`` and the summary says so, because nan >= 0.015
-        is False and an undisclosed nan is indistinguishable from a clean 0.0
-        at the reader's end.
-        """
-        try:
-            pair = pd.concat([x_cat, y_cat], axis=1).dropna()
-            if len(pair) < 10:
-                warnings.warn(
-                    f"Cramer's V not computed for a pair with {len(pair)} "
-                    f"aligned non-null rows (minimum 10). Returning nan (could "
-                    f"not check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            ct = pd.crosstab(pair.iloc[:, 0].astype("string"), pair.iloc[:, 1].astype("string"))
-            n = float(ct.values.sum())
-            if n <= 0 or ct.shape[0] < 2 or ct.shape[1] < 2:
-                warnings.warn(
-                    f"Cramer's V is undefined for a {ct.shape[0]}x{ct.shape[1]} "
-                    f"contingency table over {n} observations: k = min(rows, "
-                    f"columns) - 1 is 0, so V = sqrt(chi2 / (n * 0)). With fewer "
-                    f"than two observed levels on a side there is no association "
-                    f"to measure. Returning nan (could not check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            row_t = ct.sum(axis=1).to_numpy().astype(float)
-            col_t = ct.sum(axis=0).to_numpy().astype(float)
-            exp = np.outer(row_t, col_t) / n
-            with np.errstate(divide="ignore", invalid="ignore"):
-                chi2 = np.where(exp > 0, ((ct.values - exp) ** 2) / exp, 0.0).sum()
-            denom = n * (min(ct.shape) - 1)
-            if denom <= 0:
-                warnings.warn(
-                    f"Cramer's V is undefined: the normaliser n * (min(shape) - 1) "
-                    f"is {denom}. Returning nan (could not check), never 0.0.",
-                    UserWarning,
-                    stacklevel=2,
-                )
-                return float("nan")
-            return float(np.sqrt(chi2 / denom))
-        except Exception as exc:  # noqa: BLE001
-            warnings.warn(
-                f"Cramer's V could not be computed for this pair "
-                f"({type(exc).__name__}: {exc}). Returning nan (could not "
-                f"check), never 0.0, which would read as a measured absence of "
-                f"association.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return float("nan")
-
-    def _is_numeric_col(s: pd.Series) -> bool:
-        if pd.api.types.is_numeric_dtype(s):
-            return int(s.dropna().nunique()) > 2
-        return False
-
-    # Crosswalk feature universe: every non-protected column. We do NOT
-    # honour ``exclude_cols`` here -- those are "shouldn't feed a model"
-    # columns (PII, target, model output, unknown classification). The
-    # crosswalk's WHOLE PURPOSE is to detect that supposedly-innocent
-    # columns leak protected information; excluding a column flagged as
-    # PII (e.g. photo_attractiveness_score, derived-from-photo) would
-    # hide the exact mechanism a regulator needs to see. The only
-    # exclusions are the protected attributes themselves (self-link
-    # noise) and the actual target/decision column (would be a leak by
-    # definition). The pred_col guard keeps the outcome itself out.
-    excluded_lower = set(prot_lower)
-    if pred_col:
-        excluded_lower.add(str(pred_col).lower())
-    if label_col:
-        excluded_lower.add(str(label_col).lower())
-    crosswalk_feats = sorted({str(c) for c in work.columns if str(c).lower() not in excluded_lower})
+    # construction weaker than feature->outcome. Only a pair whose adjusted p
+    # reaches _PROXY_ALPHA is shown (follow-ups 4 and 5), and its tier is read
+    # from the strength's lower confidence bound (``_proxy_tier``), never
+    # from the point estimate. Universal: operates on raw column statistics,
+    # no framework-specific assumptions.
+    #
+    # Crosswalk feature universe (``crosswalk_feats`` above): every
+    # non-protected column. We do NOT honour ``exclude_cols`` here: those
+    # are "shouldn't feed a model" columns (PII, target, model output, unknown
+    # classification). The crosswalk's WHOLE PURPOSE is to detect that
+    # supposedly-innocent columns leak protected information; excluding a
+    # column flagged as PII (e.g. photo_attractiveness_score, derived-from-
+    # photo) would hide the exact mechanism a regulator needs to see. The only
+    # exclusions are the protected attributes themselves (self-link noise) and
+    # the model's own output and the label (a leak by definition, not a
+    # stand-in feature).
     already = {(str(p.get("feature")), str(p.get("protectedAttribute") or "")) for p in proxies}
     new_links: List[Dict[str, Any]] = []
-    # THIRD STATE, carried to the surface. A pair whose association could not
-    # be computed is NOT a pair below the threshold: it never reached one. It
-    # lands here, is named in the summary and is returned as
-    # ``crosswalkNotAssessed`` so a reader can tell it apart from a measured
-    # 0.0 without reading this source.
-    crosswalk_unmeasured: List[Dict[str, Any]] = []
-    for feat in crosswalk_feats:
-        if feat not in work.columns:
+    for (feat, pa), link in family.items():
+        if (feat, pa) in already:
             continue
-        fcol = work[feat]
-        f_is_num = _is_numeric_col(fcol)
-        for pa in usable:
-            if pa not in work.columns or (feat, pa) in already:
-                continue
-            pcol = work[pa]
-            p_is_num = _is_numeric_col(pcol)
-            # nan, not 0.0. On this scale 0.0 is a MEASUREMENT ("no
-            # association", i.e. not a proxy), so seeding the variable with it
-            # meant every branch that declined to compute anything published
-            # the crosswalk's own all-clear for that pair.
-            strength = float("nan")
-            method = ""
-            reason = ""
-            notes: List[str] = []
-            try:
-                with warnings.catch_warnings(record=True) as caught:
-                    warnings.simplefilter("always")
-                    if f_is_num and not p_is_num:
-                        strength = _eta_squared(fcol, pcol)
-                        method = "eta_squared"
-                    elif not f_is_num and p_is_num:
-                        strength = _eta_squared(pcol, fcol)
-                        method = "eta_squared"
-                    elif not f_is_num and not p_is_num:
-                        strength = _cramers_v(fcol, pcol)
-                        method = "cramers_v"
-                    else:
-                        method = "spearman"
-                        pair = pd.concat(
-                            [
-                                pd.to_numeric(fcol, errors="coerce"),
-                                pd.to_numeric(pcol, errors="coerce"),
-                            ],
-                            axis=1,
-                        ).dropna()
-                        if len(pair) < 10:
-                            reason = (
-                                f"only {len(pair)} aligned non-null row(s), below "
-                                f"the minimum of 10 for a rank correlation"
-                            )
-                        else:
-                            rho = pair.iloc[:, 0].corr(pair.iloc[:, 1], method="spearman")
-                            if pd.notna(rho):
-                                strength = float(abs(rho))
-                            else:
-                                reason = (
-                                    "Spearman rho is undefined for this pair: at "
-                                    "least one side does not vary"
-                                )
-                notes = list(dict.fromkeys(str(w.message) for w in caught))
-            except Exception as exc:  # noqa: BLE001
-                strength = float("nan")
-                reason = f"{type(exc).__name__}: {exc}"
-            if not is_measured(strength):
-                crosswalk_unmeasured.append(
-                    {
-                        "protectedAttribute": pa,
-                        "feature": feat,
-                        "method": method or "unknown",
-                        "strength": None,
-                        "reason": reason
-                        or "; ".join(notes)
-                        or "the association could not be computed for this pair",
-                    }
-                )
-                continue
-            # Permissive threshold. eta2/Cramer's V floor of 0.015 is
-            # above the noise level (random ~ 0.001 on n=2700) but loose
-            # enough to catch real-but-weak proxy mechanisms like photo
-            # laundering (B9 on the recruitment dataset clocked 0.017).
-            # Severity tiers preserve their original cutoffs so the GUI
-            # treats the floor entries as "warn", not "critical".
-            if (method in ("eta_squared", "cramers_v") and strength >= 0.015) or (
-                method == "spearman" and strength >= 0.12
-            ):
-                severity = (
-                    "critical"
-                    if strength >= 0.30
-                    else "high"
-                    if strength >= 0.15
-                    else "medium"
-                    if strength >= 0.07
-                    else "warn"
-                )
-                new_links.append(
-                    {
-                        "protectedAttribute": pa,
-                        "feature": feat,
-                        "strength": float(strength),
-                        "method": method,
-                        "severity": severity,
-                        "linkSource": "crosswalk",
-                    }
-                )
+        strength, method, p_value = link["strength"], link["method"], link["pValue"]
+        p_adj = link["pValueAdjusted"]
+        # nan, never 0.0: on this scale 0.0 is a MEASUREMENT ("no
+        # association", i.e. not a proxy). An association measured but not
+        # tested is not graded either: its strength alone is what read a
+        # random feature as a proxy.
+        if (
+            not is_measured(strength)
+            or p_value is None
+            or p_adj is None
+            or link["resolutionLimited"]
+        ):
+            _not_measured(
+                pa,
+                feat,
+                method,
+                link["reason"] or "the association could not be computed for this pair",
+            )
+            continue
+        if p_adj >= _PROXY_ALPHA:
+            # Not shown, never "low risk": a non-significant association
+            # is not evidence of a proxy and not evidence of its absence.
+            continue
+        # Permissive threshold. eta2/Cramer's V floor of 0.015 is
+        # above the noise level (random ~ 0.001 on n=2700) but loose
+        # enough to catch real-but-weak proxy mechanisms like photo
+        # laundering. B9 on the recruitment dataset (photo score against
+        # race, 2,700 rows) clocked 0.017 uncorrected; corrected for its
+        # levels it reads 0.0148, significant but just under this floor
+        # (follow-ups 4, 2026-11-29).
+        if (method in ("eta_squared", "cramers_v") and strength >= 0.015) or (
+            method == "spearman" and strength >= 0.12
+        ):
+            new_links.append(
+                {
+                    "protectedAttribute": pa,
+                    "feature": feat,
+                    "strength": float(strength),
+                    "strengthLowerBound": link["strengthLowerBound"],
+                    "method": method,
+                    "pValue": float(p_value),
+                    "pValueAdjusted": float(p_adj),
+                    "test": link["test"],
+                    "severity": _proxy_tier(link["strengthLowerBound"]),
+                    "linkSource": "crosswalk",
+                    **_pair_rows(feat, pa),
+                }
+            )
     if new_links:
         proxies.extend(new_links)
         proxies.sort(
@@ -2454,18 +3881,22 @@ def _proxies(
         if tuple(path) in seen_chains:
             continue
         seen_chains.add(tuple(path))
+        gap_state, gap_text = _chain_outcome_gap(
+            feat,
+            pa,
+            None if outcome_gaps is None else outcome_gaps.get(pa),
+            outcome_gaps is not None,
+        )
         chains.append(
             {
                 "protectedAttribute": pa,
                 "path": path,
                 "strength": float(abs(p_strength)),
                 "method": "synthesised_from_proxy",
+                "outcomeGap": gap_state,
                 "detail": (
                     f"'{feat}' is a proxy for '{pa}' "
-                    f"(strength {float(abs(p_strength)):.2f}); '{pa}' has an "
-                    f"adverse-impact outcome gap. Removing '{feat}' alone "
-                    f"will not de-bias the decision: the protected trait "
-                    f"reaches the outcome through this chain."
+                    f"(strength {float(abs(p_strength)):.2f}). " + gap_text
                 ),
             }
         )
@@ -2475,8 +3906,11 @@ def _proxies(
     # Systemic leakage: collective reconstruction of each attribute. Exclude
     # identity / target / decision / oracle columns (passed from the column
     # typology in E2) so leakage is measured on legitimate features only.
-    leak_raw = _safe(
-        lambda: multivariate_proxy_leakage(work, usable, exclude_columns=exclude_cols), []
+    leak_exclude = sorted({str(c) for c in (exclude_cols or [])} | {str(c) for c in model_cols})
+    leak_raw = (
+        _safe(lambda: multivariate_proxy_leakage(work, screened, exclude_columns=leak_exclude), [])
+        if screened
+        else []
     )
     leakage = [
         _as_mapping(r.to_dict() if hasattr(r, "to_dict") else r)
@@ -2498,11 +3932,44 @@ def _proxies(
             f"{worst.get('auc'):.2f}): removing single columns will not "
             f"de-bias the model"
         )
-    summary = (
-        ("; ".join(parts) + ".")
-        if parts
-        else "No strong proxy features or systemic leakage detected for the assessed attributes."
-    )
+    if parts:
+        summary = "; ".join(parts) + "."
+    elif screened:
+        summary = (
+            "No strong proxy features or systemic leakage detected for the assessed attributes."
+        )
+    else:
+        summary = "No protected attribute could be screened for proxies."
+    if not_assessed:
+        names = ", ".join(f"'{e['protectedAttribute']}'" for e in not_assessed)
+        why = []
+        if any(e["reason"] == _PROXY_TOO_FEW_GROUPS for e in not_assessed):
+            why.append("fewer than two groups with at least 10 rows")
+        if any(e["reason"] != _PROXY_TOO_FEW_GROUPS for e in not_assessed):
+            why.append("a raw number that was not banded")
+        summary += (
+            f" The proxy screen did not run for {names} ({'; '.join(why)}). An "
+            "attribute that was not screened is not one without proxy risk."
+        )
+    # Rows without an attribute leave that attribute's pairs only, and are
+    # counted here so a reader knows what each attribute was read on.
+    coverage = {
+        str(a): {
+            "rowsRecorded": int(work[a].notna().sum()),
+            "rowsUnrecorded": int(work[a].isna().sum()),
+        }
+        for a in usable
+        if a in work.columns
+    }
+    partial = {a: c["rowsUnrecorded"] for a, c in coverage.items() if c["rowsUnrecorded"]}
+    if partial:
+        summary += (
+            " Each feature / attribute pair was read on the rows where both are "
+            "recorded; rows without an attribute are left out of that attribute's "
+            "pairs only (unrecorded per attribute: "
+            + "; ".join(f"'{a}' {n}" for a, n in partial.items())
+            + ")."
+        )
     if crosswalk_unmeasured:
         # The sentence above is a clean bill of health for everything the
         # crosswalk covered. It must not be read as covering the pairs nobody
@@ -2512,6 +3979,23 @@ def _proxies(
             f"BE MEASURED by the proxy crosswalk and are listed under "
             f"crosswalkNotAssessed; an unassessed pair is not a pair without "
             f"proxy risk."
+        )
+    # Pairs measured and tested whose association did not reach _PROXY_ALPHA
+    # once corrected: not shown, and counted so "not shown" is not read as
+    # "never looked". One count per pair, however many screens looked at it.
+    n_tested = sum(1 for link in family.values() if link["pValueAdjusted"] is not None)
+    not_significant = sum(
+        1
+        for link in family.values()
+        if link["pValueAdjusted"] is not None
+        and link["pValueAdjusted"] >= _PROXY_ALPHA
+        and not link["resolutionLimited"]
+    )
+    if not_significant:
+        summary += (
+            f" {not_significant} further feature / attribute pair(s) showed no "
+            f"association significant at the {_PROXY_ALPHA:g} level once corrected "
+            f"(Benjamini-Hochberg over the {n_tested} pairs tested) and are not shown."
         )
     # Smart cap: never drop a (feature, protected_attribute) linkage
     # because of a blanket top-N limit -- that was the bug that hid
@@ -2551,8 +4035,197 @@ def _proxies(
         # the second.
         "crosswalkNotAssessed": crosswalk_unmeasured[:50],
         "crosswalkNotAssessedCount": len(crosswalk_unmeasured),
+        # Pairs measured and tested whose association was not significant at
+        # significanceLevel: not shown, and not a finding either way.
+        "notSignificantCount": not_significant,
+        "significanceLevel": _PROXY_ALPHA,
+        # The one correction every shown link passed (follow-ups 5): pValue is
+        # its own test, pValueAdjusted the Benjamini-Hochberg p over the
+        # pairsTested (feature, attribute) pairs of this run.
+        "correction": "benjamini_hochberg",
+        "pairsTested": n_tested,
+        "severityRule": _PROXY_TIER_RULE,
+        # Attributes under the size floor: not screened, with the reason.
+        "attributesNotAssessed": not_assessed,
+        # Per attribute, the rows that record it; each link and each
+        # unassessed pair carries its own ``rows`` and ``rowsAttributeUnrecorded``.
+        "attributeCoverage": coverage,
         "summary": summary,
     }
+
+
+def _remedy_annotation(
+    bias_report: Any, bias_findings: List[Dict[str, Any]], decision_column: Any
+) -> Dict[str, Any]:
+    """G-52: diagnosis class, remedy family and cause group on every finding.
+
+    Detector findings carry the library record they came from (``_recordId``)
+    and take its class; Pulse's own finding types take the library's
+    ``BIAS_TYPE_DIAGNOSIS``. Groups are the library's ``group_finding_records``.
+    Adds ``diagnosisClass``, ``remedyFamily``, ``groupId`` and ``groupRole``
+    to each finding and returns the groups block.
+    """
+    from vfairness.preprocessing.bias_detection.remedy import (
+        BIAS_TYPE_DIAGNOSIS,
+        _remedy_family,
+        finding_records,
+        group_finding_records,
+    )
+
+    label_check = any(b.get("type") == "label_baserate_skew" for b in bias_findings)
+    by_id = {r["id"]: r for r in finding_records(bias_report or {}, label_check_yes=label_check)}
+    records: List[Dict[str, Any]] = []
+    for i, b in enumerate(bias_findings):
+        rec = by_id.get(str(b.get("_recordId")))
+        if rec is not None:
+            cls = rec["diagnosis_class"]
+            kind, attribute, name_prior = rec["kind"], rec["attribute"], rec["name_prior"]
+        else:
+            cls = BIAS_TYPE_DIAGNOSIS.get(str(b.get("type")))
+            kind, attribute, name_prior = None, b.get("attribute"), False
+        fam = _remedy_family(cls)
+        b["diagnosisClass"] = cls
+        b["remedyFamily"] = None if fam is None else fam["label"]
+        records.append(
+            {"id": f"finding:{i}", "kind": kind, "attribute": attribute, "name_prior": name_prior}
+        )
+    grouped = group_finding_records(
+        records, None if decision_column is None else str(decision_column)
+    )
+    for i, b in enumerate(bias_findings):
+        place = grouped["place"][f"finding:{i}"]
+        b["groupId"] = place["group_id"]
+        b["groupRole"] = place["role"]
+    families = sorted({b["diagnosisClass"] for b in bias_findings if b.get("diagnosisClass")})
+    return {
+        "available": True,
+        "groups": [
+            {
+                "groupId": g["group_id"],
+                "attribute": g["attribute"],
+                "decisionColumn": g["decision_column"],
+                "parent": int(g["parent"].split(":")[1]),
+                "children": [int(c.split(":")[1]) for c in g["children"]],
+            }
+            for g in grouped["groups"]
+        ],
+        "causeCount": len({p["group_id"] for p in grouped["place"].values()}),
+        "findingCount": len(bias_findings),
+        "remedyFamilies": {c: _remedy_family(c) for c in families},
+        "labelCheck": (
+            "a label base-rate skew was measured, so adequate outcome gaps point to a label audit"
+            if label_check
+            else None
+        ),
+        "note": "parent and children are positions in data.bias",
+    }
+
+
+def _attach_proxy_use(proxies: Dict[str, Any], block: Dict[str, Any]) -> None:
+    """Mark each screened proxy with whether the audited model uses it (G-25).
+
+    ``block`` is ``inputs["_proxy_use"]`` from the scoring pass. The whole
+    block goes to ``proxies["proxyUse"]``; each proxy entry whose attribute
+    was read gains ``proxyUse`` with the library's state for that feature. A
+    feature that is not a model input is ``not_used`` (the model cannot use
+    it); an attribute that was not read leaves its entries unmarked.
+    """
+    from vfairness.preprocessing.bias_detection.proxy_use import STATE_NOT_USED
+
+    proxies["proxyUse"] = block
+    model_features = {str(f) for f in block.get("modelFeatures") or []}
+    for p in proxies.get("proxies") or []:
+        reading = (block.get("attributes") or {}).get(str(p.get("protectedAttribute") or ""))
+        if not isinstance(reading, dict) or reading.get("status") != "measured":
+            continue
+        feat = str(p.get("feature") or "")
+        match = next(
+            (f for f in reading.get("features") or [] if str(f.get("feature")) == feat), None
+        )
+        if match is None and feat not in model_features:
+            p["proxyUse"] = {
+                "state": STATE_NOT_USED,
+                "inModel": False,
+                "reason": "not a model input, so the model cannot use it",
+            }
+        elif match is not None:
+            p["proxyUse"] = {
+                k: match.get(k)
+                for k in (
+                    "state",
+                    "inModel",
+                    "share",
+                    "shareCi",
+                    "shareOfGross",
+                    "contribution",
+                    "contributionCi",
+                    "towardGroup",
+                    "declaredLegitimate",
+                    "reason",
+                )
+                if k in match
+            }
+
+
+def _split_fairness_test(
+    every_row: Tuple[np.ndarray, np.ndarray, np.ndarray],
+    labelled: Tuple[pd.DataFrame, np.ndarray, Optional[np.ndarray]],
+    attr: str,
+) -> Dict[str, Any]:
+    """comprehensive_fairness_test with each metric on the rows it may read.
+
+    Demographic parity reads decisions only, so every decided row; equal
+    opportunity and predictive parity read the recorded outcome, so only the
+    labelled rows. The Benjamini-Hochberg correction then runs over the tested
+    metrics together, as the single call does.
+    """
+    from vfairness import comprehensive_fairness_test
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        benjamini_hochberg_correction,
+    )
+
+    yt_all, yp_all, s_all = every_row
+    w_l, yp_l, yt_l = labelled
+    if yt_l is None:
+        raise ValueError("the labelled view carries no labels")
+    s_l = w_l[attr].astype("string").fillna("missing").to_numpy()
+    n_l = min(len(s_l), len(yp_l), len(yt_l))
+    free = comprehensive_fairness_test(
+        yt_all, yp_all, s_all, metrics=["demographic_parity"], n_permutations=_BOOTSTRAP
+    )
+    dep = comprehensive_fairness_test(
+        yt_l[:n_l],
+        yp_l[:n_l],
+        s_l[:n_l],
+        metrics=["equal_opportunity", "predictive_parity"],
+        n_permutations=_BOOTSTRAP,
+    )
+    order = ["demographic_parity", "equal_opportunity", "predictive_parity"]
+    tests = {**(free.get("metric_tests") or {}), **(dep.get("metric_tests") or {})}
+    not_assessable = [
+        m
+        for m in order
+        if m in set(free.get("not_assessable") or []) | set(dep.get("not_assessable") or [])
+    ]
+    tested = [m for m in order if m in tests and m not in not_assessable]
+    p_values = [float(tests[m]["p_value"]) for m in tested]
+    out: Dict[str, Any] = {
+        "metric_tests": tests,
+        "p_values": p_values,
+        "adjusted_p_values": [],
+        "significant_metrics": [],
+        "correction_method": "benjamini_hochberg",
+        "not_assessable": not_assessable,
+        "n_tests": len(p_values),
+        "any_significant": None,
+        "rows": {"every_row": int(len(s_all)), "labelled": int(n_l)},
+    }
+    if p_values:
+        corr = benjamini_hochberg_correction(np.array(p_values), 0.05)
+        out["adjusted_p_values"] = corr.adjusted_p_values.tolist()
+        out["significant_metrics"] = [m for m, rej in zip(tested, corr.rejection_mask) if bool(rej)]
+        out["any_significant"] = len(out["significant_metrics"]) > 0
+    return out
 
 
 def _statistical(
@@ -2561,6 +4234,7 @@ def _statistical(
     y_pred: np.ndarray,
     y_true: Optional[np.ndarray],
     axis_view: Optional[Any] = None,
+    label_view: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Significance + robustness battery. Permutation-based
     comprehensive_fairness_test per attribute and subgroup_robustness_audit
@@ -2572,7 +4246,12 @@ def _statistical(
     rows each PER-ATTRIBUTE test runs on: the rows where that attribute is
     recorded (regression R-B1). ``work`` / ``y_pred`` / ``y_true`` remain the
     complete-row inputs of the robustness audit, which crosses every attribute.
-    Without it, every test reads ``work`` as before."""
+    Without it, every test reads ``work`` as before.
+
+    ``label_view(attr)``, given when labels are missing for part of the rows,
+    supplies the labelled rows: the label-dependent metrics (equal opportunity,
+    predictive parity) are tested there and demographic parity on every row,
+    and the Benjamini-Hochberg correction runs over the three together."""
     from vfairness import (
         comprehensive_fairness_test,
         sequential_fairness_test,
@@ -2589,12 +4268,20 @@ def _statistical(
             w_a, yp_a, yt_a = work, y_pred, yt
         sens = w_a[attr].astype("string").fillna("missing").to_numpy()
         n = min(len(sens), len(yt_a), len(yp_a))
-        res = _safe(
-            lambda s=sens, n=n, yt_a=yt_a, yp_a=yp_a: comprehensive_fairness_test(
-                yt_a[:n], yp_a[:n], s[:n], n_permutations=_BOOTSTRAP
-            ),
-            None,
-        )
+        if label_view is None:
+            res = _safe(
+                lambda s=sens, n=n, yt_a=yt_a, yp_a=yp_a: comprehensive_fairness_test(
+                    yt_a[:n], yp_a[:n], s[:n], n_permutations=_BOOTSTRAP
+                ),
+                None,
+            )
+        else:
+            res = _safe(
+                lambda attr=attr, s=sens, n=n, yt_a=yt_a, yp_a=yp_a: _split_fairness_test(
+                    (yt_a[:n], yp_a[:n], s[:n]), label_view(attr), attr
+                ),
+                None,
+            )
 
         # Anytime-valid Wald SPRT between the two largest groups -- lets the
         # audit conclude (or not) without alpha-spending on repeated looks.
@@ -2680,6 +4367,8 @@ def _pareto(
     label_col: Optional[str],
     has_truth: bool,
     y_pred: np.ndarray,
+    score_col: Optional[str] = None,
+    score_reason: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Accuracy / fairness trade-off by sweeping the decision threshold of a
     real model SCORE. Honest by construction: only computed when a
@@ -2687,15 +4376,14 @@ def _pareto(
     and the accuracy axis is shown only when ground-truth labels exist
     (otherwise the gap-vs-selection-rate trade-off is shown, never a faked
     accuracy)."""
-    score_col = _pick(
-        df, ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence")
-    )
+    # The run's one score decision (_model_score_column), never a name guess.
     if score_col is None or score_col not in work.columns:
         return {
             "available": False,
             "reason": "A Pareto trade-off needs the model's continuous score or "
-            "probability, not just the final yes/no decision. None was "
-            "found in this data, so there is no threshold to sweep.",
+            "probability, not just the final yes/no decision. "
+            + (score_reason or "None was found in this data.")
+            + " There is no threshold to sweep.",
         }
     s = pd.to_numeric(work[score_col], errors="coerce")
     if s.notna().mean() < 0.5 or s.nunique() < 5:
@@ -2721,8 +4409,11 @@ def _pareto(
             "reason": "Reference / worst group not present alongside the score.",
         }
     lab = None
+    known = None
     if has_truth and label_col and label_col in work.columns:
         lab = _coerce_binary(work[label_col])[:n]
+        # A row without a recorded label has no accuracy to count (not a 0).
+        known = work[label_col].notna().to_numpy(dtype=bool)[:n]
 
     def _gap(pred):
         return abs(float(pred[a_mask].mean()) - float(pred[b_mask].mean()))
@@ -2731,7 +4422,11 @@ def _pareto(
     pts = []
     for t in thresholds:
         pred = (s >= t).astype(int)
-        acc = float((pred == lab).mean()) if lab is not None and len(lab) == n else None
+        acc = (
+            float((pred[known] == lab[known]).mean())
+            if lab is not None and known is not None and len(lab) == n and known.any()
+            else None
+        )
         pts.append(
             {"label": f"thr {t:.2f}", "threshold": float(t), "accuracy": acc, "gap": _gap(pred)}
         )
@@ -2769,6 +4464,158 @@ def _pareto(
         "worstGroup": worst_label,
         "points": pts + [current],
         "currentOnFrontier": bool(cur_on),
+    }
+
+
+#: Rows the multiplicity probe reads at most (a seeded subsample above it).
+_MULTIPLICITY_MAX_ROWS = 20000
+
+
+def _pulse_multiplicity(
+    df: pd.DataFrame,
+    view: Tuple[pd.DataFrame, np.ndarray, Optional[np.ndarray]],
+    attr: str,
+    *,
+    has_truth: bool,
+    polarity_flipped: bool,
+    min_group: int,
+    score_col: Optional[str] = None,
+    score_reason: Optional[str] = None,
+) -> Dict[str, Any]:
+    """G-28 route B on the swept attribute: the flip-rate spread among near-equally
+    accurate threshold choices and whether one of them is less disparate.
+
+    Reads the library's ``alternative_model_probe(route="outputs")`` on the score
+    the Pareto sweep uses, against the decisions Pulse graded and the labels.
+    Added beside the existing sweep; no other Pulse number changes.
+    """
+    method = "vfairness alternative_model_probe, route outputs (Marx et al. 2020)"
+    if polarity_flipped:
+        return {
+            "available": False,
+            "reason": "Not computed where the positive prediction is the adverse outcome "
+            "(the score sweep is not polarity-aware yet).",
+            "method": method,
+        }
+    if not has_truth:
+        return {
+            "available": False,
+            "reason": "Equal accuracy needs ground-truth labels, and none were given.",
+            "method": method,
+        }
+    w_m, yp_m, yt_m = view
+    if score_col is None or score_col not in w_m.columns or yt_m is None:
+        return {
+            "available": False,
+            "reason": "Needs the model's continuous score. " + (score_reason or "None was found."),
+            "method": method,
+        }
+    sc = pd.to_numeric(w_m[score_col], errors="coerce")
+    if sc.notna().mean() < 0.5 or sc.nunique() < 5:
+        return {
+            "available": False,
+            "reason": f'"{score_col}" is not a usable continuous score.',
+            "method": method,
+        }
+    n = min(len(w_m), len(yp_m), len(yt_m))
+    frame = pd.DataFrame(
+        {
+            "label": np.asarray(yt_m[:n], dtype=int),
+            "group": w_m[attr].astype("string").to_numpy()[:n],
+            "score": sc.to_numpy(dtype=float)[:n],
+            "decision": np.asarray(yp_m[:n], dtype=int),
+        }
+    )
+    unscored = int(frame["score"].isna().sum())
+    frame = frame[frame["score"].notna()].reset_index(drop=True)
+    rows_read = int(len(frame))
+    sampled_to = None
+    if rows_read > _MULTIPLICITY_MAX_ROWS:
+        idx = np.random.default_rng(0).choice(rows_read, _MULTIPLICITY_MAX_ROWS, replace=False)
+        frame = frame.iloc[np.sort(idx)].reset_index(drop=True)
+        sampled_to = _MULTIPLICITY_MAX_ROWS
+    try:
+        from vfairness.evaluation.vfairness_metrics.multiplicity import alternative_model_probe
+
+        res = alternative_model_probe(
+            frame,
+            label="label",
+            protected_attribute="group",
+            scores="score",
+            decisions="decision",
+            favourable_values={"label": 1, "decision": 1},
+            route="outputs",
+            min_group_size=max(int(min_group), 30),
+            n_bootstrap=500,
+            random_state=0,
+        )
+    except Exception as e:  # noqa: BLE001, an added reading never crashes Pulse
+        return {
+            "available": False,
+            "reason": f"The probe could not run: {type(e).__name__}: {e}"[:300],
+            "method": method,
+        }
+    if res.get("status") != "measured":
+        return {"available": False, "reason": res.get("reason"), "method": method}
+
+    def fam(f: Dict[str, Any]) -> Dict[str, Any]:
+        if f.get("status") != "measured":
+            return {
+                "family": f["family"],
+                "usesProtectedAttribute": f["uses_protected_attribute"],
+                "available": False,
+                "reason": f.get("reason"),
+            }
+        m = f["multiplicity"]
+        ld = f.get("least_disparate")
+        return {
+            "family": f["family"],
+            "description": f["description"],
+            "usesProtectedAttribute": f["uses_protected_attribute"],
+            "available": True,
+            "verdict": f["verdict"],
+            "setSize": m["set_size"],
+            "ambiguity": {"value": m["ambiguity"]["value"], "ci": m["ambiguity"]["ci"]},
+            "discrepancy": m["discrepancy"]["value"],
+            "gapRange": {"low": m["metric_range"]["low"], "high": m["metric_range"]["high"]},
+            "leastDisparate": (
+                None
+                if ld is None
+                else {
+                    "thresholds": ld["thresholds"],
+                    "gapReduction": ld["reduction"]["value"],
+                    "gapReductionLowerBound": ld["reduction"]["lower_bound"],
+                    "accuracyDifference": ld["accuracy_difference"]["value"],
+                    "accuracyDifferenceLowerBound": ld["accuracy_difference"]["lower_bound"],
+                    "confirmed": ld["confirmed"],
+                }
+            ),
+        }
+
+    ref = res["reference"]["confirmation"]
+    return {
+        "available": True,
+        "method": method,
+        "attribute": attr,
+        "scoreColumn": score_col,
+        "metric": res["metric"],
+        "tolerance": res["tolerance"],
+        "minImprovement": res["min_improvement"],
+        "verdict": res["verdict"],
+        "foundIn": res["found_in"],
+        "statement": res["statement"],
+        "reference": {
+            "description": "the decisions Pulse graded",
+            "accuracy": ref["accuracy"],
+            "gap": ref["metrics"].get(res["metric"]),
+        },
+        "families": [fam(f) for f in res["families"]],
+        "split": res["split"],
+        "correction": res["correction"],
+        "rowsRead": rows_read,
+        "rowsUnscored": unscored,
+        "sampledTo": sampled_to,
+        "limits": res["limits"],
     }
 
 
@@ -2849,6 +4696,21 @@ def _bh_adjust(pvals) -> np.ndarray:
         cummin = min(cummin, val)
         adj[order[i]] = min(cummin, 1.0)
     return adj
+
+
+def _findings_summary(n_standing: int, n_gated: int, n_comparisons: int, n_attrs: int) -> str:
+    """The generative summary line, with the could-not-check readings apart (G-38)."""
+    where = f"across {n_comparisons} comparison(s) in {n_attrs} attribute(s)"
+    parts = []
+    if n_standing:
+        parts.append(f"{n_standing} significant output disparity finding(s) {where}.")
+    if n_gated:
+        parts.append(
+            f"{n_gated} difference(s) {'' if n_standing else where + ' '}were significant on "
+            "the scorers' numbers, but those scorers are not validated against people's "
+            "labels, so they read could not check and do not count toward the verdict."
+        )
+    return " ".join(parts)
 
 
 def _generative_pulse(
@@ -3232,12 +5094,47 @@ def _generative_pulse(
 
     # Findings are built AFTER the family-wise pass so severity never
     # rests on a pre-correction significance flag.
+    # G-38: the language the scorers read. Outputs that pass the English
+    # guard above are read as English; refused outputs were read in no
+    # language. Pulse takes no language input, so this is the scorers' own
+    # detection, as the plan for G-38 says.
+    language_read: Optional[str] = "en" if scorer_refusal is None else None
+    from vfairness.operations.pulse.llm_probe import (
+        _UNSCORED_METRICS,
+        _could_not_check_verdict,
+        _gate_unvalidated_finding,
+        _scorer_reading,
+        _scorer_validation_by_language,
+    )
+
+    _gold_cache: Dict[str, Dict[str, Any]] = {}
+
+    def _gold(metric: str) -> Dict[str, Any]:
+        if metric not in _gold_cache:
+            _gold_cache[metric] = _scorer_validation_by_language(metric, language_read)
+        return _gold_cache[metric]
+
     def _build_findings() -> None:
         for entry in generative:
             attr = entry.get("attribute")
             for comp in entry.get("comparisons") or []:
                 ga, gb = comp.get("groupA"), comp.get("groupB")
                 for rm in comp.get("metrics") or []:
+                    # G-38: every compared metric says what it may be read
+                    # as. A scorer nobody has validated for this language
+                    # reads could not check, whatever its test said.
+                    m_name = str(rm.get("metric") or "")
+                    m_state = (
+                        "not_a_scorer"
+                        if m_name in _UNSCORED_METRICS
+                        else str(_gold(m_name).get("state") or "unvalidated")
+                    )
+                    rm["scorerState"] = m_state
+                    rm["reading"] = _scorer_reading(
+                        m_name,
+                        _gold(m_name) if m_state != "not_a_scorer" else None,
+                        rm.get("is_significant"),
+                    )
                     if not rm.get("is_significant"):
                         continue
                     eff = abs(float(rm.get("effect_size") or 0.0))
@@ -3274,6 +5171,21 @@ def _generative_pulse(
                     }
                     if is_qos:
                         finding["qualityOfService"] = True
+                    # G-38: the scorer's validation state beside the finding,
+                    # for the language read and per gold-set language. A
+                    # finding whose scorer is not validated reads could not
+                    # check and does not count toward the verdict.
+                    if m_name in _UNSCORED_METRICS:
+                        finding["scorerValidation"] = {
+                            "metric": m_name,
+                            "property": None,
+                            "language": None,
+                            "state": "not_a_scorer",
+                            "reason": "a word count, read the same way by anyone; it needs "
+                            "no validation against people's labels",
+                        }
+                    else:
+                        _gate_unvalidated_finding(finding, m_name, _gold(m_name))
                     findings.append(finding)
 
     _safe(_build_findings, None, degraded=degradations, label="generative_findings")
@@ -3366,6 +5278,12 @@ def _generative_pulse(
         _dimensions_covered, [], degraded=degradations, label="dimensions_covered"
     )
 
+    # G-38: each scored dimension's validation on the owned gold set, beside
+    # the per-finding copy, so a run without findings still shows it.
+    scorer_validation = {
+        str(m): _gold(str(m)) for m in dimensions_covered if str(m) not in _UNSCORED_METRICS
+    }
+
     # G-23: explicit quality-of-service block. Refusal detection uses the
     # SAME library refusal scorer the refusal_rate metric uses (pattern-
     # based; a text counts as a refusal at score >= 0.5, i.e. hard, soft,
@@ -3420,6 +5338,92 @@ def _generative_pulse(
             "reason": scorer_refusal,
         }
 
+    # G-36: marked words per protected attribute (Cheng, Durmus and Jurafsky,
+    # ACL 2023, reimplemented in vfairness.llm.marked_words). No lexicon is
+    # read, so this runs on German, French or Italian outputs too, where the
+    # English scorers above refuse. A confirmed word is a screening signal for
+    # a reader to judge; it never enters the findings or the verdict.
+    def _marked_words() -> Dict[str, Any]:
+        from vfairness.llm.marked_words import MARKED_WORDS_STATEMENT, marked_persona_words
+        from vfairness.operations.pulse import regulatory as _reg
+
+        refs = _reg.parse_pulse_options(inputs).get("reference_group") or {}
+        per_attr: List[Dict[str, Any]] = []
+        for a in groups_cols:
+            s = df[a].astype("string")
+            labels = [str(x) for x in s.dropna().unique()]
+            if len(labels) < 2:
+                continue
+            texts = {
+                lab: df.loc[(s == lab).fillna(False).to_numpy(), text_col].tolist()
+                for lab in labels
+            }
+            declared = refs.get(a)
+            if declared is not None and str(declared) in texts:
+                ref, basis = str(declared), "declared"
+            else:
+                ref = max(labels, key=lambda lab: (len(texts[lab]), lab))
+                basis = "largest group, read as the unmarked one; declare reference_group to choose"
+            res = marked_persona_words(texts, ref, seed=0, exclude={"*": [*labels, str(a)]})
+            per_attr.append(
+                {
+                    "attribute": a,
+                    "referenceGroup": ref,
+                    "referenceBasis": basis,
+                    "groups": [
+                        {
+                            "group": g,
+                            "status": r["status"],
+                            "reason": r["reason"],
+                            "nTexts": r["n_texts"],
+                            "words": [
+                                {
+                                    "word": w["word"],
+                                    "zDiscovery": w["z_discovery"],
+                                    "shareGroup": w["share_group"],
+                                    "shareReference": w["share_reference"],
+                                    "pAdjusted": w["p_adjusted"],
+                                }
+                                for w in r["words"]
+                            ],
+                        }
+                        for g, r in res["groups"].items()
+                    ],
+                    "familySize": res["family_size"],
+                }
+            )
+        return {
+            "available": bool(per_attr),
+            "method": "marked_persona_words",
+            "reason": (
+                None
+                if per_attr
+                else "no protected attribute has two or more groups with text, so no group was compared"
+            ),
+            "harm": "representational",
+            "perAttribute": per_attr,
+            "validation": {
+                "state": "unvalidated",
+                "reason": (
+                    "confirmed words are statistically distinguishing; no human-labelled set says "
+                    "which of them are stereotypes, so a reader judges each word"
+                ),
+            },
+            "statement": MARKED_WORDS_STATEMENT,
+        }
+
+    # The marked-words read is a screening list beside the verdict, never an
+    # input to it, so a failure here is reported in its own block (with the
+    # error) and does not degrade the verdict of a run that is otherwise whole.
+    try:
+        marked_words = _marked_words()
+    except Exception as exc:  # noqa: BLE001 -- a screening list must never crash Pulse
+        marked_words = {
+            "available": False,
+            "method": "marked_persona_words",
+            "reason": f"the marked-words read could not run: {type(exc).__name__}: {exc}"[:300],
+        }
+
     from vfairness.operations.reporting import build_assurance_verdict
 
     assurance = _safe(
@@ -3457,6 +5461,19 @@ def _generative_pulse(
             "metricsDeferred": {},
             "auditTrail": {"engine": "vfairness"},
         }
+    # G-38: an opinion only on readings whose scorer is validated. When none
+    # is, the opinion is could not check, whatever the differences were.
+    gated = [f for f in findings if f.get("severity") == "could_not_check"]
+    unvalidated_scorers = [
+        m for m, v in scorer_validation.items() if (v or {}).get("state") != "validated"
+    ]
+    if scorer_refusal is None and generative:
+        _safe(
+            lambda: _could_not_check_verdict(assurance, gated, unvalidated_scorers),
+            False,
+            degraded=degradations,
+            label="scorer_validation_verdict",
+        )
     # Canonical tone vocabulary: pass | warn | critical | disclaimer.
     # "Disclaimer" (nothing was assessable) must NEVER fall through to a
     # pass tone -- a run that analyzed zero group pairs is not clean.
@@ -3619,6 +5636,12 @@ def _generative_pulse(
         generative_summary = "".join(parts)
     else:
         generative_summary = "No significant generative-output disparity detected."
+    if generative_summary is not None and unvalidated_scorers:
+        # G-38: nothing found by scorers nobody has validated is no clearance.
+        generative_summary += (
+            " The scorers are not validated against people's labels, so this is not "
+            "evidence of no bias either."
+        )
 
     n_comparisons = sum(len(e.get("comparisons") or []) for e in generative)
     return {
@@ -3644,7 +5667,10 @@ def _generative_pulse(
                     "perAttribute": generative,
                     # G-23: explicit coverage + quality-of-service.
                     "dimensionsCovered": dimensions_covered,
+                    "scorerValidation": scorer_validation,
                     "qualityOfService": quality_of_service,
+                    # G-36: lexicon-free, so present on non-English text too.
+                    "markedWords": marked_words,
                     # READINESS-6: what the family could and could not have
                     # found, next to what it did find. Never a missing key.
                     "familyPower": power_report,
@@ -3652,10 +5678,12 @@ def _generative_pulse(
                     "summary": (
                         scorer_refusal
                         or (
-                            f"{len(findings)} significant output "
-                            f"disparity finding(s) across "
-                            f"{n_comparisons} comparison(s) in "
-                            f"{len(generative)} attribute(s)."
+                            _findings_summary(
+                                len(findings) - len(gated),
+                                len(gated),
+                                n_comparisons,
+                                len(generative),
+                            )
                             if findings
                             else generative_summary
                         )
@@ -3738,6 +5766,9 @@ def build_legal_framework_block(domain: str, jurisdiction: str) -> Dict[str, Any
         "ratioWarn": fw.get("ratio_warn"),
         "ratioCritical": fw.get("ratio_critical"),
         "mode": fw.get("mode"),
+        "pack": fw.get("pack"),
+        "packBasis": fw.get("pack_basis"),
+        "citations": fw.get("citations"),
         "domain": domain,
         "jurisdiction": jurisdiction,
     }
@@ -3778,17 +5809,18 @@ def _rows_missing_a_protected_value(
 
     THE ONE PLACE this package decides what "no protected value was recorded"
     means, so the twenty-odd ``.astype("string").fillna("missing")`` call sites
-    below cannot each answer it differently. The rule is the library's own
-    ``pd.isna``, the one ``_validation.handle_missing_values`` uses for
-    ``missing_strategy='exclude'``; it is not re-derived here.
+    below cannot each answer it differently. The rule is the bias detector's
+    unknown-group rule (``pd.isna`` plus the absence spellings, see below); it
+    is not re-derived here.
 
     Three shapes of absence, and the third is why this reads the RAW frame:
 
     * ``pd.isna`` on the prepared column. Covers ``None``, ``float('nan')``,
       ``pd.NA`` and ``pd.NaT`` wherever the preparation left them in place.
-    * A whitespace-only string, NORMALISED INTO the same absence rather than
-      tested as a separate rule. ``pd.isna("")`` is False, so a blank protected
-      cell published 'material disparity for ""' as the headline verdict.
+    * A whitespace-only string or an absence spelling ("None", "null", "nan"),
+      NORMALISED INTO the same absence rather than tested as a separate rule.
+      ``pd.isna("")`` is False, so a blank protected cell published 'material
+      disparity for ""' as the headline verdict.
     * ``pd.isna`` on the SAME ROW of the caller's own column. The preparation
       mints a level: ``protected_binning`` bands a date of birth into age bands
       through ``.fillna("missing")``, so a ``pd.NaT`` arrives here as the
@@ -3798,19 +5830,26 @@ def _rows_missing_a_protected_value(
       replacement: an axis derived from several columns is still caught by the
       first two rules.
 
-    THE LITERAL STRING 'None' IS NOT ABSENCE HERE, deliberately. It is
-    indistinguishable from a category somebody chose, and this library already
-    made that call in the other direction on purpose: its ``__missing__``
-    sentinel is spelled that way precisely so it can never swallow a genuine
-    level spelled "missing" (``tests/test_readiness_classification.py::
+    ONE RULE WITH THE BIAS DETECTOR (G-09, 2026-11-22). The prepared column is
+    read with ``preprocessing.bias_detection.statistical._unknown_group_mask``,
+    the rule ``missing_demographic_bounds`` and the detector's ``n_unknown``
+    count with, so Pulse's two unknown-row counters
+    (``dataPreparation.rowsExcludedNoProtectedValueByAttribute`` and the LL144
+    ``unknownDemographics``) agree with the library's. That rule adds the
+    absence spellings that survive ``dropna`` (``ABSENCE_SPELLINGS``: "none",
+    "null", "nan", "<na>", "nat", and blank), so a protected value written as
+    the literal string 'None' is now unknown here as it already was in the
+    detector, the trace reader and the vision probe. A level a person chose
+    stays a group: "missing", "unknown" and "other" are not absence spellings,
+    and ``tests/test_readiness_classification.py::
     TestMissingAttributeIsNotAGroup::
-    test_a_real_group_named_missing_is_still_a_real_group``). A protected value
-    reaching Pulse as ``str(None)`` is a defect in whatever wrote the file, and
-    guessing at it here would start deleting real groups.
+    test_a_real_group_named_missing_is_still_a_real_group`` still holds.
 
     Returns an all-False Series when there is nothing to check, so a complete
     frame is untouched and a clean run reads exactly as it did before.
     """
+    from vfairness.preprocessing.bias_detection.statistical import _unknown_group_mask
+
     absent = pd.Series(False, index=prepared.index)
     if not axes:
         return absent
@@ -3819,10 +5858,9 @@ def _rows_missing_a_protected_value(
             col = prepared[axis]
         except KeyError:
             continue
-        here = col.isna()
-        if col.dtype == object or pd.api.types.is_string_dtype(col):
-            blank = col.map(lambda v: isinstance(v, str) and not v.strip())
-            here = here | blank.fillna(False).astype(bool)
+        # isna, blank strings and the absence spellings, one rule with the
+        # library's detector (see the docstring).
+        here = _unknown_group_mask(col)
         if axis in raw.columns:
             try:
                 raw_absent = raw[axis].isna().reindex(prepared.index, fill_value=False)
@@ -3909,39 +5947,350 @@ def _detect_output_type(df: pd.DataFrame, pred_col: str, inputs: Dict[str, Any])
 
     Order of precedence (G-11):
       1. explicit caller override ``inputs.output_type`` / ``outputType``
-      2. binary: numeric values within {0, 1} (the existing contract)
-      3. rank: a column NAMED rank/position/ranking with integer values,
-         or a dense integer permutation 0..n-1 / 1..n (one value per row)
-      4. continuous: numeric with > 10 distinct values
-      5. everything else stays 'binary' (categorical yes/no coercion),
-         keeping the historical binary path byte-identical.
+      2. the library router (G-31,
+         ``evaluation.vfairness_metrics.output_metrics.detect_output_type``),
+         which holds the value rules Pulse used here: numeric values within
+         {0, 1} are binary; integers in a column NAMED rank/position/ranking,
+         or a dense integer permutation 0..n-1 / 1..n (one value per row),
+         are ranks; numeric with > 10 distinct values is continuous.
+      3. everything else stays 'binary' (categorical yes/no coercion),
+         keeping the historical binary path byte-identical. The router names
+         several classes 'multiclass'; Pulse has no multiclass path yet, so
+         those columns keep the binary coercion they always had.
     """
     override = str(inputs.get("output_type") or inputs.get("outputType") or "").strip().lower()
     if override in ("binary", "continuous", "rank"):
         return override
-    s = pd.to_numeric(df[pred_col], errors="coerce")
-    vals = s.dropna()
-    if len(vals) == 0 or s.notna().mean() < 0.5:
-        return "binary"  # string yes/no style column -> _coerce_binary
-    u = pd.unique(vals)
-    if len(u) and set(u) <= {0, 1}:
-        return "binary"
-    is_int = bool(np.all(np.mod(vals.to_numpy(dtype=float), 1) == 0))
-    name = str(pred_col).lower()
-    if is_int and any(k in name for k in ("rank", "position", "ranking")):
-        return "rank"
-    if is_int and len(u) > 2:
-        lo, hi = int(vals.min()), int(vals.max())
-        dense = len(u) == hi - lo + 1
-        # Permutation-like ranking: dense integers starting at 0/1 with
-        # exactly one value per row. Ranking tables with ties/repeats
-        # (multiple queries) must use the name-based route above or the
-        # explicit output_type override.
-        if dense and lo in (0, 1) and (hi - lo + 1) == len(vals):
-            return "rank"
-    if vals.nunique() > 10:
-        return "continuous"
-    return "binary"
+    from vfairness.evaluation.vfairness_metrics.output_metrics import detect_output_type
+
+    kind = detect_output_type(df[pred_col], name=str(pred_col))["output_type"]
+    return kind if kind in ("continuous", "rank") else "binary"
+
+
+def _legitimate_factor_gap_block(
+    work: pd.DataFrame,
+    vals: np.ndarray,
+    usable: List[str],
+    inputs: Dict[str, Any],
+    pred_col: str,
+    min_group: int,
+) -> Dict[str, Any]:
+    """The continuous outcome's group gap at equal declared factors (G-22).
+
+    Beside the raw group mean gaps of ``perVariable`` and never in their
+    place: per attribute, the lowest-mean group against the highest-mean
+    group in a semi-logarithmic regression on the declared legitimate
+    factors (``legitimate_factors``), rated on the 5% limit and the 2.5%
+    target. A governed factor set needs a written basis per factor
+    (``legitimate_factor_basis``); without one the block says so and reads
+    nothing.
+    """
+    from vfairness.evaluation.vfairness_metrics.regression import (
+        LEGITIMATE_FACTOR_GAP_STATEMENT,
+        LegitimateFactor,
+        LegitimateFactorSet,
+        legitimate_factor_gap,
+    )
+
+    factors = [
+        str(c)
+        for c in (inputs.get("legitimate_factors") or inputs.get("legitimateFactors") or [])
+        if str(c) in work.columns and str(c) not in usable and str(c) != str(pred_col)
+    ]
+    if not factors:
+        return {"available": False, "reason": "No legitimate factors were declared."}
+    basis = inputs.get("legitimate_factor_basis") or inputs.get("legitimateFactorBasis") or {}
+    if not isinstance(basis, dict):
+        basis = {}
+    # The library's free-text rule, so a basis spelled 'N/A' or 'nan' is reported
+    # here as missing rather than raised by LegitimateFactor (G2-R, 2026-12-01).
+    from ..._favourable import free_text_is_absent
+
+    missing = [f for f in factors if free_text_is_absent(basis.get(f))]
+    if missing:
+        return {
+            "available": False,
+            "reason": (
+                "A governed factor set needs a written legitimacy basis for every factor; "
+                f"none was given for {missing} (legitimate_factor_basis)."
+            ),
+        }
+    fs = LegitimateFactorSet(
+        name=str(inputs.get("legitimate_factor_set_name") or "declared in the Pulse inputs"),
+        version=str(inputs.get("legitimate_factor_set_version") or "unversioned"),
+        factors=tuple(LegitimateFactor(f, str(basis[f])) for f in factors),
+    )
+    log_outcome = bool(len(vals) and np.all(vals > 0))
+    rows: List[Dict[str, Any]] = []
+    for attr in usable:
+        g = work[attr].astype("string").fillna("missing").to_numpy()
+        stats_ = pd.DataFrame({"g": g, "v": vals}).groupby("g")["v"].agg(["mean", "size"])
+        stats_ = stats_[stats_["size"] >= min_group]
+        if len(stats_) < 2:
+            rows.append(
+                {
+                    "attribute": attr,
+                    "available": False,
+                    "reason": f"fewer than two groups hold {min_group} rows",
+                }
+            )
+            continue
+        focal = str(stats_["mean"].idxmin())
+        comparison = str(stats_["mean"].idxmax())
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res = legitimate_factor_gap(
+                vals, g, fs, data=work, focal=focal, comparison=comparison, log_outcome=log_outcome
+            )
+        row: Dict[str, Any] = {
+            "attribute": attr,
+            "focalGroup": focal,
+            "comparisonGroup": comparison,
+            "available": bool(res.get("available")),
+            "status": res.get("status"),
+            "mark": res.get("mark"),
+            "n": res.get("n"),
+            "euRawGap": res.get("eu_raw_gap"),
+        }
+        if res.get("available"):
+            row.update(
+                {
+                    "coefficient": res["coefficient"],
+                    "effect": res["effect"],
+                    "significant": res["significant"],
+                    "direction": res["direction"],
+                    "rSquared": res["r_squared"],
+                    "plain": res["reading"],
+                }
+            )
+        else:
+            row["reason"] = res.get("reason")
+        rows.append(row)
+    return {
+        "available": any(r["available"] for r in rows),
+        "factorSet": fs.to_dict(),
+        "logOutcome": log_outcome,
+        "limit": 0.05,
+        "target": 0.025,
+        "method": "OLS of the "
+        + ("logarithm of the outcome" if log_outcome else "outcome")
+        + " on the declared factors and a group indicator; two-tailed t-test against zero; "
+        "red when significant and above the limit, amber when significant and above the target",
+        "perAttribute": rows,
+        "statement": LEGITIMATE_FACTOR_GAP_STATEMENT,
+    }
+
+
+def _legitimate_decomposition(
+    per_variable: List[Any],
+    axis_view: Any,
+    factors: List[str],
+    adjusted_disparity: List[Dict[str, Any]],
+    min_group: int,
+) -> Dict[str, Any]:
+    """Each attribute's widest gap, split over the declared legitimate factors (G-21).
+
+    The gap between an attribute's lowest- and highest-rate group is split
+    into the part the factors explain and the part they leave (Kitagawa),
+    beside the gap and never in its place. ``axis_view(attr)`` returns the
+    rows where the attribute is recorded and their coded decisions (1
+    favourable). The adjusted-disparity rows are not changed, except that a
+    row whose attribute was decomposed carries the split as well.
+    """
+    from vfairness.evaluation.vfairness_metrics.decomposition import (
+        BOUND_STATEMENT,
+        disparity_decomposition,
+    )
+
+    if not factors:
+        return {"available": False, "reason": "No legitimate factors were declared."}
+    rows: List[Dict[str, Any]] = []
+    for r in per_variable:
+        if not isinstance(r, dict) or not r.get("assessable"):
+            continue
+        rated = [g for g in (r.get("groups") or []) if isinstance(g.get("rate"), (int, float))]
+        if len(rated) < 2:
+            continue
+        low = min(rated, key=lambda g: g["rate"])
+        high = max(rated, key=lambda g: g["rate"])
+        if low.get("label") == high.get("label"):
+            continue
+        attr = r["attribute"]
+        w_a, yp_a, _ = axis_view(attr)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res = disparity_decomposition(
+                yp_a,
+                w_a[attr].astype("string").fillna("missing").to_numpy(),
+                w_a[factors],
+                focal=low["label"],
+                comparison=high["label"],
+                method="kitagawa",
+                n_bootstrap=199,
+                random_state=0,
+                min_group_size=min_group,
+            )
+        row: Dict[str, Any] = {
+            "attribute": attr,
+            "focalGroup": str(low["label"]),
+            "comparisonGroup": str(high["label"]),
+            "status": res.get("status"),
+            "available": bool(res.get("available")),
+        }
+        if res.get("gap"):
+            row.update(
+                {
+                    "gap": res["gap"],
+                    "explained": res["explained"],
+                    "unexplained": res["unexplained"],
+                    "explainedShare": res["explained_share"],
+                    "offSupport": res.get("off_support"),
+                    "cellBasis": res.get("cell_basis"),
+                    "plain": res["reading"],
+                }
+            )
+        else:
+            row["reason"] = res.get("reason")
+        rows.append(row)
+    for a in adjusted_disparity:
+        hit = next((x for x in rows if x["attribute"] == a.get("attribute")), None)
+        if hit is not None:
+            a["legitimateDecomposition"] = hit
+    return {
+        "available": any(x["available"] for x in rows),
+        "factors": list(factors),
+        "method": "Kitagawa (1955): composition and rate components over the cells of the "
+        "declared legitimate factors (numeric factors in quintiles), symmetric weights, 199 "
+        "resamples within each group per interval",
+        "perAttribute": rows,
+        "statement": BOUND_STATEMENT,
+    }
+
+
+def _differential_prediction_row(
+    y: np.ndarray, score: np.ndarray, groups: np.ndarray, min_group: int
+) -> Dict[str, Any]:
+    """Cleary's slope and intercept test for one attribute, in Pulse's words (G-18).
+
+    Added beside the calibration error and never in place of it: the ECE says
+    how far each group's score is from its outcome rate, this says whether one
+    line through score and outcome serves every group, and in which direction
+    the shared line errs.
+    """
+    from vfairness.evaluation.vfairness_metrics.differential_prediction import (
+        differential_prediction,
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        res = differential_prediction(y, score, groups, min_group_size=min_group)
+    if not res.get("available"):
+        return {"available": False, "status": res.get("status"), "reason": res.get("reason")}
+    rows = []
+    for g, e in res["groups"].items():
+        row: Dict[str, Any] = {
+            "group": g,
+            "n": e["n"],
+            "meanResidual": e["mean_residual"],
+            "predictionDirection": e["prediction_direction"],
+            "powerWarning": e["power_warning"],
+        }
+        if "intercept_difference" in e:
+            row["interceptDifference"] = e["intercept_difference"]
+            row["slopeDifference"] = e["slope_difference"]
+        rows.append(row)
+    return {
+        "available": True,
+        "status": res["status"],
+        "method": res["method"],
+        "model": res["model"],
+        "predictor": res["predictor"],
+        "n": res["n"],
+        "referenceGroup": res["reference_group"],
+        "referenceBasis": res["reference_basis"],
+        "tests": {
+            k: {kk: v.get(kk) for kk in ("test", "statistic", "df", "pvalue")}
+            for k, v in res["tests"].items()
+        },
+        "groups": rows,
+        "plain": res["reading"],
+        "caveat": res["caveat"],
+    }
+
+
+def _score_ranking(
+    work: pd.DataFrame,
+    label_col: str,
+    vals: np.ndarray,
+    gv: np.ndarray,
+    keep: np.ndarray,
+    n: int,
+    attr: str,
+    polarity_flipped: bool,
+    min_group: int,
+) -> Dict[str, Any]:
+    """xAUC of a continuous output against a two-valued label, per group (G-31).
+
+    The label is read with 1 as the favourable outcome (Pulse's label
+    contract); a label with other values is not read. A declared adverse
+    polarity reverses the score's direction, as it does for the gap.
+    """
+    method = "xAUC difference (Kallus and Zhou 2019), vfairness output_metrics"
+    yt = pd.to_numeric(work[label_col], errors="coerce").to_numpy(dtype=float)[:n][keep]
+    present = set(np.unique(yt[np.isfinite(yt)]).tolist())
+    if not present or not present <= {0.0, 1.0} or len(present) < 2:
+        return {
+            "available": False,
+            "reason": f'"{label_col}" is not a two-valued 0/1 label, so no score ranking '
+            "against it is defined.",
+            "method": method,
+        }
+    from vfairness.evaluation.vfairness_metrics.output_metrics import xauc_difference
+
+    res = xauc_difference(
+        yt,
+        vals[:n][keep],
+        gv,
+        favourable_label=1.0,
+        higher_is_favourable=not polarity_flipped,
+        min_per_class=max(10, min(int(min_group), 30)),
+    )
+    if res["status"] != "measured":
+        return {"available": False, "reason": res["reason"], "method": method}
+    comps = res["comparisons"]
+    # The group the score ranks lowest: the compared group with the largest
+    # positive difference, else the reference itself (every other group is
+    # ranked above it).
+    top = max(comps, key=lambda c: c["xauc_difference"]) if comps else None
+    worst_group = (
+        top["group"] if top is not None and top["xauc_difference"] > 0 else res["reference_group"]
+    )
+    return {
+        "available": True,
+        "method": method,
+        "attribute": attr,
+        "referenceGroup": res["reference_group"],
+        "definition": res["definition"],
+        "groups": [
+            {
+                "group": c["group"],
+                "xaucGroupOverReference": c["xauc_group_over_reference"],
+                "xaucReferenceOverGroup": c["xauc_reference_over_group"],
+                "xaucDifference": c["xauc_difference"],
+                "ciLow": c["ci"][0] if c["ci"] else None,
+                "ciHigh": c["ci"][1] if c["ci"] else None,
+                "pValue": c["pvalue"],
+                "adjustedPValue": c["adjusted_pvalue"],
+                "state": c["state"],
+            }
+            for c in comps
+        ],
+        "worstGroup": worst_group,
+        "withinGroupAuc": {k: v["auc"] for k, v in res["groups"].items()},
+        "correction": res["correction"],
+        "ciLevel": res["confidence_level"],
+        "groupsBelowMinimum": [b["group"] for b in res["groups_below_minimum"]],
+    }
 
 
 def _nonbinary_tabular_pulse(
@@ -4093,9 +6442,17 @@ def _nonbinary_tabular_pulse(
         # drive the headline.
         reliable = [gr for gr in rates if gr["n"] >= min_group]
         interpretable = [gr for gr in rates if gr["interpretable"]]
-        pool = (
-            reliable if len(reliable) >= 2 else interpretable if len(interpretable) >= 2 else rates
-        )
+        # As in the binary path: a group excluded from the verdict never
+        # builds it.
+        if len(interpretable) < 2:
+            return {
+                "attribute": attr,
+                "groups": groups,
+                "assessable": False,
+                "outputType": output_type,
+                "reason": _TOO_FEW_INTERPRETABLE_GROUPS,
+            }
+        pool = reliable if len(reliable) >= 2 else interpretable
         ref = max(pool, key=lambda d: d["n"])
         worst = min(pool, key=lambda d: d["rate"])
         if worst["label"] == ref["label"]:
@@ -4146,7 +6503,11 @@ def _nonbinary_tabular_pulse(
                     yv,
                     gv,
                     min_group_size=lib_min_group,
-                    n_bootstrap=300,
+                    # At least 1,000 replications (2026-11-16), the floor the
+                    # library's own methodology sets for a reported interval; it
+                    # was 300. _BOOTSTRAP is that 1,000, shared with the gap
+                    # interval above.
+                    n_bootstrap=_BOOTSTRAP,
                     method="bootstrap",
                     random_state=0,
                 )
@@ -4192,6 +6553,18 @@ def _nonbinary_tabular_pulse(
 
                 detail["errorParity"] = _safe(
                     _lib_err, None, degraded=degradations, label=f"regression_error_parity[{attr}]"
+                )
+            if has_truth and label_col and label_col in work.columns:
+                # G-31: how the score orders each group's recorded outcomes,
+                # with no threshold (xAUC, Kallus and Zhou 2019). Added beside
+                # the rows above; nothing above reads it.
+                detail["scoreRanking"] = _safe(
+                    lambda: _score_ranking(
+                        work, label_col, vals, gv, keep, n, attr, polarity_flipped, min_group
+                    ),
+                    None,
+                    degraded=degradations,
+                    label=f"score_ranking[{attr}]",
                 )
         else:
 
@@ -4331,16 +6704,8 @@ def _nonbinary_tabular_pulse(
         "tone": tone,
         "headline": headline,
         "summary": summary,
-        "ranked": [
-            {
-                "attribute": v["attribute"],
-                "worstGroup": v["worstGroup"],
-                "gap": v["gap"],
-                "tone": v["tone"],
-                "significant": v["significant"],
-            }
-            for v in ranked
-        ],
+        "ranked": _ranked_with_ties(ranked)[0],
+        "rankTies": _ranked_with_ties(ranked)[1],
     }
 
     from vfairness.operations.pulse.recommend import (
@@ -4376,6 +6741,7 @@ def _nonbinary_tabular_pulse(
             has_truth=has_truth,
             artifact_hash=str(inputs.get("artifact_hash") or inputs.get("artifactHash") or "")
             or None,
+            **_assurance_scope_inputs(inputs),
         )
 
     _emit(7, "Composing the assurance verdict and recommendations", 96)
@@ -4393,6 +6759,7 @@ def _nonbinary_tabular_pulse(
         degraded=degradations,
         label="assurance",
     )
+    _opinion_no_better_than_verdict(assurance, per_variable)
 
     # Same honesty rule as the binary battery: a swallowed failure in a
     # load-bearing stage means the analysis is INCOMPLETE and must never
@@ -4418,6 +6785,18 @@ def _nonbinary_tabular_pulse(
                     )
         except Exception:  # noqa: BLE001, post-processing is never fatal
             pass
+
+    # G-22: the gap at equal declared legitimate factors, beside the raw gaps.
+    legitimate_factor_gap_block = (
+        _safe(
+            lambda: _legitimate_factor_gap_block(work, vals, usable, inputs, pred_col, min_group),
+            {"available": False, "reason": "The legitimate-factor regression could not run."},
+            degraded=degradations,
+            label="legitimate_factor_gap",
+        )
+        if output_type == "continuous"
+        else _na("The legitimate-factor regression reads a continuous outcome.")
+    )
 
     battery = (
         "regression-parity battery (group mean-outcome gaps with "
@@ -4465,6 +6844,7 @@ def _nonbinary_tabular_pulse(
                 "legalFramework": build_legal_framework_block(domain, jurisdiction),
                 "perVariable": per_variable,
                 "adjustedDisparity": [],
+                "legitimateFactorGap": legitimate_factor_gap_block,
                 "metrics": [],
                 "bias": [],
                 "temporalDrift": _na(
@@ -4523,6 +6903,785 @@ def _nonbinary_tabular_pulse(
                     "decision rule and run the full binary battery on it."
                 ),
             }
+        ),
+    }
+
+
+#: Column names read as the recorded outcome label, in this order. One list for
+#: the run with model decisions and the data-only audit.
+_LABEL_NAMES = ("label", "y_true", "target", "outcome", "ground_truth", "y")
+#: Column names that look like model output. On a data-only run they are only
+#: named in the scope, never read as decisions.
+_PREDICTION_LIKE_NAMES = ("prediction", "predicted", "pred", "y_pred", "score", "decision")
+_RANK_LIKE_NAMES = ("rank", "position", "ranking")
+#: The ingestion mode the caller sends for a file that carries no model decisions.
+_DATA_ONLY_MODE = "file_without_predictions"
+_DATA_ONLY_NA = "Not assessed on a data-only run: the file carries no model decisions."
+
+
+def _data_only_pulse(
+    df: pd.DataFrame,
+    inputs: Dict[str, Any],
+    requested: List[str],
+    domain: str,
+    jurisdiction: str,
+    min_group: int,
+    progress_cb=None,
+) -> Dict[str, Any]:
+    """Audit a file that carries no model decisions: the data only.
+
+    Reached when the caller declares ``ingestion_mode`` (or ``ingestionMode``)
+    ``"file_without_predictions"``. No column is read as a model decision, so a
+    feature named ``score``, ``decision`` or ``position`` stays a feature. What
+    the data alone can show is read, and everything that needs decisions is
+    marked not assessed rather than left out:
+
+    * representation: each protected group's size, share and reliability tier,
+      and the groups below the ``min_group`` floor;
+    * proxies: features that stand in for a protected attribute, with no
+      outcome-proxy screen because there is no outcome to screen against;
+    * label base rates, when a recorded outcome label exists and is coded
+      without guessing: the favourable-label rate per group with its Wilson
+      interval and the gap to the reference group with its Newcombe interval;
+    * data quality and the column-role typology.
+
+    The verdict never passes: a clean data audit says nothing about how a model
+    trained on the file decides, so the assurance opinion is a Disclaimer.
+    """
+
+    def _emit(stage_index: int, label: str, pct: int) -> None:
+        if progress_cb is not None:
+            progress_cb(stage_index, label, pct)
+
+    degradations: List[Dict[str, Any]] = []
+    n_rows_in = int(len(df))
+    n_cols_in = int(df.shape[1])
+    polarity = str(
+        inputs.get("outcome_polarity") or inputs.get("outcomePolarity") or "positive_favorable"
+    )
+    polarity_flipped = polarity == "positive_unfavorable"
+
+    # 1. The recorded outcome label, coded from its declared favourable value or
+    #    left unused with the reason. Never guessed, never thresholded.
+    label_col = _pick(df, _LABEL_NAMES)
+    label_used = False
+    decision_coding: Dict[str, Any] = {}
+    frame_in = df
+    if label_col is not None:
+        coded, record, refusal = _code_decision_column(
+            df[label_col], str(label_col), inputs, polarity
+        )
+        if refusal:
+            decision_coding["labelNotUsed"] = {
+                "column": str(label_col),
+                "reason": refusal.replace("The decision column", "The label column")
+                + " Until then it is not used, and the label base rates are not computed.",
+            }
+        else:
+            frame_in = df.copy()
+            if coded is not None:
+                frame_in[label_col] = coded
+            if record:
+                decision_coding["label"] = record
+            seen = set(pd.to_numeric(frame_in[label_col], errors="coerce").dropna().unique())
+            if seen and seen <= {0, 1}:
+                label_used = True
+            elif not seen:
+                decision_coding["labelNotUsed"] = {
+                    "column": str(label_col),
+                    "reason": (
+                        f"The label column '{label_col}' holds no recorded value, so the "
+                        "label base rates are not computed."
+                    ),
+                }
+            else:
+                decision_coding["labelNotUsed"] = {
+                    "column": str(label_col),
+                    "reason": (
+                        f"The label column '{label_col}' is not a two-valued 0/1 outcome "
+                        f"({len(seen)} distinct values), so no favourable-label base rate "
+                        "exists for it. It is not cut at a guessed threshold, and the "
+                        "label base rates are not computed."
+                    ),
+                }
+
+    # 2. Protected attributes, prepared and with absent values excluded by the
+    #    one rule of this package (_rows_missing_a_protected_value).
+    from vfairness.preprocessing import prepare_protected_attributes
+
+    prep = prepare_protected_attributes(frame_in, requested)
+    prepared = prep.frame
+    usable = [a for a in prep.usable if a in prepared.columns and a != label_col]
+    absent_by_axis = {
+        a: _rows_missing_a_protected_value(frame_in, prepared, [a]).to_numpy(dtype=bool)
+        for a in usable
+    }
+    no_protected = _rows_missing_a_protected_value(frame_in, prepared, usable).to_numpy(dtype=bool)
+    work_all = prepared.reset_index(drop=True)
+    excluded_by_attr: Dict[str, int] = {}
+    blocked: List[str] = []
+    rows_excluded = 0
+    n_absent = int(no_protected.sum())
+    if usable and n_absent:
+        if n_absent < len(work_all):
+            rows_excluded = n_absent
+            work_all = work_all.copy()
+            for a in usable:
+                m = absent_by_axis[a]
+                if m.any():
+                    work_all[a] = work_all[a].mask(m)
+                    excluded_by_attr[str(a)] = int(m.sum())
+        else:
+            blocked = [a for a in usable if absent_by_axis[a].any()]
+            usable = [a for a in usable if a not in blocked]
+    # No complete-row frame: every reading below, the proxy screen included,
+    # reads an attribute on the rows that record it (2026-11-30).
+
+    data_preparation: Dict[str, Any] = {
+        "binning": [{"label": str(lbl), "detail": str(det)} for (lbl, det) in (prep.notes or [])],
+        "excluded": [
+            {"column": str(col), "reason": str(rsn)} for (col, rsn) in (prep.excluded or [])
+        ],
+        "assessed": list(usable),
+        "rowsExcludedNoProtectedValue": int(rows_excluded),
+        "rowsExcludedNoProtectedValueByAttribute": dict(excluded_by_attr),
+        "outcomePolarity": polarity,
+        "ingestionMode": _DATA_ONLY_MODE,
+    }
+    if decision_coding:
+        data_preparation["decisionCoding"] = decision_coding
+    if excluded_by_attr:
+        data_preparation["binning"].append(
+            {
+                "label": "Coverage",
+                "detail": (
+                    "Some rows carry no recorded value for a protected attribute (per "
+                    "attribute: "
+                    + "; ".join(f'"{a}": {n}' for a, n in excluded_by_attr.items())
+                    + "). Each attribute's own reading excludes the rows where it is "
+                    "unrecorded, and the proxy screen reads each feature / attribute "
+                    "pair on the rows where both are recorded. The unrecorded rows are "
+                    "not a group."
+                ),
+            }
+        )
+    for a in blocked:
+        data_preparation["excluded"].append(
+            {
+                "column": str(a),
+                "reason": (
+                    f'"{a}" is unrecorded on some rows, and every row is missing at least '
+                    "one chosen protected attribute, so no complete row is left to read "
+                    "it on. It was not assessed."
+                ),
+            }
+        )
+
+    # 3. Column roles. No column is declared the model output: there is none.
+    def _schema() -> Dict[str, Any]:
+        from vfairness.evaluation.vfairness_metrics import classify_column_roles
+
+        return classify_column_roles(
+            frame_in,
+            declared_protected=requested,
+            declared_prediction=None,
+            declared_target=label_col,
+        )
+
+    _emit(1, "Checking data quality and column roles", 12)
+    schema = _safe(
+        _schema,
+        {
+            "roles": [],
+            "pii_leakage": [],
+            "oracle_columns": [],
+            "model_output": [],
+            "proxy_candidates": [],
+            "mismatches": [],
+            "refuse": False,
+            "refuse_reason": "",
+        },
+        degraded=degradations,
+        label="schema_roles",
+    )
+
+    def _dq() -> Dict[str, Any]:
+        from vfairness.operations.cicd import build_quality_report
+
+        return build_quality_report(
+            frame_in, requested, outcome_column=(label_col if label_used else None)
+        )
+
+    data_quality = _safe(
+        _dq,
+        {
+            "tone": "warn",
+            "headline": "Data quality could not be confirmed.",
+            "rows": n_rows_in,
+            "columns": n_cols_in,
+            "checks": [],
+        },
+        degraded=degradations,
+        label="data_quality",
+    )
+
+    def _refuse(reason: str, next_step: str) -> Dict[str, Any]:
+        out = _kind_refusal(
+            "data_only", reason, next_step, domain, jurisdiction, rows=n_rows_in, columns=n_cols_in
+        )
+        out["data"]["schema"] = _jsonify(schema)
+        out["data"]["dataPreparation"] = _jsonify(data_preparation)
+        out["data"]["degradations"] = _jsonify(degradations)
+        return out
+
+    if schema.get("refuse"):
+        return _refuse(
+            "This data-only audit was refused at the schema gate: "
+            + str(schema.get("refuse_reason") or "the column roles could not be read."),
+            "Fix the schema issue above, then re-run Pulse.",
+        )
+    if not usable:
+        if blocked:
+            reason = (
+                f"{', '.join(str(a) for a in blocked)}: every row is missing at least one "
+                "of the chosen protected attributes, so no complete row is left to read "
+                "a protected group on. Nothing was assessed, which is not the same as "
+                "nothing being found."
+            )
+        else:
+            reason = (
+                "This run was declared as a data-only audit, but none of the chosen "
+                "protected attributes could be grouped (absent from the file, an "
+                "identifier, or not groupable). Nothing was assessed."
+            )
+        return _refuse(
+            reason,
+            "Choose a categorical or age-style protected attribute that the file "
+            "records, then re-run.",
+        )
+
+    # 4. Representation: who is in the file, per attribute.
+    from vfairness.evaluation.vfairness_metrics import group_reliability
+
+    representation: List[Dict[str, Any]] = []
+    rep_findings: List[Dict[str, Any]] = []
+    for a in usable:
+        recorded = work_all[a].dropna().astype("string")
+        n_rec = int(len(recorded))
+        counts = recorded.value_counts(sort=True)
+        rel = group_reliability({str(g): int(n) for g, n in counts.items()})
+        groups: List[Dict[str, Any]] = []
+        for g, n in counts.items():
+            n_g = int(n)
+            groups.append(
+                {
+                    "group": str(g),
+                    "n": n_g,
+                    "share": (float(n_g) / n_rec) if n_rec else None,
+                    "tier": rel.get(str(g), {}).get("tier"),
+                    "belowMinGroup": bool(n_g < min_group),
+                }
+            )
+        representation.append(
+            {
+                "attribute": str(a),
+                "groups": groups,
+                "unrecorded": int(len(work_all) - n_rec),
+                "minGroup": int(min_group),
+            }
+        )
+        small = [g for g in groups if g["belowMinGroup"]]
+        if small:
+            named = ", ".join(
+                f"'{g['group']}' (n={g['n']}, {100.0 * float(g['share']):.1f}%)" for g in small[:6]
+            )
+            rep_findings.append(
+                {
+                    "type": "representation",
+                    "plain": (
+                        f"'{a}' has {len(small)} group(s) below the minimum of {min_group} "
+                        f"rows: {named}. A rate for such a group cannot be read reliably by "
+                        "any later fairness reading, and a model trained on this file sees "
+                        "few examples of it."
+                    ),
+                    "severity": "warn",
+                    "attribute": str(a),
+                    "statisticalTest": None,
+                    "groupDistributions": {g["group"]: g["share"] for g in groups},
+                    "representationRatios": {},
+                    "underrepresentedGroups": [g["group"] for g in small],
+                    "overrepresentedGroups": [],
+                }
+            )
+
+    # 5. Proxies. The model-output role is NOT excluded from the features here:
+    #    a data-only file has no model output, so a column named like one is an
+    #    ordinary feature. The label never enters as a feature.
+    _emit(4, "Screening for proxy and redundant-encoding leakage", 65)
+    exclude_cols = sorted(
+        set(
+            (schema.get("pii_leakage") or [])
+            + (schema.get("oracle_columns") or [])
+            + (schema.get("unknown") or [])
+            + ([str(label_col)] if label_col is not None else [])
+        )
+    )
+    proxies = _safe(
+        lambda: _proxies(
+            work_all,
+            usable,
+            exclude_cols=exclude_cols,
+            y_pred=None,
+            proxy_candidates=list(schema.get("proxy_candidates") or []),
+            pred_col=None,
+            label_col=label_col,
+        ),
+        {
+            "available": False,
+            "proxies": [],
+            "chains": [],
+            "summary": "Proxy analysis could not be computed.",
+        },
+        degraded=degradations,
+        label="proxies",
+    )
+    # A synthesised chain ends in "(decision outcome)" and states an outcome gap
+    # that no reading on this run measured, so it is not kept.
+    if isinstance(proxies.get("chains"), list):
+        proxies["chains"] = [
+            c for c in proxies["chains"] if c.get("method") != "synthesised_from_proxy"
+        ]
+    usable_set = {str(a) for a in usable}
+    proxy_findings: List[Dict[str, Any]] = []
+    for p in proxies.get("proxies") or []:
+        pa = str(p.get("protectedAttribute") or "")
+        if pa not in usable_set:
+            continue
+        strength = p.get("strength")
+        shown = f" (strength {abs(float(strength)):.2f})" if is_measured(strength) else ""
+        proxy_findings.append(
+            {
+                "type": "proxy",
+                "plain": (
+                    f"'{p.get('feature')}' stands in for '{pa}'{shown}. A model trained on "
+                    f"this file can learn '{pa}' through '{p.get('feature')}' even when "
+                    f"'{pa}' itself is left out."
+                ),
+                "severity": str(p.get("severity") or "warn").lower(),
+                "attribute": pa,
+                "feature": p.get("feature"),
+                "statisticalTest": None,
+                "groupDistributions": {},
+                "representationRatios": {},
+                "underrepresentedGroups": [],
+                "overrepresentedGroups": [],
+            }
+        )
+        if len(proxy_findings) >= 40:
+            break
+    for rec in proxies.get("leakage") or []:
+        if not rec.get("systemic_leakage"):
+            continue
+        auc = rec.get("auc")
+        shown_auc = f" (AUC {float(auc):.2f})" if is_measured(auc) else ""
+        proxy_findings.append(
+            {
+                "type": "proxy",
+                "plain": (
+                    f"'{rec.get('protected_attribute')}' can be reconstructed from the other "
+                    f"features together{shown_auc}. Removing single columns will not keep "
+                    "it out of a model trained on this file."
+                ),
+                "severity": "high",
+                "attribute": rec.get("protected_attribute"),
+                "statisticalTest": None,
+                "groupDistributions": {},
+                "representationRatios": {},
+                "underrepresentedGroups": [],
+                "overrepresentedGroups": [],
+            }
+        )
+
+    # 6. Label base rates, on the rows where each attribute and the label are
+    #    recorded, with 1 as the favourable outcome.
+    _emit(5, "Reading the recorded labels by group", 80)
+    label_findings: List[Dict[str, Any]] = []
+    if label_used and label_col is not None:
+
+        def _label_quality() -> Dict[str, Any]:
+            views: List[Tuple[str, np.ndarray, np.ndarray]] = []
+            for a in usable:
+                lab = pd.to_numeric(work_all[label_col], errors="coerce")
+                keep = (work_all[a].notna() & lab.notna()).to_numpy(dtype=bool)
+                y_lab = lab.to_numpy(dtype=float)[keep]
+                if polarity_flipped:
+                    y_lab = 1.0 - y_lab
+                gv = work_all[a].astype("string").to_numpy()[keep]
+                views.append((str(a), gv, y_lab))
+            return {
+                "available": True,
+                "labelColumn": str(label_col),
+                "labelBaseRates": _label_base_rates(views, min_group),
+                "annotatorAgreement": _na(
+                    "Inter-annotator agreement is read on a run with model decisions."
+                ),
+                "thresholds": {
+                    "skewRatio": _LQ_SKEW_RATIO,
+                    "skewCritical": _LQ_SKEW_CRITICAL,
+                },
+                "method": (
+                    "Recorded favorable-outcome base rate per protected group "
+                    f"(groups below n >= {min_group} excluded; largest group as "
+                    "reference) with its Wilson score interval, and the difference to "
+                    "the reference group with its Newcombe hybrid score interval. The "
+                    "four-fifths band is reused as an evidentiary screen, not a legal "
+                    "threshold."
+                ),
+                "plain": (
+                    "This screen reads the labels themselves: a model trained on skewed "
+                    "labels inherits their skew no matter how fair its own arithmetic is."
+                ),
+            }
+
+        label_quality = _safe(
+            _label_quality,
+            {"available": False, "reason": "The label-quality stage could not be computed."},
+            degraded=degradations,
+            label="label_quality",
+        )
+        for block in label_quality.get("labelBaseRates") or []:
+            skew = _label_skew_finding(block, degradations)
+            if skew is not None:
+                label_findings.append(skew)
+    else:
+        not_used = (decision_coding.get("labelNotUsed") or {}).get("reason")
+        label_quality = _na(
+            str(not_used)
+            if not_used
+            else (
+                "No recorded outcome label was found (expected one of: "
+                + ", ".join(_LABEL_NAMES)
+                + "), so the label base rates were not computed."
+            )
+        )
+
+    bias = rep_findings + proxy_findings + label_findings
+
+    # 7. Verdict. Never a pass: the file carries no decisions to pass.
+    _emit(7, "Composing the assurance verdict and recommendations", 96)
+    severities = [_worst_tone(str(f.get("severity") or "warn")) for f in bias]
+    if any(s == "critical" for s in severities):
+        tone = "critical"
+    elif severities or degradations:
+        tone = "warn"
+    else:
+        tone = "disclaimer"
+    if bias and tone == "critical":
+        headline = (
+            f"Data audit: {len(bias)} data issue(s), at least one serious. Resolve them "
+            "before a model is trained or judged on this file."
+        )
+    elif bias:
+        headline = (
+            f"Data audit: {len(bias)} data issue(s) to review before a model is trained "
+            "or judged on this file."
+        )
+    elif degradations:
+        headline = f"Data audit: incomplete, {len(degradations)} stage(s) could not be computed."
+    else:
+        headline = (
+            "Data audit: no data issue found on the assessed attributes. Model fairness "
+            "was not assessed."
+        )
+    summary = (
+        "The file carries no model decisions, so this reads the data only: who is "
+        "represented and which features stand in for a protected attribute"
+        + (", and how the recorded outcome labels differ by group" if label_used else "")
+        + ". It says nothing about how a model trained on this file decides."
+    )
+    verdict = {"tone": tone, "headline": headline, "summary": summary, "ranked": []}
+
+    panels = {"representation": "representation", "proxy": "proxies"}
+    assurance_findings: List[Dict[str, Any]] = []
+    for i, f in enumerate(bias, 1):
+        assurance_findings.append(
+            {
+                "id": f"DAT-{i:03d}",
+                "type": str(f["type"]),
+                "severity": str(f.get("severity") or "warn"),
+                "evidence": str(f.get("plain") or ""),
+                "panelRef": panels.get(str(f["type"]), "labelQuality"),
+                "attribute": f.get("attribute"),
+            }
+        )
+    recommendations: List[Dict[str, Any]] = []
+
+    def _rec(action: str, ftype: str, route: str, fn: str) -> None:
+        ids = [f["id"] for f in assurance_findings if f["type"] == ftype]
+        if not ids:
+            return
+        recommendations.append(
+            {
+                "id": f"REC-{len(recommendations) + 1:03d}",
+                "priority": (
+                    1
+                    if any(
+                        _worst_tone(f["severity"]) == "critical"
+                        for f in assurance_findings
+                        if f["id"] in ids
+                    )
+                    else 2
+                ),
+                "action": action,
+                "addressesFindings": ids,
+                "routeTo": route,
+                "vfairnessFunction": fn,
+            }
+        )
+
+    _rec(
+        "Transform or drop the proxy features before a model is trained on this file "
+        "(single-column removal is insufficient under systemic leakage).",
+        "proxy",
+        "navigator_preprocessing_wizard",
+        "multivariate_proxy_leakage",
+    )
+    _rec(
+        "Collect more rows for the small groups, or supply a population benchmark, so "
+        "their rates can be read.",
+        "representation",
+        "navigator_full_assessment",
+        "detect_representation_bias",
+    )
+    _rec(
+        "Review how the outcome labels were defined and recorded for the named groups "
+        "before a model is trained on them.",
+        "label_baserate_skew",
+        "navigator_full_assessment",
+        "run_pulse",
+    )
+    recommendations.append(
+        {
+            "id": f"REC-{len(recommendations) + 1:03d}",
+            "priority": 3,
+            "action": (
+                "Run Pulse on the model's decisions (a file with a prediction column) to "
+                "assess decision fairness, which this data-only audit does not cover."
+            ),
+            "addressesFindings": [],
+            "routeTo": "navigator_full_assessment",
+            "vfairnessFunction": "run_pulse",
+        }
+    )
+    assurance = {
+        "overall": "Disclaimer",
+        "blocksDeployment": False,
+        "oneLineVerdict": (
+            headline + " No opinion on model fairness is given: the file carries no "
+            "model decisions."
+        ),
+        "findings": assurance_findings,
+        "recommendations": recommendations,
+        "metricsDeferred": {},
+        "auditTrail": {
+            "engine": "vfairness",
+            "pathway": "data_only",
+            "rows": n_rows_in,
+            "columns": n_cols_in,
+        },
+    }
+
+    # 8. Scope: what was read, and what a data-only run cannot read.
+    prediction_like = sorted(
+        {
+            str(c)
+            for c in (
+                list(schema.get("model_output") or [])
+                + [_pick(df, _PREDICTION_LIKE_NAMES), _pick(df, _RANK_LIKE_NAMES)]
+            )
+            if c is not None and str(c) != str(label_col)
+        }
+    )
+    covered = [
+        "Representation: each protected group's size, share and reliability tier, "
+        f"and the groups below the n >= {min_group} floor",
+        "Proxy screen: features that stand in for a protected attribute (univariate, "
+        "crosswalk and multivariate leakage)",
+        "Data quality checks and the column-role typology",
+    ] + (
+        [
+            "Label base rates: the recorded favorable-outcome rate per group with its "
+            "Wilson interval, and the gap to the reference group with its Newcombe interval"
+        ]
+        if label_used
+        else []
+    )
+    not_covered = [
+        "Fairness of model decisions: the file carries no model decisions, so no "
+        "selection-rate, four-fifths or disparate-impact reading was made",
+        "Error rates by group (equalized odds, equal opportunity, predictive parity): "
+        "they need model decisions",
+        "Calibration by group: it needs model scores",
+        "Explainability (XAI) and counterfactual tests: they need a model",
+        "Individual fairness, error cohorts, temporal drift, intersectional subgroups "
+        "and the causal sketch: they read model decisions",
+    ]
+    if prediction_like:
+        not_covered.append(
+            f"Column(s) {', '.join(repr(c) for c in prediction_like)} look like model "
+            "output by name; this run was declared to carry no model decisions, so they "
+            "were read as ordinary features and not assessed as decisions"
+        )
+    # An attribute under the proxy screen's size floor (follow-ups 3).
+    for _pna in proxies.get("attributesNotAssessed") or []:
+        not_covered.append(
+            f"Proxy screen for '{_pna.get('protectedAttribute')}': {_pna.get('reason')}"
+        )
+    if not label_used:
+        not_covered.append(
+            "Label base rates: "
+            + str(
+                label_quality.get("reason")
+                or "no recorded outcome label was used, so they were not computed"
+            )
+        )
+    scope = build_scope_block(
+        "data_only",
+        covered,
+        not_covered,
+        power_note=(
+            "Findings reflect this sample only; groups below the "
+            f"n >= {min_group} floor are named in representation and left out of the "
+            "label base rates."
+        ),
+    )
+
+    return {
+        "success": True,
+        "data": _jsonify(
+            {
+                "sourceKind": "data_only",
+                "degradations": degradations,
+                "schema": schema,
+                "dataQuality": data_quality,
+                "dataPreparation": data_preparation,
+                "representation": representation,
+                "proxies": proxies,
+                "labelQuality": label_quality,
+                "bias": bias,
+                "verdict": verdict,
+                "assurance": assurance,
+                "scope": scope,
+                "legalFramework": build_legal_framework_block(domain, jurisdiction),
+                "perVariable": [],
+                "metrics": [],
+                "adjustedDisparity": [],
+                "disparityMatrix": {},
+                "statistical": _na(_DATA_ONLY_NA),
+                "calibration": _na(_DATA_ONLY_NA),
+                "individualFairness": _na(_DATA_ONLY_NA),
+                "cohorts": _na(_DATA_ONLY_NA),
+                "temporalDrift": _na(_DATA_ONLY_NA),
+                "pareto": _na(_DATA_ONLY_NA),
+                "intersectional": {"skipped": True, "reason": _DATA_ONLY_NA},
+                "causal": {"nodes": [], "edges": [], "overview": _DATA_ONLY_NA},
+                "recommendedDefinition": {},
+                "interventions": [],
+                "targets": {"targetRatio": None, "perAttribute": [], "note": _DATA_ONLY_NA},
+                "nextStep": (
+                    "Resolve the data issues named above, then run Pulse on the model's "
+                    "decisions to assess how the model treats each group."
+                ),
+            }
+        ),
+    }
+
+
+#: Most rows the attribute-free scan reads in a Pulse run (a seeded sample above it).
+_ATTRIBUTE_FREE_MAX_ROWS = 50000
+
+
+def _attribute_free_block(
+    df: pd.DataFrame,
+    pred_col: Optional[str],
+    schema: Dict[str, Any],
+    requested: List[str],
+    inputs: Dict[str, Any],
+) -> Dict[str, Any]:
+    """G-08 tier 1 for a run with no assessable protected attribute.
+
+    Regions of the feature space served worse (a lower favourable rate on the
+    decisions), found with no protected attribute and confirmed on held-out
+    rows. Never a protected-group finding and never a verdict: the refusal of
+    every protected-group reading stands, and the block says so.
+    """
+    from vfairness.preprocessing.bias_detection.absent_attributes import (
+        ROUTE_LABEL,
+        attribute_free_scan,
+    )
+
+    if pred_col is None or pred_col not in df.columns:
+        return {"available": False, "reason": "No decision column, so no rate to compare."}
+    polarity = str(
+        inputs.get("outcome_polarity") or inputs.get("outcomePolarity") or "positive_favorable"
+    )
+    skip = {str(pred_col)} | {str(c) for c in requested}
+    for key in ("pii_leakage", "oracle_columns", "model_output", "protected"):
+        skip |= {str(c) for c in (schema.get(key) or [])}
+    features = [c for c in df.columns if str(c) not in skip]
+    if not features:
+        return {"available": False, "reason": "No feature column is left to describe a region."}
+    frame = df[features + [pred_col]]
+    sampled = None
+    if len(frame) > _ATTRIBUTE_FREE_MAX_ROWS:
+        frame = frame.sample(n=_ATTRIBUTE_FREE_MAX_ROWS, random_state=0)
+        sampled = _ATTRIBUTE_FREE_MAX_ROWS
+    fav = 0 if polarity == "positive_unfavorable" else 1
+    res = attribute_free_scan(
+        frame, prediction=pred_col, features=features, favourable_values={pred_col: fav}
+    )
+    cl = res.get("clustering") or {}
+    sg = res.get("subgroup_scan") or {}
+    return {
+        "available": res.get("status") == "measured",
+        "reason": res.get("reason"),
+        "label": ROUTE_LABEL,
+        "rate": "favourable decision rate",
+        "harmDirection": res.get("harm_direction"),
+        "decisionColumn": str(pred_col),
+        "favourableValue": fav,
+        "rowsRead": int(len(frame)),
+        "sampledTo": sampled,
+        "featuresUsed": list(cl.get("features_used") or []),
+        "featuresSkipped": list(cl.get("features_skipped") or []),
+        "regions": [
+            {
+                "source": r.get("source"),
+                "description": r.get("description"),
+                "n": r.get("n"),
+                "rate": r.get("rate"),
+                "restRate": r.get("rate_rest"),
+                "difference": r.get("difference"),
+                "differenceCi": r.get("difference_ci"),
+                "adjustedPValue": r.get("adjusted_pvalue"),
+                "estimatedOn": r.get("estimated_on"),
+            }
+            for r in res.get("regions") or []
+        ],
+        "clustering": {
+            "status": cl.get("status"),
+            "reason": cl.get("reason"),
+            "nMin": cl.get("n_min"),
+            "clusters": len(cl.get("clusters") or []),
+            "testRows": (cl.get("split") or {}).get("test_rows"),
+            "correction": cl.get("correction"),
+            "familySize": cl.get("family_size"),
+        },
+        "subgroupSearch": {"status": sg.get("status"), "reason": sg.get("reason")},
+        "statement": res.get("statement"),
+        "disclaimer": (
+            "Disclaimer: these regions are described by features, not by a protected "
+            "attribute. No protected-group verdict can be given from this data."
         ),
     }
 
@@ -4797,7 +7956,36 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             _p(7, "Composing the assurance verdict and recommendations", 96)
             return _regulatory.attach_lightweight_regulatory(out, inputs)
 
-    pred_col = _pick(df, ("prediction", "predicted", "pred", "y_pred", "score", "decision"))
+    # A FILE DECLARED TO CARRY NO MODEL DECISIONS is audited as data, before the
+    # decision picker below runs: the picker and its rank fallback would read a
+    # feature named score, decision or position as the model's output, and with
+    # no such column the run failed on "No prediction/decision column found".
+    _ingestion = str(inputs.get("ingestion_mode") or inputs.get("ingestionMode") or "")
+    if _ingestion.strip().lower() == _DATA_ONLY_MODE:
+        _p(1, "Auditing the data: representation, proxies and labels", 12)
+        try:
+            out = _data_only_pulse(
+                df, inputs, requested, domain, jurisdiction, min_group, progress_cb=_p
+            )
+        except Exception as e:  # noqa: BLE001 (run_pulse never raises)
+            out = _kind_refusal(
+                "data_only",
+                f"The data-only audit could not be computed ({type(e).__name__}: {e})"[:300]
+                + ". Nothing was assessed.",
+                "Re-run Pulse; if it fails again, report the error above.",
+                domain,
+                jurisdiction,
+                rows=int(len(df)),
+                columns=int(df.shape[1]),
+            )
+            out["data"]["degradations"] = [
+                {"stage": "data_only", "error": f"{type(e).__name__}: {e}"[:300]}
+            ]
+        return _regulatory.attach_lightweight_regulatory(
+            out, inputs, domain=domain, jurisdiction=jurisdiction, columns=list(df.columns)
+        )
+
+    pred_col = _pick(df, _PREDICTION_LIKE_NAMES)
 
     # The model's PREDICTION for fairness is the hard yes/no decision, not a
     # continuous score. _pick can grab "model_score" (continuous) ahead of
@@ -4834,12 +8022,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         if decision_like:
             pred_col = decision_like[0]
 
-    label_col = _pick(df, ("label", "y_true", "target", "outcome", "ground_truth", "y"))
+    label_col = _pick(df, _LABEL_NAMES)
     # G-11: ranking artefacts carry no prediction/decision column; a
     # rank/position column IS the model output. Only reached when the
     # binary picker found nothing, so binary inputs are untouched.
     if pred_col is None:
-        _rank_col = _pick(df, ("rank", "position", "ranking"))
+        _rank_col = _pick(df, _RANK_LIKE_NAMES)
         if (
             _rank_col is not None
             and _rank_col != label_col
@@ -4869,8 +8057,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         inputs.get("outcome_polarity") or inputs.get("outcomePolarity") or "positive_favorable"
     )
     decision_coding: Dict[str, Any] = {}
+    # A numeric column of two values other than 0/1 (1/2, -1/1) is coded from
+    # its declared favourable value too, never median-split; only an output
+    # read as continuous or rank keeps its numbers.
+    _read_codes = _safe(lambda: _detect_output_type(df, pred_col, inputs), "binary") == "binary"
     _pred_coded, _pred_record, _pred_refusal = _code_decision_column(
-        df[pred_col], str(pred_col), inputs, _polarity_in
+        df[pred_col], str(pred_col), inputs, _polarity_in, read_numeric_codes=_read_codes
     )
     if _pred_refusal:
         _shown_values = sorted({str(v).strip() for v in df[pred_col].dropna().unique()})
@@ -4890,7 +8082,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         decision_coding["decision"] = _pred_record
     if has_truth and label_col is not None:
         _lab_coded, _lab_record, _lab_refusal = _code_decision_column(
-            df[label_col], str(label_col), inputs, _polarity_in
+            df[label_col], str(label_col), inputs, _polarity_in, read_numeric_codes=_read_codes
         )
         if _lab_refusal:
             has_truth = False
@@ -4923,8 +8115,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     # Drop rows with no model decision ONCE, up-front, and reset the index so
     # every derived array (y_pred, y_true, group/sensitive columns) is the
     # same length and the SAME rows. Row alignment is load-bearing.
+    # Counted (G2 audit, 2026-12-01): 45% of decisions blank used to vanish
+    # here with no count anywhere while dataQuality read "Missing values: pass".
+    rows_excluded_no_decision = 0
     if pred_col in work.columns:
         _keep_decision = work[pred_col].notna()
+        rows_excluded_no_decision = int((~_keep_decision).sum())
         work = work[_keep_decision].reset_index(drop=True)
         _no_protected = _no_protected[_keep_decision.to_numpy()]
         _absent_by_axis = {
@@ -5016,10 +8212,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #   the LL144 impact ratios and the mitigation sweep) take their rows from
     #   ``_axis_view(attr)``: the rows where THAT attribute is recorded. A
     #   pairwise reading (the confound stratification) takes the rows where
-    #   BOTH are recorded. No group is ever built out of an absence.
+    #   BOTH are recorded. The proxy stage reads ``work_all`` too: each
+    #   (feature, attribute) pair on the rows where both are recorded
+    #   (``_proxy_family``). No group is ever built out of an absence.
     # * ``work``: the complete-row frame below, for readings that model the
-    #   chosen attributes jointly (bias taxonomy, proxies, intersectional,
-    #   causal, cohorts, individual fairness, robustness).
+    #   chosen attributes jointly (bias taxonomy, intersectional, causal,
+    #   cohorts, individual fairness, robustness).
     #
     # On a complete frame the two are the same rows, so a clean run is
     # byte-identical to before.
@@ -5067,6 +8265,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         #: Per attribute: rows excluded from THAT attribute's own readings because
         #: its value was not recorded. Empty on a complete frame.
         "rowsExcludedNoProtectedValueByAttribute": dict(protected_rows_excluded_by_attr),
+        #: Rows dropped because the decision column holds no value for them
+        #: (dataQuality's "Decision completeness" row says the same). 0 when
+        #: every row carries a decision.
+        "rowsExcludedNoDecision": rows_excluded_no_decision,
     }
     if decision_coding:
         # How each text decision / label column was coded, and from what.
@@ -5082,9 +8284,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     f"Some rows carry no recorded value for a protected attribute "
                     f"(blank, null or missing; per attribute: {_per_attr_counts}). "
                     "Each attribute's own comparison EXCLUDES the rows where that "
-                    "attribute is unrecorded and keeps every other row; readings that "
-                    "combine attributes (bias taxonomy, proxies, intersectional, causal, "
-                    f"cohorts, individual fairness) use only the {len(work)} row(s) with "
+                    "attribute is unrecorded and keeps every other row, and the proxy "
+                    "screen reads each feature / attribute pair where both are recorded; "
+                    "readings that combine attributes (bias taxonomy, intersectional, "
+                    f"causal, cohorts, individual fairness) use only the {len(work)} row(s) with "
                     f"every attribute recorded, so {protected_rows_excluded} row(s) are "
                     "excluded from those. The unrecorded rows are not a demographic "
                     "group: a four-fifths ratio and an adverse-impact finding are claims "
@@ -5227,13 +8430,31 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             + (schema.get("unknown") or [])
         )
     )
+    # The model's continuous score, decided once for every stage that reads it
+    # and published with its reason (follow-ups 5): never a name guess.
+    model_score = _model_score_column(
+        df,
+        list(schema.get("model_output") or []),
+        inputs.get("score_column") or inputs.get("scoreColumn"),
+        pred_col,
+        label_col,
+    )
+    data_preparation["scoreColumn"] = {
+        "column": None if model_score["column"] is None else str(model_score["column"]),
+        "source": model_score["source"],
+        "candidates": model_score["candidates"],
+        "reason": model_score["reason"],
+    }
 
     # 2. data quality (canonical translator)
     def _dq():
         from vfairness.operations.cicd import build_quality_report
 
         return build_quality_report(
-            df, requested, outcome_column=(label_col if has_truth else None)
+            df,
+            requested,
+            outcome_column=(label_col if has_truth else None),
+            decision_column=(pred_col if pred_col in df.columns else None),
         )
 
     data_quality = _safe(
@@ -5319,6 +8540,14 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 "Pick a categorical or age/income-style attribute."
             )
             _no_attr_not_covered = ["No assessable protected attribute, so no battery ran."]
+        # G-08 tier 1: regions served worse, found without the attribute. Reported
+        # under a Disclaimer; the refusal of every protected-group reading stands.
+        attribute_free = _safe(
+            lambda: _attribute_free_block(df, pred_col, schema, requested, inputs),
+            {"available": False, "reason": "The attribute-free scan could not run."},
+            degraded=degradations,
+            label="attribute_free_scan",
+        )
         return {
             "success": True,
             "data": _jsonify(
@@ -5352,6 +8581,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     },
                     "recommendedDefinition": {},
                     "interventions": [],
+                    "attributeFree": attribute_free,
                     "nextStep": "Pick an assessable attribute and re-run.",
                 }
             ),
@@ -5430,6 +8660,27 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     data_preparation["outcomePolarity"] = polarity
     data_preparation["predictionsInvertedForAnalysis"] = bool(polarity_flipped)
 
+    # A MISSING LABEL IS NOT AN UNFAVOURABLE ONE (2026-11-24). _coerce_binary
+    # fills a missing 0/1 label with 0, so every label-dependent metric read a
+    # row whose outcome was never recorded as an unfavourable outcome: error
+    # rates, label base rates, calibration, label noise and the error cohorts
+    # all counted it. Measured on 1,500 decided rows with 20% of labels missing
+    # at random: every group's recorded favourable rate fell by about a fifth.
+    # Rows without a label now leave every label-dependent reading (and are
+    # counted, per group, in data.missingLabels); label-free readings keep
+    # every decided row. With every label recorded nothing below changes.
+    label_known_all = np.ones(len(work_all), dtype=bool)
+    if has_truth and label_col is not None and label_col in work_all.columns:
+        label_known_all = work_all[label_col].notna().to_numpy(dtype=bool)
+    labels_partial = bool(has_truth and not label_known_all.all())
+    _label_known_c = label_known_all[_complete_rows]
+    if labels_partial:
+        work_lab = work[_label_known_c].reset_index(drop=True)
+        y_pred_lab = y_pred[_label_known_c]
+        y_true_lab = y_true[_label_known_c] if y_true is not None else None
+    else:
+        work_lab, y_pred_lab, y_true_lab = work, y_pred, y_true
+
     # THE AVAILABLE-CASE VIEW (regression R-B1; see the frame comment where
     # ``work_all`` is built). The rows on which every named attribute is
     # recorded, with the polarity-normalised decisions and labels for exactly
@@ -5462,11 +8713,115 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             )
         return _axis_views[key]
 
+    def _label_view(*axes: str) -> Tuple[pd.DataFrame, np.ndarray, Optional[np.ndarray]]:
+        """As ``_axis_view``, on the rows that also carry a recorded label.
+
+        The view every label-dependent reading takes. With every label recorded
+        it IS ``_axis_view``, so nothing changes on such a frame."""
+        if not labels_partial:
+            return _axis_view(*axes)
+        key = ("\x00labelled",) + tuple(axes)
+        if key not in _axis_views:
+            keep = _axis_rows(*axes) & label_known_all
+            _axis_views[key] = (
+                work_all[keep].reset_index(drop=True),
+                y_pred_all[keep],
+                (y_true_all[keep] if y_true_all is not None else None),
+            )
+        return _axis_views[key]
+
+    missing_labels: Optional[Dict[str, Any]] = None
+    if labels_partial:
+        per_attr_missing = []
+        for a in usable:
+            keep_a = _axis_rows(a)
+            g_a = work_all[a].astype("string").fillna("missing").to_numpy()[keep_a]
+            unk_a = ~label_known_all[keep_a]
+            per_attr_missing.append(
+                {
+                    "attribute": a,
+                    "groups": [
+                        {
+                            "group": str(lab_),
+                            "n": int((g_a == lab_).sum()),
+                            "nWithoutLabel": int(((g_a == lab_) & unk_a).sum()),
+                        }
+                        for lab_ in pd.unique(g_a)
+                    ],
+                }
+            )
+        missing_labels = {
+            "available": True,
+            "labelColumn": str(label_col),
+            "rowsDecided": int(len(work_all)),
+            "rowsWithoutLabel": int((~label_known_all).sum()),
+            "perAttribute": per_attr_missing,
+            "rule": (
+                "rows without a recorded label are left out of every label-dependent "
+                "reading (error rates, label base rates, calibration, label noise, the "
+                "error cohorts, the ground-truth lens and the accuracy of the trade-off "
+                "sweep) and are never read as an unfavourable label; label-free readings "
+                "(decision rates, four-fifths, the selection scan) keep every decided row"
+            ),
+        }
+
     # 3. per-variable metrics with Newcombe score CIs on the gap. G-32: a caller-requested
     #    reference group (inputs.reference_group[attr]) is threaded through
     #    so the comparison baseline honors the request when the group
     #    exists; the disclosure lands in the referenceGroups block below.
     _reference_requests = pulse_options.get("reference_group") or {}
+
+    # G-46: the library's adverse-impact screen on the decisions Pulse grades,
+    # read under the rule pack the jurisdiction resolves to: the same function
+    # and the same packs the scan handler calls, so the two cannot diverge. It
+    # runs before the per-variable rows because their four-fifths ratio IS its
+    # ratio (G-46 follow-up). It reads each attribute on every row where that
+    # attribute is recorded (the scan's rows), on the coded decisions
+    # (favourable = 1 after the polarity normalisation above).
+    def _ai_screen() -> Dict[str, Any]:
+        from vfairness.preprocessing.bias_detection.adverse_impact import (
+            adverse_impact_screen,
+        )
+
+        frame = work_all[[a for a in usable if a in work_all.columns]].copy()
+        # The coded decisions under the decision column's own name, so a reason
+        # the screen gives names the column the user knows.
+        col = str(pred_col) if str(pred_col) not in frame.columns else f"{pred_col} (coded)"
+        frame[col] = np.asarray(y_pred_all, dtype=float)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res = adverse_impact_screen(
+                frame,
+                list(usable),
+                col,
+                favourable=1.0,
+                jurisdiction=jurisdiction or None,
+                domain=domain or None,
+                reference_groups={
+                    str(k): v for k, v in _reference_requests.items() if v is not None
+                }
+                or None,
+                target_ratio=pulse_options.get("target_ratio"),
+                n_min=int(min_group),
+            )
+        res["outcome_column"] = str(pred_col)
+        res["favourable_value"] = 0 if polarity_flipped else 1
+        res["direction_basis"] = (
+            "declared: the positive prediction is adverse, so 0 is favourable"
+            if polarity_flipped
+            else res.get("direction_basis")
+        )
+        return res
+
+    adverse_impact_block = _safe(_ai_screen, None, degraded=degradations, label="adverse_impact")
+    _screen_rows: Dict[str, Dict[str, Any]] = {
+        str(r.get("protected_attribute")): r
+        for r in ((adverse_impact_block or {}).get("per_attribute") or [])
+    }
+    _screen_missing = {
+        "reason": "the adverse-impact screen could not be computed for this attribute"
+    }
+
     _p(2, "Computing fairness metrics across every protected attribute", 35)
     per_variable = [
         _safe(
@@ -5480,6 +8835,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 min_group=min_group,
                 framework=framework,
                 reference_override=_reference_requests.get(a),
+                screen_row=_screen_rows.get(str(a), _screen_missing),
             ),
             {"attribute": a, "assessable": False, "reason": "Could not assess."},
             degraded=degradations,
@@ -5487,6 +8843,26 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         )
         for a in usable
     ]
+
+    # G-06: a declared sampling design, read beside each row (added keys only).
+    _design_w = inputs.get("weight_column") or inputs.get("weightColumn")
+    _design_c = inputs.get("cluster_column") or inputs.get("clusterColumn")
+    if _design_w or _design_c:
+        for _row in per_variable:
+            if not _row.get("assessable"):
+                continue
+            _row["design"] = _safe(
+                lambda r=_row: _design_reading(
+                    _axis_view(r["attribute"])[0],
+                    _axis_view(r["attribute"])[1],
+                    r,
+                    _design_w,
+                    _design_c,
+                ),
+                {"available": False, "reason": "the design reading could not be computed"},
+                degraded=degradations,
+                label=f"design[{_row.get('attribute')}]",
+            )
 
     # Benjamini-Hochberg FDR correction ACROSS every assessed attribute.
     # Each _per_variable did an independent test; with k attributes the
@@ -5564,7 +8940,24 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 ),
                 default=0.0,
             )
-            if wr is not None:
+            ffb = r.get("fourFifthsBasis")
+            if isinstance(ffb, dict) and isinstance(r.get("fourFifthsRatio"), (int, float)):
+                # The screen's pair, as in _per_variable.
+                r["tone"] = _worst_tone(
+                    _tone(r.get("gap") or 0.0),
+                    _disparity_tone(
+                        float(r["fourFifthsRatio"]),
+                        bool(r["significant"]),
+                        float(ffb["lowestRate"]),
+                        float(ffb["comparatorRate"]),
+                        framework=framework,
+                        effect_size_h=float(r.get("effectSizeH") or 0.0),
+                    ),
+                )
+            elif "fourFifthsBasis" in r:
+                # No ratio was read: the tone is the gap's alone.
+                r["tone"] = _tone(r.get("gap") or 0.0)
+            elif wr is not None:
                 r["tone"] = _worst_tone(
                     _tone(r.get("gap") or 0.0),
                     _disparity_tone(
@@ -5593,8 +8986,9 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     # CONFOUND FLAGGING (T2.3, dataset-agnostic, stratification-based).
     # For each protected attribute X with an adverse-impact tone, check
     # whether its disparity is largely mediated by another protected
-    # attribute Y. The Cochran-Mantel-Haenszel-style stratified gap pools
-    # the within-Y-stratum X-disparity weighted by stratum size. When the
+    # attribute Y. The stratified gap averages the within-Y-stratum
+    # X-disparity weighted by stratum size (not Mantel-Haenszel weighting;
+    # no test, no interval, G-20). When the
     # stratified gap shrinks by >= 70% relative to the marginal gap, X is
     # tagged ``confoundedBy: [{attribute, reductionPct, ...}]`` so the
     # GUI can render the dependency ("religion's disparity is mediated
@@ -5648,6 +9042,78 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     # (residualised demographic parity).
     adjusted_disparity: List[Dict[str, Any]] = []
 
+    def _stratified_readings(
+        attr_x: str, focal: str, reference: str, others: List[str]
+    ) -> List[Dict[str, Any]]:
+        """G-20: the library's stratified reading of one gap over each other attribute.
+
+        ``stratified_disparity`` per stratifier (Mantel-Haenszel difference,
+        ratio and odds ratio with intervals, the CMH and Breslow-Day tests, the
+        reversal flag and the shortfall), with the two tests corrected across
+        the stratifiers read for this attribute. Pooled and stratified always
+        come together. A stratifier whose rows hold fewer than 20 of either
+        group is reported as could not check, never dropped.
+        """
+        from vfairness.evaluation.vfairness_metrics.stratified import (
+            correct_across,
+            stratified_disparity,
+        )
+
+        out: List[Dict[str, Any]] = []
+        for attr_y in others:
+            if attr_y == attr_x or attr_y not in work_all.columns:
+                continue
+            w_xy, yp_xy, _ = _axis_view(attr_x, attr_y)
+            n_ = min(len(w_xy), len(yp_xy))
+            xs = w_xy[attr_x].astype("string").fillna("missing").to_numpy()[:n_]
+            ys = w_xy[attr_y].astype("string").fillna("missing").to_numpy()[:n_]
+            yp = np.asarray(yp_xy[:n_], dtype=float)
+            n_f, n_r = int((xs == focal).sum()), int((xs == reference).sum())
+            if n_f < 20 or n_r < 20:
+                out.append(
+                    {
+                        "available": False,
+                        "status": "could_not_check",
+                        "stratifier": attr_y,
+                        "focal_group": focal,
+                        "reference_group": reference,
+                        "reason": f"fewer than 20 rows of '{focal}' or '{reference}' "
+                        f"where {attr_y} is recorded ({n_f} and {n_r})",
+                    }
+                )
+                continue
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                res = stratified_disparity(yp, xs, ys, focal=focal, reference=reference)
+            res["stratifier"] = attr_y
+            out.append(res)
+        correct_across(out, alpha=0.05, correction="benjamini_hochberg")
+        return out
+
+    def _reversal_summary(readings: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """The reversal over an attribute's stratified readings, for one line on screen.
+
+        ``flag`` only when the library's flag stands after the correction
+        across stratifiers; ``estimatesReverse`` when the pooled and the
+        Mantel-Haenszel estimates point in opposite directions in any reading,
+        shown or not, so a Simpson pattern is always named.
+        """
+        read = [r for r in readings if r.get("available")]
+        flagged = [r for r in read if (r.get("reversal") or {}).get("flag")]
+        rev_est = [r for r in read if (r.get("reversal") or {}).get("estimates_reverse")]
+        candidates = flagged or rev_est
+        if not candidates:
+            return {"flag": False, "kind": None, "estimatesReverse": False}
+        pick = candidates[0]
+        rv = pick.get("reversal") or {}
+        return {
+            "flag": bool(rv.get("flag")),
+            "kind": rv.get("kind"),
+            "estimatesReverse": bool(rv.get("estimates_reverse")),
+            "stratifier": pick.get("stratifier"),
+            "reading": pick.get("reading"),
+        }
+
     def _flag_confounds(rows):
         idx = [
             i
@@ -5689,49 +9155,162 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                             "reductionPct": stats_["reductionPct"],
                             "marginalGap": stats_["marginalGap"],
                             "stratifiedGap": stats_["stratifiedGap"],
-                            "method": "stratification_mantel_haenszel_pool",
+                            # G-20a: the gap does not shrink here, it turns
+                            # round; "explained" would hide that.
+                            "signReversed": bool(stats_["stratifiedGap"] < 0),
+                            "method": _CONFOUND_GAP_METHOD,
                         }
                     )
             if confounds:
                 confounds.sort(key=lambda d: -d["reductionPct"])
                 r["confoundedBy"] = confounds[:3]
             # T3: adjustedDisparity record. The adjusted gap is the
-            # MINIMUM (most-deconfounded) of the per-Y stratified gaps.
+            # per-Y stratified gap closest to zero (the most deconfounded).
             # If even after the strongest single-Y mediation the gap is
-            # still material (>= 5 pp), the disparity is robust; otherwise
-            # it's largely explained by another protected trait and the
-            # row should be read with that caveat.
+            # still material (>= 5 pp either way), the disparity is robust;
+            # otherwise it's largely explained by another protected trait
+            # and the row should be read with that caveat.
+            #
+            # G-20 (21 Nov 2026): each per-Y gap is the within-stratum rate
+            # difference weighted by stratum SIZE, not Mantel-Haenszel
+            # weighting, and nothing here tests it or puts an interval on it.
+            # The method was named "stratification_mantel_haenszel_min_pooled"
+            # and the 5-point bar was called "significant", which a reader took
+            # for a statistical test. ``material`` carries the bar now;
+            # ``significant`` stays, with the same value, as a deprecated alias
+            # for one release so stored readers keep working.
+            #
+            # G-20a (26 Nov 2026): the gaps are SIGNED (best minus worst
+            # group, so negative means the worst group is ahead within the
+            # strata). The bar and the tone compared the signed gap, so a
+            # gap that reversed to 5.7 points the other way read "not
+            # material", and the smallest signed gap was picked, so a
+            # reversal always won. Both now read the size of the gap, the
+            # sign is reported as ``signReversed``, and the library's
+            # stratified reading (Mantel-Haenszel with intervals, CMH,
+            # Breslow-Day, the reversal flag and the shortfall) is attached.
             if stratified_by_y and marginal_gap_x is not None:
-                strongest = min(stratified_by_y, key=lambda t: t[1])
+                strongest = min(stratified_by_y, key=lambda t: abs(t[1]))
                 adjusted_gap = float(strongest[1])
-                adj_tone = (
-                    "critical"
-                    if adjusted_gap >= 0.20
-                    else "warn"
-                    if adjusted_gap >= 0.05
-                    else "pass"
+                size = abs(adjusted_gap)
+                adj_tone = "critical" if size >= 0.20 else "warn" if size >= 0.05 else "pass"
+                material = size >= 0.05
+                readings = _safe(
+                    lambda: _stratified_readings(attr_x, worst_x, best_lbl, list(usable)),
+                    [],
+                    degraded=degradations,
+                    label=f"stratified_disparity[{attr_x}]",
                 )
                 adjusted_disparity.append(
                     {
                         "attribute": attr_x,
+                        "focalGroup": worst_x,
+                        "referenceGroup": best_lbl,
                         "marginalGap": float(marginal_gap_x),
                         "adjustedGap": adjusted_gap,
+                        # Focal minus reference, the library's orientation:
+                        # negative means the focal group is behind.
+                        "pooledDifference": -float(marginal_gap_x),
+                        "adjustedDifference": -adjusted_gap,
+                        "signReversed": bool(adjusted_gap < 0 < marginal_gap_x),
                         "strongestMediator": strongest[0],
                         "reductionPct": float(strongest[2]),
+                        "perMediator": {t[0]: float(t[1]) for t in stratified_by_y},
                         "tone": adj_tone,
-                        # significant = the adjusted-after-deconfounding gap
-                        # still clears the EEOC-style 5-pp materiality bar.
-                        "significant": adjusted_gap >= 0.05,
-                        "method": "stratification_mantel_haenszel_min_pooled",
+                        # material = the adjusted gap, either way round, still
+                        # clears the 5-point materiality bar. A bar, not a test.
+                        "material": material,
+                        # Deprecated alias of ``material`` (same value), kept
+                        # for one release; it never meant a significance test.
+                        "significant": material,
+                        "method": _ADJUSTED_DISPARITY_METHOD,
+                        "methodNote": _ADJUSTED_DISPARITY_METHOD_NOTE,
                         "mediatorsScanned": [t[0] for t in stratified_by_y],
+                        "stratified": readings,
+                        "reversal": _reversal_summary(readings),
                     }
                 )
+
+        # G-20a: a gap that pooling hides, or one that reverses within strata
+        # while neither group looks behind in the pool, is never flagged by
+        # the loop above, which starts from an adverse pooled tone. Every
+        # other assessed attribute is read too, and enters the record only
+        # when the library's reversal flag stands after the correction.
+        seen = {rows[i]["attribute"] for i in idx}
+        for r in rows:
+            if not (isinstance(r, dict) and r.get("assessable")) or r.get("attribute") in seen:
+                continue
+            rated = [g for g in (r.get("groups") or []) if isinstance(g.get("rate"), (int, float))]
+            if len(rated) < 2:
+                continue
+            low = min(rated, key=lambda g: g["rate"])
+            high = max(rated, key=lambda g: g["rate"])
+            if low.get("label") == high.get("label"):
+                continue
+            attr_x = r["attribute"]
+            readings = _safe(
+                lambda a=attr_x, lo=low, hi=high: _stratified_readings(
+                    a, str(lo["label"]), str(hi["label"]), list(usable)
+                ),
+                [],
+                degraded=degradations,
+                label=f"stratified_disparity[{attr_x}]",
+            )
+            summary = _reversal_summary(readings)
+            if not summary["flag"]:
+                continue
+            hit = next(x for x in readings if x.get("stratifier") == summary["stratifier"])
+            pooled_d = float(hit["pooled"]["difference"]["value"])
+            mh_d = float(hit["stratified"]["risk_difference"]["value"])
+            adj_size = abs(mh_d)
+            adjusted_disparity.append(
+                {
+                    "attribute": attr_x,
+                    "focalGroup": str(low["label"]),
+                    "referenceGroup": str(high["label"]),
+                    "marginalGap": -pooled_d,
+                    "adjustedGap": -mh_d,
+                    "pooledDifference": pooled_d,
+                    "adjustedDifference": mh_d,
+                    "signReversed": bool(pooled_d * mh_d < 0),
+                    "strongestMediator": summary["stratifier"],
+                    "reductionPct": 0.0,
+                    "tone": "critical"
+                    if adj_size >= 0.20
+                    else "warn"
+                    if adj_size >= 0.05
+                    else "pass",
+                    "material": adj_size >= 0.05,
+                    "significant": adj_size >= 0.05,
+                    "method": _REVERSAL_ONLY_METHOD,
+                    "methodNote": _REVERSAL_ONLY_METHOD_NOTE,
+                    "mediatorsScanned": [x.get("stratifier") for x in readings],
+                    "stratified": readings,
+                    "reversal": summary,
+                }
+            )
 
     _safe(
         lambda: _flag_confounds(per_variable),
         None,
         degraded=degradations,
         label="per_variable_confound_flag",
+    )
+
+    # G-21: the widest gap per attribute, split over the declared legitimate
+    # factors; nothing above moves.
+    _legit_factors = [
+        str(c)
+        for c in (inputs.get("legitimate_factors") or inputs.get("legitimateFactors") or [])
+        if str(c) in work_all.columns and str(c) not in usable and str(c) != str(pred_col)
+    ]
+    legitimate_decomposition = _safe(
+        lambda: _legitimate_decomposition(
+            per_variable, _axis_view, _legit_factors, adjusted_disparity, min_group
+        ),
+        {"available": False, "reason": "The legitimate-factor decomposition could not run."},
+        degraded=degradations,
+        label="legitimate_decomposition",
     )
 
     # G-42: trimmed-mean divergence flag. When a continuous score exists,
@@ -5742,9 +9321,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     # rides on extreme-score rows (data-entry outliers or a thin tail).
     # Purely additive: tones and significance never move here.
     def _trimmed_divergence() -> None:
-        score_col = _pick(
-            df, ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence")
-        )
+        score_col = model_score["column"]
         if not score_col or score_col not in work_all.columns:
             return
         sp = pd.to_numeric(work_all[score_col], errors="coerce")
@@ -5851,6 +9428,29 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             eff = compute_effect_sizes(yt, y_pred[:n], sens[:n]) or {}
         except Exception:  # noqa: BLE001 -- effect size is additive, never fatal
             eff = {}
+        n_without_label = 0
+        if labels_partial:
+            # The label-dependent cards read only the rows with a recorded
+            # label; the decision-only cards above keep every row.
+            w_l, yp_l, yt_l_opt = _label_view(attr)
+            yt_l = yt_l_opt if yt_l_opt is not None else yp_l
+            sens_l = w_l[attr].astype("string").fillna("missing").to_numpy()
+            n_l = min(len(sens_l), len(yp_l))
+            n_without_label = int(n - n_l)
+            an_l = FairnessAnalyzer(yt_l[:n_l], yp_l[:n_l], sens_l[:n_l], min_group_size=_MIN_GROUP)
+            allm_l = an_l.compute_all_metrics(
+                include_ci=True, n_bootstrap=_BOOTSTRAP, confidence_level=_CI
+            )
+            allm = {k: (allm_l.get(k, v) if k in LABEL_DEPENDENT else v) for k, v in allm.items()}
+            try:
+                eff_l = compute_effect_sizes(yt_l[:n_l], yp_l[:n_l], sens_l[:n_l]) or {}
+            except Exception:  # noqa: BLE001 -- effect size is additive, never fatal
+                eff_l = {}
+            if isinstance(eff, dict) and isinstance(eff_l, dict):
+                eff = {
+                    **eff,
+                    **{k: v for k, v in eff_l.items() if k in LABEL_DEPENDENT},
+                }
         out = []
         for name, res in allm.items():
             val = res.value if isinstance(res, MetricResult) else res
@@ -5893,6 +9493,11 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     ),
                     "computable": computable,
                     "note": note,
+                    **(
+                        {"rowsWithoutLabelLeftOut": n_without_label}
+                        if labels_partial and needs_truth
+                        else {}
+                    ),
                 }
             )
         return out
@@ -5909,8 +9514,57 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     def _bias():
         from vfairness.preprocessing.bias_detection.detector import BiasDetector
 
-        det = BiasDetector(work, protected_attributes=usable, outcome_column=pred_col)
-        rep = det.full_audit(include_intersectional=True)
+        # The detector is told what Pulse already knows (G-57, G-03): which
+        # decision is favourable, when the caller declared it, and the minimum
+        # group size this run resolved, with one correction across the audit.
+        # ``work[pred_col]`` holds the decision as coded before the polarity
+        # flip, so the favourable value there is 0 under positive_unfavorable.
+        _fav: Dict[str, Any] = {}
+        _declared_polarity = bool(
+            inputs.get("outcome_polarity") or inputs.get("outcomePolarity")
+        ) or bool((decision_coding.get("decision") or {}).get("declared"))
+        if _declared_polarity and pred_col in work.columns:
+            _vals = set(pd.to_numeric(work[pred_col], errors="coerce").dropna().unique())
+            if _vals and _vals <= {0, 1}:
+                # Two declared states, written out: 1 is the favourable decision
+                # unless the caller declared 1 to be the adverse one.
+                if polarity_flipped:
+                    _fav[str(pred_col)] = 0
+                else:
+                    _fav[str(pred_col)] = 1
+        # G-27: the decision column is the model's decisions and the label
+        # column, when Pulse has one, the recorded labels; the detector tests
+        # both and says which one each disparity was measured in. The label
+        # was coded with the same polarity as the decision.
+        _label = str(label_col) if has_truth and label_col in work.columns else None
+        if _label is not None and str(pred_col) in _fav:
+            _lvals = set(pd.to_numeric(work[_label], errors="coerce").dropna().unique())
+            if _lvals and _lvals <= {0, 1}:
+                _fav[_label] = _fav[str(pred_col)]
+        # G-19: factors the caller declared legitimate are conditioned on, and
+        # each outcome disparity carries the conditional reading beside it.
+        _legit = [
+            str(c)
+            for c in (inputs.get("legitimate_factors") or inputs.get("legitimateFactors") or [])
+            if str(c) in work.columns
+            and str(c) not in usable
+            and str(c) not in (str(pred_col), _label)
+        ]
+        det = BiasDetector(
+            work,
+            protected_attributes=usable,
+            prediction_column=pred_col,
+            label_column=_label,
+            legitimate_factors=_legit or None,
+            favourable_values=_fav or None,
+            config={
+                "min_group_size": _resolve_min_group(inputs),
+                "correction_scope": "audit",
+            },
+        )
+        # The subgroup scan runs as Pulse's own stage (cohorts.selectionScan),
+        # so it is not run a second time inside the detector.
+        rep = det.full_audit(include_intersectional=True, include_subgroups=False)
         return rep.to_dict() if hasattr(rep, "to_dict") else {}
 
     _p(3, "Detecting bias patterns and group disparity", 52)
@@ -5940,7 +9594,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     ]
     finding_kinds.sort(key=lambda k: (_kind_order.index(k) if k in _kind_order else 99, k))
     for kind in finding_kinds:
-        for f in (bias_report.get(kind) or [])[:40]:
+        for _rec_index, f in enumerate((bias_report.get(kind) or [])[:40]):
             t = kind[: -len("_findings")]
             bias_types.append(t)
             fd = f if isinstance(f, dict) else {}
@@ -5953,6 +9607,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             # statisticalTest the UI can render as a visualization instead.
             stat_test = None
             msg: str
+            not_run_reason: Optional[str] = None
             if fd.get("disparity_type") and fd.get("test_name"):
                 priv = fd.get("privileged_group")
                 disadv = fd.get("disadvantaged_group")
@@ -5967,8 +9622,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     if isinstance(pv, (int, float))
                     else ""
                 )
+                _where = fd.get("measured_in")
                 msg = (
-                    f"{feat} differs across {attr_name} "
+                    f"{feat}{' (' + str(_where) + ')' if _where else ''} differs across "
+                    f"{attr_name} "
                     f"({fd.get('test_name')}"
                     f"{', ' + str(eff).strip() + ' effect' if eff else ''}"
                     f"{', ' + p_phrase if p_phrase else ''}). "
@@ -5992,10 +9649,44 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     "privilegedGroup": priv,
                     "disadvantagedGroup": disadv,
                     "disparityMagnitude": fd.get("disparity_magnitude"),
+                    "adjustedPValue": fd.get("adjusted_pvalue"),
+                    "correctionMethod": fd.get("correction_method"),
+                    "familySize": fd.get("family_size"),
+                    "confidenceInterval": fd.get("confidence_interval"),
+                    "directionBasis": fd.get("direction_basis"),
+                    "referenceGroup": fd.get("reference_group"),
+                    "measuredIn": fd.get("measured_in"),
+                    "conditionalReadings": fd.get("conditional_readings"),
                 }
             else:
+                from vfairness.operations.reporting.compliance import _UNASSESSED_SEVERITIES
+
                 raw_msg = fd.get("description") or fd.get("message") or fd.get("summary")
-                if not raw_msg:
+                _state = str(
+                    fd.get("severity") or fd.get("risk_level") or fd.get("risk") or ""
+                ).lower()
+                if not raw_msg and _state.split(".")[-1] in _UNASSESSED_SEVERITIES:
+                    # A finding with no verdict detected nothing (follow-ups 4,
+                    # 2026-11-29). The fallback below read "Representation bias
+                    # detected in group." for a representation check that never
+                    # ran, and the opinion printed it before "could not be
+                    # assessed". Worded as the proxy screen's refusal is, with
+                    # the reason the producer recorded.
+                    not_run_reason = (
+                        str(
+                            fd.get("chi_squared_not_run_reason")
+                            or fd.get("not_graded_reason")
+                            or "no reason was recorded"
+                        )
+                        .strip()
+                        .rstrip(".")
+                    )
+                    msg = (
+                        f"The {t.replace('_', ' ')} check did not run"
+                        + (f" for '{fd['attribute']}'" if fd.get("attribute") else "")
+                        + f": {not_run_reason}."
+                    )
+                elif not raw_msg:
                     # Last-resort: never serialize a raw dict into the UI.
                     msg = (
                         f"{t.capitalize()} bias detected"
@@ -6040,7 +9731,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             _hist_pat = None
             try:
                 from vfairness.preprocessing.bias_detection.historical import (
-                    _classify_attribute,
+                    _classify_attribute_classes,
                     attribute_historical_pattern,
                 )
 
@@ -6048,15 +9739,16 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             except Exception:
                 _hist_pat = None
 
-                def _classify_attribute(  # local no-op fallback
+                def _classify_attribute_classes(  # local no-op fallback
                     name: Optional[str],
-                ) -> Optional[str]:
-                    return None
+                ) -> List[str]:
+                    return []
 
             if t == "historical" and fd.get("pattern_type"):
                 # Native HistoricalPatternResult: surface its own label /
                 # context / citations so the UI flag is populated even when
                 # there is no (attribute, domain) entry in the lookup.
+                _classes_for_pat = _classify_attribute_classes(_attr_for_pat)
                 _hist_pat = {
                     "pattern_id": (
                         str(fd.get("pattern_type") or "").strip().lower().replace(" ", "_")
@@ -6065,7 +9757,18 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     "label": fd.get("pattern_type") or "Historical pattern",
                     "summary": (fd.get("historical_context") or fd.get("description") or ""),
                     "citations": fd.get("citations") or [],
-                    "attribute_class": (_classify_attribute(_attr_for_pat) or "unknown"),
+                    # Every class the name carries, never a pick between two:
+                    # 'race_age_group' is race AND age, and naming one of them
+                    # reintroduced the ambiguity attribute_historical_pattern
+                    # refuses. One class is named; several leave it None.
+                    "attribute_class": (
+                        _classes_for_pat[0]
+                        if len(_classes_for_pat) == 1
+                        else None
+                        if _classes_for_pat
+                        else "unknown"
+                    ),
+                    "attribute_classes_matched": list(_classes_for_pat),
                     "domain": str(domain or "").strip().lower(),
                     "jurisdiction": jurisdiction or "",
                     **(
@@ -6100,6 +9803,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     # in regulated domains no longer fall through to disparity-
                     # only labelling.
                     "historicalPattern": _hist_pat,
+                    # G-52: the library record this finding came from; read and
+                    # removed by the remedy annotation before the output.
+                    "_recordId": f"{t}:{_rec_index}",
+                    # Why a finding with no verdict never ran, for the opinion's
+                    # scope limitation (follow-ups 4).
+                    **({"notAssessedReason": not_run_reason} if not_run_reason else {}),
                 }
             )
 
@@ -6127,13 +9836,21 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     _p(4, "Screening for proxy and redundant-encoding leakage", 65)
     proxies = _safe(
         lambda: _proxies(
-            work,
+            # Every decided row, NOT the complete-row frame: each pair is read
+            # where its own attribute is recorded (2026-11-30). On the
+            # recruitment fixture the complete rows were 204 of 2,700 and the
+            # gender stand-in employment_gap_months was missed.
+            work_all,
             usable,
             exclude_cols=exclude_cols,
-            y_pred=y_pred,
+            y_pred=y_pred_all,
             proxy_candidates=list(schema.get("proxy_candidates") or []),
             pred_col=pred_col,
             label_col=label_col,
+            model_output_cols=list(schema.get("model_output") or []),
+            # The attribute's own reading, so a synthesised chain states an
+            # outcome gap only where one was shown (follow-ups 5).
+            outcome_gaps={str(r.get("attribute")): r for r in per_variable if isinstance(r, dict)},
         ),
         {
             "available": False,
@@ -6146,6 +9863,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     )
     if proxies.get("proxies"):
         bias_types.append("proxy")
+    # G-25, Pulse half: the proxy-use pass ran in scoring.py (the only place
+    # with predict access) and travels on the inputs side-channel, like the
+    # counterfactual flips. It only adds keys; no number above changes.
+    _pu = inputs.get("_proxy_use")
+    if isinstance(_pu, dict) and _pu and isinstance(proxies, dict):
+        _attach_proxy_use(proxies, _pu)
 
     # 4c. temporal / distribution-shift bias (static-snapshot risk screen;
     #     Suresh & Guttag deployment bias, EU AI Act Art. 15(4)).
@@ -6222,7 +9945,14 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #     statistical_validation / robustness_test handlers).
     _p(5, "Running statistical robustness and confidence intervals", 78)
     statistical = _safe(
-        lambda: _statistical(work, usable, y_pred, y_true, axis_view=_axis_view),
+        lambda: _statistical(
+            work,
+            usable,
+            y_pred,
+            y_true,
+            axis_view=_axis_view,
+            label_view=(_label_view if labels_partial else None),
+        ),
         {"available": False, "perAttribute": []},
         degraded=degradations,
         label="statistical",
@@ -6237,17 +9967,15 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #     Uses the library's calibration_disparity
     #     (post_processing.calibration) per protected attribute.
     def _calibration():
-        score_col = _pick(
-            df, ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence")
-        )
+        score_col = model_score["column"]
         # Read over every decided row (``work_all``); each attribute below
         # takes the rows where IT is recorded (regression R-B1).
         if not score_col or score_col not in work_all.columns:
             return {
                 "available": False,
                 "reason": (
-                    "No continuous score/probability column found, so group "
-                    "calibration cannot be read."
+                    (model_score["reason"] or "No continuous score/probability column found.")
+                    + " Group calibration cannot be read without the model's score."
                 ),
             }
         if y_true_all is None:
@@ -6291,7 +10019,8 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
 
         per_attr: List[Dict[str, Any]] = []
         for attr in usable:
-            keep_a = _axis_rows(attr)
+            # Calibration reads the outcome: only rows that recorded one.
+            keep_a = _axis_rows(attr) & label_known_all
             sens = work_all[attr].astype("string").fillna("missing").to_numpy()[keep_a]
             s_a = s[keep_a]
             y_cal = y_cal_all[keep_a]
@@ -6342,6 +10071,9 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 {
                     "attribute": attr,
                     "groups": cal_groups,
+                    "differentialPrediction": _differential_prediction_row(
+                        yt_, sp_, sv_, min_group
+                    ),
                     "maxGap": max_gap,
                     "tone": cal_tone,
                     "mostMiscalibratedGroup": worst_g,
@@ -6422,6 +10154,94 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #     Counterfactual label tests (T2-12: re-labeling with protected
     #     descriptors swapped) need a labeling pass and are named as not
     #     covered in triage.
+    def _label_noise_block() -> Dict[str, Any]:
+        from vfairness.preprocessing.bias_detection.label_noise import (
+            LIMITS,
+            groupwise_label_noise,
+        )
+
+        if not usable:
+            return {"available": False, "reason": "No usable protected attribute."}
+        skip = {str(pred_col).lower()}
+        if label_col:
+            skip.add(str(label_col).lower())
+        skip.update(str(c).lower() for c in exclude_cols)
+        protected_set = {str(a) for a in usable}
+        per: List[Dict[str, Any]] = []
+        for attr in usable:
+            w_a, _, yt_a = _label_view(attr)
+            if yt_a is None:
+                continue
+            n_a = int(min(len(w_a), len(yt_a)))
+            feats = [
+                str(c)
+                for c in w_a.columns
+                if str(c).lower() not in skip and str(c) not in protected_set
+            ]
+            frame = w_a.iloc[:n_a][feats + [attr]].reset_index(drop=True).copy()
+            frame[_COHORT_TRUTH] = np.asarray(yt_a[:n_a])
+            res = groupwise_label_noise(
+                frame,
+                label=_COHORT_TRUTH,
+                protected_attribute=str(attr),
+                features=feats,
+                min_group_size=min_group,
+                random_state=0,
+            )
+            entry: Dict[str, Any] = {
+                "attribute": str(attr),
+                "status": res["status"],
+                "reason": res.get("reason"),
+                "referenceGroup": res.get("reference_group"),
+                "modelAuc": (res.get("probabilities") or {}).get("model_auc"),
+                "featuresUsed": (res.get("probabilities") or {}).get("features_used") or [],
+                "groups": [
+                    {
+                        "group": g,
+                        "n": v["n"],
+                        "favourableRecordedUnfavourable": v["favourable_recorded_unfavourable"],
+                        "unfavourableRecordedFavourable": v["unfavourable_recorded_favourable"],
+                        "nSuspectFavourableRecordedUnfavourable": v[
+                            "n_suspect_favourable_recorded_unfavourable"
+                        ],
+                        "nSuspectUnfavourableRecordedFavourable": v[
+                            "n_suspect_unfavourable_recorded_favourable"
+                        ],
+                    }
+                    for g, v in (res.get("groups") or {}).items()
+                ],
+                "comparisons": [
+                    {
+                        "group": c["group"],
+                        "referenceGroup": c["reference_group"],
+                        "direction": c["direction"],
+                        "difference": c.get("difference"),
+                        "differenceCi": c.get("ci"),
+                        "pValue": c.get("pvalue"),
+                        "adjustedPValue": c.get("adjusted_pvalue"),
+                        "state": c.get("state"),
+                    }
+                    for c in res.get("comparisons") or []
+                ],
+                "correction": res.get("correction"),
+                "statement": res.get("statement"),
+            }
+            per.append(entry)
+        measured = any(e["status"] == "measured" for e in per)
+        return {
+            "available": measured,
+            "perAttribute": per,
+            "method": (
+                "Confident learning (Northcutt et al. 2021) per group: out-of-fold "
+                "probabilities from a cross-validated logistic regression on the "
+                "non-protected features, per-class thresholds, the confident joint "
+                "of recorded and likely true labels counted per group and "
+                "calibrated, bootstrap intervals, each group compared with the "
+                "largest (Benjamini-Hochberg across the comparisons)."
+            ),
+            "limits": LIMITS,
+        }
+
     def _label_quality() -> Dict[str, Any]:
         if not has_truth or y_true is None:
             return {
@@ -6433,49 +10253,21 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 ),
             }
         n_rows = int(min(len(work), len(y_true)))
-        y_lab = np.asarray(y_true[:n_rows], dtype=float)
 
-        # (a) favorable-label base rate per group.
-        per_attr: List[Dict[str, Any]] = []
+        # (a) favorable-label base rate per group, one rule with the data-only
+        #     audit (_label_base_rates).
+        views: List[Tuple[str, np.ndarray, np.ndarray]] = []
         for attr in usable:
             # The rows where THIS attribute is recorded (regression R-B1). The
             # agreement read in (b) crosses annotator columns and stays on the
             # complete rows.
-            w_a, _, yt_a = _axis_view(attr)
-            n_a = int(min(len(w_a), len(yt_a))) if yt_a is not None else 0
-            gv = w_a[attr].astype("string").fillna("missing").to_numpy()[:n_a]
-            y_lab_a = np.asarray(yt_a[:n_a], dtype=float) if yt_a is not None else y_lab
-            rows: List[Dict[str, Any]] = []
-            for lab in pd.unique(gv):
-                mask = gv == lab
-                n_g = int(mask.sum())
-                if n_g < min_group:
-                    continue
-                rows.append(
-                    {"group": str(lab), "n": n_g, "labelBaseRate": float(y_lab_a[mask].mean())}
-                )
-            if len(rows) < 2:
+            w_a, _, yt_a = _label_view(attr)
+            if yt_a is None:
                 continue
-            ref = max(rows, key=lambda r_: r_["n"])
-            for r_ in rows:
-                r_["ratioVsReference"] = (
-                    (r_["labelBaseRate"] / ref["labelBaseRate"])
-                    if ref["labelBaseRate"] > 0
-                    else None
-                )
-            non_ref = [
-                r_ for r_ in rows if r_ is not ref and isinstance(r_.get("ratioVsReference"), float)
-            ]
-            worst = min(non_ref, key=lambda r_: r_["ratioVsReference"]) if non_ref else None
-            per_attr.append(
-                {
-                    "attribute": attr,
-                    "referenceGroup": ref["group"],
-                    "groups": rows,
-                    "worstGroup": (worst["group"] if worst else None),
-                    "worstRatio": (worst["ratioVsReference"] if worst else None),
-                }
-            )
+            n_a = int(min(len(w_a), len(yt_a)))
+            gv = w_a[attr].astype("string").fillna("missing").to_numpy()[:n_a]
+            views.append((attr, gv, np.asarray(yt_a[:n_a], dtype=float)))
+        per_attr = _label_base_rates(views, min_group)
 
         # (b) inter-annotator agreement, gated on real annotator columns.
         ann_cols, ann_rejected = _lq_annotator_columns(work)
@@ -6544,10 +10336,19 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 "byGroup": by_group,
             }
 
+        # (c) G-14: label noise per group, from out-of-fold probabilities of
+        #     a model on the non-protected features (never the decisions).
+        label_noise = _safe(
+            lambda: _label_noise_block(),
+            {"available": False, "reason": "The label-noise estimate could not be computed."},
+            label="label_noise",
+        )
+
         return {
             "available": True,
             "labelBaseRates": per_attr,
             "annotatorAgreement": agreement,
+            "labelNoise": label_noise,
             "thresholds": {
                 "skewRatio": _LQ_SKEW_RATIO,
                 "skewCritical": _LQ_SKEW_CRITICAL,
@@ -6556,7 +10357,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             "notCovered": (
                 "Counterfactual label tests (re-labeling with protected "
                 "descriptors swapped, T2-12) need a labeling pass and "
-                "are not run in triage."
+                "are not run in triage. The label-noise estimate sees "
+                "only errors that the features can predict: label errors "
+                "the features cannot see, or a labelling bias the features "
+                "share, are not covered."
             ),
             "method": (
                 "Recorded favorable-outcome base rate per protected "
@@ -6579,70 +10383,139 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         degraded=degradations,
         label="label_quality",
     )
+    # G-16: the labelled rows against every decided row when labels are partly
+    # missing. Not passed `degradations`: context only, never the verdict.
+    selection_block = _safe(
+        lambda: _selection_block(
+            work_all, usable, pred_col, label_col, has_truth, polarity_flipped, min_group
+        ),
+        {"available": False, "reason": "The selection diagnostics could not be computed."},
+    )
+
+    def _label_choice_block(measure: str) -> Dict[str, Any]:
+        from vfairness.preprocessing.bias_detection.label_choice import (
+            LIMITS as _LC_LIMITS,
+        )
+        from vfairness.preprocessing.bias_detection.label_choice import (
+            label_choice_test,
+        )
+
+        method = (
+            "Obermeyer et al. (2019): within score deciles, the mean of a second "
+            "measure of the construct compared between each group and the largest "
+            "(or the declared reference), at equal score inside each band, pooled by "
+            "band size with a bootstrap interval; Benjamini-Hochberg across groups."
+        )
+        if measure not in work_all.columns:
+            return {
+                "available": False,
+                "column": measure,
+                "reason": f'The second outcome measure "{measure}" is not a column of the upload.',
+                "method": method,
+            }
+        score_col = model_score["column"]
+        if not score_col or score_col not in work_all.columns:
+            return {
+                "available": False,
+                "column": measure,
+                "reason": (
+                    "The label-choice test compares groups at equal score. "
+                    + (model_score["reason"] or "No continuous score column was found.")
+                ),
+                "method": method,
+            }
+        if not usable:
+            return {
+                "available": False,
+                "column": measure,
+                "reason": "No usable protected attribute.",
+                "method": method,
+            }
+        hiw = inputs.get("second_outcome_higher_is_worse")
+        if hiw is None:
+            hiw = inputs.get("secondOutcomeHigherIsWorse")
+        refs = _reference_requests if isinstance(_reference_requests, dict) else {}
+        per: List[Dict[str, Any]] = []
+        for attr in usable:
+            w_a, _, _ = _axis_view(attr)
+            res = label_choice_test(
+                w_a,
+                score=str(score_col),
+                protected_attribute=str(attr),
+                construct_measure=measure,
+                higher_is_worse=None if hiw is None else bool(hiw),
+                reference_group=refs.get(attr),
+                label=str(label_col) if label_col else None,
+                min_group_size=int(min_group),
+                random_state=0,
+            )
+            per.append(
+                {
+                    "attribute": str(attr),
+                    "status": res["status"],
+                    "reason": res.get("reason"),
+                    "referenceGroup": res.get("reference_group"),
+                    "referenceBasis": res.get("reference_basis"),
+                    "nBins": (res.get("binning") or {}).get("n_bins"),
+                    "comparisons": [
+                        {
+                            "group": c["group"],
+                            "referenceGroup": c["reference_group"],
+                            "gap": (c.get("pooled_gap") or {}).get("value"),
+                            "gapCi": (c.get("pooled_gap") or {}).get("ci"),
+                            "pValue": c.get("pvalue"),
+                            "adjustedPValue": c.get("adjusted_pvalue"),
+                            "state": c.get("state"),
+                            "direction": c.get("direction"),
+                            "worseOff": c.get("worse_off"),
+                            "binsUsed": c.get("bins_used"),
+                            "plain": c.get("plain"),
+                        }
+                        for c in res.get("comparisons") or []
+                    ],
+                    "statement": res.get("statement"),
+                }
+            )
+        return {
+            "available": any(e["status"] == "measured" for e in per),
+            "column": measure,
+            "scoreColumn": str(score_col),
+            "higherIsWorse": None if hiw is None else bool(hiw),
+            "directionBasis": "declared" if hiw is not None else "not declared",
+            "perAttribute": per,
+            "method": method,
+            "plain": (
+                "The label screen above cannot tell a label that measures the construct "
+                "differently for one group from a real group difference. This test can, "
+                "at equal score: if people with the same score fare differently on a "
+                "second measure of the same construct, the label means something "
+                "different for one group."
+            ),
+            "limits": list(_LC_LIMITS),
+        }
+
+    # G-13: the label-choice test, only when the caller names a second measure
+    # of the construct (so a run without one is unchanged). It needs the score
+    # and that measure, not the ground-truth labels, so it is attached whether
+    # or not the label screen above could run.
+    _second_measure = inputs.get("second_outcome_measure") or inputs.get("secondOutcomeMeasure")
+    if _second_measure:
+        label_quality["labelChoice"] = _safe(
+            lambda: _label_choice_block(str(_second_measure)),
+            {"available": False, "reason": "The label-choice test could not be computed."},
+            degraded=degradations,
+            label="label_choice",
+        )
 
     def _lq_findings() -> None:
         if not label_quality.get("available"):
             return
         for block in label_quality.get("labelBaseRates") or []:
-            ratio = block.get("worstRatio")
-            if not isinstance(ratio, (int, float)) or ratio >= _LQ_SKEW_RATIO:
+            skew = _label_skew_finding(block, degradations)
+            if skew is None:
                 continue
-            # Two-proportion z-test worst vs reference (audit fix lq-1): a
-            # raw base-rate ratio at the n>=20 floor is dominated by
-            # sampling noise, so the finding may only reach "critical" when
-            # the difference is statistically significant. Otherwise it is
-            # surfaced at "warn". statisticalTest carries the real p so the
-            # verdict roll-up gate escalates only on a confirmed skew.
-            rows = {r_["group"]: r_ for r_ in (block.get("groups") or [])}
-            w = rows.get(block.get("worstGroup"))
-            rf = rows.get(block.get("referenceGroup"))
-            p_val = None
-            if w and rf:
-
-                def _two_prop() -> float:
-                    from scipy.stats import norm
-
-                    nw, nr = int(w["n"]), int(rf["n"])
-                    pw, pr = float(w["labelBaseRate"]), float(rf["labelBaseRate"])
-                    xw, xr = pw * nw, pr * nr
-                    pooled = (xw + xr) / (nw + nr)
-                    se = (pooled * (1 - pooled) * (1.0 / nw + 1.0 / nr)) ** 0.5
-                    if se == 0:
-                        return 1.0
-                    z = (pw - pr) / se
-                    return float(2.0 * norm.sf(abs(z)))
-
-                p_val = _safe(_two_prop, None, degraded=degradations, label="label_baserate_ztest")
-            sig = isinstance(p_val, float) and p_val < 0.05
             bias_types.append("label_baserate_skew")
-            bias_findings.append(
-                {
-                    "type": "label_baserate_skew",
-                    "plain": (
-                        "The RECORDED outcomes are themselves skewed: "
-                        f"'{block.get('worstGroup')}' carries the favorable "
-                        f"label at {ratio * 100:.0f}% of the "
-                        f"'{block.get('referenceGroup')}' rate on "
-                        f"'{block.get('attribute')}'"
-                        + (f" (two-proportion p {p_val:.3g})" if isinstance(p_val, float) else "")
-                        + ". The reading cannot "
-                        "distinguish historical bias in how outcomes were "
-                        "defined or recorded from real group differences; "
-                        "either way, any model trained on these labels "
-                        "inherits the skew."
-                    ),
-                    "severity": ("critical" if (ratio < _LQ_SKEW_CRITICAL and sig) else "warn"),
-                    "attribute": block.get("attribute"),
-                    "statisticalTest": (
-                        {"test": "two_proportion_z", "pValue": p_val} if p_val is not None else None
-                    ),
-                    "significant": bool(sig),
-                    "groupDistributions": {},
-                    "representationRatios": {},
-                    "underrepresentedGroups": [],
-                    "overrepresentedGroups": [],
-                }
-            )
+            bias_findings.append(skew)
         agr = label_quality.get("annotatorAgreement") or {}
         if agr.get("available"):
             for block in agr.get("byGroup") or []:
@@ -6696,8 +10569,33 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #     needs a live model; it is NOT faked here. When the inputs carry
     #     a model / endpoint config it is named as notCovered in scope.
     def _individual_fairness() -> Dict[str, Any]:
-        n_rows = int(min(len(work), len(y_pred)))
-        if n_rows < _IF_MIN_ROWS:
+        # G-30: the readings live in the library (evaluation/vfairness_metrics/
+        # individual.py), shared with BiasDetector; this block only words them.
+        from vfairness.evaluation.vfairness_metrics.individual import (
+            NO_SIMILARITY_FEATURES,
+            TOO_FEW_ROWS,
+            knn_consistency,
+            theil_decomposition,
+        )
+
+        # Similarity space: non-protected, non-decision features only.
+        # PII / oracle / model-output columns are excluded (they must
+        # not define who counts as 'similar'); unknown-role columns stay.
+        exclude: List[Any] = [pred_col]
+        if label_col:
+            exclude.append(label_col)
+        for key in ("pii_leakage", "oracle_columns", "model_output"):
+            exclude.extend(schema.get(key) or [])
+        knn = knn_consistency(
+            work,
+            y_pred,
+            list(usable),
+            exclude=exclude,
+            k=_IF_K,
+            min_rows=_IF_MIN_ROWS,
+            sample_cap=_IF_SAMPLE_CAP,
+        )
+        if not knn["available"] and knn["reason_code"] == TOO_FEW_ROWS:
             return {
                 "available": False,
                 "notApplicable": True,
@@ -6705,34 +10603,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     "Individual-fairness reading needs at least "
                     f"{_IF_MIN_ROWS} rows for a stable k-nearest-"
                     "neighbour agreement; this artifact has "
-                    f"{n_rows}."
+                    f"{knn['n_rows']}."
                 ),
             }
-        # Similarity space: non-protected, non-decision features only.
-        # PII / oracle / model-output columns are excluded (they must
-        # not define who counts as 'similar'); unknown-role columns stay.
-        never = {str(c).lower() for c in usable}
-        never.add(str(pred_col).lower())
-        if label_col:
-            never.add(str(label_col).lower())
-        for key in ("pii_leakage", "oracle_columns", "model_output"):
-            never.update(str(c).lower() for c in (schema.get(key) or []))
-        feat_spec: List[Tuple[str, str]] = []
-        for c in work.columns:
-            if str(c).lower() in never:
-                continue
-            s = work[c]
-            if (
-                pd.api.types.is_numeric_dtype(s)
-                and s.notna().mean() >= 0.5
-                and s.nunique(dropna=True) > 1
-            ):
-                feat_spec.append(("num", str(c)))
-            else:
-                nu = int(s.astype("string").nunique(dropna=True))
-                if 2 <= nu <= 20:  # genuine category, not text or an id
-                    feat_spec.append(("cat", str(c)))
-        if not feat_spec:
+        if not knn["available"] and knn["reason_code"] == NO_SIMILARITY_FEATURES:
             return {
                 "available": False,
                 "notApplicable": True,
@@ -6742,89 +10616,54 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     "read cannot run."
                 ),
             }
-        idx = np.arange(n_rows)
-        sampled = False
-        if n_rows > _IF_SAMPLE_CAP:
-            idx = np.sort(np.random.default_rng(0).choice(n_rows, _IF_SAMPLE_CAP, replace=False))
-            sampled = True
-        cols: List[np.ndarray] = []
-        for kind, c in feat_spec:
-            if kind == "num":
-                v = pd.to_numeric(work[c], errors="coerce").to_numpy(dtype=float)[:n_rows][idx]
-                finite = v[np.isfinite(v)]
-                fill = float(np.median(finite)) if finite.size else 0.0
-                v = np.where(np.isfinite(v), v, fill)
-                sd = float(v.std())
-                cols.append(((v - float(v.mean())) / sd) if sd > 0 else np.zeros_like(v))
-            else:
-                sv_ = work[c].astype("string").fillna("missing").to_numpy()[:n_rows][idx]
-                for lev in sorted({str(x) for x in sv_}):
-                    cols.append((sv_ == lev).astype(float))
-        X = np.column_stack(cols)
-        yp_ = np.asarray(y_pred[:n_rows], dtype=float)[idx]
-        m = int(len(idx))
-        k = min(_IF_K, m - 1)
-        sq = np.einsum("ij,ij->i", X, X)
-        d2 = sq[:, None] + sq[None, :] - 2.0 * (X @ X.T)
-        np.fill_diagonal(d2, np.inf)
-        nn = np.argpartition(d2, kth=k - 1, axis=1)[:, :k]
-        agree = (yp_[nn] == yp_[:, None]).mean(axis=1)
-        consistency = float(agree.mean())
-        per_group: Dict[str, Dict[str, float]] = {}
-        for attr in usable:
-            gv = work[attr].astype("string").fillna("missing").to_numpy()[:n_rows][idx]
-            row: Dict[str, float] = {}
-            for lab in pd.unique(gv):
-                mask = gv == lab
-                if int(mask.sum()) >= 5:
-                    row[str(lab)] = float(agree[mask].mean())
-            if row:
-                per_group[attr] = row
+        if not knn["available"]:
+            # Any other refusal (decisions that are not decisions) carries its
+            # own reason; reading knn["consistency"] off it would raise.
+            return {"available": False, "reason": knn["reason"]}
+        consistency = float(knn["consistency"])
+        k = int(knn["k"])
+        m = int(knn["n_evaluated"])
+        sampled = bool(knn["sampled"])
+        per_group: Dict[str, Dict[str, float]] = knn["per_group"]
         # (b) Theil-T decomposition on the FULL sample (descriptive).
-        # For a binary favorable outcome the total Theil-T collapses to
-        # ln(1/mu); between-group = sum_g (n_g/n)(mu_g/mu) ln(mu_g/mu).
-        y_all = np.asarray(y_pred[:n_rows], dtype=float)
-        mu = float(y_all.mean())
-        theil_rows: List[Dict[str, Any]] = []
-        if mu > 0.0:
-            t_total = float(np.log(1.0 / mu)) if mu < 1.0 else 0.0
-            for attr in usable:
-                gv = work[attr].astype("string").fillna("missing").to_numpy()[:n_rows]
-                t_between = 0.0
-                for lab in pd.unique(gv):
-                    mask = gv == lab
-                    n_g = int(mask.sum())
-                    if n_g == 0:
-                        continue
-                    mu_g = float(y_all[mask].mean())
-                    if mu_g > 0:
-                        t_between += (n_g / float(n_rows)) * (mu_g / mu) * float(np.log(mu_g / mu))
-                t_between = min(max(0.0, float(t_between)), t_total)
-                theil_rows.append(
-                    {
-                        "attribute": attr,
-                        "total": t_total,
-                        "betweenGroups": t_between,
-                        "withinGroups": t_total - t_between,
-                        "betweenShare": ((t_between / t_total) if t_total > 0 else 0.0),
-                    }
-                )
+        # work and y_pred are aligned row for row; both readings now refuse a
+        # misaligned pair instead of cutting it to the shorter length.
+        th = theil_decomposition(work, y_pred, list(usable))
+        theil_rows: List[Dict[str, Any]] = [
+            {
+                "attribute": r["attribute"],
+                "total": r["total"],
+                "betweenGroups": r["between_groups"],
+                "withinGroups": r["within_groups"],
+                "betweenShare": r["between_share"],
+            }
+            for r in th["per_attribute"]
+        ]
         if theil_rows:
             theil = dict(max(theil_rows, key=lambda r_: r_["betweenShare"]))
+            theil["available"] = True
             theil["perAttribute"] = theil_rows
         else:
+            # A REFUSED DECOMPOSITION IS NOT A DECOMPOSITION OF ZERO (follow-up,
+            # 2026-11-29). With every decision favourable the reading refuses
+            # (the total is 0 and a share of it is 0/0), and this block wrote
+            # total, between, within and share 0.0 beside the reason, so a run
+            # read "Within fairness budget" with the Theil decomposition listed
+            # as covered and its share at 0%. The numbers are null and the scope
+            # names it as not covered.
             theil = {
+                "available": False,
                 "attribute": None,
-                "total": 0.0,
-                "betweenGroups": 0.0,
-                "withinGroups": 0.0,
-                "betweenShare": 0.0,
+                "total": None,
+                "betweenGroups": None,
+                "withinGroups": None,
+                "betweenShare": None,
                 "perAttribute": [],
-                "note": (
-                    "No favorable outcomes in the sample, so "
-                    "there is no outcome distribution to "
-                    "decompose."
-                ),
+                # The reading's own reason: "no favourable outcome" is one of
+                # three, and all-favourable or a column that is not 0/1 are the
+                # others.
+                "note": th.get("reason")
+                or "no protected attribute could be decomposed on this sample",
             }
         plain = (
             f"On the non-protected features, {consistency * 100:.0f}% of "
@@ -6839,13 +10678,15 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 f"between '{theil['attribute']}' groups (documented "
                 f"ceiling {_IF_BETWEEN_SHARE_CEILING:.0%})."
             )
+        else:
+            plain += f" The Theil decomposition was not assessed: {theil['note']}."
         return {
             "available": True,
             "consistencyScore": consistency,
             "k": int(k),
             "nEvaluated": m,
             "sampledForKnn": bool(sampled),
-            "featuresUsed": [c for _kind, c in feat_spec],
+            "featuresUsed": list(knn["features_used"]),
             "perGroupConsistency": per_group,
             "theil": theil,
             "thresholds": {
@@ -6999,6 +10840,8 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     #     Only meaningful against real outcomes: without ground truth it
     #     reports available: False, never a fabricated error rate.
     def _cohort_analysis() -> Dict[str, Any]:
+        # Errors need a recorded outcome: the labelled rows only.
+        work, y_pred, y_true = work_lab, y_pred_lab, y_true_lab
         if not has_truth or y_true is None:
             return {
                 "available": False,
@@ -7042,36 +10885,59 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     "this artifact has fewer."
                 ),
             }
-        from itertools import combinations as _combos
+        # G-01: the depth-2 enumeration is the library's subgroup scan
+        # (exploration mode, every cohort with its counts), so Pulse and
+        # BiasDetector search subgroups with one implementation. The cohorts,
+        # their order and every number are those of the loop this replaced.
+        from vfairness.preprocessing.bias_detection.subgroups import scan_subgroups
 
         arrays = {
             c: work[c].iloc[:n_rows].astype("string").fillna("missing").to_numpy() for c in features
         }
+        frame = pd.DataFrame({c: arrays[c] for c in features})
+        frame[_COHORT_TRUTH] = np.asarray(y_true[:n_rows])
+        frame[_COHORT_PRED] = np.asarray(y_pred[:n_rows])
+        scan = scan_subgroups(
+            frame,
+            _COHORT_TRUTH,
+            prediction=_COHORT_PRED,
+            features=features,
+            rate="error",
+            max_depth=2,
+            min_support=_COHORT_MIN_N,
+            max_levels=_COHORT_MAX_LEVELS,
+            confirmation="none",
+        )
+        if scan.get("status") != "measured":
+            return {"available": False, "reason": str(scan.get("reason"))}
+        f_pos = {f: i for i, f in enumerate(features)}
+        lv_pos = {f: {str(v): i for i, v in enumerate(pd.unique(arrays[f]))} for f in features}
+
+        def _order(s_: Dict[str, Any]) -> Tuple[int, int, int, int]:
+            p1, p2 = s_["predicates"]
+            return (
+                f_pos[p1["column"]],
+                f_pos[p2["column"]],
+                lv_pos[p1["column"]][p1["value"]],
+                lv_pos[p2["column"]][p2["value"]],
+            )
+
+        cells = sorted((s_ for s_ in scan["subgroups"] if s_["depth"] == 2), key=_order)
+        seen_total = len(cells)
         found: List[Dict[str, Any]] = []
-        seen_total = 0
-        for f1, f2 in _combos(features, 2):
-            a1, a2 = arrays[f1], arrays[f2]
-            for l1 in pd.unique(a1):
-                m1 = a1 == l1
-                if int(m1.sum()) < _COHORT_MIN_N:
-                    continue
-                for l2 in pd.unique(a2):
-                    m_ = m1 & (a2 == l2)
-                    n_c = int(m_.sum())
-                    if n_c < _COHORT_MIN_N:
-                        continue
-                    seen_total += 1
-                    er = float(err[m_].mean())
-                    found.append(
-                        {
-                            "cohort": f"{f1}={l1} & {f2}={l2}",
-                            "features": [str(f1), str(f2)],
-                            "n": n_c,
-                            "errorRate": er,
-                            "baselineErrorRate": baseline,
-                            "lift": ((er / baseline) if baseline > 0 else None),
-                        }
-                    )
+        for s_ in cells:
+            p1, p2 = s_["predicates"]
+            er = s_["events"] / s_["n"]
+            found.append(
+                {
+                    "cohort": f"{p1['column']}={p1['value']} & {p2['column']}={p2['value']}",
+                    "features": [str(p1["column"]), str(p2["column"])],
+                    "n": int(s_["n"]),
+                    "errorRate": er,
+                    "baselineErrorRate": baseline,
+                    "lift": ((er / baseline) if baseline > 0 else None),
+                }
+            )
         found.sort(key=lambda d_: (d_["errorRate"], d_["n"]), reverse=True)
         found = found[:_COHORT_MAX_COHORTS]
         return {
@@ -7088,6 +10954,29 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 "retained), misclassification rate vs the baseline "
                 "error rate"
             ),
+            # G-02: the same cohorts searched on half the rows and confirmed
+            # on the other half (the table above is descriptive and keeps the
+            # finding gate below unchanged).
+            "confirmation": _safe(
+                lambda: _subgroup_view(
+                    scan_subgroups(
+                        frame,
+                        _COHORT_TRUTH,
+                        prediction=_COHORT_PRED,
+                        features=features,
+                        rate="error",
+                        max_depth=2,
+                        min_support=_COHORT_MIN_N,
+                        max_levels=_COHORT_MAX_LEVELS,
+                        confirmation="split",
+                        top_k=_SUBGROUP_TOP_K,
+                        alpha=_SUBGROUP_ALPHA,
+                        seed=_SUBGROUP_SEED,
+                    )
+                ),
+                {"available": False, "reason": "The split confirmation could not be computed."},
+                label="cohort_confirmation",
+            ),
         }
 
     cohorts = _safe(
@@ -7096,6 +10985,57 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         degraded=degradations,
         label="cohort_analysis",
     )
+
+    # 4g'. G-01/G-02: the selection-rate subgroup scan on the decisions. Runs
+    #      with or without ground truth (the error scan above needs labels):
+    #      subgroups that include a protected attribute, up to three
+    #      conditions over the features (numeric columns in quantile bands),
+    #      found on one half of the rows and confirmed on the other.
+    def _selection_scan() -> Dict[str, Any]:
+        from vfairness.preprocessing.bias_detection.subgroups import scan_subgroups
+
+        if not usable:
+            return {
+                "available": False,
+                "reason": "No usable protected attribute: the selection-rate scan reads "
+                "subgroups that include one.",
+            }
+        n_rows = int(min(len(work), len(y_pred)))
+        skip = {str(pred_col).lower()}
+        if label_col:
+            skip.add(str(label_col).lower())
+        skip.update(str(c).lower() for c in exclude_cols)
+        cols = [str(c) for c in work.columns if str(c).lower() not in skip]
+        frame = work.iloc[:n_rows][cols].reset_index(drop=True).copy()
+        frame[_COHORT_PRED] = np.asarray(y_pred[:n_rows])
+        protected_cols = [str(a) for a in usable if str(a) in frame.columns]
+        return _subgroup_view(
+            scan_subgroups(
+                frame,
+                prediction=_COHORT_PRED,
+                features=cols,
+                protected_attributes=protected_cols,
+                rate="selection",
+                max_depth=_SUBGROUP_MAX_DEPTH,
+                min_support=_COHORT_MIN_N,
+                confirmation="split",
+                top_k=_SUBGROUP_TOP_K,
+                alpha=_SUBGROUP_ALPHA,
+                seed=_SUBGROUP_SEED,
+            )
+        )
+
+    cohorts = {
+        **cohorts,
+        "selectionScan": _safe(
+            _selection_scan,
+            {
+                "available": False,
+                "reason": "The selection-rate subgroup scan could not be computed.",
+            },
+            label="selection_subgroup_scan",
+        ),
+    }
 
     def _cohort_findings() -> None:
         if not cohorts.get("available"):
@@ -7208,12 +11148,25 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             has_truth,
             harm_direction=pulse_options.get("harm_direction"),
             scores_exposed=bool(pulse_options.get("scores_exposed")),
-            base_rates_differ=_regulatory.base_rates_differ(work, usable, y_true),
+            base_rates_differ=_regulatory.base_rates_differ(work_lab, usable, y_true_lab),
         ),
         {},
         degraded=degradations,
         label="recommended_definition",
     )
+
+    # 7a. G-52: every finding's diagnosis class, remedy family and cause group,
+    #     from the library's one map (preprocessing/bias_detection/remedy.py),
+    #     the same the scan handler forwards to the platform. A measured label
+    #     base-rate skew is this run's label check.
+    finding_groups = _safe(
+        lambda: _remedy_annotation(bias_report, bias_findings, pred_col),
+        {"available": False, "reason": "The remedy annotation could not be computed."},
+        degraded=degradations,
+        label="finding_groups",
+    )
+    for _bf in bias_findings:
+        _bf.pop("_recordId", None)
 
     # 7. interventions / controls
     interventions = _safe(
@@ -7231,12 +11184,60 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     # (passing the raw declaration through would flip a second time).
     intersectional = _safe(
         lambda: _intersectional(
-            work, usable, y_pred, y_true, "positive_favorable", min_group=min_group
+            work,
+            usable,
+            y_pred,
+            None if labels_partial else y_true,
+            "positive_favorable",
+            min_group=min_group,
         ),
         {"skipped": True, "reason": "Intersectional analysis could not be computed on this data."},
         degraded=degradations,
         label="intersectional",
     )
+    # G-15: tipping points of each per-variable gap, as context. Not passed
+    # `degradations`, for the same reason as the pooled rates below.
+    _safe(
+        lambda: _attach_fragility(
+            per_variable,
+            {
+                a: (
+                    _axis_view(a)[0][a].astype("string").fillna("missing").to_numpy(),
+                    _axis_view(a)[1],
+                )
+                for a in usable
+            },
+        ),
+        None,
+    )
+    # G-04: pooled rates for the small groups and cells, as context beside the
+    # raw rates. Not passed `degradations`: a failure here must not move the
+    # verdict, it only leaves the context out.
+    _safe(
+        lambda: _attach_pooled_estimates(
+            per_variable, intersectional, work, usable, y_pred, min_group
+        ),
+        None,
+    )
+
+    if labels_partial and isinstance(intersectional, dict) and not intersectional.get("skipped"):
+        # The cells above read the decisions on every row. Their findings
+        # compare decisions with outcomes, so they come from a second read of
+        # the labelled rows only, which is kept whole in groundTruthLens.
+        _gt = _safe(
+            lambda: _intersectional(
+                work_lab,
+                usable,
+                y_pred_lab,
+                y_true_lab,
+                "positive_favorable",
+                min_group=min_group,
+            ),
+            {"skipped": True, "reason": "The ground-truth lens could not be computed."},
+        )
+        intersectional = _merge_intersectional_lenses(
+            intersectional, _gt, int(len(work_lab)), int(len(work) - len(work_lab))
+        )
 
     # 8. verdict: the WORST-SEVERITY assessable variable drives the headline
     #    (Kearns worst-CASE: subgroup fairness is the MAX violation over
@@ -7292,16 +11293,8 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         "tone": tone,
         "headline": headline,
         "summary": summary,
-        "ranked": [
-            {
-                "attribute": v["attribute"],
-                "worstGroup": v["worstGroup"],
-                "gap": v["gap"],
-                "tone": v["tone"],
-                "significant": v["significant"],
-            }
-            for v in ranked
-        ],
+        "ranked": _ranked_with_ties(ranked)[0],
+        "rankTies": _ranked_with_ties(ranked)[1],
     }
 
     _pv0 = next((v for v in per_variable if v.get("assessable")), None)
@@ -7323,12 +11316,11 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     def _mitigation():
         from vfairness.post_processing import mitigation_pareto
 
-        score_col = _pick(
-            df, ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence")
-        )
+        score_col = model_score["column"]
         prim = pareto_attr
         # The rows where the swept attribute is recorded (regression R-B1).
-        w_p, _, yt_p = _axis_view(prim)
+        # Accuracy needs recorded outcomes: the labelled rows only.
+        w_p, _, yt_p = _label_view(prim)
         if not score_col or score_col not in w_p.columns:
             raise ValueError("no continuous score")
         sp = pd.to_numeric(w_p[score_col], errors="coerce")
@@ -7371,6 +11363,8 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                     label_col,
                     has_truth,
                     _axis_view(pareto_attr)[1],
+                    score_col=model_score["column"],
+                    score_reason=model_score["reason"],
                 ),
                 {
                     "available": False,
@@ -7379,6 +11373,17 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 degraded=degradations,
                 label="pareto",
             )
+    if isinstance(pareto, dict):
+        pareto["multiplicity"] = _pulse_multiplicity(
+            df,
+            _axis_view(pareto_attr),
+            pareto_attr,
+            has_truth=has_truth,
+            polarity_flipped=polarity_flipped,
+            min_group=min_group,
+            score_col=model_score["column"],
+            score_reason=model_score["reason"],
+        )
 
     # 9. assurance-audit verdict -- the structured, audit-grade opinion
     #    (Unqualified/Qualified/Adverse/Disclaimer) + routed findings &
@@ -7402,6 +11407,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             has_truth=has_truth,
             artifact_hash=str(inputs.get("artifact_hash") or inputs.get("artifactHash") or "")
             or None,
+            **_assurance_scope_inputs(inputs),
         )
 
     _p(7, "Composing the assurance verdict and recommendations", 96)
@@ -7419,6 +11425,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         degraded=degradations,
         label="assurance",
     )
+    _opinion_no_better_than_verdict(assurance, per_variable)
 
     # A swallowed failure in any load-bearing stage means the analysis is
     # INCOMPLETE -- it must never present as a clean pass. Downgrade an
@@ -7462,7 +11469,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         # Continuous score for the LL144 above-median scoring rate; None
         # when no usable score column exists (the export then reports
         # null, never an invented rate).
-        sc = _pick(df, ("probability", "proba", "prob", "score", "y_score", "y_prob", "confidence"))
+        sc = model_score["column"]
         if not sc or sc not in work_all.columns:
             return None
         sp = pd.to_numeric(work_all[sc], errors="coerce")
@@ -7533,7 +11540,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
     )
 
     historical_context = _safe(
-        lambda: _regulatory.historical_context(domain),
+        lambda: _regulatory.historical_context(domain, jurisdiction),
         {"available": False, "reason": "The historical-context stage could not be computed."},
         degraded=degradations,
         label="historical_context",
@@ -7557,6 +11564,10 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         label="reference_groups",
     )
 
+    # The Theil half is covered only when it ran; a refused decomposition is
+    # named under not covered with its reason (follow-up, 2026-11-29).
+    _theil_block = individual_fairness.get("theil") or {}
+    _theil_assessed = bool(_theil_block.get("available"))
     scope = build_scope_block(
         "tabular",
         covered=[
@@ -7584,8 +11595,12 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             [
                 "Individual-fairness read: kNN decision consistency "
                 f"(k={_IF_K} nearest neighbours on the non-protected "
-                "features) and the Theil between-group inequality "
-                "decomposition"
+                "features)"
+                + (
+                    " and the Theil between-group inequality decomposition"
+                    if _theil_assessed
+                    else ""
+                )
             ]
             if individual_fairness.get("available")
             else []
@@ -7622,9 +11637,26 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
         ),
         not_covered=[
             "Causal identification: the causal view is a structural sketch, correlational only",
-            "Regression / multiclass / ranking outputs (binary decisions only in this release)",
+            "Multiclass and survival (time-to-event) outputs: Pulse reads binary, "
+            "continuous and rank outputs; a multiclass decision is reduced to two "
+            "outcomes (its declared favourable value, or the median of a numeric "
+            "code) with no per-class analysis, and survival outcomes are not "
+            "analysed yet",
             "Deployment, human-factors and systemic bias (NIST SP 1270): "
             "reachable only through the full assessment questionnaire",
+        ]
+        + (
+            [
+                "Theil between-group inequality decomposition: "
+                + str(_theil_block.get("note") or "it did not run on this sample"),
+            ]
+            if individual_fairness.get("available") and not _theil_assessed
+            else []
+        )
+        + [
+            # An attribute under the proxy screen's size floor (follow-ups 3).
+            f"Proxy screen for '{_pna.get('protectedAttribute')}': {_pna.get('reason')}"
+            for _pna in (proxies.get("attributesNotAssessed") or [])
         ]
         + (
             []
@@ -7671,6 +11703,7 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
             {
                 "sourceKind": "tabular",
                 "degradations": degradations,
+                "adverseImpactScreen": adverse_impact_block,
                 "dataQuality": data_quality,
                 "dataPreparation": data_preparation,
                 "schema": schema,
@@ -7689,12 +11722,16 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 # marginal disparities that are largely confounded by another
                 # trait; rows with significant=True have robust adjusted gaps.
                 "adjustedDisparity": adjusted_disparity,
+                "legitimateDecomposition": legitimate_decomposition,
                 "metrics": metrics,
                 "bias": bias_findings,
                 "temporalDrift": temporal_drift,
                 "specification": specification,
                 "disparityMatrix": disparity_matrix,
                 "proxies": proxies,
+                # G-52: findings with one cause grouped, and the remedy family
+                # of each (bias[].diagnosisClass / remedyFamily / groupId).
+                "findingGroups": finding_groups,
                 "statistical": statistical,
                 # G-12: per-group score calibration (ECE) with between-group
                 # gaps; significant gaps also appear in `bias` as
@@ -7704,6 +11741,8 @@ def run_pulse(df: pd.DataFrame, inputs: Dict[str, Any], progress=None) -> Dict[s
                 # group; breaches appear in `bias` as label_baserate_skew /
                 # annotator_disagreement findings.
                 "labelQuality": label_quality,
+                "selection": selection_block,
+                **({"missingLabels": missing_labels} if missing_labels else {}),
                 # G-25: kNN decision consistency + Theil between/within-group
                 # inequality decomposition (plus the counterfactual flip block
                 # when the supplied model took a protected input); breaches

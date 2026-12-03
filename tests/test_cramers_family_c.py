@@ -61,20 +61,6 @@ from vfairness.preprocessing.bias_detection.statistical import (
 # ---------------------------------------------------------------------------
 
 
-def _chi2_2x2_yates(a: int, b: int, c: int, d: int) -> float:
-    """Yates-corrected Pearson chi-square of [[a, b], [c, d]].
-
-    scipy applies the continuity correction by default on a 2x2 table, and
-    both statistical.py call sites take scipy's default, so this is the
-    statistic their V is built on. Written out here so the expected number is
-    derived, never lifted from a run of the code under test.
-    """
-    n = a + b + c + d
-    num = n * (abs(a * d - b * c) - n / 2.0) ** 2
-    den = (a + b) * (c + d) * (a + c) * (b + d)
-    return num / den
-
-
 def _chi2_uncorrected(table: np.ndarray) -> float:
     """Plain Pearson chi-square, sum((o - e)^2 / e) with e from the margins."""
     table = np.asarray(table, dtype=float)
@@ -88,10 +74,24 @@ def _v(chi2: float, n: int, shape) -> float:
     return math.sqrt(chi2 / (n * (min(shape) - 1)))
 
 
+def _v_bias_corrected(chi2: float, n: int, shape) -> float:
+    """Bergsma (2013) bias-corrected V, written out from its definition.
+
+    statistical.py reports this form since G-03/G-05 (2026-11-21), built on the
+    UNCORRECTED chi-square (no Yates), the same form the proxy screen uses.
+    """
+    r, k = shape
+    phi2 = max(0.0, chi2 / n - (r - 1) * (k - 1) / (n - 1))
+    r_c = r - (r - 1) ** 2 / (n - 1)
+    k_c = k - (k - 1) ** 2 / (n - 1)
+    return math.sqrt(phi2 / (min(r_c, k_c) - 1))
+
+
 # The 2x2 outcome table used by every statistical.py control:
 #   group A: 90 approved / 10 denied, group B: 30 approved / 70 denied.
 _A_POS, _A_NEG, _B_POS, _B_NEG = 90, 10, 30, 70
-_EXPECTED_V_2X2 = _v(_chi2_2x2_yates(_A_POS, _A_NEG, _B_POS, _B_NEG), 200, (2, 2))
+_CHI2_2X2 = _chi2_uncorrected(np.array([[_A_POS, _A_NEG], [_B_POS, _B_NEG]]))
+_EXPECTED_V_2X2 = _v_bias_corrected(_CHI2_2X2, 200, (2, 2))
 
 
 def _decisive_frame() -> pd.DataFrame:
@@ -159,7 +159,7 @@ class TestComputeEffectSizesRefusesAnUndefinedTable:
 
         entry = out["effect_sizes"]["cramers_v"]
         assert entry["value"] == pytest.approx(_EXPECTED_V_2X2, abs=1e-12)
-        assert entry["value"] == pytest.approx(0.6021662284341979, abs=1e-12)
+        assert entry["value"] == pytest.approx(0.6097896640182041, abs=1e-12)
         assert entry["interpretation"] == "large"
         # The odds ratio below it still computes: the refusal did not become an
         # early return that swallows everything after it.
@@ -198,7 +198,7 @@ class TestSharedCramersHelper:
         assert _warned(rec, needle, "NOT measured", "could-not-check")
 
     def test_control_helper_measures_a_defined_table_exactly(self):
-        chi2 = _chi2_2x2_yates(_A_POS, _A_NEG, _B_POS, _B_NEG)
+        chi2 = _CHI2_2X2
         with warnings.catch_warnings(record=True) as rec:
             warnings.simplefilter("always")
             v = _cramers_v_from_chi2(chi2, 200, (2, 2), "pin")

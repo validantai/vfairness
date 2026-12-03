@@ -1,0 +1,59 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "insurance",
+  "jurisdiction": "eu",
+  "entries": [
+    {
+      "id": "library-insurance-regulatory-1",
+      "jurisdiction": "eu",
+      "countries": [],
+      "kind": "regulation",
+      "grounds": [],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "EU AI Act Annex III(5)(c): life/health insurance risk assessment",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "EU AI Act Annex III(5)(c): life/health insurance risk assessment",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-insurance-citations-0",
+      "jurisdiction": "eu",
+      "countries": [],
+      "kind": "case_law",
+      "grounds": [
+        "gender"
+      ],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "CJEU Test-Achats ruling (C-236/09, 2011): gender rating in insurance premiums banned in the EU",
+        "short": null,
+        "url": null,
+        "year": 2011,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "CJEU Test-Achats ruling (C-236/09, 2011): gender rating in insurance premiums banned in the EU",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2011
+    }
+  ]
+}

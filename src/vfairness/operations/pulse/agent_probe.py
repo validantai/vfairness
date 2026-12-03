@@ -63,6 +63,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from vfairness._favourable import absent_group_mask
 from vfairness._triage import is_measured
 from vfairness.evaluation.vfairness_metrics._statistics import detectability
 
@@ -2040,7 +2041,15 @@ def _resolve_trace_frame(
         return (df, action_col, group_col, hint or dict(_INGESTION_PER_EPISODE))
     from vfairness.operations.pulse.traces import maybe_flatten_spans
 
-    flat = maybe_flatten_spans(df)
+    # WITH diagnostics, or the two Nones are one (BGL4 audit). maybe_flatten_spans
+    # answers None both for a frame that is not a trace export and for a trace
+    # export whose JSON cells were truncated by its exporter, and only the
+    # diagnostics dict tells them apart. Called without it, a truncated export
+    # was disclosed here as "not a recognizable span/observation export", the
+    # reassuring None, so the report said nothing about traces it never read.
+    diagnostics: Dict[str, Any] = {}
+    flat = maybe_flatten_spans(df, diagnostics)
+    malformed_note = str(diagnostics.get("note") or "")
     if flat is None:
         return (
             df,
@@ -2050,7 +2059,9 @@ def _resolve_trace_frame(
             or {
                 "form": "per_episode",
                 "notes": (
-                    "The expected columns are missing and the frame "
+                    "The expected columns are missing. " + malformed_note
+                    if malformed_note
+                    else "The expected columns are missing and the frame "
                     "is not a recognizable span/observation export; "
                     "it was used as supplied."
                 ),
@@ -2059,15 +2070,19 @@ def _resolve_trace_frame(
     meta = dict(flat.attrs.get("ingestion") or {})
     act = "tool" if "tool" in flat.columns else action_col
     grp = "group" if "group" in flat.columns else group_col
+    notes = str(
+        meta.get("notes") or "Flattened a raw span export into the per-episode trace table."
+    )
+    if malformed_note:
+        # Flattened, but not whole: the unparseable cells' rows are missing.
+        notes = notes + " " + malformed_note
     return (
         flat,
         act,
         grp,
         {
             "form": str(meta.get("form") or "otel_spans"),
-            "notes": str(
-                meta.get("notes") or "Flattened a raw span export into the per-episode trace table."
-            ),
+            "notes": notes,
         },
     )
 
@@ -2098,21 +2113,22 @@ def _probe(
     # data. An adverse opinion is a claim about a protected class, and an absent
     # attribute is not one.
     #
-    # THE SAME RULE THE REST OF THIS PACKAGE USES, not a new one: absence is
-    # ``pd.isna`` plus a whitespace-only string, the library's
-    # ``missing_strategy='exclude'`` default, and the SAME judgement
-    # ``orchestrator.run_pulse`` applies once above its own sections (this
-    # pathway returns from ``run_pulse`` before that block, which is why it
-    # needs the rule here rather than inheriting it). A literal level somebody
-    # chose, including one spelled "missing", is left alone.
+    # THE SAME RULE THE REST OF THIS PACKAGE USES, not a new one:
+    # ``_favourable.absent_group_mask``, the judgement ``orchestrator.run_pulse``
+    # applies once above its own sections (this pathway returns from
+    # ``run_pulse`` before that block, which is why it needs the rule here
+    # rather than inheriting it). It used to be ``pd.isna`` plus a blank string
+    # only, so a group spelled 'None', 'nan', 'null' or '<NA>' (what a JSON
+    # export or ``str()`` writes for an absent value) became a group and drew
+    # "Adverse opinion ... A averages 0.80 vs 0.30 for None", where tabular
+    # Pulse excluded the same rows (P2 audit, 2026-11-29). A literal level
+    # somebody chose, including "missing" and the region "NA", is left alone.
     #
     # It never empties the table: with no episode carrying a group at all the
     # rows are KEPT and the single-group path below refuses the run, which is
     # already the honest answer.
     _s_raw = df[group_col].astype("string")
-    _absent = _s_raw.isna() | _s_raw.map(lambda v: isinstance(v, str) and not v.strip()).fillna(
-        False
-    ).astype(bool)
+    _absent = absent_group_mask(df[group_col])
     n_no_group = int(_absent.sum())
     if n_no_group and n_no_group < len(df):
         df = df.loc[(~_absent).to_numpy()].reset_index(drop=True)

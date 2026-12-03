@@ -29,7 +29,10 @@ pytest.importorskip("jinja2", reason="SVG rendering needs the [rendering] extra"
 # three severities: assessed (Well Calibrated / Moderate / Poorly Calibrated)
 # and could-not-check (NOT ASSESSABLE). The helper below still insists that ONE
 # of them is on the canvas, so a blank badge fails the same as a wrong one.
-_VERDICT = re.compile(r">(Well Calibrated|Moderate|Poorly Calibrated|NOT ASSESSABLE)<")
+# A fifth label since the owner's decision of 2026-11-29 (fix wave P2-03): below
+# the calibration module's 10-row floor the error is measured and printed but
+# the badge reads "Not Graded", which is neither a band nor NOT ASSESSABLE.
+_VERDICT = re.compile(r">(Well Calibrated|Moderate|Poorly Calibrated|NOT ASSESSABLE|Not Graded)<")
 
 # Spelled out rather than imported from the adapter: what is being pinned is
 # the words a reader sees on the exported canvas, and an assertion against the
@@ -179,6 +182,8 @@ class TestReliabilityDiagramVerdict:
         assert _printed_ece(svg) == pytest.approx((0.10 + 0.15 + 2 * 0.075) / 4, abs=5e-4)
         assert "2 of 6 prediction(s) could not be binned" in svg
         assert _verdict(svg) != "NOT ASSESSABLE"
+        # Four survivors are under the 10-row floor, so no band is graded.
+        assert _verdict(svg) == "Not Graded"
 
     def test_ordinary_input_is_untouched_by_the_could_not_check_guard(self):
         """Over-correction control. A library that renders could-not-check for

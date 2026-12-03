@@ -174,7 +174,10 @@ def test_a_significance_test_that_refused_to_run_is_not_a_null_result():
     assert identical.p_value == 1.0
     assert identical.is_significant is False, identical
     assert identical.disparity == 0.0
-    assert not caught
+    # The one warning left is the R-04 interval refusal (2026-11-30): identical
+    # outcomes resample to d = 0.0 every time, so no interval is estimated.
+    assert all(math.isnan(b) for b in identical.confidence_interval)
+    assert not [w for w in caught if "no interval was estimated" not in str(w.message)]
 
 
 class TestOneUnrecordedOutcomeDoesNotEraseAHiringDisparity:
@@ -244,13 +247,29 @@ class TestOneUnrecordedOutcomeDoesNotEraseAHiringDisparity:
     def test_a_genuinely_equal_pair_still_reports_not_significant(self):
         """The other control: `None` must not become the answer to everything.
         Two groups treated identically really are not significantly different,
-        and that is a measurement."""
-        result, _ = self._run([1.0] * 40)
+        and that is a measurement.
+
+        G2-14 (1 Dec 2026): measured on a design whose test could have fired.
+        Every outcome 1 in both arms (the earlier data here) leaves Fisher's
+        exact one possible table, floor 1.0, so it is could-not-check now; a
+        20 of 40 callback rate in both arms is the equal pair that is tested."""
+        import warnings as _w
+
+        from vfairness.agents.correspondence import CorrespondenceTester
+
+        with _w.catch_warnings(record=True):
+            _w.simplefilter("always")
+            result = CorrespondenceTester().analyze_outcomes(
+                [1.0] * 20 + [0.0] * 20, [1.0] * 20 + [0.0] * 20
+            )
+            constant, _ = self._run([1.0] * 40)
         assert result.is_significant is False, (
             "a measured absence of disparity was reported as could-not-check"
         )
+        assert result.detectable is True
         assert result.p_value == pytest.approx(1.0)
         assert result.n_unmeasurable == 0
+        assert constant.detectable is False and constant.is_significant is None
 
     def test_a_test_that_yields_no_p_value_is_not_reported_as_not_significant(self, monkeypatch):
         """The third state, pinned by forcing it.

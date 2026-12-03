@@ -75,6 +75,8 @@ if [ -z "$CHECK" ]; then
     "$PY" scripts/stamp_status_badges.py >/dev/null 2>&1
     "$PY" scripts/stamp_proof_status.py   >/dev/null 2>&1
     "$PY" scripts/render_readiness.py     >/dev/null 2>&1
+    "$PY" scripts/changelog_unreleased.py >/dev/null 2>&1
+    "$PY" scripts/stamp_page_fallbacks.py >/dev/null 2>&1
     "$PY" scripts/build_search_index.py   >/dev/null 2>&1
     echo "pass 2 of 2"
     "$PY" scripts/capability_status.py   >/dev/null 2>&1
@@ -84,6 +86,8 @@ if [ -z "$CHECK" ]; then
     "$PY" scripts/stamp_status_badges.py >/dev/null 2>&1
     "$PY" scripts/stamp_proof_status.py   >/dev/null 2>&1
     "$PY" scripts/render_readiness.py     >/dev/null 2>&1
+    "$PY" scripts/changelog_unreleased.py >/dev/null 2>&1
+    "$PY" scripts/stamp_page_fallbacks.py >/dev/null 2>&1
     "$PY" scripts/build_search_index.py   >/dev/null 2>&1
     echo "verifying it converged"
 fi
@@ -96,6 +100,14 @@ run "manifest and library stats" "$PY" scripts/library_kpis.py --check
 run "beta and hardening markdown" "$PY" scripts/beta_go_live_docs.py --check
 run "status badges and grid"     "$PY" scripts/stamp_status_badges.py --check
 run "readiness summary"          "$PY" scripts/render_readiness.py --check
+# THE CHANGELOG PAGE'S UNRELEASED SECTION. Typed by hand at the 0.2.0 cut, it said
+# "Nothing yet on main" for five weeks while CHANGELOG.md gained 105 entries under
+# its Unreleased heading. It is read from that file now.
+run "changelog Unreleased section" "$PY" scripts/changelog_unreleased.py --check
+# THE FALLBACK FIGURES. The pages fill their tiles from library-stats.json in the
+# browser and keep a literal for everyone else, the site search included. The
+# literals were typed once and still showed the September surface on 2026-11-30.
+run "page fallback figures"      "$PY" scripts/stamp_page_fallbacks.py --check
 # THE DOCSTRING STAMPS ARE DOCUMENTATION TOO. Each public unit carries its proof
 # status in its own docstring, dated to the newest evidence. A new grading wave
 # moves that date, and on 2026-09-29 it left 212 stamps across 92 files reading
@@ -136,10 +148,13 @@ docs/capability-status.json
 docs/gate-checks.json
 docs/readiness-history.json
 docs/site/api-reference/index.html
+docs/site/concepts/changelog.html
+docs/site/concepts/references.html
 docs/site/css/styles.css
 docs/site/data/capability-status.json
 docs/site/data/library-stats.json
 docs/site/data/search-index.json
+docs/site/getting-started/index.html
 docs/site/quality-and-hardening/index.html
 docs/site/status/index.html
 src/vfairness/_capability_status.json

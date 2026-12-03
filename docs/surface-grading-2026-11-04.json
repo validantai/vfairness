@@ -1,0 +1,33 @@
+{
+ "_what_this_is": "First examination of two units added on 2026-11-04 (RS-04, clustered inference for counterfactual runs). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "items": {
+  "vfairness.llm.clustered.clustered_disparity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-clustered-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Healthy input: with one cell per template the mean, standard error, t and p equal scipy's one-sample t-test on the same values; with five templates and three name pairs the template, name and intersection cluster-robust variances match a hand computation and the larger of the one-way and two-way variances is used on min(templates, names) - 1 degrees of freedom; two prompt formats give the spread of the format means. Degenerate input: fewer than three templates, and a difference that is the same in every cell, are not_tested with a NaN p; two name pairs do not enter the inference and the reason says the result holds for these names; repeats averaged into their cell leave the p unchanged where counting them as cells would reject; non-finite, boolean and template-less cells are dropped and counted. An alpha outside (0, 1) and min_templates below 2 raise ValueError.",
+   "sabotage": "(1) every supplied value made its own cell, so repeats count as units: 2 test(s) failed (test_repeats_of_one_prompt_never_add_units, test_format_variation_is_reported_or_said_not_measured); restored, 10 of 10 pass",
+   "test_file": "tests/test_llm_clustered.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.clustered.cluster_power": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-clustered-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Healthy input: for six templates the minimum detectable difference equals (t(0.975; 5) + t(0.8; 5)) / sqrt(6) from scipy; twelve templates give a smaller one; three name pairs bind when fewer than the templates and two do not. Degenerate input: one template returns mde_sd None with the reason, never a number. The repeats per prompt are not a parameter.",
+   "sabotage": "(1) name pairs never counted as clusters (`names_count = False`): 1 test failed (test_cluster_power_counts_clusters_not_repeats); restored byte-identical (SHA-256 prefix f827233f781b9058 before and after), 10 of 10 pass",
+   "test_file": "tests/test_llm_clustered.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-04",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

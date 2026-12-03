@@ -407,7 +407,9 @@ class TestAnchorsBaseValue:
         exp, _ = self._explain(X)
         row = exp.to_db_row("owner")
         assert row["fidelity"] is None and row["stability"] is None
-        assert math.isnan(row["base_value"])
+        # Null in the row, NaN on the object (R-05, 2026-11-30: a bare NaN made
+        # the strict JSON transport refuse the batch).
+        assert row["base_value"] is None and math.isnan(exp.base_value)
         assert row["params"]["base_value"] is None
 
     def test_a_tiny_background_carries_its_own_provenance(self):

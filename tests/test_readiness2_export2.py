@@ -62,7 +62,15 @@ EXPORT_SCRIPT = REPO_ROOT / "scripts" / "export-vfairness-to-public.sh"
 SWEEP = LIB_ROOT / "scripts" / "pulse_universality_sweep.py"
 HARNESS_MODULE = "pulse_bias_recall_harness"
 HARNESS = LIB_ROOT / "scripts" / f"{HARNESS_MODULE}.py"
-RECRUITMENT_FIXTURE = Path(__file__).parent / "fixtures" / "recruitment_fairness_dataset.csv"
+RECRUITMENT_FIXTURE = (
+    LIB_ROOT
+    / "docs"
+    / "site"
+    / "test-objects"
+    / "data"
+    / "predictive"
+    / "recruitment_fairness_dataset.csv"
+)
 
 # Same reasoning as the private export-boundary module and
 # tests/test_readiness_export.py: the export script lives only in the private

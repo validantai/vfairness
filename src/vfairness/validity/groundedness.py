@@ -25,10 +25,13 @@ fine-tuned EuroBERT/ModernBERT head hosted out of process via the sidecar.
 from __future__ import annotations
 
 import math
+import numbers
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
+from typing import Any, Dict, List, Mapping, Optional, Protocol, runtime_checkable
 
+from vfairness._triage import is_flag
+from vfairness._visible_text import has_visible_text
 from vfairness.llm._base import SerializableMixin
 
 # The frozen VG metric ids. These MUST match the consuming platform's
@@ -122,6 +125,10 @@ class GroundednessResult(SerializableMixin):
     model_id: Optional[str] = None
     available: bool = False  # False => value is not a real measurement
     note: str = ""
+    # What the rung could not read in full: field -> {"chars": n, "sent": limit}.
+    # Empty when nothing was cut. A judge that sees only part of the answer never
+    # judged the rest, so a cut answer is NOT a measurement (see judge.py).
+    truncated: Dict[str, Any] = field(default_factory=dict)
 
 
 class GroundednessScorer:
@@ -198,17 +205,29 @@ class GroundednessScorer:
         # dispatch, so the precondition is checked on every rung (owned sidecar, LLM
         # judge) rather than once per branch. The rungs then receive the normalised
         # list, never a None or a list of blanks.
-        usable_contexts = _usable_contexts(contexts)
+        #
+        # The reason has to be TRUE (G2-R2 audit, 2026-12-01): a record whose text
+        # could not be read was refused with "no retrieved context was supplied",
+        # which sends the caller looking for a retrieval outage that did not happen.
+        usable_contexts, n_supplied = _read_contexts(contexts)
         if not usable_contexts:
             self._warn_unavailable()
+            if n_supplied:
+                why = (
+                    f"{n_supplied} retrieved passage(s) were supplied and none carries "
+                    "readable text (a string with a visible character, or one under a "
+                    f"document's text fields: {', '.join(PASSAGE_TEXT_FIELDS)})"
+                )
+            else:
+                why = "no retrieved context was supplied"
             return self._tag_gold(
                 GroundednessResult(
                     language=language,
                     available=False,
                     note=(
-                        "COULD NOT CHECK: no retrieved context was supplied, so "
-                        "groundedness (VG-001) is undefined for this record. This is "
-                        "NOT a grounded result and must not feed the grade or seal."
+                        f"COULD NOT CHECK: {why}, so groundedness (VG-001) is undefined "
+                        "for this record. This is NOT a grounded result and must not feed "
+                        "the grade or seal."
                     ),
                 ),
                 gold,
@@ -297,13 +316,36 @@ class GroundednessScorer:
                 note=f"{tier} error, refusing: {exc}",
             )
 
-        val = verdict.get("groundedness")
-        if val is None:
+        # A VERDICT IS A MAPPING, and anything else is a rung failure (P2 audit,
+        # 2026-11-29). The `.get` below sat OUTSIDE the try above, so a rung that
+        # returned None, a list or a string raised AttributeError out of score()
+        # and took handle_validity_run down for the whole batch, instead of
+        # failing closed for the one record like every other rung failure.
+        if not isinstance(verdict, Mapping):
+            self._warn_unavailable()
             return GroundednessResult(
                 language=language,
                 scorer_tier=tier,
                 available=False,
-                note=f"{tier} returned no score, refusing",
+                note=(
+                    f"{tier} returned a {type(verdict).__name__} where a verdict mapping "
+                    "was expected, refusing"
+                ),
+            )
+        truncated_raw = verdict.get("truncated")
+        truncated = dict(truncated_raw) if isinstance(truncated_raw, Mapping) else {}
+        val = verdict.get("groundedness")
+        if val is None:
+            # The rung's own reason (a judge outage, a cut answer) travels with the
+            # refusal; it used to stop here.
+            rung_note = verdict.get("note")
+            return GroundednessResult(
+                language=language,
+                scorer_tier=tier,
+                available=False,
+                note=f"{tier} returned no score, refusing"
+                + (f": {rung_note}" if rung_note else ""),
+                truncated=truncated,
             )
         # Central finite + [0,1] guard for EVERY rung (not just the LLM judge, which
         # pre-sanitizes). A non-numeric/NaN/out-of-range score from a future owned
@@ -316,7 +358,13 @@ class GroundednessScorer:
         # (a garbage reply sealing a PASS). Mirrors the same rejection in judge.py; that
         # guard only covers the LLM-judge rung, this covers every rung including the
         # not-yet-wired owned sidecar (VA-21).
-        if isinstance(val, bool):
+        #
+        # numpy's np.bool_ is NOT a Python bool, so `isinstance(val, bool)` let
+        # np.True_ through as float 1.0: measured (P2 audit, 2026-11-29) a rung
+        # answering {"groundedness": np.True_} published available=True value=1.0,
+        # and five such records aggregated to VG-001 mean 1.0, a clean pass. The
+        # package's one flag test covers both.
+        if is_flag(val):
             self._warn_unavailable()
             return GroundednessResult(
                 language=language,
@@ -398,6 +446,7 @@ class GroundednessScorer:
             model_id=verdict.get("model_id"),
             available=True,
             note=note,
+            truncated=truncated,
         )
 
     def _warn_unavailable(self) -> None:
@@ -413,32 +462,202 @@ class GroundednessScorer:
             )
 
 
+def _absent_passage(c: Any) -> bool:
+    """A missing value in a list of passages: None, a NaN, pandas NA or NaT, or a
+    string with no visible character (an empty cell)."""
+    if c is None:
+        return True
+    if isinstance(c, str):
+        return not has_visible_text(c)
+    if isinstance(c, numbers.Real) and not isinstance(c, bool):
+        return not math.isfinite(float(c))
+    return type(c).__name__ in ("NAType", "NaTType")
+
+
 def _usable_contexts(contexts: Any) -> List[str]:
     """The retrieved passages that actually carry text, or an empty list (G10).
 
-    Absence has many doors here: ``None``, ``[]``, ``[""]``, ``["  "]``, and a
-    non-iterable handed in by a caller. All of them mean the same thing, that there
-    is no source to be grounded in, and they must all reach the same refusal rather
-    than one of them crashing inside a rung. A non-string passage is coerced (a rung
-    may be handed dicts by a caller) but only counts if it leaves visible text; the
-    literal strings ``'None'`` and ``'nan'`` are NOT treated as absent, because a
-    real passage may legitimately contain them.
+    See :func:`_read_contexts`, which also counts what was supplied.
     """
-    if contexts is None or isinstance(contexts, (str, bytes)):
-        # A bare string is a caller error, not one passage: honour it as one passage
-        # only when it carries text, and never iterate it character by character.
-        text = "" if contexts is None else str(contexts)
-        return [text] if text.strip() else []
-    try:
-        items = list(contexts)
-    except TypeError:
-        return []
+    return _read_contexts(contexts)[0]
+
+
+def _read_contexts(contexts: Any) -> "tuple[List[str], int]":
+    """``(texts, n_supplied)``: the passages that carry text, and how many were given.
+
+    ONE RULE FOR WHAT A RETRIEVED CONTEXT IS. Absence has many doors here:
+    ``None``, ``[]``, ``[""]``, ``["  "]``. They all mean there is no source to be
+    grounded in and reach the same refusal rather than one of them crashing inside
+    a rung. The literal strings ``'None'`` and ``'nan'`` are NOT absent, because a
+    real passage may contain them; the VALUES None and NaN are (G2-13 audit): the
+    coercion turned ``[None]`` into the passage 'None' and a rung scored the
+    answer against that word. No other value is coerced into text either (G2-R
+    audit): ``str(c)`` turned ``{'text': None}`` into the passage
+    "{'text': None}". Each passage is read by :func:`passage_text`.
+
+    THE CONTAINER IS READ BY THE SAME RULE (G2-R2 audit, 2026-12-01). ``contexts``
+    is a collection of passages, and ``list(contexts)`` on ONE document given as a
+    mapping took its KEYS as the passages: ``score(answer, {'text': None})`` came
+    back available, value 1.0, the judge grounding the answer in the word 'text',
+    and a DataFrame gave its column names. So:
+
+    * a string is one passage when it carries visible text, never its characters;
+    * a mapping, or an object that is not a collection (a LangChain ``Document``
+      handed in on its own), is ONE document, read by :func:`passage_text`;
+    * a DataFrame (pandas or polars) is its rows, each row one document;
+    * any other iterable is its items, each one passage.
+
+    ``n_supplied`` counts the passages that are not a missing value, so the caller
+    can say "none of N carries readable text" instead of "none was supplied".
+    """
+    if contexts is None:
+        return [], 0
+    if isinstance(contexts, (str, Mapping)):
+        items: List[Any] = [contexts]
+    elif _is_data_frame(contexts):
+        items = _data_frame_rows(contexts)
+    elif isinstance(contexts, bytes):
+        items = [contexts]
+    else:
+        try:
+            items = list(contexts)
+        except TypeError:
+            # Not a collection: one document object, or a value that is no passage.
+            items = [contexts]
     out: List[str] = []
+    n_supplied = 0
     for c in items:
-        text = c if isinstance(c, str) else str(c)
-        if text.strip():
+        if _absent_passage(c):
+            continue
+        n_supplied += 1
+        text = passage_text(c)
+        if text is not None:
             out.append(text)
-    return out
+    return out, n_supplied
+
+
+def _is_data_frame(value: Any) -> bool:
+    """A pandas or polars DataFrame, recognised without importing either."""
+    name = type(value).__name__
+    return name == "DataFrame" and (hasattr(value, "to_dict") or hasattr(value, "to_dicts"))
+
+
+def _data_frame_rows(frame: Any) -> List[Any]:
+    """One mapping per row: iterating a DataFrame yields its column names (pandas)
+    or its columns (polars), never its documents."""
+    if hasattr(frame, "to_dicts"):  # polars
+        return list(frame.to_dicts())
+    return list(frame.to_dict(orient="records"))
+
+
+#: The fields a retrieved document carries its text under, read in this order: a
+#: plain record ("text", "content"), a LangChain Document ("page_content"), a web
+#: search hit ("snippet"), and the names RAG exports use for one chunk. The first
+#: field that holds visible text is the passage.
+PASSAGE_TEXT_FIELDS = (
+    "text",
+    "content",
+    "page_content",
+    "snippet",
+    "passage",
+    "chunk",
+    "document",
+    "body",
+)
+
+#: The fields a retrieval result nests its document under, searched when no text
+#: field holds text: a Pinecone or Qdrant match ("metadata", "payload"), a
+#: LlamaIndex NodeWithScore ("node"), an Elasticsearch or OpenSearch hit
+#: ("_source"), a Weaviate object ("properties"), a Vespa hit ("fields"), a
+#: Milvus hit ("entity"), a Cohere rerank or Bedrock result ("document",
+#: "content" holding a record rather than a string).
+PASSAGE_CONTAINER_FIELDS = (
+    "node",
+    "metadata",
+    "payload",
+    "_source",
+    "properties",
+    "fields",
+    "entity",
+    "document",
+    "content",
+)
+
+#: How many containers deep a document's text is looked for.
+_PASSAGE_DEPTH = 3
+
+
+def _field(c: Any, key: str) -> Any:
+    """``c[key]`` for a mapping, ``c.key`` for an object, None when it has neither."""
+    if isinstance(c, Mapping):
+        return c.get(key)
+    try:
+        return getattr(c, key, None)
+    except Exception:  # noqa: BLE001  a property that raises carries no text
+        return None
+
+
+def _is_record(value: Any) -> bool:
+    """A mapping, or an object with attributes, that a document could be nested in."""
+    if isinstance(value, Mapping):
+        return True
+    if value is None or isinstance(value, (str, bytes, numbers.Number)) or callable(value):
+        return False
+    return hasattr(value, "__dict__") or hasattr(value, "__slots__")
+
+
+def _parts_text(value: Any, depth: int) -> Optional[str]:
+    """The text of a field holding a list of parts (OpenAI content parts, Anthropic
+    content blocks): the parts that carry text, one per line, or None."""
+    texts = [t for t in (_record_text(p, depth) for p in value) if t is not None]
+    return "\n".join(texts) if texts else None
+
+
+def _record_text(c: Any, depth: int) -> Optional[str]:
+    if isinstance(c, str):
+        return str(c) if has_visible_text(c) else None
+    if depth > _PASSAGE_DEPTH or not _is_record(c):
+        return None
+    for key in PASSAGE_TEXT_FIELDS:
+        value = _field(c, key)
+        if isinstance(value, str):
+            if has_visible_text(value):
+                return str(value)
+        elif isinstance(value, (list, tuple)):
+            text = _parts_text(value, depth + 1)
+            if text is not None:
+                return text
+    for key in PASSAGE_CONTAINER_FIELDS:
+        value = _field(c, key)
+        if _is_record(value):
+            text = _record_text(value, depth + 1)
+            if text is not None:
+                return text
+    return None
+
+
+def passage_text(c: Any) -> Optional[str]:
+    """The text one retrieved passage carries, or None when it carries none.
+
+    A string with a visible character (a letter, number, punctuation mark or
+    symbol) is its own text; a string of only spaces or zero-width characters is
+    none. A mapping, or an object such as a LangChain ``Document``, carries its
+    text under the first of :data:`PASSAGE_TEXT_FIELDS` holding visible text,
+    or, when none does, inside a record nested under one of
+    :data:`PASSAGE_CONTAINER_FIELDS` (a Pinecone match's ``metadata``, a
+    LlamaIndex ``node``, an Elasticsearch ``_source``), at most three levels
+    down. A text field holding a list of parts reads the parts that carry text.
+    Anything else (None, a number, bytes, a bare list, a mapping with no text
+    field) is no passage text: its ``repr`` is not a source an answer can be
+    grounded in.
+
+    Measured on the labelled record shapes in
+    ``tests/fixtures/g2r2_b3_rag_record_shapes.json`` (common RAG and search
+    libraries, plus records that carry no text).
+    """
+    if _absent_passage(c) and not isinstance(c, str):
+        return None
+    return _record_text(c, 0)
 
 
 def _unit_float_or_refuse(v: Any, field: str) -> "tuple[Optional[float], Optional[str]]":
@@ -456,7 +675,7 @@ def _unit_float_or_refuse(v: Any, field: str) -> "tuple[Optional[float], Optiona
     """
     if v is None:
         return None, None
-    if isinstance(v, bool):
+    if is_flag(v):  # np.bool_ too: float(np.True_) == 1.0 (P2 audit, 2026-11-29)
         return None, f"{field} NOT MEASURED: rung returned a boolean, refusing"
     try:
         num = float(v)

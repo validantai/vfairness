@@ -305,10 +305,19 @@ def test_historical_context_unknown_domain(unknown_domain):
 
 
 def test_historical_context_lending(credit_eu):
+    # G-45: the run's jurisdiction selects the precedent. The catalog's lending
+    # entries are all US evidence and US law, so an EU credit run no longer cites
+    # them; it says the catalog covers lending only elsewhere.
     hc = credit_eu["historicalContext"]
-    assert hc["available"] is True
+    assert hc["available"] is False
     assert hc["domain"] == "lending"
-    assert any("Bartlett" in c for c in hc["citations"])
+    assert hc["jurisdictionsCovered"] == ["us"]
+    assert "none that apply to the declared jurisdiction" in hc["reason"]
+    from vfairness.operations.pulse.regulatory import historical_context
+
+    us = historical_context("credit scoring", "US")
+    assert us["available"] is True and us["jurisdiction"] == "us"
+    assert any("Bartlett" in c for c in us["citations"])
 
 
 # ── G-19: harm-direction routing ────────────────────────────────────────────

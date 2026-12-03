@@ -29,11 +29,13 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    coerce_to_matrix,
 )
 
 from .base import (
@@ -45,6 +47,8 @@ from .base import (
     FalsePositiveRateParityConstraint,
     OptimizationResult,
     _defined,
+    _labels_as_zero_one,
+    _null_if_unmeasured,
     create_constraint,
 )
 
@@ -405,6 +409,119 @@ def _refuse_a_vote_the_weight_scale_decides(
         )
 
 
+def _refuse_rows_the_weight_scale_decides(
+    sums: np.ndarray,
+    weights: Any,
+    *,
+    caller: str,
+) -> None:
+    """Refuse a vote whose answer on THESE rows moved with the weight scale.
+
+    P2 audit (2026-11-29). :func:`_refuse_a_vote_the_weight_scale_decides` fires
+    only when ONE member reaches the threshold alone while holding less than half
+    the weight. A coalition does the same thing below that bar. Measured on six
+    rows with constant members::
+
+        members (1, 1, 0, 0, 0), weights [0.2]*5 -> [0]  silent (2 of 5, correct)
+        members (1, 1, 0, 0, 0), weights [0.3]*5 -> [1]  one warning only
+        members (1, 1, 0),       weights [1/3]*3 -> [1]  silent (2 of 3, correct)
+        members (1, 1, 0),       weights [0.2]*3 -> [0]  one warning only
+
+    Identical members, and the verdict for every row inverted by the scale of the
+    weights alone, with ReductionResult.predict doing the same through the shared
+    path. The decision is ``sum >= 0.5``; the weighted MAJORITY the vote stands
+    for is ``sum >= 0.5 * total``. Wherever the two disagree on a row, the scale
+    and not the members decided it, and the returned bare int array has no field
+    that could say so, so the refusal is the third state.
+
+    Keyed on the rows rather than on the weights, which is what keeps the
+    over-correction control the sibling guard documents: three members at 0.34
+    total 1.02, no row can fall between 0.5 and 0.51, so that vote keeps its
+    correct answer with the scale disclosed by the sibling's warning. A total
+    within 1e-6 of 1 is the normalised vote, and nothing is checked.
+    """
+    total = _contributing_weight_total(weights)
+    if abs(total - 1.0) <= 1e-6:
+        return
+    raw = sums >= _VOTE_THRESHOLD
+    majority = sums >= _VOTE_THRESHOLD * total
+    n_flipped = int(np.count_nonzero(raw != majority))
+    if n_flipped:
+        raise ValueError(
+            f"{caller}: the contributing ensemble weights total {total:g}, not 1, and on "
+            f"{n_flipped} of {sums.size} row(s) the decision `sum(weight * member_label) "
+            f">= {_VOTE_THRESHOLD:g}` disagrees with the weighted majority of the same "
+            f"members (`>= {_VOTE_THRESHOLD:g} * {total:g}`). Those rows were decided by "
+            f"the SCALE of the weights, not by the members, and the bare int array that "
+            f"comes back cannot say so. Normalize the weights so they sum to 1."
+        )
+
+
+def _member_positive_scores(clf: Any, X: Any, *, caller: str) -> np.ndarray:
+    """One member's P(class 1) column, or its 0/1 labels when it has no predict_proba.
+
+    P2 audit (2026-11-29). ``predict_proba(X)[:, 1]`` is P(class 1) only when the
+    member's classes are exactly [0, 1]. A member fitted on {0, 1, 2} returns
+    three columns and the second is P(class 1) alone, so the probability of the
+    third class went missing in silence (measured [0.362, 0.425, 0.200] where
+    P(not 0) is [0.502, 0.657, 0.245]); a member fitted on {1, 2} returns P(2)
+    in that column. ``predict`` already REFUSES both members through
+    :func:`_refuse_a_vote_the_label_domain_decides`, so predict_proba answered for
+    a model its own sibling would not score. The column is now picked by the
+    member's declared ``classes_`` and the label domain is the same [0, 1].
+
+    A value outside [0, 1] is not a probability, and a weighted mix can hide it
+    (1.5 and -0.5 average to 0.5), so it is refused rather than summed.
+    """
+    if hasattr(clf, "predict_proba"):
+        proba = np.asarray(clf.predict_proba(X), dtype=float)
+        declared = getattr(clf, "classes_", None)
+        classes = _as_numeric_labels(declared)
+        if proba.ndim == 1:
+            column = proba
+        elif declared is not None:
+            if classes is None or not bool(np.isin(classes, (0.0, 1.0)).all()):
+                raise ValueError(
+                    f"{caller}: an ensemble member declares the class(es) "
+                    f"{list(np.asarray(declared).tolist())} in classes_, outside the [0, 1] "
+                    f"label domain this ensemble is defined on, so no column of its "
+                    f"predict_proba is P(class 1) of a binary outcome (predict refuses the "
+                    f"same member). Encode the labels as 0/1 before fitting the members."
+                )
+            if proba.shape[1] != classes.size:
+                raise ValueError(
+                    f"{caller}: an ensemble member returned {proba.shape[1]} probability "
+                    f"column(s) for {classes.size} declared class(es), so the column of "
+                    f"class 1 cannot be identified."
+                )
+            positive = np.flatnonzero(classes == 1.0)
+            # A member that never saw class 1 gives it probability 0 by its own
+            # declaration; one that saw only class 1 gives it 1 in its only column.
+            column = proba[:, positive[0]] if positive.size else np.zeros(proba.shape[0])
+        elif proba.shape[1] == 2:
+            column = proba[:, 1]
+        else:
+            raise ValueError(
+                f"{caller}: an ensemble member returned {proba.shape[1]} probability "
+                f"column(s) and declares no classes_, so which column is P(class 1) of a "
+                f"binary outcome cannot be told. Use members fitted on 0/1 labels."
+            )
+    else:
+        column = np.asarray(clf.predict(X))
+        _refuse_a_vote_the_label_domain_decides([(clf, 1.0, column)], caller=caller)
+        column = column.astype(float)
+    finite = column[np.isfinite(column)]
+    off_scale = finite[(finite < 0.0) | (finite > 1.0)]
+    if off_scale.size:
+        raise ValueError(
+            f"{caller}: an ensemble member returned {off_scale.size} score(s) outside "
+            f"[0, 1] (for example {sorted(set(off_scale[:1000].tolist()))[:3]}), which are "
+            f"not probabilities. Summed with the other members they can land back inside "
+            f"[0, 1] and read as a score nobody produced."
+        )
+    return column
+
+
 def _as_numeric_labels(labels: Any) -> Optional[np.ndarray]:
     """``labels`` as a flat float array, or None when they are not numbers.
 
@@ -541,7 +658,9 @@ def _warn_about_vote_fractions(
     * Weights that are not a convex combination put the result on a
       ``[0, total]`` scale instead of ``[0, 1]``: with weights totalling 0.4 two
       members that both report probability 1.0 come back as 0.4, and with a
-      total above 1 the "probability" can exceed 1.
+      total above 1 the "probability" can exceed 1. That case was disclosed here
+      and is now refused by :func:`_refuse_weights_that_are_not_a_mixture`
+      (G2 audit, 2026-12-01), so this function only covers the members.
     """
     weights_arr = np.asarray(weights, dtype=float).ravel()
     n_hard = 0
@@ -572,16 +691,30 @@ def _warn_about_vote_fractions(
             UserWarning,
             stacklevel=3,
         )
-    total = _contributing_weight_total(weights_arr)
+
+
+def _refuse_weights_that_are_not_a_mixture(weights: Any, *, caller: str) -> None:
+    """Refuse ``predict_proba`` weights whose sum would leave the probability scale.
+
+    G2 audit, 2026-12-01. Weights that do not total 1 put the weighted sum on a
+    ``[0, total]`` scale, and this used to be a warning only while the values
+    went back through a method named ``predict_proba``: measured, two members
+    that both report 1.0 came back as 5.0 under weights [2.5, 2.5] and as 0.6
+    under [0.3, 0.3], one warning each, which a bare float array cannot carry to
+    whoever reads it next. The member reader below already refuses a member score
+    outside [0, 1] as "not a probability", and ``predict`` refuses rows the weight
+    scale decides, so the sum is held to the same rule. The fitted paths hand
+    over weights that total 1 and never reach this; a hand-built ensemble does.
+    Not normalised silently: the caller's weights are the model, and rescaling
+    them would publish probabilities of a different ensemble.
+    """
+    total = _contributing_weight_total(weights)
     if abs(total - 1.0) > 1e-6:
-        warnings.warn(
-            f"{caller}: the contributing ensemble weights total {total:g}, not 1. The "
-            f"returned values are a weighted sum on a [0, {total:g}] scale, not "
-            "probabilities: a member reporting 1.0 comes back scaled by the total, so "
-            "these must not be read as a score or fed to a calibration curve. Normalize "
-            "the weights so they sum to 1.",
-            UserWarning,
-            stacklevel=3,
+        raise ValueError(
+            f"{caller}: the contributing ensemble weights total {total:g}, not 1, so the "
+            f"weighted sum lies on a [0, {total:g}] scale and is not a probability: a "
+            f"member reporting 1.0 would come back as {total:g}. Normalize the weights so "
+            f"they sum to 1 (a mixture), or use predict() for labels."
         )
 
 
@@ -835,6 +968,26 @@ class LagrangianState:
     iteration: int
 
 
+def _reported_fairness_metrics(metrics: Dict[str, Any]) -> Dict[str, Any]:
+    """``fairness_metrics`` as a report may write it: no false for an unmeasured verdict.
+
+    G2 audit, 2026-12-01. Both reductions store ``constraint_satisfied`` False
+    for a constraint nobody could evaluate (fail-closed, beside
+    ``insufficient_data`` True), and ``to_dict`` wrote the dict through, so a
+    one-group fit serialised ``"constraint_satisfied": false``: in JSON, a
+    measured breach. It is null there now, as the post-processing
+    ``ConstraintViolation.to_dict`` writes it. Only a present, truthy flag
+    counts (an absent one is a hand-built result that recorded nothing); every
+    other key leaves unchanged, and the object keeps its False for callers that
+    steer on it.
+    """
+    out = dict(metrics)
+    flag = out.get("insufficient_data")
+    if "constraint_satisfied" in out and flag is not None and bool(flag):
+        out["constraint_satisfied"] = None
+    return out
+
+
 @dataclass
 class ReductionResult:
     """
@@ -874,10 +1027,12 @@ class ReductionResult:
                 the zeros array would come back as a confident rejection of every
                 row, or if a member's labels lie outside the [0, 1] domain the
                 vote is defined on, so the ones array would come back as a
-                confident acceptance of every row. See
-                :func:`_refuse_a_silent_ensemble`,
-                :func:`_refuse_a_vote_that_cannot_reach_the_threshold` and
-                :func:`_refuse_a_vote_the_label_domain_decides`.
+                confident acceptance of every row, or if weights that do not
+                total 1 decide a row the members' weighted majority would not.
+                See :func:`_refuse_a_silent_ensemble`,
+                :func:`_refuse_a_vote_that_cannot_reach_the_threshold`,
+                :func:`_refuse_a_vote_the_label_domain_decides` and
+                :func:`_refuse_rows_the_weight_scale_decides`.
         """
         _refuse_a_silent_ensemble(self.classifiers, self.weights, caller="ReductionResult.predict")
         _refuse_a_vote_that_cannot_reach_the_threshold(
@@ -903,6 +1058,12 @@ class ReductionResult:
         for _clf, weight, pred in contributions:
             predictions += weight * pred
 
+        # A coalition of members can carry a row on the weight scale alone,
+        # below the one-member bar the guard above checks. See
+        # _refuse_rows_the_weight_scale_decides.
+        _refuse_rows_the_weight_scale_decides(
+            predictions, self.weights, caller="ReductionResult.predict"
+        )
         labels = (predictions >= 0.5).astype(int)
         # THE COLLAPSE HAD TO BE DISCLOSED ON THE LABEL PATH TOO (F9 wave 4,
         # 2026-09-30). ExponentiatedGradient.predict_proba discloses a collapsed
@@ -977,11 +1138,16 @@ class ReductionResult:
 
         Raises:
             ValueError: if no member of the ensemble would contribute, so the
-                zeros array would come back as a probability of exactly 0.0.
+                zeros array would come back as a probability of exactly 0.0, or
+                if a member's classes are not 0/1 or its scores leave [0, 1]
+                (see :func:`_member_positive_scores`).
         """
         _refuse_a_silent_ensemble(
             self.classifiers, self.weights, caller="ReductionResult.predict_proba"
         )
+        # A sum of weights other than 1 is not a probability: refused, not
+        # warned about (G2 audit, 2026-12-01).
+        _refuse_weights_that_are_not_a_mixture(self.weights, caller="ReductionResult.predict_proba")
         _warn_about_vote_fractions(
             self.classifiers, self.weights, caller="ReductionResult.predict_proba"
         )
@@ -989,14 +1155,12 @@ class ReductionResult:
         probas = np.zeros(n_samples)
 
         for clf, weight in zip(self.classifiers, self.weights):
-            if weight > 1e-8 and hasattr(clf, "predict_proba"):
-                pred_proba = clf.predict_proba(X)
-                if pred_proba.ndim > 1:
-                    pred_proba = pred_proba[:, 1]
-                probas += weight * pred_proba
-            elif weight > 1e-8:
-                # Fall back to predictions
-                probas += weight * clf.predict(X)
+            if weight > 1e-8:
+                # P(class 1) by the member's declared classes, or its 0/1 labels
+                # when it has no predict_proba: see _member_positive_scores.
+                probas += weight * _member_positive_scores(
+                    clf, X, caller="ReductionResult.predict_proba"
+                )
 
         # The disclosure that reads the VALUES rather than the member's class.
         # Measured before it: this method returned unique [0.] for a
@@ -1006,15 +1170,19 @@ class ReductionResult:
         _warn_about_a_score_column_of_hard_values(probas, caller="ReductionResult.predict_proba")
         return probas
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary (without classifiers)."""
         return {
             "n_classifiers": len(self.classifiers),
             "weights": self.weights.tolist(),
             "optimization_result": self.optimization_result.to_dict(),
-            "final_violation": self.final_violation,
-            "accuracy": self.accuracy,
-            "fairness_metrics": self.fairness_metrics,
+            # null, never a bare NaN, for a number nobody measured: a
+            # single-group fit carries final_violation NaN. See
+            # OptimizationResult.to_dict.
+            "final_violation": _null_if_unmeasured(self.final_violation),
+            "accuracy": _null_if_unmeasured(self.accuracy),
+            "fairness_metrics": _reported_fairness_metrics(self.fairness_metrics),
         }
 
 
@@ -1086,12 +1254,12 @@ class ExponentiatedGradient:
     References:
         - Agarwal et al. (2018): A Reductions Approach to Fair Classification
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -1162,7 +1330,7 @@ class ExponentiatedGradient:
             predicts one class for every row, so a zero violation is trivially
             satisfied rather than achieved). Each of the three also warns.
         """
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y = coerce_to_array(y, "y")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
         check_consistent_length(X, y, sensitive_attr)
@@ -1572,9 +1740,12 @@ class EnsembleClassifier:
                 contributing weights cannot reach the 0.5 decision threshold, or if
                 a member's labels lie outside the [0, 1] domain the vote is
                 defined on (labels in {1, 2} made every row a 1 whatever the
-                features said). See :func:`_refuse_a_silent_ensemble`,
-                :func:`_refuse_a_vote_that_cannot_reach_the_threshold` and
-                :func:`_refuse_a_vote_the_label_domain_decides`.
+                features said), or if weights that do not total 1 decide a row
+                the members' weighted majority would not. See
+                :func:`_refuse_a_silent_ensemble`,
+                :func:`_refuse_a_vote_that_cannot_reach_the_threshold`,
+                :func:`_refuse_a_vote_the_label_domain_decides` and
+                :func:`_refuse_rows_the_weight_scale_decides`.
         """
         _refuse_a_silent_ensemble(
             self.classifiers, self.weights, caller="EnsembleClassifier.predict"
@@ -1600,6 +1771,12 @@ class EnsembleClassifier:
 
         for _clf, weight, pred in contributions:
             predictions += weight * pred
+
+        # The same row-wise scale refusal as ReductionResult.predict, one helper
+        # for both entry points.
+        _refuse_rows_the_weight_scale_decides(
+            predictions, self.weights, caller="EnsembleClassifier.predict"
+        )
 
         # DELIBERATELY NO constant-label disclosure here, and the reasoning is
         # worth keeping because it was tested and rejected (F9 wave 4,
@@ -1630,10 +1807,17 @@ class EnsembleClassifier:
         :func:`_warn_about_a_score_column_of_hard_values`.
 
         Raises:
-            ValueError: if no member of the ensemble would contribute.
+            ValueError: if no member of the ensemble would contribute, or if a
+                member's classes are not 0/1 or its scores leave [0, 1] (see
+                :func:`_member_positive_scores`).
         """
         _refuse_a_silent_ensemble(
             self.classifiers, self.weights, caller="EnsembleClassifier.predict_proba"
+        )
+        # A sum of weights other than 1 is not a probability: refused, not
+        # warned about (G2 audit, 2026-12-01).
+        _refuse_weights_that_are_not_a_mixture(
+            self.weights, caller="EnsembleClassifier.predict_proba"
         )
         _warn_about_vote_fractions(
             self.classifiers, self.weights, caller="EnsembleClassifier.predict_proba"
@@ -1643,13 +1827,10 @@ class EnsembleClassifier:
 
         for clf, weight in zip(self.classifiers, self.weights):
             if weight > 1e-8:
-                if hasattr(clf, "predict_proba"):
-                    pred_proba = clf.predict_proba(X)
-                    if pred_proba.ndim > 1:
-                        pred_proba = pred_proba[:, 1]
-                    probas += weight * pred_proba
-                else:
-                    probas += weight * clf.predict(X)
+                # The same column reader as ReductionResult.predict_proba.
+                probas += weight * _member_positive_scores(
+                    clf, X, caller="EnsembleClassifier.predict_proba"
+                )
 
         # Same value-keyed disclosure as ReductionResult.predict_proba, on the
         # surface a caller who built the ensemble by hand arrives at. Measured
@@ -1697,13 +1878,15 @@ class GridSearch:
     References:
         - Agarwal et al. (2018): A Reductions Approach
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
     pin covers every scenario.
 
     Ledger row: constraint_grid_search. See docs/BETA_GO_LIVE_PLAN.md for the batch
@@ -1751,7 +1934,7 @@ class GridSearch:
         Returns:
             ReductionResult with best classifier
         """
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y = coerce_to_array(y, "y")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
@@ -2074,6 +2257,17 @@ class ThresholdOptimizer:
             else create_constraint(constraint)
         )
         self.grid_size = grid_size
+        # AN UNKNOWN OBJECTIVE WAS SCORED AS BALANCED ACCURACY (P2 audit,
+        # 2026-11-29). _objective_metric tests `== "accuracy"` and sends every
+        # other string down the balanced-accuracy arm, so objective="banana"
+        # (or a typo of "accuracy") fitted thresholds for a criterion the caller
+        # never named, in silence. Refused here, where the name is first seen.
+        if objective not in ("accuracy", "balanced_accuracy"):
+            raise ValueError(
+                f"ThresholdOptimizer: unknown objective {objective!r}. Supported: "
+                f"'accuracy', 'balanced_accuracy'. Any other value used to be scored as "
+                f"balanced accuracy without a word, which picks different thresholds."
+            )
         self.objective = objective
 
         self._fitted = False
@@ -2119,7 +2313,24 @@ class ThresholdOptimizer:
             Fitted ThresholdOptimizer
         """
         y_prob = coerce_to_array(y_prob, "y_prob")
-        y_true = coerce_to_array(y_true, "y_true")
+        # THE LABELS ARE READ BY THE OBJECTIVE WHATEVER THE CONSTRAINT (G2 audit,
+        # 2026-12-01). The P2 fix refused a {1, 2} coding inside the label-reading
+        # constraints only, and demographic parity reads no labels, so on that path
+        # y_true reached `y_pred == y_true` unread: measured on 400 rows, labels
+        # coded {1, 2} moved the chosen thresholds from {a 0.475, b 0.5} to
+        # {a 0.079, b 0.119}, and every fifth label NaN counted those rows as
+        # misses, both with constraint_satisfied_ True and no warning. The
+        # post-processing optimizer reads its labels the same way, at the door.
+        y_true = _labels_as_zero_one(coerce_to_array(y_true, "y_true"), "ThresholdOptimizer")
+        n_unlabelled = int(np.count_nonzero(~np.isfinite(y_true)))
+        if n_unlabelled:
+            raise ValueError(
+                f"ThresholdOptimizer: y_true has {n_unlabelled} of {len(y_true)} row(s) "
+                f"with no label. The objective scores every candidate threshold against "
+                f"the labels, and an unlabelled row compares unequal to every decision, so "
+                f"it would be counted as a miss nobody observed and move the thresholds. "
+                f"Drop the unlabelled rows before fitting."
+            )
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         gm = GroupManager(sensitive_attr)

@@ -2,19 +2,19 @@
 
 ## Closing the Gaps: From Comprehensive to Complete
 
-This roadmap identifies every gap in vfairness coverage based on the Turing AI Fairness course mapping and outlines the optimal approach to close each one. The goal is to create the most compelling, holistic AI fairness library available.
+This roadmap identifies every gap in vfairness coverage against a map of the fairness topics an assessment has to cover, and outlines the optimal approach to close each one. The goal is to create the most compelling, holistic AI fairness library available.
 
 ---
 
 ## Current Architecture (Capability Inventory)
 
-The library has grown well beyond the handful of areas this roadmap originally tracked. The authoritative inventory (source-file, class, function and registered-capability counts) is regenerated into `vfairness-manifest.json` on every build; read it there rather than from this page. It is organized into fifteen top-level subpackages under `src/vfairness/` (`validity/` and `net/` are the newest; `validity/` is intentionally not yet counted in the registered-capability total, see below):
+The library has grown well beyond the handful of areas this roadmap originally tracked. The authoritative inventory (source-file, class, function and registered-capability counts) is regenerated into `vfairness-manifest.json` on every build; read it there rather than from this page. It is organized into seventeen top-level subpackages under `src/vfairness/` (`reference_data/` and `audio/` are the newest; `validity/` is intentionally not yet counted in the registered-capability total, see below):
 
 1. `evaluation/vfairness_metrics/` (SHIPPED): the core fairness metrics suite. Classification (demographic parity, equalized odds, equal opportunity, calibration, disparate-impact ratio, AUROC parity), regression (error parity), ranking (exposure / relevance / NDCG parity), intersectional, robustness / sensitivity, attribution, a counterfactual metric, automatic bias discovery, statistics (confidence and Bayesian intervals, Benjamini-Hochberg multiple-comparison correction), explanation diagnostics, and structured reports. A unified `FairnessAnalyzer` is the entry point.
-2. `preprocessing/` (SHIPPED): `bias_detection` (BiasDetector, GeographicRiskAssessment for HOLC redlining, proxy detection via Cramer's V, historical-pattern / representation / statistical-disparity results) and `feature_engineering` (CorrelationReducer, FeatureSuppressor, ResidualTransformer, IntersectionalTransformer, ReweightingTransformer, DisparateImpactRemover (Feldman et al.), LabelMassager, Resampler with SMOTE, FairRepresentationTransformer).
+2. `preprocessing/` (SHIPPED): `bias_detection` (BiasDetector, a geographic screen with pooled and shrunk area rates (the package ships no HOLC grade data), proxy screening on one type-aware association with a permutation test, historical-pattern / representation / statistical-disparity results) and `feature_engineering` (CorrelationReducer, FeatureSuppressor, ResidualTransformer, IntersectionalTransformer, ReweightingTransformer, DisparateImpactRemover (Feldman et al.), LabelMassager, Resampler with SMOTE, FairRepresentationTransformer).
 3. `in_processing/` (SHIPPED): training-time interventions. Loss functions (DemographicParityLoss, EqualizedOddsLoss, EqualOpportunityLoss, AdversarialDebiasingLoss), constraints (ExponentiatedGradient, GridSearch, ThresholdOptimizer), regularizers (StatisticalParityRegularizer, HilbertSchmidtRegularizer, GroupFairnessRegularizer, ConditionalIndependenceRegularizer), and sklearn-compatible wrappers (FairClassifier, FairRegressor, with make_fair_classifier / make_fair_regressor factories).
 4. `post_processing/` (SHIPPED): GroupCalibrator (Platt / Isotonic / Beta / Temperature, with ECE / MCE / Brier), threshold optimization (Single and Group-Specific optimizers, Pareto boundary), and output reweighting.
-5. `llm/` (SHIPPED): CounterfactualTester, OutputAnalyzer, NonDeterminismAnalyzer, LLMApiProxy, BenchmarkRunner (BBQ / BOLD / HolisticBias, curated subsets), DecodingTrustRunner, IntersectionalAnalyzer, CoTFaithfulnessAnalyzer, EmbeddingBiasDetector (WEAT / SEAT), TextFairnessAnalyzer.
+5. `llm/` (SHIPPED): CounterfactualTester, OutputAnalyzer, NonDeterminismAnalyzer, LLMApiProxy, BenchmarkRunner (BBQ / BOLD / HolisticBias, curated subsets), DecodingTrustRunner, IntersectionalAnalyzer, CoTFaithfulnessAnalyzer, EmbeddingBiasDetector (WEAT / SEAT), TextFairnessAnalyzer, and `discover_text_slices` (G-42, 25 Nov 2026): slices of an embedding space where errors are worse, reported only when confirmed on held-out rows (Domino design on scikit-learn).
 6. `agents/` (SHIPPED): CorrespondenceTester, ToolBiasAuditor, RAGBiasAnalyzer, PipelineTracker, TemporalTracker, ActionBiasAnalyzer.
 7. `multi_agent/` (SHIPPED): CompositionalityAnalyzer, GroupthinkDetector, EmergentBiasDetector, DelegationRoutingAuditor, AdversarialCollusionDetector, NegotiationFairnessTracker, MultiAgentRunHarness.
 8. `xai/` (SHIPPED, a major new subsystem absent from the earlier roadmap): explainer adapters (TreeSHAP, LinearSHAP, KernelSHAP, LIME, DiCE counterfactuals, Integrated Gradients, Anchors) behind a `route_explainer()` router; diagnostics (faithfulness, stability, adversarial probing); `lundberg_fairness_decomposition()` (per-feature attribution of group-fairness metrics, which asserts a 1e-6 additive identity before persisting); a Supabase storage writer; and a long-lived pgmq worker loop.
@@ -25,6 +25,8 @@ The library has grown well beyond the handful of areas this roadmap originally t
 13. `validity/` (LIVE, fail-closed): the second assurance axis. Where fairness asks whether a system treats groups equitably, validity asks whether a generative or retrieval-augmented answer is grounded in its sources. `GroundednessScorer` runs a degrading ladder (owned detector -> self-hosted LLM judge -> REFUSE) that never fabricates a score, `aggregate_validity()` summarises the frozen VG-* metric family, and `operations/validity/task_handlers.py` dispatches the `vfairness_validity_run` task type. The interim judge rung (`LlmGroundednessJudge`, Mistral Small 3.2, Apertus the planned successor) is DEPLOYED and scores real groundedness end to end; the owned detector (VA-21) is planned. It is deliberately NOT registered in `CAPABILITY_REGISTRY` or the synced manifest (so the registered-capability total in the manifest excludes it) until it is VALIDATED against a per-language gold set (it currently feeds the grade only PROVISIONALLY, via the interim judge). See Gap 7.
 14. `mcp/` (SHIPPED): an MCP server exposing the fairness surface as tools. The pure tool logic (`mcp/tools.py`) carries no `mcp` dependency and is importable on its own; `mcp/server.py` wraps it with FastMCP behind the optional `mcp` extra, run as `vfairness-mcp` or `python -m vfairness.mcp`.
 15. `net/` (SHIPPED): the cross-cutting SSRF egress guard (`validate_endpoint`, `guarded_post`, `PinnedIPAdapter`, `SSRFError`). Every caller-supplied endpoint URL that carries a credential is vetted before any outbound call and the connection is pinned to the vetted IP, with every redirect hop re-vetted; `allow_loopback=True` is the only opt-in, and it unlocks loopback alone (RFC1918, link-local and cloud-metadata addresses stay refused). Wired at: `LLMApiProxy`, `validity.judge`, `llm.scorers.LLMJudgeScorer` and `xai.sidecar_cli` (the last two since 2026-08-27, VF-2). **Not universal, and this sentence used to claim it was:** `operations.pulse.task_handlers._download_bytes` fetches a first-party signed artifact URL with its own defences (https pinned, certifi CA, size cap) but no SSRF guard, and `preprocessing.bias_detection.geographic_data` fetches a fixed public API whose URL is built from a module constant and a whitelisted city id, not from caller input.
+16. `reference_data/` (SHIPPED): cited, jurisdiction-keyed reference data the analyses read: population shares (Eurostat, Swiss FSO STATPOP, ONS Census 2021), open deprivation indices (England, Wales, Scotland, Germany) and a precedent store that refuses an unsourced claim. Each table records its licence as read at the source, its attribution and its retrieval date (G-43, G-44, G-45, 24 Nov 2026).
+17. `audio/` (SHIPPED, transcripts only): speech-recognition error disparity across groups of speakers on user-supplied transcripts (`asr_error_disparity`): word errors aligned with jiwer, a Poisson model with a random intercept per speaker and a reference-length offset (Liu, Veliche and Peng, ICASSP 2022), rate ratios with intervals and Benjamini-Hochberg across groups, and an insertion-only reading after Koenecke et al. (FAccT 2024). `fleurs_references` fetches the FLEURS reference transcripts (CC BY 4.0) at runtime after the caller accepts the licence. The library takes text, not audio; transcription happens outside it. jiwer and statsmodels are the optional `audio` extra (G-41, 25 Nov 2026).
 
 ---
 
@@ -47,7 +49,7 @@ The library has grown well beyond the handful of areas this roadmap originally t
 | **Validity / Groundedness** | Interim (fail-closed) | `vfairness.validity`: VG-* metrics, judge rung landed (VA-10); owned detector (VA-21) and grade-feed (M1 + gold) pending | 🔴 Active |
 | **Agile Integration** | Not started | SAFE / FAIR framework templates | 🟡 Medium |
 | **Exposure Parity** | Partial | Full ranking fairness framework | 🟡 Medium |
-| **Multi-modal Systems** | Partial | Image fairness shipped; audio and multimodal fusion remain | 🟠 Future |
+| **Multi-modal Systems** | Partial | Image fairness and speech recognition disparity on transcripts shipped; audio processing and multimodal fusion remain | 🟠 Future |
 
 ---
 
@@ -158,7 +160,10 @@ problematic = analyzer.identify_unfair_paths(threshold=0.1)
 - [x] Path-specific effects: mediation decomposition (NDE/NIE) via the causal estimation handlers
 - [ ] Standalone `direct_discrimination_effect()` and `indirect_discrimination_effect()` metric helpers
 - [ ] SVG template: `causal_graph.svg` for visualization
-- [ ] Integration with `BiasDetector` for causal-aware auditing
+- [x] Integration with `BiasDetector` for causal-aware auditing: `BiasDetector(causal_roles=...)` splits each
+  outcome gap by declared confounders and mediators (`decompose_disparity_by_roles`, the standard fairness
+  model) and reads stored mediation into the findings (G-26b)
+- [ ] Bounds for path-specific effects that are not identified (Wu, Zhang and Wu, IJCAI 2019)
 - [x] Documentation with examples (API_REFERENCE.md, LIBRARY_OVERVIEW.md)
 
 #### Dependencies
@@ -780,7 +785,8 @@ balance = report['platform_balance']
 ### Current State
 - ✅ Tabular data focus
 - ✅ **Image fairness shipped**: the `vfairness.vision` subpackage provides pure-numpy image-fairness metrics (MaxSkew, MinSkew, NDKL, bias amplification), with optional FairFace / CLIP demographic classification in a Python 3.9 vision sidecar
-- ⚠️ **Partial**: audio / speech fairness and multimodal fusion remain open
+- ✅ **Speech recognition disparity shipped on transcripts**: `vfairness.audio.asr_error_disparity` compares word errors across groups of speakers with a Poisson model that allows for speaker differences (G-41); the library takes transcripts, not audio
+- ⚠️ **Partial**: audio processing itself and multimodal fusion remain open
 
 ### What's Missing
 The course mentions multi-modal systems in the Advanced Architecture Cookbook:
@@ -845,7 +851,7 @@ accent_report = analyzer.accent_analysis(
 
 #### Deliverables (Future)
 - [x] Image fairness metrics shipped: `vfairness.vision` (MaxSkew, MinSkew, NDKL, bias amplification) plus optional FairFace / CLIP demographic classification in a Python 3.9 sidecar
-- [ ] `AudioFairnessAnalyzer` class
+- [x] Speech recognition disparity on transcripts: `vfairness.audio.asr_error_disparity` (G-41, 25 Nov 2026), in place of the `AudioFairnessAnalyzer` sketched above
 - [ ] `MultiModalFairnessAnalyzer` for fusion systems
 - [ ] Integration with common CV / audio libraries
 
@@ -1158,7 +1164,7 @@ class NewAnalyzer:
 ## Success Metrics
 
 ### Coverage Completeness
-- [x] Almost all course topics have a corresponding library feature (fifteen subpackages; the registered-capability total is in `vfairness-manifest.json`); only SAFE / FAIR agile templates, the full exposure / ranking framework, and audio / multimodal fusion remain
+- [x] Almost all course topics have a corresponding library feature (seventeen subpackages; the registered-capability total is in `vfairness-manifest.json`); only SAFE / FAIR agile templates, the full exposure / ranking framework, and audio beyond transcripts / multimodal fusion remain
 - [x] LLM and Monitoring "partial" items upgraded to "complete"
 - [x] Causal estimation, A/B testing, explainability (XAI), in-processing, post-processing, preprocessing, CI/CD gates, Pulse, and legal admissibility shipped
 - [ ] No "planned" items remaining in core functionality (SAFE / FAIR templates and full ranking / audio framework still open)
@@ -1194,4 +1200,4 @@ The result is not just another fairness toolkit, but a complete platform for bui
 
 ---
 
-*vfairness Roadmap v1.3 (August 2026). Package version 0.1.0, the first public beta, released 2026-08-23.*
+*vfairness Roadmap v1.3 (August 2026, revised since). The current package is 0.3.0, the third public beta, published 2026-12-04; the first, 0.1.0, was published 2026-10-02 and the second, 0.2.0, 2026-10-26.*

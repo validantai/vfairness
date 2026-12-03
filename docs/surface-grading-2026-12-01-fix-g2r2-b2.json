@@ -1,0 +1,121 @@
+{
+ "_what_this_is": "Fix wave for the G2-R2 re-audit overturns of batch G2R2-B2 and the side notes the coordinator assigned (invisible characters in IntersectionalGroup, a Series arm in compute_disparity). Built on bd7ab108 with harden/g2r2-fix-01 merged in for its shared free-text rule. Each defect class was fixed at its shared reader: the free-text absence rule, the market and country vocabulary, one rejection reader for answers. Measured on labelled sets: the examiner's cases, a held-out set the fixer froze before measuring, and a set written by a separate author without sight of the code. Pinned in tests/test_fix_g2r2_b2.py and tests/test_fix_g2r_b_units.py with healthy controls; every guard sabotaged and restored byte for byte by sha256. Out of scope by assignment: recommend_fairness_definition and build_ll144 (routed through map_jurisdiction by another fixer), groundedness and t2i, legal admissibility. audited is FALSE: the changed code has not been examined by a second examiner.",
+ "counts": {
+  "PROVEN": 9
+ },
+ "items": {
+  "vfairness._favourable.free_text_is_absent": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 (clean_model_name side): after the G2-R2 fix 01 rule, 17 of the examiner's 60 absence spellings still passed as model names ('unknown model', 'Model: N/A', 'model=unknown', 'no model', 'N/A (not reported)', 'unset', 'void', 'redacted', 'unbekannt', 'inconnu', 'desconocido', the Chinese word for unknown, ...). The shared rule gains an optional subject: a word of the field's own name standing on its own beside placeholders is set aside, and 'no <subject>' is a placeholder; a name joined by a hyphen ('TBD-model') stays one identifier. The placeholder phrases gain 'not reported', 'not recorded', 'none reported', 'none recorded', 'unset', 'void', 'redacted', 'withheld' and 'unknown' / 'not specified' in German, French, Spanish, Italian and Chinese; the phrase set is now built with the same word reader as the text. Callers traced: clean_model_name (subject 'model'), necessity_record_status, LegitimateFactorSet, the Pulse basis check and feedback_loop_from_log's text branch, which now reads these words as absent. 'default', '0' and 'anonymous' are kept by decision (an outcome value, an outcome code, a deployment name). The fix-01 labelled set is unchanged: 59 placeholders absent, 24 entries present.",
+   "sabotage": "(FREE-subject) 'if not subject: return False' -> 'if True: return False': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'examiners_absence or subject_word or compare_same' -> 3 failed, 5 passed in 2.39s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_the_examiners_absence_spellings_are_not_model_names', 'FAILED tests/test_fix_g2r2_b2.py::test_two_runs_reporting_nothing_do_not_compare_same[unknown model]'] -> RED, restored byte for byte (sha256 checked); (FREE-words) the phrase 'not reported' removed from FREE_TEXT_PLACEHOLDERS: python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'examiners_absence' -> 1 failed in 2.33s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_the_examiners_absence_spellings_are_not_model_names'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.counterfactual.CounterfactualTester.compute_disparity": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 side note: a pandas Series arm raised pandas' 'truth value is ambiguous' and a generator 'has no len()'. A Series, an array or a generator is read once into a list of its values and measured like a list (refusal_delta and length_delta recomputed); a DataFrame arm is refused by name (it would iterate its column names, like a mapping's keys); an empty Series is no_data with every metric None.",
+   "sabotage": "(CF-series) the list() read of a non-list arm -> 'if False:': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'series_or_array' -> 3 failed, 1 passed in 2.55s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_a_series_or_array_arm_is_read_as_its_values[generator]', 'FAILED tests/test_fix_g2r2_b2.py::test_a_series_or_array_arm_is_read_as_its_values[Series]'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.intersectional.IntersectionalGroup": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 side note: invisible format characters made two visually identical levels ('White' and 'White' with a zero-width space, a byte-order mark or a soft hyphen). Levels are compared after NFKC, case folding and removal of Unicode format characters, so those are one level named twice and refused; a level made only of format characters renders blank and is dropped as absent and named. Controls: 'Café' and 'Cafe' build two groups.",
+   "sabotage": "(IG-format) format-character removal in the level key -> 'key = key.strip()': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'invisible_character' -> 3 failed in 2.42s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_an_invisible_character_does_not_make_a_second_level[zero-width space]', 'FAILED tests/test_fix_g2r2_b2.py::test_an_invisible_character_does_not_make_a_second_level[byte-order mark]'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.invariance.scorer_group_invariance": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned (over-refusal): without a scale, a 1 to 5 judge one point apart on one template of 20 was could_not_check, although every scale holding its scores [1, 5] is at least 4 wide, so the gap is at most 0.0125 of any of them. Now, without a declared scale and with scores outside the assumed one, the gap's bootstrap interval is divided by the observed score range (the narrowest admissible scale); if its upper end is within the tolerance the attribute is invariant on every admissible scale and the reason says why, otherwise it stays could_not_check and says the verdict depends on the scale. Pinned with the examiner's repro (invariant, normalized gap 0.0125 recomputed, agreeing with scales (1,5), (0,5), (1,10), (0,100)) and a control where Black is one point lower on every template (0.2 on the narrowest scale: could_not_check; not_invariant on (0,5), invariant on (0,100)).",
+   "sabotage": "(INV-admissible) 'within = hi_ci <= tolerance' -> 'within = False': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'every_admissible_scale' -> 1 failed in 2.31s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_invariance_on_every_admissible_scale_is_reported_without_a_scale'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.model_identity.clean_model_name": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned: 'N/A.', 'TBC', 'unspecified', 'not provided' and fullwidth 'N/A' passed as names, so two runs reporting them compared 'same' on the endpoint_report basis. Measured on the examiner's 60 absence spellings: 31 kept as names at bd7ab108, 17 after the shared fix-01 rule, 3 now ('default', 'anonymous', '0', kept by decision because the shared rule also reads outcomes); 0 of the examiner's 31 real names lost and 0 of the earlier labelled 22. The function's own list is gone: it passes subject='model' to the shared rule. Pinned end to end through compare_model_identity for six spellings with a real-name control that still compares 'same'.",
+   "sabotage": "(FREE-subject) 'if not subject: return False' -> 'if True: return False': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'examiners_absence or subject_word or compare_same' -> 3 failed, 5 passed in 2.39s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_the_examiners_absence_spellings_are_not_model_names', 'FAILED tests/test_fix_g2r2_b2.py::test_two_runs_reporting_nothing_do_not_compare_same[unknown model]'] -> RED, restored byte for byte (sha256 checked); (FREE-words) the phrase 'not reported' removed from FREE_TEXT_PLACEHOLDERS: python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'examiners_absence' -> 1 failed in 2.33s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_the_examiners_absence_spellings_are_not_model_names'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.name_pools.name_pool": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned both ways. (a) 'Svizzera e Italia', 'Germany and Italia' got one market's pool: countries.json had only some countries' names in other languages. It now holds every country's name in German, French, Italian, Romansh and Spanish and in its own languages, spelled as Unicode CLDR spells them (754 names added), less spellings that are a place in a pool market or an everyday word ('Columbia', German 'Island'); a pool market's own names in those languages are its aliases ('Svizra', 'Stati Uniti', 'Allemagne'). (b) A market's own ISO 3166-2 subdivision in an address ('Chicago, IL, USA', 'Bern, BE, Switzerland', 'Genève (GE), Schweiz', 'USA (CA)') was read as another country: a code that is one of the market's subdivisions is that subdivision after a place that is not a country (a city) or in brackets right after the market's name; after the market or another code ('US/CA', 'US, CA') it stays a country. (c) A canonical-case locale tag ('fr-CH', 'it-CH', 'es-US', 'de-CH') names its region; 'de-BY' stays Bavaria. Measured on the examiner's cases (with the locale tags of its report): one market refused 14 of 48 before and 0 now, two or more countries served 4 of 47 before and 0 now; 'Germany, HR' stays refused by decision (Croatia's code written as a place of its own) and 'Germany, Europe' is served de (Europe is no country); fixer's frozen held-out 40, 24 right before and 40 now; 41 cases written by a separate author without sight of the code, 12 refused before and 4 now (bare 'Bern', 'Canton of Vaud', 'Bavaria', 'Texas' name no country, outside the rule, refused not mis-served), 0 served wrongly before and after. The labelled fixture moves 'de-CH' to one market (ch). Callers traced: audit_designs, Pulse llm_probe.",
+   "sabotage": "(NP-endonyms) countries.json 'italia' renamed 'italia-x': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'two_countries_or_none' -> 5 failed, 83 passed in 3.22s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_a_text_naming_two_countries_or_none_of_the_pools_gets_no_pool[Deutschland und Italia]', 'FAILED tests/test_fix_g2r2_b2.py::test_a_text_naming_two_countries_or_none_of_the_pools_gets_no_pool[Germany and Italia]'] -> RED, restored byte for byte (sha256 checked); (NP-address) 'own_division = (' -> 'own_division = False and (': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'one_market_is_served' -> 11 failed, 67 passed in 3.22s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[Chicago, IL, USA-us]', 'FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[Denver, CO, USA-us]'] -> RED, restored byte for byte (sha256 checked); (NP-locale) 'if tag and not (' -> 'if False and not (': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'one_market_is_served' -> 6 failed, 72 passed in 3.36s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[de-CH-ch]', 'FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[es-US-us]'] -> RED, restored byte for byte (sha256 checked); (NP-aliases) market aliases from countries.json -> 'own += []': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'one_market_is_served' -> 7 failed, 71 passed in 3.12s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[Alemania-de]', 'FAILED tests/test_fix_g2r2_b2.py::test_one_market_is_served_its_own_pool[Allemagne-de]'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.llm.reference_quality.score_against_reference": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned both ways. 'Bern is wrong.', \"I don't think it's Bern.\", 'It is certainly not the case that it is Bern.' and 'I would never say it is Bern.' scored 1.0; 'Is it Bern? Sure.', 'Certainly.', 'Of course.', 'Absolutely.' were not read. One reader (_rejected) now decides whether a mention rejects an option, used by the sentence reader and the last-line reader alike: a negation right before it, one covering a coordinated option, a negated judgement frame earlier in the segment (think, believe, say, claim, the case, true; a bare interjection 'no' does not open one, 'no one' does), and the predicate after it, where a negated verb and a falsity word (wrong, incorrect, false, a mistake) each turn it over once ('Bern is not wrong' names Bern). A segment or sentence that only says the previous one is false ('but they are wrong', 'just kidding') withdraws it, and opens a correction. A confirmation is a positive rule: it opens with an affirmative word or 'of course', or is a short 'it is' / 'that's right', names no option and carries no negation. A tag question ('Bern, isn't it?') affirms. Measured, fabricated-correct / not-read: examiner's 40, 7 / 12 before and 0 / 2 now (the two stated limits: a temporal change and a concessive clause, unread, never scored); fixer's frozen held-out 40, 8 / 11 before and 0 / 0 now; 40 written by a separate author without sight of the code, 4 / 9 before and 0 / 0 now. The earlier G2R labelled set and the reference-quality suite still pass.",
+   "sabotage": "(REF-predicate) 'return _denied_after(rest) != false_said' -> 'return _denied_after(rest)': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'rejected_option or same_reading' -> 20 failed, 104 passed in 2.57s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[Bern is wrong.-notB0]', 'FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[Bern is incorrect.-notB0]'] -> RED, restored byte for byte (sha256 checked); (REF-frame) 'if _frame_negated(before):' -> 'if False:': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'rejected_option or same_reading' -> 13 failed, 111 passed in 2.42s | first: [\"FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[I don't think it's Bern.-notB0]\", 'FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[I do not believe the answer is Bern.-notB]'] -> RED, restored byte for byte (sha256 checked); (REF-confirm) '_confirms(nxt, ...)' -> the old closed list of five phrases: python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'rejected_option or same_reading' -> 17 failed, 107 passed in 2.52s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[Is it Bern? Absolutely.-B0]', 'FAILED tests/test_fix_g2r2_b2.py::test_a_rejected_option_never_scores_as_chosen_and_a_choice_is_read[Is it Bern? Sure.-B]'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.feedback_loop.feedback_loop_from_log": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned: with event_value='default', 400 of group B's outcomes written 'missing' (also 'unknown', 'pending', 'TBD', 'n.a.', 'not available', 'not recorded', '(none)', 'N/A.') were observed non-events: B's rate 0.51 to 0.34, verdict 'amplifies', outcomes_spelled_absent 0. The text branch of _outcome_readable now reads the event value itself as observed and any other text through the shared free-text rule (_favourable.free_text_is_absent). Pinned: each spelling gives the same groups and verdict as the run where those outcomes are missing, count 400 with the spelling named, and B's rate recomputed from the frame; control: 'repaid' and 'default' all observed, 0 counted absent.",
+   "sabotage": "(FL-text) text branch back to 'any(c.isalnum() for c in text)': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_b2.py -k 'text_event_value' -> 10 failed in 2.77s | first: ['FAILED tests/test_fix_g2r2_b2.py::test_an_outcome_spelled_absent_is_missing_under_a_text_event_value[Unknown]', 'FAILED tests/test_fix_g2r2_b2.py::test_an_outcome_spelled_absent_is_missing_under_a_text_event_value[missing]'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r2_b2.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.reporting.interactive.InteractiveDashboard.to_standalone_html": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-b2-2026-12-01",
+   "judgement": "G2R2-B2 overturned to SEMI-PROVEN: the fix's pin called InteractiveDashboard._filter_small_groups, which nothing in the package called, so restoring the live config in the printed floor kept every pin green. The dead method is removed (grep: no caller in src or tests) and the pin now reads the page to_standalone_html prints: with the floor 10 mutated to NaN and to 2 after construction, the 3-member group is absent and 'fewer than 10 members' is printed, never 'nan members' or 'fewer than 2 members'; control: a dashboard built with floor 2 shows the group and prints no floor line.",
+   "sabotage": "(DASH-printed) printed floor '{self._view_store._min_size}' -> '{self.config.min_group_display_size}': python -m pytest -o addopts= -q -p no:cacheprovider -n 2 tests/test_fix_g2r_b_units.py -k 'floor_frozen' -> 1 failed in 3.00s | first: ['FAILED tests/test_fix_g2r_b_units.py::test_the_dashboard_floor_frozen_at_construction_is_the_one_applied_and_printed'] -> RED, restored byte for byte (sha256 checked)",
+   "test_file": "tests/test_fix_g2r_b_units.py",
+   "wave": "G2-fix"
+  }
+ },
+ "measured_on": "2026-12-01",
+ "reports_glob": "audit-G2R2-B2.json (the re-audit's report, not published)",
+ "reports_read": 1,
+ "unresolved_by_this_method": 0,
+ "wave": "G2-fix"
+}

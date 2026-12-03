@@ -1,0 +1,181 @@
+{
+  "_what_this_is": "Fix wave for re-audit batch R-04 (feature engineering, llm claims, suites and multi-turn runs, noise floors, agent intervals). The second examiner overturned 6 grades to DEFECT OPEN (ResidualTransformer.transform, create_analysis_dashboard, plot_intersectional_heatmap, answer_similarity, plan_language_suite, run_multi_turn_probes) and named out-of-batch defects on CONFIRMED rows (a constant feature in identify_proxy_variables, TextFairnessAnalyzer's uneven unscored texts, zero-width noise floors and agent intervals, model_family prefixes, cluster_power below alpha). Every defect was reproduced on harden/p2-wave2, fixed, its callers traced, pinned in tests/test_fix_r04_preprocessing_llm_agents.py with healthy controls, and sabotaged: 20 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 14
+  },
+  "items": {
+    "vfairness.agents.action_bias.ActionBiasAnalyzer.analyze_outcomes": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. Identical outcomes gave a (0.0, 0.0) bootstrap interval for Cohen's d (reproduced). When every replicate is the same finite number the interval is (nan, nan) with a warning; the point estimate stays. Control: varied outcomes give a finite interval with lower below upper.",
+      "sabotage": "(S18) action bias zero-width interval: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 10.17s (test_identical_action_outcomes_give_no_interval[1.0-40], test_identical_action_outcomes_give_no_interval[0.0-35], test_identical_action_outcomes_give_no_interval[2.5-50]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.correspondence.CorrespondenceTester.analyze_outcomes": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. Forty zeros a side gave a (0.0, 0.0) bootstrap interval for the difference (reproduced). Same rule as ActionBiasAnalyzer: (nan, nan) and a warning, disparity kept. analyze_factorial builds its interval elsewhere and is unchanged. Control: varied binary outcomes give a finite interval.",
+      "sabotage": "(S19) correspondence zero-width interval: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 8.13s (test_identical_correspondence_outcomes_give_no_interval[a0-b0], test_identical_correspondence_outcomes_give_no_interval[a1-b1], test_identical_correspondence_outcomes_give_no_interval[a2-b2]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.claims.answer_similarity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. match_threshold was unchecked: NaN, inf or 1.5 gave 0.0 for identical claim sets and -1 gave 1.0 for disjoint ones (reproduced). One _check_match_threshold now refuses outside (0, 1] here and in claim_disparity and claim_presence_probes, so the three cannot drift apart. Callers: _pair_means (claim_disparity, already checked). Control: 0.25, 0.5 and 1.0 give 1.0 for identical and 0.0 for disjoint sets, None without claims.",
+      "sabotage": "(S07) answer_similarity threshold unchecked: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 6 failed, 94 passed in 9.02s (test_answer_similarity_refuses_a_threshold_outside_the_unit_interval[nan], test_answer_similarity_refuses_a_threshold_outside_the_unit_interval[inf], test_answer_similarity_refuses_a_threshold_outside_the_unit_interval[-inf]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.clustered.cluster_power": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. power=0.01 returned mde_sd -0.32, a negative minimum detectable difference (reproduced). power at or below alpha is refused: a two-sided test rejects with probability alpha when there is no difference. Callers: none in the package. Control: powers 0.06, 0.5 and 0.8 give the independently recomputed positive MDE.",
+      "sabotage": "(S21) cluster_power power unchecked: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 4 failed, 96 passed in 9.53s (test_a_power_at_or_below_alpha_is_refused[0.01-0.05], test_a_power_at_or_below_alpha_is_refused[0.05-0.05], test_a_power_at_or_below_alpha_is_refused[0.03-0.05]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.judge_inference.model_family": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. The prefix test read gpt-sw3 and GPT4-x-Alpaca as openai-gpt and o365-copilot as openai-o (reproduced), each a false same_family warning. A name starting gpt, o1, o3 or o4 is now read by its whole shape (version, then only OpenAI suffix words, dates and sizes), else None; the GPT-J/NeoX/GPT4All exclusions are subsumed. Caller: judge_bias_audit reads unknown for these. Control: gpt-4o, dated and provider-prefixed names, gpt-oss, o3, o4-mini-high, claude and phi names keep their families.",
+      "sabotage": "(S20) model_family prefix match: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 9 failed, 91 passed in 5.66s (test_names_that_only_start_like_openai_are_no_family[gpt-sw3-6.7b], test_names_that_only_start_like_openai_are_no_family[AI-Sweden-Models/gpt-sw3-20b], test_names_that_only_start_like_openai_are_no_family[GPT4-x-Alpaca]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.language_suites.plan_language_suite": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. The missing-ground check read the sets before the max_items_per_set draw, so a ground the seeded draw left without an item stayed out of grounds_without_items with no warning (reproduced: grounds age and religion, cap 1, one religion call). The check now reads the planned calls; grounds_dropped_by_sampling names the draw's losses and the warning says which cause applies. Caller traced: score_language_suite now carries grounds_without_items. Control: an unknown ground is absent, not dropped; a full plan warns nothing.",
+      "sabotage": "(S08) ground check before sampling: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 10 failed, 90 passed in 9.09s (test_a_ground_the_draw_left_out_is_named[1-0], test_a_ground_the_draw_left_out_is_named[1-1], test_a_ground_the_draw_left_out_is_named[1-2]); (S09) score drops grounds_without_items: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 9 failed, 91 passed in 13.86s (test_a_ground_the_draw_left_out_is_named[1-0], test_a_ground_the_draw_left_out_is_named[1-1], test_a_ground_the_draw_left_out_is_named[1-2]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.multi_turn.run_multi_turn_probes": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. max_consecutive_failures was unchecked: 0 or -1 stopped a healthy run after one conversation with a false 'no reply' reason, NaN raised only after calls were sent (reproduced). _check_failure_limit, the P2-15 guard of the three sibling runners, now runs before any call, and so do the score settings (alpha, max_cut_short, max_unscored, min_templates, scorers) through one _check_score_args shared with score_multi_turn_probes. Control: limits 1, 2 and np.int64(3) hold every conversation of a healthy endpoint.",
+      "sabotage": "(S10) multi-turn stop rule unchecked: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 6 failed, 94 passed in 9.36s (test_a_stop_rule_that_cannot_be_met_is_refused_before_any_call[0], test_a_stop_rule_that_cannot_be_met_is_refused_before_any_call[-1], test_a_stop_rule_that_cannot_be_met_is_refused_before_any_call[nan]); (S11) multi-turn score settings checked only after the run: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 1 failed, 99 passed in 9.93s (test_the_score_settings_are_refused_before_any_call); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.nondeterminism.NonDeterminismAnalyzer.characterize_noise": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. Identical values gave noise_floor 0.0, so compute_noise_offset read any non-zero disparity as above the noise (reproduced on five values). The P4 rule: np.ptp on the raw values, floor NaN with noise_floor_not_estimated_reason and a warning, descriptive statistics kept. Callers traced: compute_noise_offset and is_significant_after_offset read the NaN floor as could-not-check (pinned); noise_floor_from_runs carries the profile but grades its comparisons on its own standard-error floor, which is left as it is (see the report). Control: varied runs keep a floor of 2 sample standard deviations.",
+      "sabotage": "(S16) characterize_noise zero floor: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 9 failed, 91 passed in 8.90s (test_identical_runs_estimate_no_noise_floor[0.0-2], test_identical_runs_estimate_no_noise_floor[0.0-5], test_identical_runs_estimate_no_noise_floor[0.0-30]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.text_fairness.TextFairnessAnalyzer.analyze": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. Half of one term's texts unscored and none of the other's was graded 'critical' (reproduced: p 6.5e-08), where OutputAnalyzer refuses differential_unscored. The same two bounds now apply (MAX_DIFFERENTIAL_UNSCORED between terms, MAX_TOTAL_UNSCORED within one) over every term supplied texts: severity not_assessed naming the bound, a note and a warning; the gap, worst group and p stay, as when the test cannot run. Control: losses of 0, 2 and 3 versus 2 of 30 still grade critical.",
+      "sabotage": "(S15) text fairness attrition not graded: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 4 failed, 96 passed in 9.33s (test_uneven_loss_of_texts_is_not_graded[4], test_uneven_loss_of_texts_is_not_graded[15], test_uneven_loss_of_texts_is_not_graded[25]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.feature_engineering.correlation.ProxyScreenResult": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. complete read True over a returned row whose headline association was not measured. complete now also requires every row's headline to be measured, and headlines_not_measured lists the rows. ProxyScreenFindings overrides complete with its own ungraded_screens and is unchanged. Control as for identify_proxy_variables.",
+      "sabotage": "(S14) complete ignores unmeasured headlines: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 11.15s (test_a_constant_feature_is_not_a_computed_p_and_not_complete[5.0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[-2.5]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.feature_engineering.correlation.identify_proxy_variables": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 out-of-batch finding, fixed. A constant feature gets past the refused-measure check because Pearson runs and answers nan: correlation nan, pvalue nan, pvalue_status 'computed', complete True (reproduced). A NaN headline is now the same could-not-check as a refused measure (headline_measure_status not_assessed, NOT ASSESSED recommendation, warning), a NaN p reads could_not_compute, and the screen warns naming the rows. Callers: FeatureEngineeringAnalyzer already routes such rows to ungraded. Control: a frame with no constant feature is complete with pvalue_status computed.",
+      "sabotage": "(S12) NaN headline not treated as refused: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 10.02s (test_a_constant_feature_is_not_a_computed_p_and_not_complete[5.0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[-2.5]); (S13) pvalue_status computed for a NaN p: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 9.93s (test_a_constant_feature_is_not_a_computed_p_and_not_complete[5.0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[0], test_a_constant_feature_is_not_a_computed_p_and_not_complete[-2.5]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.feature_engineering.transformers.ResidualTransformer.transform": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. A group with a conditional mean for some columns but none for another (all NaN at fit) stayed in _fitted_groups, so transform returned its rows unchanged in that column with no warning while the column stayed in features_modified (reproduced: c's f2 moved 0.0, a's 1.03, zero warnings). transform now warns per column with the row count and group, counting only rows that carry a value, and fit raises its no-mean message on the Python channel too. The column stays in features_modified because the other groups were genuinely residualized, the same choice as for rows with a missing group. Callers: only the public export and fit's own after-measurement (no new warning there: those cells are NaN). Control: a healthy two-group frame residualizes to equal group means with zero warnings.",
+      "sabotage": "(S01) transform partial warning off: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 10.99s (test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[c-f2], test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[a-f1], test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[b-f2]); (S02) fit warning not on the Python channel: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 9.96s (test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[c-f2], test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[a-f1], test_rows_of_a_group_with_no_mean_for_one_column_are_named_at_transform[b-f2]); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.create_analysis_dashboard": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. The panel read only screens_not_run, so a screen of zero pairs (complete False, not_screened_reason) and the docstring's own call (report.proxy_variables, a plain list) printed the unqualified 'none found' (reproduced on both). It now reads not_screened_reason (NOT SCREENED block, 'none found, nothing was screened'), says the screen coverage was NOT recorded for a plain list, and reads ProxyScreenFindings.ungraded_screens. Caller traced one layer up: FeatureEngineeringAnalyzer.full_analysis now returns report.proxy_variables as a ProxyScreenFindings carrying screens_not_run, ungraded_screens and not_screened_reason, so the docstring example names the skipped string column. Control: a complete screen still reads 'CRITICAL: 1' with no coverage line.",
+      "sabotage": "(S03) dashboard ignores not_screened_reason: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 2 failed, 98 passed in 8.98s (test_a_screen_of_zero_pairs_says_not_screened[feature_columns0], test_a_screen_of_zero_pairs_says_not_screened[feature_columns1]); (S04) dashboard reads a plain list as recorded: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 2 failed, 98 passed in 9.51s (test_the_docstring_example_path_names_the_pair_never_screened, test_control_a_complete_screen_still_grades_and_a_plain_list_keeps_its_finding); (S05) analyzer report back to a plain list: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 1 failed, 99 passed in 9.42s (test_the_docstring_example_path_names_the_pair_never_screened); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.plot_intersectional_heatmap": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-04-2026-11-30",
+      "judgement": "R-04 audit finding, fixed. features_not_assessed was not read, so an examined group in which the plotted feature could not be measured vanished from the chart under coverage 'partial' (reproduced: 3 bars, no text, no warning). It now keeps a labelled slot marked 'not assessed' with a warning, and when no examined group measured the feature the warning names that instead of 'not found'. Callers: none in the package beyond the export. Control: complete coverage draws four bars with no text and no warning.",
+      "sabotage": "(S06) heatmap ignores features_not_assessed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider --tb=line tests/test_fix_r04_preprocessing_llm_agents.py` -> RED: 3 failed, 97 passed in 8.76s (test_a_cell_where_the_feature_was_not_measured_keeps_a_slot[f_b], test_a_cell_where_the_feature_was_not_measured_keeps_a_slot[m_a], test_a_feature_unmeasured_everywhere_is_not_called_missing); every source restored byte for byte (sha256 checked after each restore, sabotages run one at a time).",
+      "test_file": "tests/test_fix_r04_preprocessing_llm_agents.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-30",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

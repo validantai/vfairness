@@ -31,6 +31,7 @@ Quick Start::
 # MetricsStore: unified data layer
 # Compliance Reporting: Fairness Navigator wizard support
 from .compliance import (
+    build_assurance_scope,
     build_assurance_verdict,
     compute_adverse_action_reasons,
     compute_signed_test_log,
@@ -101,4 +102,5 @@ __all__ = [
     "generate_model_card",
     "generate_iso42001_evidence_map",
     "build_assurance_verdict",
+    "build_assurance_scope",
 ]

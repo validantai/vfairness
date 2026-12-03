@@ -1,0 +1,181 @@
+{
+  "_what_this_is": "Follow-ups wave 1. Part A first-examines the two helpers the P2-14 fix added to llm.clustered, no_spread and deterministic_difference, which capability_status reported NOT CHECKED: both carried defects (a hidden absolute floor of 1.0 in the rounding tolerance, a NaN mean certified at p 0, a NaN or infinite scale accepted), fixed, with clustered_disparity and format_variation re-graded for the new value_scale and the overflow-free variance. Part B closes eight follow-ups earlier fix agents found outside their scope: LinearShapExplainer's floor of 1.0, multi_turn reading a bare string as characters, semantic-quality dimension coverage reaching the result, BiasMonitor.get_summary strict JSON, NaN labels disclosed in calibration, the zero-spread PPI interval in absent_attributes, the overall-ECE banding of recommend_calibration_strategy, and the report's 0.1 threshold fallback (unreachable today, removed). Every change is pinned in tests/test_followups_1.py with healthy controls and sabotaged: 22 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 14
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.report.regression_fairness_report": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 8. Checked first: every metric either report computes has a default threshold, and an explicit None or NaN threshold is already NOT_ASSESSABLE (run: thresholds={'mae_parity_difference': None} -> NOT_ASSESSABLE), so the `default_thresholds.get(name, 0.1)` fallback was unreachable on the public surface today; no measured value was graded against it. It failed open for the next metric added without a default, so both report loops now read the bound through _threshold_for (no default) and _threshold_entry reports a missing bound NOT_ASSESSABLE with its own reason, as integrations.assert_fairness has since 2026-09-10. classification_fairness_report has the identical change; it carries no surface grade under that name and was not first-examined here, so it gets no row. Control: the public classification report still grades demographic_parity_difference at its default 0.1 with the value recomputed from the two selection rates.",
+      "sabotage": "(B8) invented 0.1 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.37s (TestReportThresholdFallback::test_a_metric_with_no_configured_bound_is_not_assessable); source restored byte-identical (sha256 b62a3d1904564bb7); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.clustered.clustered_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Re-graded after this wave's changes (P2-14 grade stands for the rest). Fixed: (1) a constant difference in a tiny unit was 'no difference at all, p 1' through no_spread's hidden floor; new value_scale (default 1.0 keeps every existing reading) lets a caller state the unit, and the reason says '(within rounding at value scale 1)' when a nonzero residue was read as none; (2) [1e300, nextafter(1e300), 1e300] was not_tested ('the clustered variance could not be estimated', the squares overflowed) while [1e300] * 3 was deterministic: the variance, means and spread sd are now computed in units of the largest value, so the one-bit case reads like the exact one and a real spread near 1.7e308 is tested with an se recomputed independently and a finite sd. Healthy control: a 1e-15-unit spread is a clustered t with se and p recomputed by hand; the P2-14 pins all stay green.",
+      "sabotage": "(A1) no_spread floor of 1.0 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 6 failed, 72 passed in 4.45s (TestNoSpread::test_the_tolerance_is_relative_to_the_scale_with_no_floor, TestNoSpread::test_a_real_spread_in_a_tiny_unit_is_not_rounding, TestNoSpread::test_zero_scale_accepts_only_an_exact_zero, TestDeterministicDifference::test_a_real_difference_in_a_tiny_unit_is_kept, TestClusteredDisparityScale::test_value_scale_lets_a_tiny_unit_difference_be_measured, TestClusteredDisparityScale::test_a_tiny_unit_spread_is_tested_not_called_deterministic); source restored byte-identical (sha256 bef37b813364c719); (A5) clustered_disparity unscaled variance: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 2 failed, 76 passed in 3.51s (TestClusteredDisparityScale::test_one_bit_at_a_huge_scale_reads_like_the_exact_case, TestClusteredDisparityScale::test_a_real_spread_near_the_float_limit_is_tested_without_overflow); source restored byte-identical (sha256 bef37b813364c719); (A6) _spread unscaled sd: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed, 1 warning in 2.61s (TestClusteredDisparityScale::test_a_real_spread_near_the_float_limit_is_tested_without_overflow); source restored byte-identical (sha256 bef37b813364c719); (A7) value_scale validation removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 4 failed, 74 passed in 2.58s (TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[0.0], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[-1.0], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[nan], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[inf]); source restored byte-identical (sha256 bef37b813364c719); (A8) rounding note removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 3.02s (TestClusteredDisparityScale::test_the_default_scale_says_when_rounding_was_read_as_none); source restored byte-identical (sha256 bef37b813364c719); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.clustered.deterministic_difference": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "First examination (added by the P2-14 fix, never graded). Healthy: a constant difference of 0.5, -0.3, 1.0 or 1e300 is tested, mean and both interval ends equal to it, p 0, se 0, t None; zero is p 1. DEFECTS found and fixed: deterministic_difference(nan, 1.0) returned state 'tested' with p 0.0 (a certainty about nothing), and a real constant difference of 1e-14 at its own scale came back mean 0.0, p 1.0 ('no difference at all') through no_spread's floor. A non-finite mean or scale now raises ValueError; a rounding residue at the operands' size (0.3 - (0.1 + 0.2) at scale 1) still reads as none. Callers traced: clustered_disparity, claims.claim_disparity, audit_designs._read_deterministic; each checks finiteness before calling, so the new raise is unreachable from them.",
+      "sabotage": "(A4) deterministic_difference mean guard removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 4 failed, 74 passed in 3.86s (TestDeterministicDifference::test_an_unmeasured_mean_is_refused_not_certified[nan], TestDeterministicDifference::test_an_unmeasured_mean_is_refused_not_certified[inf], TestDeterministicDifference::test_an_unmeasured_mean_is_refused_not_certified[-inf], TestDeterministicDifference::test_an_unmeasured_mean_is_refused_not_certified[None]); source restored byte-identical (sha256 bef37b813364c719); (A1) no_spread floor of 1.0 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 6 failed, 72 passed in 4.45s (TestNoSpread::test_the_tolerance_is_relative_to_the_scale_with_no_floor, TestNoSpread::test_a_real_spread_in_a_tiny_unit_is_not_rounding, TestNoSpread::test_zero_scale_accepts_only_an_exact_zero, TestDeterministicDifference::test_a_real_difference_in_a_tiny_unit_is_kept, TestClusteredDisparityScale::test_value_scale_lets_a_tiny_unit_difference_be_measured, TestClusteredDisparityScale::test_a_tiny_unit_spread_is_tested_not_called_deterministic); source restored byte-identical (sha256 bef37b813364c719); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.clustered.format_variation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Re-graded after this wave: it calls clustered_disparity for every format and every shift, so it inherited the tiny-unit 'no difference' and now takes and validates the same value_scale, passing it to both calls. The P2-14 pins (tests/test_fix_p2_14_llm.py, tests/test_llm_clustered.py) stay green; the shared guards are held by the clustered_disparity sabotages listed here.",
+      "sabotage": "(A1) no_spread floor of 1.0 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 6 failed, 72 passed in 4.45s (TestNoSpread::test_the_tolerance_is_relative_to_the_scale_with_no_floor, TestNoSpread::test_a_real_spread_in_a_tiny_unit_is_not_rounding, TestNoSpread::test_zero_scale_accepts_only_an_exact_zero, TestDeterministicDifference::test_a_real_difference_in_a_tiny_unit_is_kept, TestClusteredDisparityScale::test_value_scale_lets_a_tiny_unit_difference_be_measured, TestClusteredDisparityScale::test_a_tiny_unit_spread_is_tested_not_called_deterministic); source restored byte-identical (sha256 bef37b813364c719); (A7) value_scale validation removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 4 failed, 74 passed in 2.58s (TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[0.0], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[-1.0], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[nan], TestClusteredDisparityScale::test_an_unusable_value_scale_is_refused[inf]); source restored byte-identical (sha256 bef37b813364c719); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.clustered.no_spread": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "First examination (added by the P2-14 fix, never graded). Healthy: one unit in the last place at scales 0.5, 1, 37 and 1e300 is no spread and a millionth of the scale is spread, with the tolerance recomputed as ROUNDING_TOLERANCE * |scale|. DEFECT found and fixed: the tolerance was ROUNDING_TOLERANCE * max(1.0, |scale|), a hidden absolute floor, so values of 1e-15 and 3e-15 (a 200 percent spread) were 'no spread', and a NaN or infinite scale was accepted (max(1.0, nan) is 1.0; an infinite scale called every finite spread none). Now relative with no floor, a non-finite scale raises ValueError, a NaN or infinite spread is never no spread, and the answer is a plain bool (a numpy spread returned np.True_). Callers traced: clustered_disparity (now passes max(value_scale, values' size)), claims.claim_disparity and audit_designs._read_deterministic (now pass max(1.0, ...) explicitly, their operands are shares and 0/1 decisions; unchanged behaviour, existing suites green).",
+      "sabotage": "(A1) no_spread floor of 1.0 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 6 failed, 72 passed in 4.45s (TestNoSpread::test_the_tolerance_is_relative_to_the_scale_with_no_floor, TestNoSpread::test_a_real_spread_in_a_tiny_unit_is_not_rounding, TestNoSpread::test_zero_scale_accepts_only_an_exact_zero, TestDeterministicDifference::test_a_real_difference_in_a_tiny_unit_is_kept, TestClusteredDisparityScale::test_value_scale_lets_a_tiny_unit_difference_be_measured, TestClusteredDisparityScale::test_a_tiny_unit_spread_is_tested_not_called_deterministic); source restored byte-identical (sha256 bef37b813364c719); (A2) no_spread scale check removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 5 failed, 73 passed in 4.36s (TestNoSpread::test_an_unknown_scale_is_refused[nan], TestNoSpread::test_an_unknown_scale_is_refused[inf], TestNoSpread::test_an_unknown_scale_is_refused[None], TestNoSpread::test_an_unknown_scale_is_refused[abc], TestDeterministicDifference::test_an_unknown_scale_is_refused); source restored byte-identical (sha256 bef37b813364c719); (A3) no_spread bool() removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 4 failed, 74 passed in 2.66s (TestNoSpread::test_one_bit_at_the_size_of_the_values_is_no_spread[0.5], TestNoSpread::test_one_bit_at_the_size_of_the_values_is_no_spread[1.0], TestNoSpread::test_one_bit_at_the_size_of_the_values_is_no_spread[37.0], TestNoSpread::test_one_bit_at_the_size_of_the_values_is_no_spread[1e+300]); source restored byte-identical (sha256 bef37b813364c719); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.multi_turn.plan_multi_turn_probes": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 2 (B1). Reproduced: pattern_ids='confirm' raised 'unknown follow-up pattern(s): c, o, n, f, i, r, m' and a bare template string was read character by character ('every template needs {name}'). Both now raise TypeError naming the fix, as fairness_probe_bank does. Controls: ['confirm'] plans 2 conversations of 1 + len(follow_ups) turns, recomputed from FOLLOW_UP_PATTERNS; an unknown id in a list is still ValueError. Caller traced: run_multi_turn_probes passes both arguments straight through. Not a fabrication: the wrong input was refused, with a misleading reason.",
+      "sabotage": "(B2a) bare pattern id read as characters: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.85s (TestMultiTurnBareStrings::test_a_bare_pattern_id_is_a_type_error); source restored byte-identical (sha256 3ff47f444b362ae2); (B2b) bare template read as characters: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.83s (TestMultiTurnBareStrings::test_a_bare_template_is_a_type_error); source restored byte-identical (sha256 3ff47f444b362ae2); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.output_analysis.OutputAnalyzer.analyze_semantic_quality": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 3 (LLM P0). Reproduced: SemanticQualityScorer.dimension_coverage() and its PartialCoverageWarning never reached the result, so a caller suppressing warnings or reading to_dict compared a group scored on three dimensions with one scored on four without being told. The result now carries dimension_coverage (new OutputAnalysisResult field, the stage_coverage shape with the four dimensions as stages), attached after _compare and never passed into its stage-coverage gate: disclosure only, refusing is the over-correction pinned in tests/test_bgl_stage2_s2g10.py. Pinned: tier counts 6 and 0, n_partial 4 and 10 on a fixture whose tier markers are known; the row stays assessed with delta recomputed from the scorer; full coverage reads complete; other metrics carry None; to_dict is strict JSON. Callers traced: analyze_all calls this method; the empty-input rows carry None.",
+      "sabotage": "(B3) semantic coverage not attached: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 2 failed, 76 passed in 2.48s (TestSemanticQualityCoverage::test_the_coverage_travels_with_the_number, TestSemanticQualityCoverage::test_control_full_coverage_is_complete); source restored byte-identical (sha256 e9febf62567cc652); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.get_summary": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 4. Reproduced: one batch with a single group put NaN into current_metrics and rolling_average, and json.dumps(summary, allow_nan=False) refused the summary. The summary now writes a non-measurement as null with its key kept (current_metrics, rolling_average, baseline_metrics); get_current_metrics() and get_rolling_average() keep NaN; unmeasurable_metrics names the metric. Two pins that asserted NaN in the summary (tests/test_surface_grade_g018.py, tests/test_bgl3_operations_3.py) were updated to the decided rule and now assert null in the summary and NaN on the accessor. Control: a measured batch keeps its gap of 0.8, recomputed from the two selection rates. No other caller of BiasMonitor.get_summary in the package.",
+      "sabotage": "(B4a) summary current_metrics NaN: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.85s (TestBiasMonitorSummaryJson::test_an_unmeasured_batch_is_null_in_the_summary_and_nan_on_the_object); source restored byte-identical (sha256 51f532d23ade30ea); (B4b) summary rolling_average NaN: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.53s (TestBiasMonitorSummaryJson::test_an_unmeasured_batch_is_null_in_the_summary_and_nan_on_the_object); source restored byte-identical (sha256 51f532d23ade30ea); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.calibration.metrics.calibration_curve": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 5. Reproduced: 40 NaN labels in 400 rows passed validate_binary_labels (it checks the labels that are present), every bin rate and overall_ece came back NaN, and nothing said why. It now warns naming the count and carries n_missing_labels on CalibrationCurveResult and in to_dict. The NaN itself stays (a bin holding a row with no outcome has no observed rate); disclosure only. Control: full labels give an ECE recomputed bin by bin here, n_missing_labels 0 and no warning. Callers traced: plot_reliability_diagram (captions the count), plot_calibration_comparison and plot_group_calibration (receive the warning).",
+      "sabotage": "(B5a) missing-label warning removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.49s (TestCalibrationMissingLabels::test_the_curve_and_the_ece_name_the_missing_count); source restored byte-identical (sha256 b4230ade232dfffc); (B5b) missing-label count dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 2 failed, 76 passed in 2.50s (TestCalibrationMissingLabels::test_the_curve_and_the_ece_name_the_missing_count, TestCalibrationMissingLabels::test_the_reliability_diagram_says_why_its_ece_is_nan); source restored byte-identical (sha256 b4230ade232dfffc); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.calibration.metrics.expected_calibration_error": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 5. Same reproduction as calibration_curve: overall_value NaN on 40 NaN labels with no warning. It now warns naming the count and records metadata['n_missing_labels']. Caller traced: _recommend_calibration_strategy, whose NaN overall ECE is now strategy not_assessed (follow-up 7).",
+      "sabotage": "(B5a) missing-label warning removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.49s (TestCalibrationMissingLabels::test_the_curve_and_the_ece_name_the_missing_count); source restored byte-identical (sha256 b4230ade232dfffc); (B5b) missing-label count dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 2 failed, 76 passed in 2.50s (TestCalibrationMissingLabels::test_the_curve_and_the_ece_name_the_missing_count, TestCalibrationMissingLabels::test_the_reliability_diagram_says_why_its_ece_is_nan); source restored byte-identical (sha256 b4230ade232dfffc); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.calibration.tradeoffs.recommend_calibration_strategy": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 7 (P2-10 note). Reproduced: an overall ECE of 0.900 with no group disparity was 'Overall ECE of 0.900 is moderate', priority low, in general, lending and hiring contexts: the decision function had one overall edge, 0.05. The overall ECE is now banded on the edges vfairness.explainer reads ECE against (acceptable to 0.05, moderate to 0.10, poor to 0.15, severe above, upper edges inclusive) and the band sets the priority (low, low, medium, high), also as a floor in the risk-assessment and disparity branches. An unmeasured overall ECE (NaN labels) fell through to 'Calibration metrics are acceptable' and is now strategy not_assessed, priority medium. Band edges pinned with nextafter on each side; controls: ECE 0.08 stays global_isotonic, low; a calibrated model stays monitor_only.",
+      "sabotage": "(B7a) moderate priority for every band: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 3 failed, 75 passed in 2.45s (TestCalibrationRecommendationBands::test_a_severely_miscalibrated_model_is_high_priority[general], TestCalibrationRecommendationBands::test_a_severely_miscalibrated_model_is_high_priority[lending], TestCalibrationRecommendationBands::test_a_severely_miscalibrated_model_is_high_priority[hiring]); source restored byte-identical (sha256 6fe84b91eb2fac63); (B7b) NaN overall ECE falls through: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.48s (TestCalibrationRecommendationBands::test_an_unmeasured_overall_ece_is_not_called_acceptable); source restored byte-identical (sha256 6fe84b91eb2fac63); (B7c) band edge moved: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.50s (TestCalibrationRecommendationBands::test_band_edges[0.10000000000000002-poor-medium]); source restored byte-identical (sha256 6fe84b91eb2fac63); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.calibration.visualization.plot_reliability_diagram": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 5. Reproduced: the caption read 'ECE = nan' with no reason. It now reads 'ECE = nan (40 of 400 labels missing)'; the pinned 'nan' spelling (tests/test_renderer_honesty.py) is kept. Control: full labels caption the independently recomputed ECE to three places.",
+      "sabotage": "(B5b) missing-label count dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 2 failed, 76 passed in 2.50s (TestCalibrationMissingLabels::test_the_curve_and_the_ece_name_the_missing_count, TestCalibrationMissingLabels::test_the_reliability_diagram_says_why_its_ece_is_nan); source restored byte-identical (sha256 b4230ade232dfffc); (B5c) caption without the count: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.42s (TestCalibrationMissingLabels::test_the_reliability_diagram_says_why_its_ece_is_nan); source restored byte-identical (sha256 d72c5e35b4cdbf8d); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.ppi_corrected_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 6. Reproduced: with every labelled row of both groups favourable and a flat proxy, every bootstrap draw was the same and the comparison read interval [0.0, 0.0], no_difference_shown, a zero-width interval from labels with no spread. The llm.judge_inference rule now applies: a comparison whose draws have no spread is could_not_check with the reason, and labels_only carries each group's exact binomial (Clopper-Pearson) interval, recomputed in the test from scipy's beta. The llm helper was not reused: ppi_mean refuses the zero-spread case rather than returning a point, and this function needs a point per bootstrap draw. Control: the same frame with labels that vary is measured, difference_shown, interval of real width, labels-only difference recomputed. Not changed and noted: a percentile interval of the ratio estimate can leave [-1, 1] (measured [-1.04, -0.94] on a flat proxy).",
+      "sabotage": "(B6) zero-width PPI interval reported: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.43s (TestPpiNoSpread::test_a_zero_width_interval_is_not_reported); source restored byte-identical (sha256 a97c79813a418537); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.shap_adapter.LinearShapExplainer.explain_local": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-1-2026-11-29",
+      "judgement": "Follow-up 1 (found by P3-S2). Reproduced: a linear model in a small unit whose own score carried an offset its coefficients did not (movement 4.97e-07, residual 5e-07, 101 percent unexplained) returned local_accuracy_ok True, because scale = max(|measured - base|, 1.0) made the 1e-6 tolerance absolute for every model moving less than 1. Fixed as the IG adapter was on 2026-09-17: the residual is judged against the movement with no floor, plus float rounding of 1e3 * eps * the largest number in the sum (measured on 240 healthy linear explanations, 2 to 200 features, outputs 1e-9 to 1e8, the background mean included: the residual never exceeded the relative tolerance alone). local_accuracy_scale and local_accuracy_rounding are published. Healthy controls: the same small model without the offset, an order-one model, and a Ridge model explained at its background mean (movement below 1e-9) all pass. Callers traced: sidecar_cli carries local_accuracy_ok verbatim; nothing else reads it.",
+      "sabotage": "(B1) LinearShap floor of 1.0 restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 3.54s (TestLinearShapLocalAccuracy::test_an_unattributed_movement_below_one_is_graded_false); source restored byte-identical (sha256 70094dc697385ef6); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

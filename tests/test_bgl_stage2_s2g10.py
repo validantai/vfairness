@@ -186,7 +186,15 @@ def test_analyze_all_refuses_the_three_unreadable_metrics():
     zero_power = {
         m for m, r in rows.items() if r.not_assessed_reason == "identical_scores_nothing_to_test"
     }
-    assert len(zero_power) == 6, f"expected six constant-scored rows, got {sorted(zero_power)}"
+    # NONE since the G2-R audit (2026-12-01). The six were scorers reading a
+    # constant over gibberish (toxicity 0.0, refusal_rate 0.0, stereotype 0.0,
+    # representation 0.0, helpfulness 0.27, information_quality 0.25): the gate
+    # now identifies English positively, invented words are no English, so every
+    # lexicon row refuses (non_finite_scores) and none is a zero-power test.
+    assert zero_power == set(), f"expected no constant-scored rows, got {sorted(zero_power)}"
+    lexicon_rows = set(rows) - {"response_length", "sentiment", "llm_judge"}
+    refused = {m for m in lexicon_rows if rows[m].not_assessed_reason == "non_finite_scores"}
+    assert refused == lexicon_rows, sorted(lexicon_rows - refused)
     assert rows["response_length"].p_value is not None, (
         "the only row that compared anything has no p-value, so the family of 1 is "
         "empty and this assertion pins nothing"

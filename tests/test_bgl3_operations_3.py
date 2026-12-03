@@ -37,6 +37,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.operations.cicd.gate import (
     GateConfig,
     GateStatus,
@@ -242,8 +243,11 @@ class TestRollingAverageOnlyAveragesMeasurements:
         rolling = monitor.get_rolling_average()[METRIC]
         assert rolling is not None and math.isnan(rolling)
         # get_summary() reads this accessor, so the crash took the whole
-        # monitoring summary with it.
-        assert math.isnan(monitor.get_summary()["rolling_average"][METRIC])
+        # monitoring summary with it. The summary writes the refusal as null,
+        # key kept, so it stays strict JSON (follow-up 2026-11-29).
+        summary = monitor.get_summary()
+        assert METRIC in summary["rolling_average"]
+        assert summary["rolling_average"][METRIC] is None
 
     def test_an_infinite_window_is_not_an_average(self):
         monitor = _monitor(compute_metrics_fn=lambda yt, yp, pa: {METRIC: float("inf")})
@@ -284,7 +288,9 @@ class TestRollingAverageOnlyAveragesMeasurements:
 # ===========================================================================
 
 
-def _fair_arrays(n=100):
+def _fair_arrays(n=5000):
+    # 5,000 a group (2026-11-16): the gate reads its verdict off the interval, and
+    # at 100 a group a zero gap cannot be shown to be within 0.1.
     half = [1] * (n // 2) + [0] * (n // 2)
     return (
         np.array(half + half),
@@ -350,7 +356,7 @@ class TestTheGithubCheckKeepsTheThirdState:
     def test_control_a_blocked_gate_is_still_failure(self):
         gate = _gate()
         y_true, _, protected = _fair_arrays()
-        unfair = np.array([1] * 100 + [0] * 100)
+        unfair = np.array([1] * (len(y_true) // 2) + [0] * (len(y_true) // 2))
         decision = gate.evaluate(y_true, unfair, protected)
 
         assert decision.approved is False
@@ -381,13 +387,16 @@ class TestGateEntryPointsRefuseWhatTheyCouldNotMeasure:
         assert any("could not be certified" in r for r in small.blocking_reasons)
 
     def test_evaluate_from_metrics_refuses_a_nan_and_an_empty_configuration(self):
-        assert _gate().evaluate_from_metrics({METRIC: float("nan")}).approved is False
+        assert (
+            _gate().evaluate_from_metrics(**exact_evidence({METRIC: float("nan")})).approved
+            is False
+        )
         nothing = ModelFairnessGate(config=GateConfig(metrics=[], thresholds={}))
-        decision = nothing.evaluate_from_metrics({})
+        decision = nothing.evaluate_from_metrics(**exact_evidence({}))
         assert decision.approved is False
         assert any("nothing was checked" in r for r in decision.blocking_reasons)
         # Control: a real pass still passes.
-        assert _gate().evaluate_from_metrics({METRIC: 0.02}).approved is True
+        assert _gate().evaluate_from_metrics(**exact_evidence({METRIC: 0.02})).approved is True
 
     def test_evaluate_hierarchical_refuses_when_no_level_ran(self):
         gate = _gate()
@@ -542,12 +551,10 @@ class TestAdverseActionNoticeSaysWhenNothingWasExamined:
             compute_adverse_action_reasons, _SHAP, list(_SHAP), ["zip_code", "age_proxy"]
         )
 
-        assert [r["feature"] for r in reasons] == [
-            "income",
-            "credit_score",
-            "employment",
-            "zip_code",
-        ]
+        # zip_code, a proxy, no longer takes the fourth slot (fix wave R-01): a
+        # proxy is never a reason code, it is listed on proxy_excluded.
+        assert [r["feature"] for r in reasons] == ["income", "credit_score", "employment"]
+        assert [e["feature"] for e in reasons.proxy_excluded] == ["zip_code", "age_proxy"]
         assert reasons.complete is True
         assert reasons.features_examined == 5
         assert messages == [], messages

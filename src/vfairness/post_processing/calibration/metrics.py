@@ -29,10 +29,11 @@ import math
 import time
 import warnings
 from dataclasses import dataclass, field
-from typing import Dict, List, Literal, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured as _is_measured
 from vfairness._triage import partition_measured as _partition_measured
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
@@ -43,9 +44,10 @@ from vfairness.evaluation.vfairness_metrics._metric_direction import (
 from vfairness.evaluation.vfairness_metrics._statistics import (
     StatisticalResult,
     benjamini_hochberg_correction,
-    bootstrap_over_index,
     detectability,
     min_attainable_p_permutation,
+    validate_confidence_level,
+    validate_parameter,
 )
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
@@ -54,6 +56,10 @@ from vfairness.evaluation.vfairness_metrics._validation import (
     validate_binary_labels,
     validate_probabilities,
 )
+
+#: The two binning strategies every function here implements. Anything else is
+#: refused by ``_validate_binning_strategy`` rather than binned by quantiles.
+BINNING_STRATEGIES = ("uniform", "quantile")
 
 
 @dataclass
@@ -322,6 +328,7 @@ class CalibrationMetricResult:
             return False
         return None
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -395,6 +402,7 @@ class BrierDecomposition:
             return float("nan")
         return 1 - self.brier_score / self.uncertainty
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -426,16 +434,46 @@ class CalibrationCurveResult:
     bin_counts: np.ndarray
     bin_edges: np.ndarray
     overall_ece: float
+    #: Rows whose label was missing (NaN); any makes their bins and
+    #: ``overall_ece`` NaN. Carried so a reader of the curve, or of a plot
+    #: captioned "ECE = nan", is told why.
+    n_missing_labels: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        An unmeasured number is written as None (JSON null); the object keeps
+        its NaN. P2-10 (2026-11-29): nothing held ``prob_true`` here, and a
+        payload that wrote a NaN bin rate as 0.0 (an observed positive rate of
+        zero in a bin whose labels were missing) passed every test.
+        """
         return {
-            "prob_true": self.prob_true.tolist(),
-            "prob_pred": self.prob_pred.tolist(),
+            "prob_true": _null_if_unmeasured(self.prob_true),
+            "prob_pred": _null_if_unmeasured(self.prob_pred),
             "bin_counts": self.bin_counts.tolist(),
             "bin_edges": self.bin_edges.tolist(),
-            "overall_ece": self.overall_ece,
+            "overall_ece": _null_if_unmeasured(self.overall_ece),
+            "n_missing_labels": int(self.n_missing_labels),
         }
+
+
+def _null_if_unmeasured(value: Any) -> Any:
+    """A number, a list of numbers or a dict of them, with NaN and inf as None.
+
+    The serialisers in this package write JSON null for a number nobody
+    measured, so a strict reader sees "absent" rather than a bare NaN token or a
+    0.0 it cannot tell from a measurement. The dataclasses keep their NaN.
+    """
+    if isinstance(value, dict):
+        return {k: _null_if_unmeasured(v) for k, v in value.items()}
+    if isinstance(value, np.ndarray):
+        return [_null_if_unmeasured(v) for v in value.tolist()]
+    if isinstance(value, (list, tuple)):
+        return [_null_if_unmeasured(v) for v in value]
+    if isinstance(value, (float, np.floating)) and not isinstance(value, bool):
+        return float(value) if math.isfinite(value) else None
+    return value
 
 
 @dataclass
@@ -556,6 +594,7 @@ class CalibrationDisparityResult:
             return breach
         return None
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -577,6 +616,45 @@ class CalibrationDisparityResult:
             # the dataclass. G03, 2026-09-30.
             "groups_without_measured_calibration": self.groups_without_measured_calibration,
         }
+
+
+def _validate_binning_strategy(strategy: object) -> None:
+    """Refuse a binning strategy that is not exactly 'uniform' or 'quantile'.
+
+    P2-09 (2026-11-29). Every binning site here read ``if strategy ==
+    "uniform": ... else:`` quantile, so 'Uniform', 'UNIFORM' or a typo such as
+    'uniforn' was binned by quantiles and reported as the ECE, MCE or curve the
+    caller asked for (measured: 'Uniform' gave ECE 0.229, the quantile value,
+    where 'uniform' gives 0.245, with no warning).
+    """
+    if not isinstance(strategy, str) or strategy not in BINNING_STRATEGIES:
+        raise ValueError(
+            f"Unknown binning strategy {strategy!r}; use one of {BINNING_STRATEGIES} "
+            "(exact spelling, lower case)."
+        )
+
+
+def _validate_n_bins(n_bins: object, fn: str) -> int:
+    """Refuse a bin count that is not a whole number of at least one.
+
+    P2-10 (2026-11-29). ``n_bins=0`` builds the grid ``linspace(0, 1, 1)``,
+    which holds no bin, so every per-bin loop ran zero times and kept its
+    initial 0.0: ``expected_calibration_error`` reported ECE 0.0 and
+    ``is_well_calibrated`` True for every group, and ``ece_confidence_intervals``
+    reported ECE 0.0, CI [0.0, 0.0] and near_null True, which is perfect
+    calibration measured over no bins. A negative count raised a bare numpy
+    error. ``HistogramBinning`` already refused both; this is the same rule for
+    every other binning entry point.
+    """
+    if isinstance(n_bins, bool) or not isinstance(n_bins, (int, np.integer)):
+        raise TypeError(f"{fn}: n_bins must be an int, got {n_bins!r} ({type(n_bins).__name__})")
+    if n_bins < 1:
+        raise ValueError(
+            f"{fn}: n_bins must be >= 1, got {n_bins}. With no bin there is nothing to "
+            "average, and the calibration error of no bins reads as 0.0, perfect "
+            "calibration."
+        )
+    return int(n_bins)
 
 
 def _disclose_excluded_groups(
@@ -626,6 +704,29 @@ def _disclose_excluded_groups(
     return excluded
 
 
+def _disclose_missing_labels(y_true: np.ndarray, fn: str) -> int:
+    """Count the rows whose label is missing (NaN), and warn naming the count.
+
+    ``validate_binary_labels`` lets a NaN label through (it checks the labels
+    that are there), and a bin holding one has no observed rate, so the bin and
+    the overall error come out NaN. That NaN is the honest answer, but it
+    reached the reader as "ECE = nan" with no warning saying why (follow-up,
+    2026-11-29); the count travels on the result as ``n_missing_labels``.
+    """
+    y = np.asarray(y_true)
+    if not np.issubdtype(y.dtype, np.floating):
+        return 0
+    k = int(np.count_nonzero(np.isnan(y)))
+    if k:
+        warnings.warn(
+            f"{fn}: {k} of {y.size} label(s) are missing (NaN). A row with no "
+            f"observed outcome cannot be scored, so every bin holding one and the "
+            f"overall calibration error are NaN (not measured), not a calibration "
+            f"error. Drop or resolve the unlabelled rows to measure the rest."
+        )
+    return k
+
+
 def expected_calibration_error(
     y_true: ArrayLike,
     y_prob: ArrayLike,
@@ -672,21 +773,21 @@ def expected_calibration_error(
         Naeini, M. P., Cooper, G. F., & Hauskrecht, M. (2015). Obtaining Well
         Calibrated Probabilities Using Bayesian Binning. AAAI.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: expected_calibration_error. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    _validate_binning_strategy(strategy)
+    n_bins = _validate_n_bins(n_bins, "expected_calibration_error")
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     check_consistent_length(y_true, y_prob)
@@ -694,6 +795,7 @@ def expected_calibration_error(
     # ECE far above 1, so reject them loudly.
     validate_binary_labels(y_true, "y_true")
     validate_probabilities(y_prob, "y_prob")
+    n_missing_labels = _disclose_missing_labels(y_true, "expected_calibration_error")
 
     n = len(y_true)
 
@@ -780,7 +882,12 @@ def expected_calibration_error(
             "confidences": np.array(overall_details.get("confidences", [])),
             "counts": np.array(overall_details.get("counts", [])),
         },
-        metadata={"strategy": strategy, "power": power, "excluded_groups": excluded},
+        metadata={
+            "strategy": strategy,
+            "power": power,
+            "excluded_groups": excluded,
+            "n_missing_labels": n_missing_labels,
+        },
     )
 
 
@@ -819,19 +926,31 @@ def maximum_calibration_error(
     References:
         Naeini, M. P., et al. (2015). AAAI.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: maximum_calibration_error. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    _validate_binning_strategy(strategy)
+    n_bins = _validate_n_bins(n_bins, "maximum_calibration_error")
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     check_consistent_length(y_true, y_prob)
     validate_binary_labels(y_true, "y_true")
     validate_probabilities(y_prob, "y_prob")
+    # The same disclosure expected_calibration_error makes. G2-07 (2026-12-01):
+    # 5 NaN labels in 55 rows gave an overall MCE of NaN with no warning and no
+    # count, where the ECE of the same rows warned and carried
+    # n_missing_labels 5, so a reader could not tell "not measured" from a bug.
+    n_missing_labels = _disclose_missing_labels(y_true, "maximum_calibration_error")
 
     n = len(y_true)
 
@@ -860,6 +979,13 @@ def maximum_calibration_error(
                 accuracy = np.mean(y_t[mask])
                 confidence = np.mean(y_p[mask])
                 error = np.abs(accuracy - confidence)
+                # A bin whose labels are missing has no error to compare, and
+                # ``max(0.0, nan)`` is 0.0 because ``nan > 0.0`` is False. So a
+                # group with NO ground truth came back MCE 0.0, counted in
+                # n_groups_compared and read is_well_calibrated True (P2-10,
+                # 2026-11-29). NaN, as expected_calibration_error's sum gives.
+                if not np.isfinite(error):
+                    return float("nan")
                 max_error = max(max_error, error)
 
         return max_error
@@ -887,7 +1013,11 @@ def maximum_calibration_error(
         group_values=group_values,
         n_samples=n,
         n_bins=n_bins,
-        metadata={"strategy": strategy, "excluded_groups": excluded},
+        metadata={
+            "strategy": strategy,
+            "excluded_groups": excluded,
+            "n_missing_labels": n_missing_labels,
+        },
     )
 
 
@@ -928,16 +1058,16 @@ def brier_score(
         - Random predictions (p=0.5): Brier = 0.25
         - Worst predictions (always wrong): Brier = 1
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: brier_score. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1013,14 +1143,23 @@ def brier_score_decomposition(
         DeGroot, M. H. & Fienberg, S. E. (1983). The Comparison and
         Evaluation of Forecasters. The Statistician, 32(1-2), 12-22.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: brier_score_decomposition. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    _validate_binning_strategy(strategy)
+    n_bins = _validate_n_bins(n_bins, "brier_score_decomposition")
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     check_consistent_length(y_true, y_prob)
@@ -1141,23 +1280,59 @@ def calibration_curve(
         >>> plt.xlabel('Mean Predicted Probability')
         >>> plt.ylabel('Fraction of Positives')
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: calibration_curve. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
     (end Beta Go-Live proof status)
     """
+    _validate_binning_strategy(strategy)
+    n_bins = _validate_n_bins(n_bins, "calibration_curve")
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     check_consistent_length(y_true, y_prob)
     validate_binary_labels(y_true, "y_true")
 
     if normalize:
-        y_prob = (y_prob - y_prob.min()) / (y_prob.max() - y_prob.min() + 1e-10)
+        # A min-max rescale needs two distinct scores. G2-07 (2026-12-01): on
+        # 100 rows all scored 0.6 (60 of them positive, so perfectly calibrated)
+        # the span was 0, the division by 1e-10 mapped every score to 0.0, and
+        # the curve reported overall_ece 0.6 and prob_pred [0.0] with no warning.
+        # There is no rescale of a constant, so none is invented.
+        #
+        # CONSTANT UP TO ROUNDING IS CONSTANT, AND THE SPAN IS DIVIDED EXACTLY (G2-R
+        # re-audit, 2026-12-01). The guard refused only a span of exactly 0, while
+        # the division kept its + 1e-10: 50 scores of 0.6 and 50 of 0.1 * 6
+        # (0.6000000000000001, a span of 1.1e-16) passed, mapped into [0, 1e-6],
+        # and the calibrated constant forecast read overall_ece 0.6 again; a span
+        # of 1e-9 mapped to [0, 0.909] instead of [0, 1]. A span at the rounding
+        # noise of the scores' magnitude is refused, and any other span is the
+        # divisor itself, so the rescale is the min-max map it says it is.
+        span = float(np.max(y_prob) - np.min(y_prob)) if len(y_prob) else float("nan")
+        scale = float(np.max(np.abs(y_prob))) if len(y_prob) else float("nan")
+        atol = (
+            max(64 * float(np.spacing(scale)), 1e-12 * scale)
+            if math.isfinite(scale)
+            else float("nan")
+        )
+        if not (math.isfinite(span) and math.isfinite(atol) and span > atol):
+            raise ValueError(
+                "calibration_curve: normalize=True rescales the scores by their range, "
+                f"and their range is {span!r} (constant, constant up to floating-point "
+                "rounding, empty or non-finite scores), so no rescale is defined. Pass "
+                "normalize=False to bin the scores as they are."
+            )
+        y_prob = np.clip((y_prob - y_prob.min()) / span, 0.0, 1.0)
 
     validate_probabilities(y_prob, "y_prob")
+    n_missing_labels = _disclose_missing_labels(y_true, "calibration_curve")
 
     if strategy == "uniform":
         bin_edges = np.linspace(0, 1, n_bins + 1)
@@ -1219,6 +1394,7 @@ def calibration_curve(
         bin_counts=np.array(bin_counts),
         bin_edges=bin_edges,
         overall_ece=ece,
+        n_missing_labels=n_missing_labels,
     )
 
 
@@ -1252,9 +1428,16 @@ def group_calibration_metrics(
         >>> print(f"Overall ECE: {metrics['ece'].overall_value:.3f}")
         >>> print(f"ECE Disparity: {metrics['ece'].max_group_disparity:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: group_calibration_metrics. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1304,16 +1487,16 @@ def calibration_disparity(
         >>> for rec in result.recommendations:
         ...     print(f"  - {rec}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger rows: calibration_difference, calibration_disparity. See
     docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
@@ -1653,15 +1836,17 @@ def per_group_brier_decomposition(
     validate_probabilities(y_prob, "y_prob")
 
     def _pack(decomp: BrierDecomposition) -> dict:
-        d = decomp.to_dict()
+        # Read off the object, not its to_dict: the to_dict is a JSON boundary
+        # that writes None for an undefined skill score (FU-06), and float(None)
+        # raised where float(nan) used to pass the NaN through.
         return {
-            "brier_score": float(d["brier_score"]),
-            "reliability": float(d["reliability"]),
-            "resolution": float(d["resolution"]),
-            "uncertainty": float(d["uncertainty"]),
-            "skill_score": float(d["skill_score"]),
-            "n_samples": int(d["n_samples"]),
-            "n_bins": int(d["n_bins"]),
+            "brier_score": float(decomp.brier_score),
+            "reliability": float(decomp.reliability),
+            "resolution": float(decomp.resolution),
+            "uncertainty": float(decomp.uncertainty),
+            "skill_score": float(decomp.skill_score),
+            "n_samples": int(decomp.n_samples),
+            "n_bins": int(decomp.n_bins),
             # Fixed schema, so "was this group assessed?" is a field a caller
             # reads rather than a group's presence it has to notice.
             "not_assessed": None,
@@ -1706,6 +1891,20 @@ def per_group_brier_decomposition(
     return results
 
 
+#: What the interval of :func:`ece_confidence_intervals` bounds. A row carries
+#: it so a reader of the dict alone knows what the bounds are (P4, CB-02,
+#: 2026-11-29: it was the percentile interval of the biased plug-in and said so;
+#: since 2026-11-30 it bounds the population ECE, measured coverage in the
+#: function's docstring).
+_ECE_INTERVAL_ESTIMAND = (
+    "a confidence interval for the population binned ECE (fixed bins), conservative: "
+    "the plug-in ECE plus and minus the bootstrap quantile of the L1 error of the "
+    "per-bin calibration gaps, so it is wider than a percentile interval and also "
+    "covers a true ECE of 0; where a bin's rows are all one class, the outcome error "
+    "the bootstrap cannot see there is added as an exact (Clopper-Pearson) bound"
+)
+
+
 def ece_confidence_intervals(
     y_true: ArrayLike,
     y_prob: ArrayLike,
@@ -1720,22 +1919,56 @@ def ece_confidence_intervals(
     """
     Bootstrap confidence intervals for per-group Expected Calibration Error.
 
-    For each group, indices are resampled with replacement and ECE is recomputed
-    (reusing ``expected_calibration_error``). The requested ``n_bootstrap`` is
-    capped by ``_adaptive_n_bootstrap`` for the group size, and the loop stops
-    if it exceeds the compute budget.
+    For each group, rows are resampled with replacement and the per-bin
+    calibration gaps are recomputed on the group's own bin edges. The requested
+    ``n_bootstrap`` is capped by ``_adaptive_n_bootstrap`` for the group size,
+    and the loop stops if it exceeds the compute budget.
 
     CAVEAT (Kumar, Liang & Ma 2019, Verified Uncertainty Calibration): the
     binned plug-in ECE is upward-biased by O(sqrt(1/n_bin)) near perfect
-    calibration, so this percentile interval is a CI for the BIASED plug-in
-    estimand and MUST NOT be read as a test of 'true ECE = 0': for a
-    perfectly calibrated group the lower bound is essentially always above 0.
-    Each result therefore carries ``noise_floor`` (the expected plug-in ECE
+    calibration. Until 2026-11-30 the interval was the percentile interval of
+    that biased plug-in, whose lower bound sat above 0 for essentially every
+    perfectly calibrated group; the construction below bounds the population
+    ECE instead. Each result also carries ``noise_floor`` (the expected plug-in ECE
     of an exactly calibrated model on this data: sum_b w_b *
     sqrt(2*var_b/pi), with var_b the binomial variance of the bin-b gap) and
     ``near_null=True`` when the point estimate is within two null standard
     deviations above that floor, meaning the observed ECE is
     indistinguishable from pure estimation noise.
+
+    THE BIAS IS NOT ONLY A NEAR-NULL PROBLEM (P4, CB-02, 2026-11-29). Measured as
+    coverage of the POPULATION binned ECE (10 uniform bins, scores uniform on
+    [0, 1], outcomes drawn at the score plus a fixed shift, 600 replicates,
+    nominal 95%): 0.873 for a group of 300 at a true ECE of 0.095, 0.820 for 100
+    rows at 0.139 and 0.852 for 1,000 rows at 0.049, against 0.958 for 1,000 rows
+    at 0.095, and 0.000 at a true ECE of 0. A basic (reverse percentile)
+    interval was tried and does not repair it (0.888, 0.858, 0.853 in the same
+    three regimes), because the upward bias of every bin's absolute gap is
+    larger than the resampling spread until each bin holds many rows. So that
+    percentile interval was NOT a confidence interval for the population ECE
+    unless every bin held a few hundred rows and the gaps sat well clear of the
+    noise floor.
+
+    THE INTERVAL NOW BOUNDS THE POPULATION ECE (2026-11-30). With bins held at
+    the group's own edges, the plug-in ECE is exactly ``||m||_1``, the L1 norm of
+    the vector ``m`` of per-bin means of ``(y - p) * [row in bin b]``, and the
+    population ECE is ``||mu||_1`` for its expectation ``mu``. By the triangle
+    inequality ``| ||m||_1 - ||mu||_1 | <= ||m - mu||_1``, whatever the signs of
+    the gaps and however close to zero they sit. The root ``||m - mu||_1`` is a
+    continuous function of a centred, scaled mean vector, so its bootstrap
+    ``||m* - m||_1`` is consistent (Bickel & Freedman 1981) and its ``ci``
+    quantile ``q`` gives the interval ``[max(0, ECE - q), ECE + q]``: the
+    projection of a bootstrap confidence ball for ``mu`` onto the ECE. No bias
+    has to be estimated, which is what defeated the percentile and basic
+    intervals: a near-zero bin's absolute gap is biased upward by about its
+    standard error, and the bootstrap cannot see that bias. Measured (600
+    replicates, nominal 95%): 0.878 / 0.842 became 0.997 / 1.000 for 300
+    rows at a true ECE of 0.095 and 1,000 rows at 0.049. The price is width: the
+    half-width is the quantile of a SUM of per-bin errors, about twice the
+    percentile half-width (mean width 0.090 against 0.047 for 1,000 rows at a
+    true ECE of 0.095, 0.163 against 0.077 for 300 rows; 40 samples each). ``se`` is still
+    the bootstrap standard deviation of the plug-in. Each row states the
+    estimand in ``interval_estimand``.
 
     Args:
         y_true: True binary labels
@@ -1757,7 +1990,11 @@ def ece_confidence_intervals(
     Returns:
         Dict mapping each group name to a dict with ece, ci_lower, ci_upper,
         ci_width, se, n, n_bootstrap_effective, unstable (ci_width > 0.05),
-        noise_floor, near_null (ece <= noise_floor) and not_assessed.
+        noise_floor, near_null (ece <= noise_floor), not_assessed,
+        interval_estimand (what ci_lower and ci_upper bound, in words) and
+        n_single_class_bins (bins whose rows are all one class, whose outcome
+        error the bootstrap cannot see and which are bounded exactly instead;
+        see the comment in the body, G2-07 2026-12-01).
 
         Three states, never two (BGL3, 2026-09-27). With one resample,
         ``np.percentile`` of a single value returns that value at EVERY
@@ -1779,11 +2016,19 @@ def ece_confidence_intervals(
         figures and a ``not_assessed`` reason: measured on A=100, B=100 and a
         2-row C, the result held only 'A' and 'B' and said nothing about C.
     """
+    _validate_binning_strategy(strategy)
+    n_bins = _validate_n_bins(n_bins, "ece_confidence_intervals")
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     protected_attr = coerce_to_array(protected_attr, "protected_attr")
     check_consistent_length(y_true, y_prob, protected_attr)
     validate_probabilities(y_prob, "y_prob")
+
+    # The interval level is a probability strictly inside (0, 1), as everywhere
+    # else in the library. P2-10 (2026-11-29): ci=0.0 was accepted and gave
+    # ci_lower == ci_upper, a zero-width interval that did not contain the point
+    # estimate, with unstable False; NaN and 1.5 raised bare numpy errors.
+    ci = validate_confidence_level(ci, "ci")
 
     # A resample count of zero is not a cheap run, it is an interval nobody
     # estimated. Same refusal, same reason, as sufficiency_test's
@@ -1809,8 +2054,6 @@ def ece_confidence_intervals(
     rng = np.random.default_rng(random_state)
 
     alpha = 1.0 - ci
-    lo_pct = 100.0 * (alpha / 2.0)
-    hi_pct = 100.0 * (1.0 - alpha / 2.0)
 
     # BGL5 (2026-09-27). The interval floor below was ``len(boot) < 2``, and the
     # defect the n_bootstrap=1 fix records is ALIVE AT 2. A percentile bootstrap
@@ -1833,13 +2076,8 @@ def ece_confidence_intervals(
     # At n_bootstrap=2 the bounds, the width, the se and `unstable` are now NaN /
     # None with the reason in ``not_assessed`` and a UserWarning; n_bootstrap=50
     # and above is untouched (same bounds, same se, unstable True).
-    if alpha <= 0.0:
-        # ci >= 1.0 asks for the 0th and 100th percentiles, which are the min and
-        # the max of the draws: an order statistic at any count, so the floor is
-        # the two draws an interval needs to have a width at all.
-        min_resamples = 2
-    else:
-        min_resamples = max(2, int(math.ceil(2.0 / alpha)) - 1)
+    # ci is inside (0, 1) by the check above, so alpha is too.
+    min_resamples = max(2, int(math.ceil(2.0 / alpha)) - 1)
 
     def _ece_single(y_t: np.ndarray, y_p: np.ndarray) -> float:
         res = expected_calibration_error(
@@ -1847,12 +2085,25 @@ def ece_confidence_intervals(
         )
         return float(res.overall_value)
 
+    def _bin_edges(y_p: np.ndarray) -> np.ndarray:
+        """The bin edges expected_calibration_error forms for these scores."""
+        if strategy == "uniform":
+            return np.linspace(0, 1, n_bins + 1)
+        # quantile (mirrors expected_calibration_error's edge handling)
+        edges = np.percentile(y_p, np.linspace(0, 100, n_bins + 1))
+        edges = np.unique(np.clip(edges, 0, 1))
+        if len(edges) < 2:
+            edges = np.array([0.0, 1.0])
+        edges[0] = 0
+        edges[-1] = 1
+        return edges
+
     def _null_noise_floor(y_p: np.ndarray) -> Tuple[float, float]:
         """(mean, sd) of the plug-in binned ECE of an EXACTLY calibrated model
         on these scores: gap_b ~ approx N(0, var_b) under the null with var_b =
         sum_i p_i(1-p_i) / n_b^2, so E|gap_b| = sqrt(2*var_b/pi) and
         Var|gap_b| = var_b * (1 - 2/pi). This is the Kumar et al. 2019
-        near-null bias the percentile CI cannot see; a point estimate within
+        near-null bias a percentile CI cannot see; a point estimate within
         this noise is not evidence of miscalibration."""
         n_local = len(y_p)
         if n_local == 0:
@@ -1867,15 +2118,7 @@ def ece_confidence_intervals(
                 stacklevel=3,
             )
             return float("nan"), float("nan")
-        if strategy == "uniform":
-            edges = np.linspace(0, 1, n_bins + 1)
-        else:  # quantile (mirrors expected_calibration_error's edge handling)
-            edges = np.percentile(y_p, np.linspace(0, 100, n_bins + 1))
-            edges = np.unique(np.clip(edges, 0, 1))
-            if len(edges) < 2:
-                edges = np.array([0.0, 1.0])
-            edges[0] = 0
-            edges[-1] = 1
+        edges = _bin_edges(y_p)
         idx = np.digitize(y_p, edges[1:-1])
         floor = 0.0
         var_sum = 0.0
@@ -1904,20 +2147,70 @@ def ece_confidence_intervals(
         y_p = y_prob[mask]
         point = _ece_single(y_t, y_p)
 
+        # The per-bin gap vector m: row i adds (y_i - p_i) / n to its own bin, so
+        # sum(|m|) is the plug-in ECE on these edges (see the docstring). The
+        # edges stay those of the full group in every resample: they define the
+        # estimand, and re-cutting them per resample would bootstrap a different
+        # quantity for the quantile strategy.
+        edges = _bin_edges(y_p)
+        bin_idx = np.digitize(y_p, edges[1:-1])
+        n_bin_cols = len(edges) - 1
+        resid = np.asarray(y_t, dtype=float) - np.asarray(y_p, dtype=float)
+        gaps = np.bincount(bin_idx, weights=resid, minlength=n_bin_cols) / n_g
+
+        # A BIN WHOSE ROWS ARE ALL ONE CLASS HIDES ITS OUTCOME NOISE FROM THE
+        # BOOTSTRAP. G2-07 (2026-12-01): a resample of 60 rows that are all 1
+        # is 60 rows that are all 1, so for a group scored a constant 0.7 the
+        # root ||m* - m||_1 was 0 in every resample and the 95% interval came
+        # out [0.300, 0.300], width 0.0, unstable False. With a true event rate
+        # of 0.99 (true ECE 0.29) such a sample turns up 55 times in 100, and the
+        # interval covered the truth in 0.445 of 400 samples (0.077 at a rate of
+        # 0.999, 0.807 at 0.97).
+        #
+        # The outcome error those bins hide is bounded exactly instead. In a bin
+        # whose rows are all 1, mean(y) - mean(true rate) is (1/n_b) sum(1 - q_i)
+        # >= 0, so over ALL such rows together the hidden L1 error is
+        # (1/n) sum(1 - q_i) over them, and n_1 rows all observed 1 put their mean
+        # rate at or above a^(1/n_1) with confidence 1 - a (Clopper-Pearson; by
+        # the AM-GM inequality P(all 1) is at most that of a common rate, so the
+        # bound holds for unequal row rates too). Rows in all-0 bins likewise.
+        # The level is split (Bonferroni): the bootstrap quantile at 1 - alpha/2,
+        # and alpha/2 shared by the one or two bounds, each adding
+        # (n_S/n) (1 - a^(1/n_S)) to the half-width. A group with no
+        # single-class bin keeps the construction unchanged.
+        y_t_f = np.asarray(y_t, dtype=float)
+        n_per_bin = np.bincount(bin_idx, minlength=n_bin_cols)
+        n_pos_per_bin = np.bincount(
+            bin_idx, weights=(y_t_f == 1.0).astype(float), minlength=n_bin_cols
+        )
+        n_neg_per_bin = np.bincount(
+            bin_idx, weights=(y_t_f == 0.0).astype(float), minlength=n_bin_cols
+        )
+        all_one = (n_per_bin > 0) & (n_pos_per_bin == n_per_bin)
+        all_zero = (n_per_bin > 0) & (n_neg_per_bin == n_per_bin)
+        n_single_class_bins = int(np.count_nonzero(all_one | all_zero))
+        single_class_rows = [
+            int(n_per_bin[mask].sum()) for mask in (all_one, all_zero) if mask.any()
+        ]
+
         n_boot = min(n_bootstrap_int, _adaptive_n_bootstrap(n_g))
         boot = np.full(n_boot, np.nan, dtype=float)
+        root = np.full(n_boot, np.nan, dtype=float)
         idxs = np.arange(n_g)
         t0 = time.monotonic()
         completed = 0
         for b in range(n_boot):
             samp = rng.choice(idxs, size=n_g, replace=True)
-            boot[b] = _ece_single(y_t[samp], y_p[samp])
+            gaps_b = np.bincount(bin_idx[samp], weights=resid[samp], minlength=n_bin_cols) / n_g
+            boot[b] = float(np.sum(np.abs(gaps_b)))
+            root[b] = float(np.sum(np.abs(gaps_b - gaps)))
             completed = b + 1
             if time.monotonic() - t0 > _COMPUTE_BUDGET_SECONDS:
                 break
 
-        boot = boot[:completed]
-        boot = boot[~np.isnan(boot)]
+        usable = np.isfinite(boot[:completed]) & np.isfinite(root[:completed])
+        boot = boot[:completed][usable]
+        root = root[:completed][usable]
 
         # An interval over too few usable resamples does not exist.
         # np.percentile of a single value returns it at every percentile, so
@@ -1969,8 +2262,22 @@ def ece_confidence_intervals(
                 stacklevel=2,
             )
         else:
-            ci_lower = float(np.percentile(boot, lo_pct))
-            ci_upper = float(np.percentile(boot, hi_pct))
+            # |ECE - true ECE| <= ||m - mu||_1, so the ci quantile of the
+            # bootstrapped L1 error bounds the gap both ways at level ci. A
+            # percentile interval of the plug-in itself (the construction until
+            # 2026-11-30) sits on the plug-in's upward bias and missed the true
+            # ECE in 12 to 16 of every 100 samples at 300 and 1,000 rows.
+            if single_class_rows:
+                share = alpha / (2.0 * len(single_class_rows))
+                unseen = sum(
+                    (n_s / n_g) * (1.0 - share ** (1.0 / n_s)) for n_s in single_class_rows
+                )
+                q = float(np.percentile(root, 100.0 * (1.0 - alpha / 2.0))) + unseen
+            else:
+                q = float(np.percentile(root, 100.0 * ci))
+            ci_lower = max(0.0, float(point) - q)
+            # An ECE is at most 1 (every gap is), so a bound above it says nothing more.
+            ci_upper = min(1.0, float(point) + q)
             se = float(np.std(boot, ddof=1))
             ci_width = float(ci_upper - ci_lower)
             unstable = bool(ci_width > 0.05)
@@ -2044,6 +2351,10 @@ def ece_confidence_intervals(
             "noise_floor": noise_floor,
             "near_null": near_null,
             "not_assessed": not_assessed,
+            "interval_estimand": _ECE_INTERVAL_ESTIMAND,
+            # Bins whose rows are all one class: their outcome error is bounded
+            # exactly rather than by the bootstrap (see above).
+            "n_single_class_bins": n_single_class_bins,
         }
 
     # An undersized group is named here rather than left out of the dict, the
@@ -2066,6 +2377,8 @@ def ece_confidence_intervals(
                 f"fewer than min_group_size={min_group_size}, so neither its ECE nor an "
                 f"interval around it was computed"
             ),
+            "interval_estimand": _ECE_INTERVAL_ESTIMAND,
+            "n_single_class_bins": None,
         }
 
     return results
@@ -2605,8 +2918,17 @@ class IntegratedCalibrationResult:
 
     ICI is the mean absolute distance between a prediction and a smoothed
     (kernel-regressed) estimate of the observed event rate at that prediction,
-    so unlike bin-ECE it does not depend on an arbitrary bin grid. The sealed
-    healthcare disparity statistic is ``ici_disparity`` (max between-group gap).
+    so unlike bin-ECE it does not depend on an arbitrary bin grid.
+
+    ``group_ici`` and ``ici_disparity`` are the PLUG-IN values (the definition a
+    reference Nadaraya-Watson smoother reproduces). Each plug-in group ICI is
+    biased upward by the smoother's noise, more for a smaller group, so their gap
+    is not the calibration gap: ``group_ici_debiased`` removes that noise (see the
+    comment above :class:`_IciNoiseModel`), ``group_noise_floor`` is what a
+    perfectly calibrated model with the same scores would read, and
+    ``ici_disparity_debiased`` is the gap of the debiased values, which is the
+    sealed healthcare disparity statistic and what
+    :attr:`has_significant_disparity` reads.
     """
 
     overall_ici: float
@@ -2617,6 +2939,12 @@ class IntegratedCalibrationResult:
     n_groups: int
     bandwidth: float
     excluded_groups: List[str] = field(default_factory=list)
+    group_ici_debiased: Dict[str, float] = field(default_factory=dict)
+    group_noise_floor: Dict[str, float] = field(default_factory=dict)
+    ici_disparity_debiased: float = float("nan")
+    #: Rows whose label is missing (NaN). They are left out of every ICI here,
+    #: which is measured on the labelled rows (R-03, 2026-11-30).
+    n_missing_labels: int = 0
 
     @property
     def has_significant_disparity(self) -> Optional[bool]:
@@ -2657,15 +2985,20 @@ class IntegratedCalibrationResult:
         that flips the verdict. A determinate BREACH on partial evidence keeps
         its finding, for the reason the sibling records: a spread already over
         the threshold cannot be argued away by a group nobody measured.
+
+        P4 (2026-11-29). The comparison reads ``ici_disparity_debiased``. On the
+        plug-in gap a group of 300 miscalibrated by 0.10 beside a calibrated group
+        of 60 read 0.033 on average (the small group's noise floor is 0.094), a
+        clean bill of health for a gap twice the threshold.
         """
-        if not np.isfinite(self.ici_disparity):
+        if not np.isfinite(self.ici_disparity) or not np.isfinite(self.ici_disparity_debiased):
             return None
         if self.n_groups < 2:
-            # Belt and braces: the no-protected-attr path documents a 0.0
-            # disparity because no disparity question was asked. That is still
-            # not a measured parity, so it is not a False either.
+            # Belt and braces: the no-protected-attr path stores a NaN
+            # disparity because no disparity question was asked (it stored 0.0
+            # until G2-07, 2026-12-01). Not a measured parity, so not a False.
             return None
-        breach = bool(self.ici_disparity > 0.05)
+        breach = bool(self.ici_disparity_debiased > 0.05)
         if breach or not self.uncovered_groups:
             return breach
         return None
@@ -2683,11 +3016,15 @@ class IntegratedCalibrationResult:
         unmeasured = [str(g) for g, v in (self.group_ici or {}).items() if not _is_measured(v)]
         return [str(g) for g in self.excluded_groups] + unmeasured
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         return {
             "overall_ici": self.overall_ici,
             "group_ici": self.group_ici,
             "ici_disparity": self.ici_disparity,
+            "group_ici_debiased": self.group_ici_debiased,
+            "group_noise_floor": self.group_noise_floor,
+            "ici_disparity_debiased": self.ici_disparity_debiased,
             "most_miscalibrated_group": self.most_miscalibrated_group,
             "least_miscalibrated_group": self.least_miscalibrated_group,
             "n_groups": self.n_groups,
@@ -2696,6 +3033,7 @@ class IntegratedCalibrationResult:
             "excluded_groups": self.excluded_groups,
             # Both gates, in one list, at the boundary a consumer reads. G03.
             "uncovered_groups": self.uncovered_groups,
+            "n_missing_labels": self.n_missing_labels,
         }
 
 
@@ -2788,6 +3126,7 @@ class MulticalibrationResult:
         no_cells = [str(g) for g, v in (self.group_max or {}).items() if not _is_measured(v)]
         return [str(g) for g in self.excluded_groups] + no_cells
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         return {
             "alpha": self.alpha,
@@ -3035,16 +3374,16 @@ def calibration_in_the_large(
 
     Reference: Van Calster et al. (2016), a calibration hierarchy for risk models.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: calibration_in_the_large. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -3123,16 +3462,16 @@ def calibration_slope(
 
     Reference: Van Calster et al. (2016), a calibration hierarchy for risk models.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: calibration_slope. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -3219,6 +3558,190 @@ def _ici_value(y: np.ndarray, p: np.ndarray, bandwidth: float) -> float:
     return float(np.mean(np.abs(p - g)))
 
 
+def _ici_labelled(y_true: np.ndarray) -> np.ndarray:
+    """The rows an ICI can be measured on: those with an observed outcome.
+
+    R-03 (2026-11-30). The smoother is ``K @ y``, so ONE missing label made a
+    whole group's ICI NaN: measured on two groups of 200, one NaN label in B gave
+    group_ici {'A': 0.066, 'B': nan}, an unmeasured disparity and a NaN overall
+    ICI, a refusal of a group that is 99.5 percent labelled. ``multicalibration``
+    already measures on the labelled rows and counts the rest; this does the same.
+    """
+    return np.isfinite(np.asarray(y_true, dtype=float))
+
+
+#: The smallest kernel bandwidth the ICI smoother is evaluated at: the floor
+#: :func:`_default_bandwidth` already applies to Silverman's rule.
+_MIN_ICI_BANDWIDTH = 0.02
+
+
+def _ici_bandwidth(
+    bandwidth: Optional[float],
+    y_prob: np.ndarray,
+    labelled: np.ndarray,
+    fn: str = "integrated_calibration_index",
+) -> float:
+    """The caller's bandwidth, else Silverman's rule over the labelled scores.
+
+    A CALLER'S BANDWIDTH IS CHECKED (G2-07, 2026-12-01). It was taken as given.
+    The smoother is evaluated on a grid of step 0.01 and interpolated back, so a
+    bandwidth far below that step leaves the grid points between the scores with
+    no kernel weight: at 0 or 1e-6 the curve collapsed to 0, every ICI equalled
+    mean(p) (0.5357 on 200 healthy rows where 0.1 gives 0.045), every debiased
+    group ICI read 0.0 and has_significant_disparity False, silently; a negative
+    bandwidth squared to its absolute value and NaN made every value NaN.
+    Measured against the exact (gridless) smoother on 60, 200 and 2,000 rows,
+    the grid ICI is off by at most 0.0014 at 0.02 but by 0.008 at 0.01 and 0.04
+    at 0.002, so the floor Silverman's rule already has (0.02) is the floor here.
+    """
+    if bandwidth is not None:
+        return validate_parameter(
+            bandwidth, "bandwidth", low=_MIN_ICI_BANDWIDTH, high=None, low_inclusive=True, fn=fn
+        )
+    return _default_bandwidth(y_prob[labelled] if labelled.any() else y_prob)
+
+
+# THE PLUG-IN ICI OF A GROUP IS BIASED UPWARD BY THE SMOOTHER'S OWN NOISE, and a
+# between-group gap of biased values is not the gap. P4 (2026-11-29), measured on
+# scores uniform on [0.1, 0.8] with outcome probability score + delta: a perfectly
+# calibrated group reads about 0.042 at 300 rows and 0.094 at 60, so a group
+# miscalibrated by 0.10 beside a calibrated one read a gap of 0.058 (300 + 300)
+# and 0.033 (300 + 60), and the seal reading the interval's upper bound passed it.
+#
+# The smoother is linear in the outcomes, g_hat(x) = sum_i w_i(x) y_i, so for
+# outcomes drawn with probability p_i + m (a model off by a constant m) each
+# p_j - g_hat(p_j) is approximately normal with a mean and a variance written down
+# from the scores alone, and its absolute value is folded normal. The EXPECTED
+# plug-in ICI at offset m is then a closed form, E(m). E(0) is the ICI a perfectly
+# calibrated model with these very scores would show (the noise floor); the
+# debiased ICI is the offset whose E(m) equals the observed plug-in. A constant
+# offset is a working model, not an assumption the result needs: under a sloped
+# miscalibration E is convex in the offset, so the inversion errs high for a
+# miscalibrated group, the conservative side for the upper bound a seal reads
+# (measured: one-sided coverage 1.000 over 300 samples for a slope of -0.4, 300 + 300
+# rows).
+
+
+class _IciNoiseModel:
+    """The plug-in ICI of one group as a function of a constant calibration offset,
+    for the smoother of :func:`_kernel_calibration_curve` (same grid, same linear
+    interpolation back to each prediction)."""
+
+    def __init__(self, p: np.ndarray, bandwidth: float) -> None:
+        self.p = np.asarray(p, dtype=float)
+        grid = np.linspace(0.0, 1.0, 101)
+        K = np.exp(-0.5 * ((grid[:, None] - self.p[None, :]) / bandwidth) ** 2)
+        self.W = K / np.clip(K.sum(axis=1), 1e-12, None)[:, None]
+        self.W2 = self.W * self.W
+        # np.interp on the uniform grid, written out so its adjoint is available.
+        pos = np.clip(self.p, 0.0, 1.0) * 100.0
+        self.k = np.clip(np.floor(pos).astype(int), 0, 99)
+        self.t = pos - self.k
+
+    def _at_points(self, on_grid: np.ndarray) -> np.ndarray:
+        return (1.0 - self.t) * on_grid[self.k] + self.t * on_grid[self.k + 1]
+
+    def moments(self, offset: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Mean and sd of ``p_j - g_hat(p_j)`` at every prediction, and the outcome
+        probabilities, when outcomes are drawn with probability ``p + offset``."""
+        q = np.clip(self.p + offset, 0.0, 1.0)
+        mean = self.p - self._at_points(self.W @ q)
+        var = self._at_points(self.W2 @ (q * (1.0 - q)))
+        return mean, np.sqrt(np.clip(var, 0.0, None)), q
+
+    def true_ici(self, offset: float) -> float:
+        """The ICI the working model itself has: ``mean |clip(p + offset) - p|``. It is
+        what the debiased ICI reports, not ``|offset|``: near a score of 0 or 1 the
+        clip shortens the offset. Measured on the reference fixture of the parity
+        tests (scores across [0, 1]): reporting ``|offset|`` read 0.152 for a group
+        whose plug-in ICI is 0.124, above the biased-upward value it debiases."""
+        return float(np.mean(np.abs(np.clip(self.p + offset, 0.0, 1.0) - self.p)))
+
+    def expected(self, offset: float) -> float:
+        """E(offset): the average folded-normal mean of ``p_j - g_hat(p_j)``."""
+        from scipy.special import ndtr
+
+        mu, sd, _ = self.moments(offset)
+        s = np.clip(sd, 1e-12, None)
+        r = mu / s
+        folded = s * math.sqrt(2.0 / math.pi) * np.exp(-0.5 * r * r) + mu * (1.0 - 2.0 * ndtr(-r))
+        return float(np.mean(folded))
+
+    def linear_sd(self, offset: float) -> float:
+        """Standard deviation of the plug-in ICI at ``offset``, to first order in the
+        outcome noise: each |p_j - g_hat(p_j)| moves with slope ``1 - 2 Phi(-mu/sd)``
+        in its own error, and every error is a weighted sum of the same outcomes. It
+        misses the folding near zero, where the bootstrap standard error is used."""
+        from scipy.special import ndtr
+
+        mu, sd, q = self.moments(offset)
+        slope = 1.0 - 2.0 * ndtr(-mu / np.clip(sd, 1e-12, None))
+        r = np.zeros(101)
+        np.add.at(r, self.k, slope * (1.0 - self.t))
+        np.add.at(r, self.k + 1, slope * self.t)
+        u = self.W.T @ r
+        return float(np.sqrt(np.sum(u * u * q * (1.0 - q))) / max(self.p.size, 1))
+
+
+def _smallest_offset(f: Any, target: float, sign: float) -> float:
+    """The smallest a in [0, 1] with ``f(sign * a) >= target`` for a ``f`` that rises
+    with a: 0.0 when it already holds at zero, 1.0 when it never does."""
+    if f(0.0) >= target:
+        return 0.0
+    if f(sign) < target:
+        return 1.0
+    lo, hi = 0.0, 1.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        if f(sign * mid) < target:
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def _offset_sign(y: np.ndarray, p: np.ndarray, bandwidth: float) -> float:
+    # Which side of zero the inversion searches: outcomes above or below the scores.
+    return 1.0 if float(np.mean(_kernel_calibration_curve(y, p, bandwidth) - p)) >= 0 else -1.0
+
+
+def _ici_debiased(y: np.ndarray, p: np.ndarray, bandwidth: float) -> Tuple[float, float]:
+    """``(debiased ICI, noise floor E(0))`` of one group: the ICI of the offset whose
+    expected plug-in is the observed one. NaN for a group with no measured plug-in
+    ICI, never 0.0."""
+    y = np.asarray(y, dtype=float)
+    p = np.asarray(p, dtype=float)
+    model = _IciNoiseModel(p, bandwidth)
+    floor = model.expected(0.0)
+    plug_in = _ici_value(y, p, bandwidth)
+    if not np.isfinite(plug_in):
+        return float("nan"), floor
+    sign = _offset_sign(y, p, bandwidth)
+    return model.true_ici(sign * _smallest_offset(model.expected, plug_in, sign)), floor
+
+
+def _ici_offset_bounds(
+    y: np.ndarray, p: np.ndarray, bandwidth: float, plug_in: float, se: float, z: float
+) -> Tuple[float, float]:
+    """Bounds on one group's ICI: the ICIs of the offsets at which the
+    observed plug-in sits z standard errors above (lower bound) or below (upper
+    bound) its expectation. The standard error is taken at the HYPOTHESISED offset
+    (first order) or from the bootstrap, whichever is larger. P4, 2026-11-29:
+    with the bootstrap's alone the upper bound missed a true 0.10 in 15 of 300
+    samples (300 + 300 rows), every miss a sample whose plug-in fell low and whose
+    bootstrap standard error fell with it (0.016 to 0.021 against 0.025 at the
+    truth), the Wald-interval failure a score interval does not have."""
+    model = _IciNoiseModel(p, bandwidth)
+    sign = _offset_sign(y, p, bandwidth)
+
+    def spread(m: float) -> float:
+        return max(se, model.linear_sd(m))
+
+    low = _smallest_offset(lambda m: model.expected(m) + z * spread(m), plug_in, sign)
+    high = _smallest_offset(lambda m: model.expected(m) - z * spread(m), plug_in, sign)
+    return model.true_ici(sign * low), model.true_ici(sign * high)
+
+
 def integrated_calibration_index(
     y_true: ArrayLike,
     y_prob: ArrayLike,
@@ -3230,22 +3753,28 @@ def integrated_calibration_index(
 
     ICI = mean_i |p_i - g(p_i)|, where g is a Gaussian-kernel smoothed estimate of
     the observed event rate at each prediction. It is the grid-free calibration
-    statistic the EU-healthcare cell seals on; the sealed disparity is
-    ``ici_disparity`` (max between-group ICI gap). The same bandwidth is used for
+    statistic the EU-healthcare cell seals on. The same bandwidth is used for
     every group so the gaps are comparable.
 
-    Reference: Austin & Steyerberg (2019), The Integrated Calibration Index.
+    ``group_ici`` and ``ici_disparity`` are the plug-in values. Their gap is NOT the
+    calibration gap, because a group's plug-in ICI carries the smoother's noise
+    (about 0.04 for a calibrated group of 300 rows, 0.09 of 60): the sealed
+    disparity is ``ici_disparity_debiased``, the gap of ``group_ici_debiased``, and
+    the most and least miscalibrated groups are named from it.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Reference: Austin & Steyerberg (2019), The Integrated Calibration Index. This
+    diverges from their estimator in two recorded ways: the smooth is a
+    Nadaraya-Watson Gaussian kernel, not loess (about 0.01 apart on the same
+    predictions), and the debiased gap is an estimand of this library's own.
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: integrated_calibration_index. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -3257,10 +3786,23 @@ def integrated_calibration_index(
     validate_binary_labels(y_true, "y_true")
     validate_probabilities(y_prob, "y_prob")
 
-    h = float(bandwidth) if bandwidth is not None else _default_bandwidth(y_prob)
-    overall_ici = _ici_value(y_true, y_prob, h)
+    labelled = _ici_labelled(y_true)
+    n_missing = int(labelled.size - np.count_nonzero(labelled))
+    if n_missing:
+        warnings.warn(
+            f"integrated_calibration_index: {n_missing} of {labelled.size} row(s) carry "
+            f"no label (NaN) and are left out; every ICI is measured on the labelled "
+            f"rows (n_missing_labels on the result). A group whose labelled rows fall "
+            f"below min_group_size has no measured ICI."
+        )
+    h = _ici_bandwidth(bandwidth, y_prob, labelled)
+    overall_ici = (
+        _ici_value(y_true[labelled], y_prob[labelled], h) if labelled.any() else float("nan")
+    )
 
     group_ici: Dict[str, float] = {}
+    group_debiased: Dict[str, float] = {}
+    group_floor: Dict[str, float] = {}
     excluded: List[str] = []
     if protected_attr is not None:
         protected_attr = coerce_to_array(protected_attr, "protected_attr")
@@ -3273,14 +3815,45 @@ def integrated_calibration_index(
                 f"{min_group_size}): {excluded}. Disparity does not cover them."
             )
         for g in gm.get_valid_groups():
-            m = gm.get_mask(g)
+            rows = gm.get_mask(g)
+            m = rows & labelled
+            if int(m.sum()) < min_group_size:
+                # The size gate counts ROWS; an ICI needs LABELS. Too few labelled
+                # rows (none at all included) is an unmeasured group, never 0.0.
+                # The noise floor depends on the scores alone, so it stays.
+                group_ici[g] = float("nan")
+                group_debiased[g] = float("nan")
+                group_floor[g] = _IciNoiseModel(y_prob[rows], h).expected(0.0)
+                continue
             group_ici[g] = _ici_value(y_true[m], y_prob[m], h)
+            group_debiased[g], group_floor[g] = _ici_debiased(y_true[m], y_prob[m], h)
 
-    if len(group_ici) >= 2:
-        values = list(group_ici.values())
+    # THE SPREAD IS TAKEN OVER THE GROUPS THAT WERE MEASURED. A group with no
+    # ground truth has ICI NaN, and builtin max/min keep their running extreme
+    # past a NaN, so ``max - min`` over {A: 0.0457, B: nan} was 0.0 and named A
+    # both the most and the least miscalibrated group; the bootstrap interval
+    # around it was [0.0, 0.0], which a seal reading the upper bound passes on no
+    # evidence (P2-10, 2026-11-29). The unmeasured group is in uncovered_groups,
+    # so has_significant_disparity keeps a breach and withholds a clean verdict.
+    measured_ici = {k: v for k, v in group_ici.items() if _is_measured(v)}
+    unmeasured_ici = sorted(str(k) for k in group_ici if k not in measured_ici)
+    if unmeasured_ici:
+        warnings.warn(
+            f"Groups with NO measured ICI (no ground truth to smooth): {unmeasured_ici}. "
+            f"They are NOT part of ici_disparity, which covers {sorted(measured_ici)}; "
+            f"this is not a finding that their calibration matches."
+        )
+    if len(measured_ici) >= 2:
+        values = list(measured_ici.values())
         disparity = max(values) - min(values)
-        most = max(group_ici, key=lambda k: group_ici[k])
-        least = min(group_ici, key=lambda k: group_ici[k])
+        # The debiased values exist exactly where the plug-in does, and the most
+        # and least miscalibrated groups are named from them: on the plug-in a
+        # small calibrated group can outrank a large miscalibrated one on noise
+        # alone (a calibrated group of 60 reads about 0.094).
+        deb = {k: group_debiased[k] for k in measured_ici}
+        disparity_debiased = max(deb.values()) - min(deb.values())
+        most = max(deb, key=lambda k: deb[k])
+        least = min(deb, key=lambda k: deb[k])
     elif protected_attr is not None:
         # A group analysis was requested but fewer than two groups were
         # assessable (the rest fell below min_group_size): the between-group
@@ -3297,14 +3870,20 @@ def integrated_calibration_index(
         # has_significant_disparity reading a bare False.
         warnings.warn(
             f"Fewer than 2 groups with sufficient samples for ICI disparity "
-            f"(measured groups: {sorted(group_ici)}). ici_disparity is NaN, not "
+            f"(measured groups: {sorted(measured_ici)}). ici_disparity is NaN, not "
             f"0.0, and has_significant_disparity is None: no between-group "
             f"comparison was made."
         )
         disparity, most, least = float("nan"), "", ""
+        disparity_debiased = float("nan")
     else:
-        # No group analysis requested: no disparity question was asked.
-        disparity, most, least = 0.0, "", ""
+        # No group analysis requested: no disparity question was asked, so no
+        # disparity was measured. G2-07 (2026-12-01): this stored 0.0 for both,
+        # and to_dict serialised ici_disparity 0.0 and ici_disparity_debiased
+        # 0.0, PERFECT PARITY, for a comparison nobody made. NaN, which to_dict
+        # writes as null; overall_ici is still measured.
+        disparity, most, least = float("nan"), "", ""
+        disparity_debiased = float("nan")
 
     return IntegratedCalibrationResult(
         overall_ici=overall_ici,
@@ -3315,6 +3894,10 @@ def integrated_calibration_index(
         n_groups=len(group_ici),
         bandwidth=h,
         excluded_groups=excluded,
+        group_ici_debiased=group_debiased,
+        group_noise_floor=group_floor,
+        ici_disparity_debiased=disparity_debiased,
+        n_missing_labels=n_missing,
     )
 
 
@@ -3339,16 +3922,14 @@ def multicalibration(
 
     Reference: Hebert-Johnson, Kim, Reingold & Rothblum (2018), Multicalibration.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: multicalibration. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -3370,6 +3951,25 @@ def multicalibration(
             f"{min_group_size}): {excluded}. The audit does not cover them."
         )
 
+    n_bins = _validate_n_bins(n_bins, "multicalibration")
+    # A CELL NEEDS AT LEAST ONE LABELLED ROW TO HAVE A GAP (G2-07, 2026-12-01).
+    # min_cell was never checked. At 0 (or below) a cell with no labelled row
+    # counted as evaluated, its violation was NaN, ``violation > gmax`` skipped
+    # it, and the group kept group_max 0.0: measured with every label missing,
+    # alpha 0.0, group_max {'A': 0.0, 'B': 0.0} and is_multicalibrated True,
+    # beside this function's own warning that 200 of 200 rows carry no label.
+    if isinstance(min_cell, bool) or not isinstance(min_cell, (int, np.integer)):
+        raise TypeError(
+            f"multicalibration: min_cell must be an int, got {min_cell!r} "
+            f"({type(min_cell).__name__})"
+        )
+    if min_cell < 1:
+        raise ValueError(
+            f"multicalibration: min_cell must be >= 1, got {min_cell}. A cell is evaluated "
+            f"on its labelled rows, and a cell with none has no calibration gap to "
+            f"measure; counting it as evaluated reads its missing gap as 0.0."
+        )
+    min_cell = int(min_cell)
     bin_edges = np.linspace(0.0, 1.0, n_bins + 1)
     group_max: Dict[str, float] = {}
     alpha = 0.0
@@ -3378,14 +3978,32 @@ def multicalibration(
     evaluated_support = 0
     n_cells_evaluated = 0
 
+    # A CELL'S SUPPORT IS ITS LABELLED ROWS. P2-10 (2026-11-29): the support was
+    # counted in rows, so a group with NO ground truth filled its cells, each
+    # violation came out NaN, ``violation > gmax`` skipped every one, and the
+    # group was recorded as group_max 0.0 with a cell count above zero. Measured
+    # on an exactly calibrated 200-row A beside a 200-row B carrying no label:
+    # group_max {'A': 0.0, 'B': 0.0}, uncovered_groups [], is_multicalibrated
+    # True and no warning. An unlabelled row is evidence about nothing, so it is
+    # not support; a group whose labelled rows reach no cell is uncovered by the
+    # rule below, and a partly labelled group is measured on the rows it has.
+    labelled = np.isfinite(np.asarray(y_true, dtype=float))
+    n_unlabelled = int(np.count_nonzero(~labelled))
+    if n_unlabelled:
+        warnings.warn(
+            f"multicalibration: {n_unlabelled} of {labelled.size} row(s) carry no label "
+            f"and are not support for any (group x bin) cell; every violation is "
+            f"measured on labelled rows only."
+        )
+
     for g in gm.get_valid_groups():
         m = gm.get_mask(g)
-        yt, yp = y_true[m], y_prob[m]
+        yt, yp, lab = y_true[m], y_prob[m], labelled[m]
         idx = np.clip(np.digitize(yp, bin_edges[1:-1]), 0, n_bins - 1)
         gmax = 0.0
         n_cells_g = 0
         for b in range(n_bins):
-            cell = idx == b
+            cell = (idx == b) & lab
             n_cell = int(cell.sum())
             if n_cell < min_cell:
                 continue
@@ -3445,6 +4063,24 @@ def multicalibration(
     )
 
 
+# What the two bootstrap intervals below bound, said on every result (P4,
+# 2026-11-29), the treatment ece_confidence_intervals gives the binned ECE.
+_ICI_INTERVAL_ESTIMAND = (
+    "a confidence interval for the population ICI disparity (the true gap between the "
+    "most and the least miscalibrated group), built on debiased group ICIs with "
+    "Bonferroni-held group bounds; the upper bound covered a true disparity of 0.10 in "
+    "0.98 to 1.00 of samples (groups of 300 + 300, 1,000 + 1,000 and 300 + 60), and is "
+    "wide at parity for small groups (about 0.10 for 300 + 300, 0.06 for 1,000 + 1,000)"
+)
+_MULTICALIBRATION_INTERVAL_ESTIMAND = (
+    "a two-sided confidence interval for the population alpha (the largest true "
+    "calibration gap over the evaluated group x bin cells), from a bootstrap band that "
+    "holds every cell's gap at once; conservative, and it reaches a true alpha of 0. "
+    "Until 2026-11-30 this was the percentile interval of the biased plug-in, whose "
+    "lower bound sat above the true alpha in almost every sample"
+)
+
+
 def integrated_calibration_index_with_ci(
     y_true: ArrayLike,
     y_prob: ArrayLike,
@@ -3457,44 +4093,160 @@ def integrated_calibration_index_with_ci(
     random_state: Optional[int] = None,
 ) -> StatisticalResult:
     """Confidence interval for the between-group ICI disparity (the sealed EU-healthcare
-    statistic). Bootstraps over row indices, stratified by group; the smoothing bandwidth is
-    fixed across resamples so the interval is not confounded by a re-estimated bandwidth. The
-    seal gates on the CI UPPER bound being below tolerance (one-sided, pass on affirmative
-    evidence). Fewer bootstraps than the difference metrics because each resample refits the
-    kernel smoother per group.
+    statistic): the gap between the most and the least miscalibrated group's TRUE ICI.
+    The seal gates on the CI UPPER bound being below tolerance (one-sided, pass on
+    affirmative evidence). The smoothing bandwidth is fixed for every group and resample.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    HOW IT IS BUILT (P4, 2026-11-29). The point estimate is ``ici_disparity_debiased``
+    of :func:`integrated_calibration_index`. Each group gets bounds on its ICI: the ICIs
+    of the offsets at which its observed plug-in ICI sits ``z`` standard errors from
+    the expected plug-in E(m) (closed form, see :class:`_IciNoiseModel`), with the
+    standard error the larger of a within-group bootstrap of the plug-in and its
+    first-order value at the hypothesised offset. ``z`` holds every group's bounds at
+    ``1 - (1 - confidence_level) / G`` (Bonferroni over the G measured groups), so all
+    hold together and the gap's upper bound is the largest group upper bound minus the
+    smallest group lower bound (the lower bound the reverse, floored at 0).
+
+    WHY. This was the percentile interval of the PLUG-IN gap. A calibrated group's
+    plug-in ICI is the smoother's noise (about 0.04 at 300 rows, 0.09 at 60), so the gap
+    shrank exactly when one group was miscalibrated: at a true disparity of 0.10 (300 +
+    300 rows) the upper bound fell below the truth in 26 to 31 of 60 samples, and the
+    seal passed such a model against a tolerance of 0.08 in 15 of 60. Measured now:
+    one-sided coverage of the upper bound 0.987 at that 0.10 (300 samples), 1.000 at
+    -0.10, 0.980 for 1,000 + 1,000 rows, 1.000 and 0.993 for 300 + 60 with the large or
+    the small group miscalibrated, 1.000 for a sloped miscalibration (-0.4 times the
+    score's distance from 0.45); two-sided 1.000 at parity. A bootstrap standard error
+    alone reached only 0.950 and 0.957 in two of those (see
+    :func:`_ici_offset_bounds`). The price is width at parity: the mean upper bound for
+    two calibrated groups is 0.102 at 300 + 300 rows (0.058 before), 0.059 at 1,000 +
+    1,000 (0.031) and 0.201 at 300 + 60 (0.153); the old bounds were narrow because
+    they were wrong.
+    ``metadata`` carries ``interval_estimand``, ``plug_in_disparity`` (the gap a
+    reference smoother reproduces), the per-group plug-in, debiased and noise-floor
+    values, ``group_bounds``, ``group_plug_in_standard_error`` and ``z_per_group``.
+    Fewer than two groups with a measured ICI give NaN bounds, never [0.0, 0.0].
+
+    Raises:
+        ConfigurationError: If ``confidence_level`` is not strictly inside (0, 1).
+        ValueError: If ``n_bootstrap`` is not an integer of at least 2.
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: integrated_calibration_index_with_ci. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
     (end Beta Go-Live proof status)
     """
-    yt = np.asarray(y_true)
+    from scipy.special import ndtri
+
+    from vfairness.evaluation.vfairness_metrics._statistics import IntervalType
+
+    confidence_level = validate_confidence_level(confidence_level)
+    try:
+        n_boot = int(n_bootstrap)
+    except (TypeError, ValueError):
+        n_boot = 0
+    if isinstance(n_bootstrap, bool) or n_boot < 2:
+        raise ValueError(
+            f"integrated_calibration_index_with_ci: n_bootstrap must be an integer of at "
+            f"least 2, got {n_bootstrap!r}. The bounds need a standard error per group, "
+            f"and one resample has none."
+        )
     yp = np.asarray(y_prob, dtype=float)
-    a = np.asarray(protected_attr)
-    h = float(bandwidth) if bandwidth is not None else _default_bandwidth(yp)
+    labelled = _ici_labelled(np.asarray(coerce_to_array(y_true, "y_true"), dtype=float))
+    h = _ici_bandwidth(bandwidth, yp, labelled, "integrated_calibration_index_with_ci")
+    base = integrated_calibration_index(
+        y_true, y_prob, protected_attr, bandwidth=h, min_group_size=min_group_size
+    )
+    yt = np.asarray(coerce_to_array(y_true, "y_true"), dtype=float)
+    a = coerce_to_array(protected_attr, "protected_attr")
+    measured = sorted(
+        g
+        for g, v in base.group_ici.items()
+        if _is_measured(v) and _is_measured(base.group_ici_debiased.get(g))
+    )
+    metadata: Dict[str, Any] = {
+        "interval_estimand": _ICI_INTERVAL_ESTIMAND,
+        "plug_in_disparity": base.ici_disparity,
+        "group_ici": base.group_ici,
+        "group_ici_debiased": base.group_ici_debiased,
+        "group_noise_floor": base.group_noise_floor,
+        "uncovered_groups": base.uncovered_groups,
+        "bandwidth": h,
+    }
+    if len(measured) < 2:
+        # No between-group comparison exists, so there is no interval either:
+        # NaN bounds, never a [0.0, 0.0] that clears any tolerance.
+        metadata["reason"] = (
+            f"fewer than 2 groups with a measured ICI ({measured}); no between-group "
+            f"comparison, so no interval"
+        )
+        return StatisticalResult(
+            point_estimate=float("nan"),
+            lower_bound=float("nan"),
+            upper_bound=float("nan"),
+            interval_type=IntervalType.CONFIDENCE,
+            confidence_level=confidence_level,
+            method="per_group_offset_inversion",
+            sample_size=len(yt),
+            n_bootstrap=0,
+            metadata=metadata,
+        )
 
-    def stat(i: np.ndarray) -> float:
-        return integrated_calibration_index(
-            yt[i], yp[i], a[i], bandwidth=h, min_group_size=min_group_size
-        ).ici_disparity
+    # Every group's interval holds at 1 - (1 - level) / G, so all G hold together
+    # at the stated level (Bonferroni) and the gap's bounds inherit it: the upper
+    # bound is the largest group's upper bound minus the smallest group's lower.
+    z = float(ndtri(1.0 - (1.0 - confidence_level) / (2.0 * len(measured))))
+    rng = np.random.default_rng(random_state)
+    with warnings.catch_warnings():
+        # The same groups integrated_calibration_index formed (and warned about).
+        warnings.simplefilter("ignore")
+        gm = GroupManager(a, min_group_size=min_group_size)
+    lows: Dict[str, float] = {}
+    highs: Dict[str, float] = {}
+    ses: Dict[str, float] = {}
+    n_rows = 0
+    for g in measured:
+        # The labelled rows the point estimate was measured on (R-03).
+        idx = np.flatnonzero(gm.get_mask(g) & labelled)
+        n_rows += idx.size
+        yg, pg = yt[idx], yp[idx]
+        # The standard error of the PLUG-IN group ICI, from a resample of the
+        # group's own rows; the offset inversion turns it into bounds on the
+        # calibration offset itself.
+        reps = np.empty(n_boot)
+        for b in range(n_boot):
+            r = rng.integers(0, idx.size, idx.size)
+            reps[b] = _ici_value(yg[r], pg[r], h)
+        se = float(np.std(reps, ddof=1))
+        ses[g] = se
+        lows[g], highs[g] = _ici_offset_bounds(yg, pg, h, float(base.group_ici[g]), se, z)
 
-    return bootstrap_over_index(
-        len(yt),
-        stat,
-        groups=a,
-        n_bootstrap=n_bootstrap,
+    upper = max(highs.values()) - min(lows.values())
+    lower = max(0.0, max(lows.values()) - min(highs.values()))
+    metadata.update(
+        {
+            "group_bounds": {g: [lows[g], highs[g]] for g in measured},
+            "group_plug_in_standard_error": ses,
+            "z_per_group": z,
+        }
+    )
+    return StatisticalResult(
+        point_estimate=float(base.ici_disparity_debiased),
+        lower_bound=float(lower),
+        upper_bound=float(upper),
+        interval_type=IntervalType.CONFIDENCE,
         confidence_level=confidence_level,
-        random_state=random_state,
+        method="per_group_offset_inversion",
+        sample_size=n_rows,
+        n_bootstrap=n_boot,
+        metadata=metadata,
     )
 
 
@@ -3511,32 +4263,217 @@ def multicalibration_with_ci(
     random_state: Optional[int] = None,
 ) -> StatisticalResult:
     """Confidence interval for the multicalibration error alpha (the worst-subgroup calibration
-    violation). Bootstraps over row indices, stratified by group. Because alpha is a MAXIMUM over
-    (group x bin) cells it is upward-biased in small samples, so the seal reads it against the CI
-    (upper bound below tolerance = pass on affirmative evidence), never the point estimate.
+    violation). Because alpha is a MAXIMUM over (group x bin) cells its plug-in is upward-biased
+    in small samples, so the seal reads it against the CI (upper bound below tolerance = pass on
+    affirmative evidence), never the point estimate.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    HOW IT IS BUILT (2026-11-30): a simultaneous confidence band over the cells,
+    projected onto the maximum. Each evaluated cell ``c`` (the cells
+    :func:`multicalibration` evaluates) has a signed gap ``d_c = mean(y) - mean(p)``
+    over ``n_c`` labelled rows. Rows are resampled within each group, and the
+    ``confidence_level`` quantile ``q`` of the max-type root
+    ``max_c sqrt(n_c) * |d*_c - d_c|`` is taken (the bootstrap max-statistic band of
+    Romano & Wolf 2005, with ``sqrt(n_c)`` as the fixed scale), so every true cell
+    gap lies in ``d_c +- q / sqrt(n_c)`` together at that level. Alpha is then
+    bounded by the extremes of ``max_c |g_c|`` over that band: the lower bound is
+    ``max_c max(0, |d_c| - q / sqrt(n_c))`` and the upper bound
+    ``max_c (|d_c| + q / sqrt(n_c))``. No bias of the maximum has to be estimated
+    (no unbiased estimator of a maximum exists), which is why this reaches a true
+    alpha of 0 when every band contains 0. A resample that leaves an evaluated cell
+    empty counts as an unbounded error, so too small cells give NaN bounds rather
+    than a band that ignores them.
+
+    WHY (P4, 2026-11-29). This was the percentile interval of the bootstrapped
+    plug-in alpha. Its lower bound sat above the true alpha in almost every sample
+    measured: coverage 0.00 at a true alpha of 0 for two groups of 300 (60 samples),
+    0.00 at a true 0.10, and 0.02 for two groups of 1,000. Measured now on the first
+    of those: coverage 0.983 at a true alpha of 0 and 1.000 at 0.10 (60 samples
+    each). The upper bound, which the seal reads, is wider than the old percentile
+    one, by the price of holding every cell at once: a mean upper bound for two calibrated groups of 0.37 at 300 rows each (0.30
+    before), 0.20 at 1,000 (0.17) and 0.11 at 3,000 (0.095), 20 samples each.
+    ``metadata['interval_estimand']`` states the estimand on every result.
+
+    UNCOVERED GROUPS (G2-07, 2026-12-01). ``metadata['uncovered_groups']`` names the
+    groups the audit does not reach (below the size gate, or no cell reaching
+    ``min_cell``). With any of them the upper bound is NaN and
+    ``metadata['upper_bound_withheld']`` says why: their cells can hold any gap, so
+    no upper bound on alpha exists. The lower bound and the point estimate stay.
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: multicalibration_with_ci. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
-    yt = np.asarray(y_true)
-    yp = np.asarray(y_prob, dtype=float)
-    a = np.asarray(protected_attr)
+    from vfairness.evaluation.vfairness_metrics._statistics import IntervalType
 
-    def stat(i: np.ndarray) -> float:
-        return multicalibration(
-            yt[i], yp[i], a[i], n_bins=n_bins, min_group_size=min_group_size, min_cell=min_cell
-        ).alpha
+    confidence_level = validate_confidence_level(confidence_level)
+    try:
+        n_boot = int(n_bootstrap)
+    except (TypeError, ValueError):
+        n_boot = 0
+    if isinstance(n_bootstrap, bool) or n_boot < 2:
+        raise ValueError(
+            f"multicalibration_with_ci: n_bootstrap must be an integer of at least 2, got "
+            f"{n_bootstrap!r}. The band's critical value is a quantile of the resampled "
+            f"cell errors, and one resample has none."
+        )
+    # The point estimate, and every refusal and warning, from multicalibration.
+    base = multicalibration(
+        y_true,
+        y_prob,
+        protected_attr,
+        n_bins=n_bins,
+        min_group_size=min_group_size,
+        min_cell=min_cell,
+    )
+    yt = np.asarray(coerce_to_array(y_true, "y_true"), dtype=float)
+    yp = np.asarray(coerce_to_array(y_prob, "y_prob"), dtype=float)
+    a = coerce_to_array(protected_attr, "protected_attr")
+    n_bins = _validate_n_bins(n_bins, "multicalibration_with_ci")
+    metadata: Dict[str, Any] = {
+        "interval_estimand": _MULTICALIBRATION_INTERVAL_ESTIMAND,
+        "worst_group": base.worst_group,
+        "worst_bin": base.worst_bin,
+        "excluded_groups": base.excluded_groups,
+        # Both gates, as on MulticalibrationResult: a group that cleared the size
+        # gate and still reached no cell was named nowhere here (G2-07).
+        "uncovered_groups": base.uncovered_groups,
+    }
+    nan = float("nan")
 
-    return bootstrap_over_index(
-        len(yt),
-        stat,
-        groups=a,
-        n_bootstrap=n_bootstrap,
+    def _no_interval(reason: str, point: float, n_used: int) -> StatisticalResult:
+        metadata["reason"] = reason
+        return StatisticalResult(
+            point_estimate=point,
+            lower_bound=nan,
+            upper_bound=nan,
+            interval_type=IntervalType.CONFIDENCE,
+            confidence_level=confidence_level,
+            method="simultaneous_cell_band",
+            sample_size=len(yt),
+            n_bootstrap=n_used,
+            metadata=metadata,
+        )
+
+    # The cells multicalibration evaluated, formed the same way: uniform bins,
+    # labelled rows only, at least min_cell of them.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # the same groups multicalibration warned about
+        gm = GroupManager(a, min_group_size=min_group_size)
+    labelled = np.isfinite(yt)
+    bin_edges = np.linspace(0.0, 1.0, n_bins + 1)
+    # (row indices, cell code per row, gaps, sizes) for each group
+    per_group: List[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+    gaps_all: List[float] = []
+    sizes_all: List[int] = []
+    for g in gm.get_valid_groups():
+        idx = np.flatnonzero(gm.get_mask(g))
+        bins = np.clip(np.digitize(yp[idx], bin_edges[1:-1]), 0, n_bins - 1)
+        lab = labelled[idx]
+        code = np.full(idx.size, -1)
+        cell_gaps: List[float] = []
+        cell_sizes: List[int] = []
+        for b in range(n_bins):
+            cell = (bins == b) & lab
+            n_cell = int(cell.sum())
+            if n_cell < min_cell:
+                continue
+            code[cell] = len(cell_gaps)
+            cell_gaps.append(float(np.mean(yt[idx][cell])) - float(np.mean(yp[idx][cell])))
+            cell_sizes.append(n_cell)
+        if cell_gaps:
+            per_group.append((idx, code, np.array(cell_gaps), np.array(cell_sizes, dtype=float)))
+            gaps_all.extend(cell_gaps)
+            sizes_all.extend(cell_sizes)
+    point = float(base.alpha)
+    if not per_group or not np.isfinite(point):
+        return _no_interval(
+            "no (group x bin) cell reached min_cell, so alpha was not measured and no "
+            "interval exists",
+            point,
+            0,
+        )
+
+    # The max-type root over all cells: groups are resampled independently, so
+    # the root of a resample is the largest of its groups' roots.
+    rng = np.random.default_rng(random_state)
+    roots = np.zeros(n_boot)
+    for idx, code, gaps, sizes in per_group:
+        k = len(gaps)
+        resid = yt[idx] - yp[idx]
+        keep = code >= 0
+        scale = np.sqrt(sizes)
+        for b in range(n_boot):
+            r = rng.integers(0, idx.size, idx.size)
+            r = r[keep[r]]
+            counts = np.bincount(code[r], minlength=k)
+            sums = np.bincount(code[r], weights=resid[r], minlength=k)
+            if np.any(counts == 0):
+                # An evaluated cell the resample never reached: its error is
+                # unbounded here, never silently left out of the maximum.
+                roots[b] = np.inf
+                continue
+            roots[b] = max(roots[b], float(np.max(scale * np.abs(sums / counts - gaps))))
+
+    # An order statistic, never an interpolation: an interpolation between two
+    # unbounded draws is NaN, and between a bounded and an unbounded one is not
+    # a draw any resample produced.
+    q = float(np.quantile(roots, confidence_level, method="higher"))
+    # A quantile at the level needs a draw beyond it: B >= 1 / (1 - level) - 1.
+    min_resamples = int(math.ceil(1.0 / (1.0 - confidence_level))) - 1
+    if n_boot < min_resamples or not np.isfinite(q):
+        n_empty = int(np.count_nonzero(~np.isfinite(roots)))
+        return _no_interval(
+            f"the band's critical value could not be estimated: {n_empty} of {n_boot} "
+            f"resamples left an evaluated cell empty (cells of {min(sizes_all)} labelled "
+            f"row(s) or more), and {n_boot} resamples against the {min_resamples} a "
+            f"{confidence_level:.0%} quantile needs",
+            point,
+            n_boot,
+        )
+    g_arr = np.abs(np.array(gaps_all))
+    half = q / np.sqrt(np.array(sizes_all, dtype=float))
+    lower = float(max(0.0, float(np.max(g_arr - half))))
+    upper = float(np.max(g_arr + half))
+    metadata.update(
+        {
+            "critical_value": q,
+            "n_cells": len(gaps_all),
+            "cell_half_widths_min_max": [float(half.min()), float(half.max())],
+        }
+    )
+    # AN UPPER BOUND OVER THE EVALUATED CELLS IS NOT AN UPPER BOUND ON ALPHA when
+    # a group has none (G2-07, 2026-12-01). Measured on two calibrated groups of
+    # 20,000 beside a 40-row group d whose 18 labels reached no cell at
+    # n_bins=2: point 0.0048, interval [0.0, 0.0149], under the 0.03 seal, while
+    # multicalibration on the same data said is_multicalibrated None; with d's
+    # labels in its cells alpha is 0.9. The uncovered group's cells can hold any
+    # gap, so no upper bound is published (NaN, with the reason). The lower
+    # bound stands: the largest gap over some cells cannot exceed the largest
+    # over all of them, so it is still evidence of a breach.
+    if base.uncovered_groups:
+        metadata["upper_bound_withheld"] = (
+            f"group(s) {base.uncovered_groups} have no evaluated (group x bin) cell, so "
+            f"their gaps are unbounded here and no upper bound on alpha exists; the "
+            f"lower bound covers the evaluated cells and stands"
+        )
+        upper = nan
+    return StatisticalResult(
+        point_estimate=point,
+        lower_bound=lower,
+        upper_bound=upper,
+        interval_type=IntervalType.CONFIDENCE,
         confidence_level=confidence_level,
-        random_state=random_state,
+        method="simultaneous_cell_band",
+        sample_size=len(yt),
+        n_bootstrap=n_boot,
+        metadata=metadata,
     )

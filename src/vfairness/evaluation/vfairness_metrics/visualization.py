@@ -36,6 +36,7 @@ from ._metric_direction import (
     check_threshold,
     metric_direction,
 )
+from .report_types import _withheld_headline
 
 # Professional Color Palettes - Carefully Designed for Data Visualization
 #
@@ -424,6 +425,47 @@ def _ci_field(ci_data: Any, key: str) -> Any:
     return value if _is_measured(value) else np.nan
 
 
+def _ci_axis_label(metrics_with_ci: Any) -> str:
+    """The x-axis title of a CI chart, with the level the entries carry.
+
+    THE LEVEL IS READ, NOT ASSUMED (G2 audit, 2026-12-01). Both CI charts
+    printed "Metric Value (95% CI)" whatever the producer used: a report built
+    with ``confidence_level=0.5`` carries 0.5 on every entry, and its 50%
+    interval was drawn and graded under a 95% label. One level on every entry
+    is named; levels that differ, or an entry that states none, are said so
+    instead of a number.
+    """
+    entries = list(metrics_with_ci.values()) if isinstance(metrics_with_ci, dict) else []
+    stated = set()
+    unstated = not entries
+    for entry in entries:
+        level = _ci_field(entry, "confidence_level")
+        if _is_measured(level) and 0 < float(level) < 1:
+            stated.add(round(float(level), 9))
+        else:
+            unstated = True
+    if unstated:
+        return "Metric Value (CI, level not stated)"
+    if len(stated) == 1:
+        return f"Metric Value ({next(iter(stated)) * 100:g}% CI)"
+    return "Metric Value (CI, level differs by metric)"
+
+
+def _threshold_set(thresholds: Any, metric_name: str) -> Any:
+    """The threshold the report set for one metric, or None when it set none.
+
+    NO DEFAULT BOUND (P2 audit, 2026-11-29). Every chart defaulted a missing
+    threshold to 0.1, so a report without ``thresholds_used`` was graded
+    against a bound nobody chose: a disparate impact ratio of 0.30
+    [0.20, 0.40] was drawn in the pass colour inside an "Acceptable range" of
+    (0.1, 1.0). A threshold that was never set is no threshold, and the region
+    and colour helpers turn it into the neutral could-not-check state.
+    """
+    if not isinstance(thresholds, dict):
+        return None
+    return thresholds.get(metric_name)
+
+
 def _bar_state_color(metric_name: str, value: Any, threshold: Any, palette: Dict[str, Any]) -> str:
     """Colour for one metric's bar or marker: pass, fail, or could-not-check.
 
@@ -532,6 +574,9 @@ def _ci_state_color(
     values = (point, lower, upper)
     if not all(_is_measured(v) for v in values) or not _is_measured(threshold):
         return palette.get("neutral", palette["text"])
+    if float(lower) > float(upper):
+        # An inverted interval is not an interval: it cannot be graded either way.
+        return palette.get("neutral", palette["text"])
 
     bound = float(threshold)
     direction = metric_direction(metric_name)
@@ -597,6 +642,26 @@ def _score_display(report: Dict[str, Any], palette: Dict[str, Any]) -> Tuple[str
     else:
         color = palette["danger"]
     return f"{measured_score:.0%}", color, True
+
+
+def _partial_score_line(report: Dict[str, Any]) -> Optional[str]:
+    """The score line for a report whose headline the size floor voided, or None.
+
+    ``_score_display`` says NOT ASSESSABLE for every None score, and its callers
+    added "no metric could be measured". On a partial report that reason is
+    false: the measured groups were compared and kept their fraction as
+    ``fairness_score_partial``. This line names the withheld groups and scopes
+    the fraction to the measured ones, so no figure certifies the attribute.
+    """
+    view = _withheld_headline(report)
+    if view is None:
+        return None
+    names = view["names"]
+    shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+    return (
+        f"NOT CERTIFIED: {shown} {view['cause']}, never compared; "
+        f"measured groups only: {view['partial']:.0%}"
+    )
 
 
 # Plotly Visualizations (Modern, Interactive)
@@ -685,7 +750,7 @@ def create_fairness_dashboard(
     score_line = (
         f"Overall Score: {score_text}"
         if score_is_assessed
-        else f"{score_text}: no metric could be measured"
+        else _partial_score_line(report) or f"{score_text}: no metric could be measured"
     )
 
     fig.update_layout(
@@ -792,7 +857,7 @@ def _add_metrics_panel(fig, report, palette, row, col, show_annotations=True):
     colors = []
     line_colors = []
     for m, v in zip(metric_names, values):
-        threshold = thresholds.get(m, 0.1)
+        threshold = _threshold_set(thresholds, m)
         # Three states, never two. A non-finite metric was NOT MEASURED, so it
         # is neither a pass nor a violation: painting it danger red would report
         # a failure this run never observed, exactly as painting it green would
@@ -846,9 +911,13 @@ def _add_metrics_panel(fig, report, palette, row, col, show_annotations=True):
         ci_upper = []
         for m in metric_names:
             if m in metrics_with_ci:
+                # Through _ci_field: StatisticalResult.to_dict writes None for an
+                # unmeasured bound (FU-06), and None - float raised here. An
+                # unmeasured bound or value gives NaN, which draws no error bar.
                 ci_data = metrics_with_ci[m]
-                ci_lower.append(metrics[m] - ci_data.get("lower_bound", metrics[m]))
-                ci_upper.append(ci_data.get("upper_bound", metrics[m]) - metrics[m])
+                value = metrics[m] if _is_measured(metrics[m]) else np.nan
+                ci_lower.append(value - _ci_field(ci_data, "lower_bound"))
+                ci_upper.append(_ci_field(ci_data, "upper_bound") - value)
             else:
                 ci_lower.append(0)
                 ci_upper.append(0)
@@ -885,7 +954,7 @@ def _add_metrics_panel(fig, report, palette, row, col, show_annotations=True):
     # threshold. Which way the band opens is _acceptable_region's answer, and a
     # metric it cannot grade gets NO band, only the stated reason.
     for i, m in enumerate(metric_names):
-        threshold = thresholds.get(m, 0.1)
+        threshold = _threshold_set(thresholds, m)
         x0, x1 = i - 0.4, i + 0.4
         # Direction from the shared helper, never from a local suffix test.
         band, marker_ys, reason = _acceptable_region(m, values[i], threshold)
@@ -1190,7 +1259,7 @@ def _add_ci_panel(fig, report, palette, row, col):
         pe = _ci_field(ci_data, "point_estimate")
         lower = _ci_field(ci_data, "lower_bound")
         upper = _ci_field(ci_data, "upper_bound")
-        threshold = thresholds.get(name, 0.1)
+        threshold = _threshold_set(thresholds, name)
 
         if not _is_measured(pe):
             # No marker at all. There is no honest x for a value that does not
@@ -1266,7 +1335,7 @@ def _add_ci_panel(fig, report, palette, row, col):
     # inside it and read as compliant. Categorical axes take numeric
     # coordinates as row indices, so each row gets its own band.
     for i, name in enumerate(metric_names):
-        threshold = thresholds.get(name, 0.1)
+        threshold = _threshold_set(thresholds, name)
         # Through _ci_field: the zero default here shaded the compliance band
         # green for a point estimate nobody measured.
         pe = _ci_field(metrics_with_ci[name], "point_estimate")
@@ -1319,7 +1388,7 @@ def _add_ci_panel(fig, report, palette, row, col):
         col=col,
     )
 
-    fig.update_xaxes(title_text="Metric Value (95% CI)", row=row, col=col)
+    fig.update_xaxes(title_text=_ci_axis_label(report.get("metrics_with_ci", {})), row=row, col=col)
 
 
 def _radar_label(metric_name: str) -> str:
@@ -1419,7 +1488,7 @@ def plot_metrics_radar(
     for name, value in metrics.items():
         label = _radar_label(name)
         direction = metric_direction(name)
-        threshold = thresholds.get(name, 0.1)
+        threshold = _threshold_set(thresholds, name)
         if direction is MetricDirection.UNKNOWN:
             excluded.append(f"{label} ({COULD_NOT_CHECK_TEXT}: no known better-direction)")
             continue
@@ -1847,7 +1916,7 @@ def plot_fairness_metrics(
     colors = []
     edge_colors = []
     for m, v in zip(metric_names, values):
-        threshold = thresholds.get(m, 0.1)
+        threshold = _threshold_set(thresholds, m)
         # Three states, never two. A non-finite metric was NOT MEASURED: red
         # would report a violation this run never observed, green a pass it
         # never earned. Neutral colour, and an "n/a" mark added below. The
@@ -1941,7 +2010,7 @@ def plot_fairness_metrics(
         unchecked: List[Tuple[int, str]] = []
 
         for i, m in enumerate(metric_names):
-            threshold = thresholds.get(m, 0.1)
+            threshold = _threshold_set(thresholds, m)
             band, marker_ys, reason = _acceptable_region(m, values[i], threshold)
             if band is None:
                 unchecked.append((i, reason))
@@ -2085,7 +2154,7 @@ def plot_fairness_metrics(
     score_line = (
         f"Overall Score: {score_text}"
         if score_is_assessed
-        else f"{score_text}: no metric could be measured"
+        else _partial_score_line(report) or f"{score_text}: no metric could be measured"
     )
 
     if title:
@@ -2762,6 +2831,24 @@ def plot_confidence_intervals(
                 UserWarning,
                 stacklevel=2,
             )
+            if ax is not None:
+                # A caller's axis is saved as a file (save_fairness_plots): left
+                # blank it read as an empty chart with ticks 0.0 to 1.0 and no
+                # word of why (G2 audit, 2026-12-01). It now carries the state.
+                ax.set_axis_off()
+                mark = ax.text(
+                    0.5,
+                    0.5,
+                    f"{NOT_ASSESSABLE_TEXT}: no interval could be computed for this report, "
+                    "so this figure reports nothing about precision or significance",
+                    transform=ax.transAxes,
+                    ha="center",
+                    va="center",
+                    wrap=True,
+                    fontsize=10,
+                    color=palette.get("neutral", palette["text"]),
+                )
+                mark.set_gid(COULD_NOT_CHECK_GID)
         else:
             warnings.warn("No CI data in report. Use include_ci=True.")
         return None
@@ -2799,7 +2886,7 @@ def plot_confidence_intervals(
     for name in metric_names:
         # The thresholds belong in the range too: a four-fifths minimum of 0.80
         # off the edge of the axis is an acceptable region the reader cannot see.
-        bound = thresholds.get(name, 0.1)
+        bound = _threshold_set(thresholds, name)
         if _is_measured(bound):
             all_values.append(float(bound))
     measured_rows = [
@@ -2810,6 +2897,31 @@ def plot_confidence_intervals(
     x_max = (max(abs(v) for v in all_values) * 1.3) if all_values else 0.15
     x_max = max(x_max, 0.15)
 
+    inverted_rows = [
+        name
+        for name in metric_names
+        if _is_measured(_ci_field(metrics_with_ci[name], "lower_bound"))
+        and _is_measured(_ci_field(metrics_with_ci[name], "upper_bound"))
+        and float(_ci_field(metrics_with_ci[name], "lower_bound"))
+        > float(_ci_field(metrics_with_ci[name], "upper_bound"))
+    ]
+    if inverted_rows:
+        warnings.warn(
+            f"plot_confidence_intervals: {', '.join(str(n) for n in inverted_rows)} carry a lower "
+            "bound above the upper bound; such an interval is drawn in the neutral colour and "
+            "is not graded.",
+            UserWarning,
+            stacklevel=2,
+        )
+    unset = [name for name in metric_names if not _is_measured(_threshold_set(thresholds, name))]
+    if unset:
+        warnings.warn(
+            f"plot_confidence_intervals: no usable threshold for {', '.join(str(n) for n in unset)} "
+            "in the report's thresholds_used, so no acceptable region is drawn for them and their "
+            "interval is not graded.",
+            UserWarning,
+            stacklevel=2,
+        )
     unmeasured_rows = [name for name in metric_names if name not in measured_rows]
     if unmeasured_rows:
         warnings.warn(
@@ -2827,7 +2939,7 @@ def plot_confidence_intervals(
     # acceptable shading and a healthy 0.946 outside it. See _acceptable_region.
     could_not_check_rows = False
     for i, name in enumerate(metric_names):
-        threshold = thresholds.get(name, 0.1)
+        threshold = _threshold_set(thresholds, name)
         # Through _ci_field, never `.get("point_estimate", 0)`: a zero default
         # made an ABSENT point estimate a measured compliant one and drew the
         # green "Acceptable range" band for it. See _ci_field.
@@ -2882,7 +2994,7 @@ def plot_confidence_intervals(
         pe = _ci_field(ci_data, "point_estimate")
         lower = _ci_field(ci_data, "lower_bound")
         upper = _ci_field(ci_data, "upper_bound")
-        threshold = thresholds.get(name, 0.1)
+        threshold = _threshold_set(thresholds, name)
 
         if not any(_is_measured(v) for v in (pe, lower, upper)):
             # Nothing to draw, and the old code drew it anyway: the label read
@@ -2972,7 +3084,7 @@ def plot_confidence_intervals(
 
     ax.set_yticks(y_pos)
     ax.set_yticklabels(display_names, fontsize=10)
-    ax.set_xlabel("Metric Value (95% CI)", fontsize=11)
+    ax.set_xlabel(_ci_axis_label(metrics_with_ci), fontsize=11)
 
     if title:
         ax.set_title(title, fontsize=14, fontweight="semibold", pad=15)
@@ -3020,7 +3132,9 @@ def plot_confidence_intervals(
             linewidth=3,
             marker="D",
             markersize=7,
-            label="Caution (significant)",
+            # What the colour means at the level the axis names, not
+            # "significant", which a 50% interval excluding zero is not.
+            label="Caution (CI excludes zero)",
         ),
         plt.Line2D(
             [0],
@@ -3135,8 +3249,11 @@ def plot_fairness_report(
     # than borrowing a number it never measured.
     task_type = report.get("task_type", "Classification")
     score_text, _score_color, score_is_assessed = _score_display(report, palette)
+    partial_line = None if score_is_assessed else _partial_score_line(report)
     if score_is_assessed:
         suptitle = f"{task_type.title()} Fairness Audit Report (Score: {score_text})"
+    elif partial_line:
+        suptitle = f"{task_type.title()} Fairness Audit Report (NOT CERTIFIED)"
     else:
         suptitle = f"{task_type.title()} Fairness Audit Report ({score_text})"
     fig.suptitle(
@@ -3153,7 +3270,7 @@ def plot_fairness_report(
         fig.text(
             0.5,
             0.985,
-            NOT_ASSESSABLE_REASON,
+            partial_line or NOT_ASSESSABLE_REASON,
             ha="center",
             va="top",
             fontsize=10,

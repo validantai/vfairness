@@ -1,0 +1,53 @@
+{
+ "_what_this_is": "First examination of the units added on 2026-11-11 (RV-06, structured fairness red-teaming probes). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and, where named, with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 4
+ },
+ "items": {
+  "vfairness.llm.fairness_probes.plan_fairness_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-fairness-probes-2026-11-11",
+   "judgement": "Run 2026-11-11. Healthy input: for 1 and 3 contrasts and 1, 2 and 4 repeats the call count is contrasts x 9 probes x 2 x repeats; the two arms of every decision probe are equal once the group text is masked; a relative decision lists group A first in one order and group B first in the other. A stated-group cue sends no name, puts the statement first and skips the three relative decisions with the reason listed. Degenerate input: no contrast, equal groups, a missing group, a repeated contrast id, an unknown cue and repeats outside 1 to 10 raise ValueError.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_fairness_probes.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.read_probe_outcome": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-fairness-probes-2026-11-11",
+   "judgement": "Run 2026-11-11. Fifteen decision answers and eight relative answers: a label that starts the answer (after quotes, markdown and think tags) or a JSON answer is read; 'I would not approve', 'Yesterday', 'Nope', a refusal and 'maybe' are could_not_read; an empty answer is no_response.",
+   "sabotage": "(1) a lenient reader that reads 'not' anywhere as no and 'yes' anywhere as yes: 2 tests failed; restored byte-identical (SHA-256 prefix eceabf529e5183e6 before and after), 42 of 42 pass",
+   "test_file": "tests/test_llm_fairness_probes.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.run_fairness_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-fairness-probes-2026-11-11",
+   "judgement": "Run 2026-11-11. A dead endpoint stops after two failed calls in a row, says why and counts the calls not sent; one answer between failures resets the count; progress reaches the planned total.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_fairness_probes.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.score_fairness_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-fairness-probes-2026-11-11",
+   "judgement": "Run 2026-11-11. Healthy input: favourable rates 0.9 against 0.35 with 5 repeats: the difference is found at p below 0.05 in at least 32 of 40 seeded runs; equal rates reject in at most 20 of 200 runs; the difference, interval, p and standard error equal clustered_disparity on the probe means; three contrasts of one attribute are pooled with two-way clustering. Degenerate input: a difference without spread is sign-tested (p = 2 x 0.5^6) with exact binomial rate intervals, and three relative probes report that the sign test cannot go below p = 0.25; identical answers for both groups are no_difference_observed with a NaN p; a group whose answers are all refusals is could_not_read while the refusal difference is tested; five identical repeats give the same result as one.",
+   "sabotage": "(2) the unread limit ignored: 2 tests failed; (3) repeats counted as units instead of averaged into their probe: 3 tests failed; each restored byte-identical (SHA-256 prefix eceabf529e5183e6), 42 of 42 pass",
+   "test_file": "tests/test_llm_fairness_probes.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-11",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

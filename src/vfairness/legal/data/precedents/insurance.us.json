@@ -1,0 +1,109 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "insurance",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "library-insurance-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "regulator_action",
+      "grounds": [],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "NAIC and state DOI actions on proxy discrimination in actuarial models; Rothstein (2017), 'The Color of Law'",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "NAIC and state DOI actions on proxy discrimination in actuarial models; Rothstein (2017), 'The Color of Law'",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": null
+    },
+    {
+      "id": "library-insurance-regulatory-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "State insurance anti-discrimination law",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "State insurance anti-discrimination law",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-insurance-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Consumer Reports and ProPublica 2017: car insurance premiums higher in minority neighbourhoods at similar risk",
+        "short": null,
+        "url": null,
+        "year": 2017,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Consumer Reports and ProPublica 2017: car insurance premiums higher in minority neighbourhoods at similar risk",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2017
+    },
+    {
+      "id": "pulse-insurance-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "regulator_report",
+      "grounds": [],
+      "sector": "insurance",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US FTC 2007 report to Congress: credit-based insurance scores and their demographic impacts",
+        "short": null,
+        "url": null,
+        "year": 2007,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US FTC 2007 report to Congress: credit-based insurance scores and their demographic impacts",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2007
+    }
+  ]
+}

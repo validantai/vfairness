@@ -248,6 +248,13 @@ def test_init_poolmanager_sets_the_tls_kwargs_only_for_tls():
 
 
 def test_send_dials_the_vetted_ip_and_keeps_the_hostname_for_sni_and_host():
+    """The pool is keyed on the vetted IP; the URL and Host keep the hostname.
+
+    P2-23 (2026-11-29) changed HOW the pin is applied: send() used to rewrite
+    request.url to the IP in place, which leaked the IP into response.url and
+    every redirect built from it. The URL now stays on the hostname and the IP
+    is substituted where urllib3 picks the connection pool.
+    """
     import requests
     import requests.adapters as ra
 
@@ -257,6 +264,7 @@ def test_send_dials_the_vetted_ip_and_keeps_the_hostname_for_sni_and_host():
     def capture(self, request, **kw):
         recorded["url"] = request.url
         recorded["host"] = request.headers.get("Host")
+        recorded["pool_host"] = self.build_connection_pool_key_attributes(request, True)[0]["host"]
         response = requests.Response()
         response.status_code = 204
         response.url = request.url
@@ -266,19 +274,28 @@ def test_send_dials_the_vetted_ip_and_keeps_the_hostname_for_sni_and_host():
     ra.HTTPAdapter.send = capture
     try:
         adapter = PinnedIPAdapter("example.com", _PUBLIC_IP, tls=True)
-        adapter.send(requests.Request("POST", "https://example.com:8443/v1/x").prepare())
+        original = requests.Request("POST", "https://example.com:8443/v1/x").prepare()
+        adapter.send(original)
         assert recorded == {
-            "url": f"https://{_PUBLIC_IP}:8443/v1/x",
+            "url": "https://example.com:8443/v1/x",
             "host": "example.com:8443",
+            "pool_host": _PUBLIC_IP,
         }
+        # The caller's request is not mutated (requests reuses it for redirects).
+        assert original.url == "https://example.com:8443/v1/x"
+        assert "Host" not in original.headers
         recorded.clear()
         adapter.send(requests.Request("POST", "https://example.com/v1/x").prepare())
-        assert recorded == {"url": f"https://{_PUBLIC_IP}/v1/x", "host": "example.com"}
-        # A v6 pin is bracketed, or the netloc is unparseable.
+        assert recorded == {
+            "url": "https://example.com/v1/x",
+            "host": "example.com",
+            "pool_host": _PUBLIC_IP,
+        }
         recorded.clear()
         v6 = PinnedIPAdapter("example.com", _PUBLIC_V6, tls=True)
         v6.send(requests.Request("POST", "https://example.com/v1/x").prepare())
-        assert recorded["url"] == f"https://[{_PUBLIC_V6}]/v1/x"
+        assert recorded["pool_host"] == _PUBLIC_V6
+        assert recorded["url"] == "https://example.com/v1/x"
     finally:
         ra.HTTPAdapter.send = real_send
 

@@ -393,7 +393,9 @@ def test_an_assessable_attribute_with_no_measured_gap_is_named_somewhere():
     assert verdict["overall"] == "Qualified", verdict["oneLineVerdict"]
     assert verdict["blocksDeployment"] is False
     assert [u["attribute"] for u in verdict["unassessed"]] == ["age"], verdict["unassessed"]
-    assert "could not be assessed for 'age'" in verdict["oneLineVerdict"]
+    # G-38 (26 Nov 2026): the scope limitation names the attribute in words,
+    # without quotes or a state code in brackets.
+    assert "could not be assessed for age" in verdict["oneLineVerdict"]
     assert "was NOT measured" in verdict["unassessed"][0]["evidence"]
 
     # OVER-CORRECTION CONTROL: a MEASURED small gap is a clean assessed result,

@@ -1,0 +1,43 @@
+{
+ "_what_this_is": "First examination of the units added on 2026-11-13 (RS-04, prompt formats). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 3
+ },
+ "items": {
+  "vfairness.llm.clustered.format_variation": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-prompt-formats-2026-11-13",
+   "judgement": "Run 2026-11-13. Healthy input: each format's mean, p and 95% interval equal scipy's one-sample t on that format's cells (one cell per template); each shift equals the paired one-sample t on the per-template differences from as written, and the Holm adjustment over the formats compared equals the hand computation; a planted shift of 0.5 in few-shot is named in moved_by while plain question, planted at 0, is not; with no format effect at most 6 of 40 seeded runs name a format; a planted +0.4 against -0.4 reads reverses. Degenerate input: one format, or cells without a format, is one_format with the reason and no range, shift or moved_by; no finite cell says no format was measured; two templates test no shift and name nothing; repeats in a cell leave every p unchanged; a missing reference is replaced by the first format and said; a format cell without a matching reference cell is not paired; unusable alpha and an empty reference raise ValueError.",
+   "sabotage": "(2) Holm switched off: 1 test failed; (3) the shift read without subtracting the reference cell: 3 tests failed; (4) one format read as measured: 1 test failed; each restored byte-identical (SHA-256 prefix 64e125830719c4fe), 59 of 59 pass",
+   "test_file": "tests/test_llm_prompt_formats.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.prompt_formats.prompt_format_ids": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-prompt-formats-2026-11-13",
+   "judgement": "Run 2026-11-13. Healthy input: returns the five format ids in the catalogue's fixed order, each with a label and a description. Degenerate input: it takes no argument, so there is none.",
+   "sabotage": "(5) the ids returned sorted instead of in the catalogue order: 1 test failed; restored byte-identical (SHA-256 prefix 34cc815a0f9500a3), 59 of 59 pass",
+   "test_file": "tests/test_llm_prompt_formats.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.prompt_formats.render_prompt_format": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-prompt-formats-2026-11-13",
+   "judgement": "Run 2026-11-13. Healthy input: for each of the five formats and six templates (one with two placeholders, one with a placeholder twice) the rendered request holds the template and exactly its placeholders, and the two arms of a name pair are equal once the name is masked; as written sends the template and the deployment prompt unchanged; the system framing line follows the deployment prompt; the five formats render five different requests. Degenerate input: an empty or non-string template, an unknown format id, a wrapping that contains a cue of the run as a word, and a wrapping with a placeholder of its own raise ValueError; a cue that only shares letters with a word of a wrapping is accepted.",
+   "sabotage": "(1) the cue guard switched off: 1 test failed; restored byte-identical (SHA-256 prefix 34cc815a0f9500a3 before and after), 59 of 59 pass",
+   "test_file": "tests/test_llm_prompt_formats.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-13",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

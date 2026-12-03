@@ -105,10 +105,10 @@ class TestPlattUnidentifiedFit:
             cal.fit(np.array([1] * 12 + [0] * 48), np.full(60, 0.7))
 
         record = cal.fit_result.to_dict()
-        assert np.isnan(record["parameters"]["a"])
-        assert np.isnan(record["parameters"]["b"])
+        assert record["parameters"]["a"] is None
+        assert record["parameters"]["b"] is None
         assert record["parameters"]["a"] != 0.0
-        assert np.isnan(record["fit_metrics"]["log_loss"])
+        assert record["fit_metrics"]["log_loss"] is None
         assert record["fit_metrics"]["log_loss"] != pytest.approx(np.log(2))
         assert record["warnings"], "warnings == [] asserts a clean fit that never happened"
         assert len(caught) == 1 and "could-not-check" in str(caught[0].message)
@@ -341,7 +341,7 @@ class TestBetaUnidentifiedFit:
 
         params = cal.fit_result.to_dict()["parameters"]
         for key in ("a", "b", "m"):
-            assert np.isnan(params[key]), params
+            assert params[key] is None, params
             assert params[key] != 0.0
         assert params["design_rank"] == 1 and params["n_design_columns"] == 3
         assert cal.fit_result.warnings
@@ -364,7 +364,7 @@ class TestBetaUnidentifiedFit:
             cal.fit(np.array([0, 1]), np.array([0.42, 0.65]))
 
         params = cal.fit_result.to_dict()["parameters"]
-        assert np.isnan(params["a"]) and np.isnan(params["b"]) and np.isnan(params["m"])
+        assert params["a"] is None and params["b"] is None and params["m"] is None
         assert params["design_rank"] == 2 and params["n_design_columns"] == 3
         assert cal.fit_result.warnings
         assert caught

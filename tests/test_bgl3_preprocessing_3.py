@@ -113,6 +113,13 @@ from vfairness.preprocessing.protected_binning import (  # noqa: E402
 )
 
 
+def _requested(entries):
+    """Components that were requested and could not be assessed. Since G-44 a
+    component nobody asked for is listed as well, with the reason 'not
+    requested', so these pins filter it out."""
+    return [e for e in entries if not e["reason"].startswith("not requested")]
+
+
 def _caught(fn, *args, **kwargs) -> Tuple[Any, List[str]]:
     """Run ``fn`` and return ``(result, [warning messages])``."""
     with warnings.catch_warnings(record=True) as caught:
@@ -446,11 +453,16 @@ class TestRedliningRisk:
         df["approved"] = np.nan
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["assessment_coverage"] == "partial"
-        reasons = [e["component"] for e in result["components_not_assessed"]]
+        reasons = [e["component"] for e in _requested(result["components_not_assessed"])]
         assert reasons == ["outcome_disparity"]
         assert _said(messages, "LOWER BOUND")
         assert _said(messages, "outcome_disparity")
@@ -461,7 +473,12 @@ class TestRedliningRisk:
         df["zip"] = np.nan
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["redlining_risk_score"] is None
@@ -477,11 +494,18 @@ class TestRedliningRisk:
         df["approved"] = np.where(df["approved"] == 1, "yes", "no")
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["assessment_coverage"] == "partial"
-        assert [e["component"] for e in result["components_not_assessed"]] == ["outcome_disparity"]
+        assert [e["component"] for e in _requested(result["components_not_assessed"])] == [
+            "outcome_disparity"
+        ]
         assert "could not be computed" in result["components_not_assessed"][0]["reason"]
         assert _said(messages, "LOWER BOUND")
 
@@ -495,11 +519,16 @@ class TestRedliningRisk:
 
     def test_a_real_geographic_disparity_is_still_scored_silently(self):
         result, messages = _caught(
-            check_geographic_redlining_risk, _zip_frame(), "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            _zip_frame(),
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
-        assert result["assessment_coverage"] == COVERAGE_COMPLETE
-        assert result["components_not_assessed"] == []
+        assert result["assessment_coverage"] == "partial"  # demographic not requested (G-44)
+        assert _requested(result["components_not_assessed"]) == []
         assert result["redlining_risk_score"] == pytest.approx(0.4)
         assert any("outcome disparity" in f for f in result["findings"])
         assert not _said(messages, "check_geographic_redlining_risk")

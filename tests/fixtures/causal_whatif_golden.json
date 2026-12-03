@@ -1,0 +1,9 @@
+{
+ "treatment": "race",
+ "outcome": "Y",
+ "individual_id": null,
+ "factual_value": 5.859241528176776,
+ "counterfactual_value": 4.673696379330064,
+ "effect": -1.1855451488467121,
+ "notes": []
+}

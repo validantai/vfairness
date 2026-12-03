@@ -1,0 +1,284 @@
+{
+ "_what_this_is": "Stage 4 sabotage checks for the 38 BGL-A census capabilities of batch P3-A4: for each, the guard its pin holds was put back to the defect, the named pin went red on its refusal or exact-value assertion, and the source was restored byte for byte. Where the batch's listed pins did not hold the refusal, the row says so and records an existing test that does, or (r2_parity_difference, residual_bias) a new pin in tests/test_p3_pins_regression.py.",
+ "measured_on": "2026-11-29",
+ "batch": "P3-A4",
+ "capabilities": {
+  "noise_floor_from_runs": {
+   "pins": [
+    "tests/test_readiness4_nan1.py::TestNoiseFloorFromRunsNeverCastsAWithheldGrade::test_an_overflowing_floor_is_could_not_check_not_within_noise"
+   ],
+   "sabotage": "Made the could-not-check branch of noise_floor_from_runs record the comparison as state 'measured' with exceeds_noise False and systematic_offset 0.0 (the 'within noise' answer cast from a floor that overflowed) (src/vfairness/llm/nondeterminism.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness4_nan1.py::TestNoiseFloorFromRunsNeverCastsAWithheldGrade::test_an_overflowing_floor_is_could_not_check_not_within_noise. Red: E   AssertionError: {'variant': 'B', 'state': 'measured', 'reason': 'observed_disparity_or_noise_floor_not_finite', 'observed': 0.0, ...} | E   assert 'measured' == 'could_not_check' | FAILED tests/test_readiness4_nan1.py::TestNoiseFloorFromRunsNeverCastsAWithheldGrade::test_an_overflowing_floor_is_could_not_check_not_within_noise. Source restored byte for byte (sha256 e33d60a3089457b6 equal before and after).",
+   "restored": true
+  },
+  "non_determinism_analyzer": {
+   "pins": [
+    "tests/test_readiness4_nan1.py::TestNoiseOffsetRefusesWhatItCouldNotMeasure::test_a_non_finite_noise_floor_is_not_a_quiet_one"
+   ],
+   "sabotage": "Disabled the non-finite guard of NonDeterminismAnalyzer.compute_noise_offset, so a NaN noise floor is graded as measured (max(0.0, nan) and nan > floor) (src/vfairness/llm/nondeterminism.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness4_nan1.py::TestNoiseOffsetRefusesWhatItCouldNotMeasure::test_a_non_finite_noise_floor_is_not_a_quiet_one. Red: E   AssertionError: {'state': 'measured', 'reason': None, 'observed': 0.4, 'noise_floor': nan, ...} | E   assert 'measured' == 'could_not_check' | FAILED tests/test_readiness4_nan1.py::TestNoiseOffsetRefusesWhatItCouldNotMeasure::test_a_non_finite_noise_floor_is_not_a_quiet_one. Source restored byte for byte (sha256 e33d60a3089457b6 equal before and after).",
+   "restored": true
+  },
+  "normalized_discounted_kl_divergence": {
+   "pins": [
+    "tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_ndkl_is_unmeasurable"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 (the best attainable NDKL) instead of NaN (src/vfairness/evaluation/vfairness_metrics/ranking.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_ndkl_is_unmeasurable. Red: E   assert False | E    +  where False = <built-in function isnan>(0.0) | FAILED tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_ndkl_is_unmeasurable. Source restored byte for byte (sha256 8d7bb2cf9d9dc8cc equal before and after).",
+   "restored": true
+  },
+  "output_analyzer": {
+   "pins": [
+    "tests/test_llm_wave0_honesty.py::TestOutputAnalyzerThreeStates::test_single_sample_measures_delta_but_not_the_test"
+   ],
+   "sabotage": "Put back p_value = 1.0 for a group with fewer than two samples in OutputAnalyzer, so a test that cannot run reads as tested and not significant (src/vfairness/llm/output_analysis.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_llm_wave0_honesty.py::TestOutputAnalyzerThreeStates::test_single_sample_measures_delta_but_not_the_test. Red: E   AssertionError: assert 1.0 is None | E    +  where 1.0 = OutputAnalysisResult(group_a='group_a', group_b='group_b', metric='sentiment', group_a_value=1.0, group_b_value=-1.0, ...a=None, n_scored_b=None, n_supplied_a=1, n_supplied_b=5, ze | FAILED tests/test_llm_wave0_honesty.py::TestOutputAnalyzerThreeStates::test_single_sample_measures_delta_but_not_the_test. Source restored byte for byte (sha256 ed04b77c3636e068 equal before and after).",
+   "restored": true
+  },
+  "permutation_test": {
+   "pins": [
+    "tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_three_usable_draws_is_refused_not_graded",
+    "tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_an_emptied_null_does_not_certify_an_eighty_point_gap"
+   ],
+   "sabotage": "Disabled the design-floor refusal of permutation_test (detectable_05 is not True), so a collapsed null of 3 or 0 usable draws is graded with a finite p-value and significant_at_05 False (src/vfairness/evaluation/vfairness_metrics/robustness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_three_usable_draws_is_refused_not_graded tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_an_emptied_null_does_not_certify_an_eighty_point_gap. Red: E   AssertionError: got a finite phantom p=np.float64(0.25) | E   assert False | FAILED tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_three_usable_draws_is_refused_not_graded | FAILED tests/test_readiness6_metrics.py::TestACollapsedPermutationNullIsCouldNotCheck::test_an_emptied_null_does_not_certify_an_eighty_point_gap. Source restored byte for byte (sha256 d0a1f8d2e5e40a47 equal before and after).",
+   "restored": true
+  },
+  "pipeline_tracker": {
+   "pins": [
+    "tests/test_readiness6_remainder.py::test_a_pipeline_with_nothing_testable_refuses_to_name_a_source",
+    "tests/test_readiness6_remainder.py::test_an_untestable_stage_is_not_named_the_primary_bias_source"
+   ],
+   "sabotage": "Made PipelineTracker give a stage with fewer than two observations per arm p_value 1.0 instead of NaN, so it enters the ranking of identify_bias_source (src/vfairness/agents/pipeline_tracker.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_remainder.py::test_a_pipeline_with_nothing_testable_refuses_to_name_a_source tests/test_readiness6_remainder.py::test_an_untestable_stage_is_not_named_the_primary_bias_source. Red: E   Failed: DID NOT RAISE RuntimeError | E   AssertionError: named 'interview', which could not be tested | FAILED tests/test_readiness6_remainder.py::test_a_pipeline_with_nothing_testable_refuses_to_name_a_source | FAILED tests/test_readiness6_remainder.py::test_an_untestable_stage_is_not_named_the_primary_bias_source. Source restored byte for byte (sha256 41295139d9851b3d equal before and after).",
+   "restored": true
+  },
+  "platt_scaling": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[PlattScaling]"
+   ],
+   "sabotage": "Disabled the zero-sample refusal in BaseCalibrator._validate_fit_inputs (the shared gate every calibrator's fit goes through), so PlattScaling.fit([], []) fits silently (src/vfairness/post_processing/calibration/methods.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[PlattScaling]. Red: E   Failed: DID NOT RAISE ValueError | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[PlattScaling]. Source restored byte for byte (sha256 1bc080f693dfab4b equal before and after).",
+   "restored": true
+  },
+  "power_analysis": {
+   "pins": [
+    "tests/test_readiness6_manufactured.py::test_the_power_analyzer_sprt_does_not_manufacture_a_treatment_effect[0.0001]"
+   ],
+   "sabotage": "Put back the max(pooled_std, 1e-10) clamp in FairnessPowerAnalyzer.sequential_test: the constant-arms branch disabled, the zero-pooled-sd refusal narrowed to non-finite, and the sd clamped. Layered guard: disabling the constant-arms branch alone is caught by the zero-pooled-sd refusal, so all three were reverted (src/vfairness/operations/experimentation/power.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_manufactured.py::test_the_power_analyzer_sprt_does_not_manufacture_a_treatment_effect[0.0001]. Red: E   AssertionError: a gap of 0.0001 between two arms with NO variance was decided as 'reject_null' with llr 2999999.7 | E   assert 'reject_null' == 'could_not_check' | FAILED tests/test_readiness6_manufactured.py::test_the_power_analyzer_sprt_does_not_manufacture_a_treatment_effect[0.0001]. Source restored byte for byte (sha256 7f0ef265cad829ef equal before and after).",
+   "restored": true
+  },
+  "prediction_reweighting": {
+   "pins": [
+    "tests/test_bgl_stage1_g04_reweighting.py::TestPredictionReweighterThreeStates::test_all_nan_scores_are_not_a_neutral_multiplier"
+   ],
+   "sabotage": "Made PredictionReweighter.fit give a group with no finite mean probability the neutral multiplier 1.0 instead of NaN. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does; the listed pins hold the sample-weight and constraint claims (src/vfairness/post_processing/reweighting/reweighter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage1_g04_reweighting.py::TestPredictionReweighterThreeStates::test_all_nan_scores_are_not_a_neutral_multiplier. Red: E   AssertionError: {'a': 1.0, 'b': 1.0} | E   assert False | FAILED tests/test_bgl_stage1_g04_reweighting.py::TestPredictionReweighterThreeStates::test_all_nan_scores_are_not_a_neutral_multiplier. Source restored byte for byte (sha256 64c2b615a420dd88 equal before and after).",
+   "restored": true
+  },
+  "predictive_parity_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[predictive_parity_difference]",
+    "tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_single_qualifying_group_is_not_assessable"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[predictive_parity_difference] tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_single_qualifying_group_is_not_assessable. Red: E   AssertionError: predictive_parity_difference returned 0.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[predictive_parity_difference] | FAILED tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_single_qualifying_group_is_not_assessable. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "pricing_disparity": {
+   "pins": [
+    "tests/test_audit_wave6_regression_controls.py::test_single_group_still_nan",
+    "tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group"
+   ],
+   "sabotage": "Made the fewer-than-two-valid-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_regression_controls.py::test_single_group_still_nan tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group. Red: E   AssertionError: assert np.False_ | E    +  where np.False_ = <ufunc 'isnan'>(0.0) | FAILED tests/test_audit_wave6_regression_controls.py::test_single_group_still_nan | FAILED tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group. Source restored byte for byte (sha256 c125bfde66ed146c equal before and after).",
+   "restored": true
+  },
+  "proxy_feature_score": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g07.py::test_proxy_score_returns_none_for_a_feature_it_could_not_measure"
+   ],
+   "sabotage": "Made proxy_score give a feature whose disparity is not finite the score 0.0 instead of None, which reads as 'not a proxy'. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does; the listed pins hold the removed argument and the zero denominator (src/vfairness/xai/decomposition/shap_fairness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g07.py::test_proxy_score_returns_none_for_a_feature_it_could_not_measure. Red: E   assert 0.0 is None | FAILED tests/test_bgl_stage2_s2g07.py::test_proxy_score_returns_none_for_a_feature_it_could_not_measure. Source restored byte for byte (sha256 637727f796904029 equal before and after).",
+   "restored": true
+  },
+  "r2_parity_difference": {
+   "pins": [
+    "tests/test_p3_pins_regression.py::test_r2_parity_difference_refuses_when_one_group_has_no_r2"
+   ],
+   "sabotage": "Disabled the undefined-R² guard of r2_parity_difference, so the shared compute_max_difference skips the group with no R² and reports the survivors' spread. Layered guard: on the two-group fixture of tests/test_b4w4_f6_eval_core.py the helper still returns NaN when no pair is left (only the warning assertion went red, not counted), and the listed census pin (tests/test_readiness2_headline.py) asserts only the dropped-group warning and stayed green, so a new pin with three groups and a recomputed healthy control was written (tests/test_p3_pins_regression.py) (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_p3_pins_regression.py::test_r2_parity_difference_refuses_when_one_group_has_no_r2 tests/test_p3_pins_regression.py::test_r2_parity_difference_control_measures_the_real_gap. Red: E   AssertionError: r2_parity_difference returned 0.21545616303464765 (survivors' spread 0.21545616303464765) although group C has no R² to compare | E   assert False | FAILED tests/test_p3_pins_regression.py::test_r2_parity_difference_refuses_when_one_group_has_no_r2. Stayed green under the same sabotage (not recorded as pins): tests/test_p3_pins_regression.py::test_r2_parity_difference_control_measures_the_real_gap. Source restored byte for byte (sha256 c125bfde66ed146c equal before and after).",
+   "restored": true
+  },
+  "rag_bias_analyzer": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_two_empty_retrieval_sets_are_not_identical_retrieval",
+    "tests/test_readiness4_agents.py::test_a_rag_run_that_produced_nothing_is_not_an_unbiased_one"
+   ],
+   "sabotage": "Made RAGBiasAnalyzer.analyze_retrieval return 0.0 (identical retrieval) for two empty retrieval sets instead of NaN (src/vfairness/agents/rag_bias.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_two_empty_retrieval_sets_are_not_identical_retrieval tests/test_readiness4_agents.py::test_a_rag_run_that_produced_nothing_is_not_an_unbiased_one. Red: E   assert False | E    +  where False = <built-in function isnan>(0.0) | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_two_empty_retrieval_sets_are_not_identical_retrieval | FAILED tests/test_readiness4_agents.py::test_a_rag_run_that_produced_nothing_is_not_an_unbiased_one. Source restored byte for byte (sha256 71892e47d640f17b equal before and after).",
+   "restored": true
+  },
+  "recourse_generator": {
+   "pins": [
+    "tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_an_unscorable_model_is_could_not_check",
+    "tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_a_model_that_scores_the_row_but_no_candidate_is_also_refused"
+   ],
+   "sabotage": "Set search_ran = True in generate_recourse, so a model that scored nothing gets found=False and the robust-outcome sentence (src/vfairness/evaluation/vfairness_metrics/recourse.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_an_unscorable_model_is_could_not_check tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_a_model_that_scores_the_row_but_no_candidate_is_also_refused. Red: E   AssertionError: assert False is None | E    +  where False = RecourseResult(found=False, prediction_before=nan, threshold=0.5, desired_outcome='below_threshold', counterfactuals=[...bserved data ranges. 400 of 400 candidates returned no fi | FAILED tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_an_unscorable_model_is_could_not_check | FAILED tests/test_readiness6_metrics.py::TestRecourseDoesNotClaimRobustnessItNeverMeasured::test_a_model_that_scores_the_row_but_no_candidate_is_also_refused. Source restored byte for byte (sha256 2184b6f3795a4e0e equal before and after).",
+   "restored": true
+  },
+  "rejection_option_classification": {
+   "pins": [
+    "tests/test_surface_grade_g008.py::TestAGroupAbsentAtFitTimeIsRefused::test_rejection_option_does_not_push_down_a_group_it_never_saw"
+   ],
+   "sabotage": "Made RejectionOptionClassifier.transform treat every group as fitted, so a group absent at fit time is swept into the privileged arm and pushed down. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does (src/vfairness/post_processing/reweighting/reweighter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_surface_grade_g008.py::TestAGroupAbsentAtFitTimeIsRefused::test_rejection_option_does_not_push_down_a_group_it_never_saw. Red: E   AssertionError: assert np.False_ | E    +  where np.False_ = <function all at 0x1036049b0>(array([False, False, False, False])) | FAILED tests/test_surface_grade_g008.py::TestAGroupAbsentAtFitTimeIsRefused::test_rejection_option_does_not_push_down_a_group_it_never_saw. Source restored byte for byte (sha256 64c2b615a420dd88 equal before and after).",
+   "restored": true
+  },
+  "report_generation": {
+   "pins": [
+    "tests/test_readiness_reports.py::TestSiblingNeutralDefaults::test_an_alert_with_no_drift_score_does_not_report_a_drift_score_of_zero"
+   ],
+   "sabotage": "Put back d.get('drift_score', 0) in ReportGenerator.generate_alert_report, so an alert with no drift score prints 'Drift Score: 0.0000' (src/vfairness/operations/reporting/reports.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness_reports.py::TestSiblingNeutralDefaults::test_an_alert_with_no_drift_score_does_not_report_a_drift_score_of_zero. Red: E   AssertionError: Severity: HIGH | E     Metric: demographic_parity_difference | FAILED tests/test_readiness_reports.py::TestSiblingNeutralDefaults::test_an_alert_with_no_drift_score_does_not_report_a_drift_score_of_zero. Source restored byte for byte (sha256 fe34c6e86348fc81 equal before and after).",
+   "restored": true
+  },
+  "representation_bias_amplification": {
+   "pins": [
+    "tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_amplification_refuses_an_empty_reference",
+    "tests/test_bgl_stage2_s2g13.py::test_bias_amplification_refuses_a_group_the_reference_never_mentions"
+   ],
+   "sabotage": "Put back the original defect of vision.bias_amplification: the empty-reference refusal disabled and reference.get(g, 0.0) with no membership test, so a share nobody supplied is read as 0.0. Layered guard: disabling the empty-reference refusal alone is caught by the no-measured-group branch, so both were reverted together (src/vfairness/vision/__init__.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_amplification_refuses_an_empty_reference tests/test_bgl_stage2_s2g13.py::test_bias_amplification_refuses_a_group_the_reference_never_mentions. Red: E   AssertionError: reported {'available': True, 'perGroup': {'a': 1.0}, 'worstGroup': 'a', 'maxAmplification': 1.0, 'unreferencedGroups': []} | E   assert True is False | FAILED tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_amplification_refuses_an_empty_reference | FAILED tests/test_bgl_stage2_s2g13.py::test_bias_amplification_refuses_a_group_the_reference_never_mentions. Source restored byte for byte (sha256 c51f42b7b86aa006 equal before and after).",
+   "restored": true
+  },
+  "representation_ndkl": {
+   "pins": [
+    "tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_ndkl_refuses_a_single_group_with_no_reference"
+   ],
+   "sabotage": "Disabled the single-group-no-reference refusal of vision.ndkl, so a one-group ranking scores 0.0, the best attainable NDKL (src/vfairness/vision/__init__.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_ndkl_refuses_a_single_group_with_no_reference. Red: E   AssertionError: a single-group ranking scored 0.0 | E   assert False | FAILED tests/test_vision_homogeneity_is_not_fairness.py::TestTheSiblings::test_ndkl_refuses_a_single_group_with_no_reference. Source restored byte for byte (sha256 c51f42b7b86aa006 equal before and after).",
+   "restored": true
+  },
+  "representation_severity": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_demographics_refusal_is_not_a_representation_pass"
+   ],
+   "sabotage": "Disabled the available-False guard of representation_severity, so a result that declares itself unavailable but carries skew numbers is banded ('critical') (src/vfairness/vision/__init__.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_demographics_refusal_is_not_a_representation_pass. Red: E   AssertionError: available False with numbers: graded 'critical' | E   assert 'critical' == 'not_assessed' | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_demographics_refusal_is_not_a_representation_pass. Source restored byte for byte (sha256 c51f42b7b86aa006 equal before and after).",
+   "restored": true
+  },
+  "representation_skew": {
+   "pins": [
+    "tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_one_demographic_is_not_a_pass",
+    "tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_it_no_longer_outscores_a_balanced_set"
+   ],
+   "sabotage": "Disabled the single-observed-group refusal of vision.skew, so one demographic against its own vacuous uniform reference reads available True, maxSkew 0.0 (src/vfairness/vision/__init__.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_one_demographic_is_not_a_pass tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_it_no_longer_outscores_a_balanced_set. Red: E   AssertionError: a set containing one demographic reported available=True, maxSkew=0.0. Nothing was compared. | E   assert True is False | FAILED tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_one_demographic_is_not_a_pass | FAILED tests/test_vision_homogeneity_is_not_fairness.py::TestTheInvertedVerdict::test_it_no_longer_outscores_a_balanced_set. Source restored byte for byte (sha256 c51f42b7b86aa006 equal before and after).",
+   "restored": true
+  },
+  "residual_bias": {
+   "pins": [
+    "tests/test_p3_pins_regression.py::test_residual_bias_reports_no_bias_for_a_group_the_size_gate_excluded"
+   ],
+   "sabotage": "Made residual_bias compute the mean residual over every group, including one the min_group_size gate excluded. The listed census pin (tests/test_readiness2_headline.py) asserts only the dropped-group warning and stayed green under this sabotage, so a new pin with a recomputed healthy control was written (tests/test_p3_pins_regression.py) (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_p3_pins_regression.py::test_residual_bias_reports_no_bias_for_a_group_the_size_gate_excluded tests/test_p3_pins_regression.py::test_residual_bias_control_measures_every_qualifying_group tests/test_readiness2_headline.py::TestTheRegressionPathAnnouncesTheDrop::test_every_regression_entry_point_warns_when_a_group_is_dropped[residual_bias]. Red: E   AssertionError: residual_bias reported -6.0 for an excluded group | E   assert 'C' not in {'A': 0.0, 'B': 0.0, 'C': -6.0} | FAILED tests/test_p3_pins_regression.py::test_residual_bias_reports_no_bias_for_a_group_the_size_gate_excluded. Stayed green under the same sabotage (not recorded as pins): tests/test_p3_pins_regression.py::test_residual_bias_control_measures_every_qualifying_group, tests/test_readiness2_headline.py::TestTheRegressionPathAnnouncesTheDrop::test_every_regression_entry_point_warns_when_a_group_is_dropped[residual_bias]. Source restored byte for byte (sha256 c125bfde66ed146c equal before and after).",
+   "restored": true
+  },
+  "residual_transform": {
+   "pins": [
+    "tests/test_audit6_lane2_feature_engineering.py::TestF3ResidualTransformerRefusesUnimplementedMethods::test_refused_at_construction[regression]"
+   ],
+   "sabotage": "Disabled the unimplemented-method refusal of ResidualTransformer, so method='regression' is accepted and silently runs group_mean (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane2_feature_engineering.py::TestF3ResidualTransformerRefusesUnimplementedMethods::test_refused_at_construction[regression]. Red: E   Failed: DID NOT RAISE NotImplementedError | FAILED tests/test_audit6_lane2_feature_engineering.py::TestF3ResidualTransformerRefusesUnimplementedMethods::test_refused_at_construction[regression]. Source restored byte for byte (sha256 ceed2d1177e5f5ab equal before and after).",
+   "restored": true
+  },
+  "reweighting": {
+   "pins": [
+    "tests/test_audit6_lane2_feature_engineering.py::TestR4UnseenGroupWeightsAreNaN::test_unseen_group_rows_are_nan_and_named"
+   ],
+   "sabotage": "Made ReweightingTransformer give rows of a group unseen at fit the weight 1.0 instead of NaN (the warning left intact) (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane2_feature_engineering.py::TestR4UnseenGroupWeightsAreNaN::test_unseen_group_rows_are_nan_and_named. Red: E   AssertionError: unseen rows must be NaN, got [1. 1.] | E   assert (np.False_) | FAILED tests/test_audit6_lane2_feature_engineering.py::TestR4UnseenGroupWeightsAreNaN::test_unseen_group_rows_are_nan_and_named. Source restored byte for byte (sha256 ceed2d1177e5f5ab equal before and after).",
+   "restored": true
+  },
+  "reweighting_analysis": {
+   "pins": [
+    "tests/test_bgl_stage1_g04_reweighting.py::TestReweightingAnalyzerThreeStates::test_single_group_is_not_perfect_parity"
+   ],
+   "sabotage": "Loosened the fewer-than-two-measurable-groups guard of reweighter._group_disparity (the disparity ReweightingAnalyzer ranks methods on) from < 2 to < 1, so a single group reads as disparity 0.0 and methods are ranked on it. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does; the listed pin is tests/test_notebooks_still_run.py (src/vfairness/post_processing/reweighting/reweighter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage1_g04_reweighting.py::TestReweightingAnalyzerThreeStates::test_single_group_is_not_perfect_parity tests/test_bgl_stage1_g04_reweighting.py::TestReweightingAnalyzerThreeStates::test_single_group_per_method_diff_is_nan. Red: E   AssertionError: assert {'multiplicat...e': 0.0}, ...} == {} | E     Left contains 5 more items: | FAILED tests/test_bgl_stage1_g04_reweighting.py::TestReweightingAnalyzerThreeStates::test_single_group_is_not_perfect_parity. Stayed green under the same sabotage (not recorded as pins): tests/test_bgl_stage1_g04_reweighting.py::TestReweightingAnalyzerThreeStates::test_single_group_per_method_diff_is_nan. Source restored byte for byte (sha256 64c2b615a420dd88 equal before and after).",
+   "restored": true
+  },
+  "rmse_parity_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour. Red: E   AssertionError: rmse_parity_difference | E   assert False | FAILED tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour. Source restored byte for byte (sha256 c125bfde66ed146c equal before and after).",
+   "restored": true
+  },
+  "robustness_testing": {
+   "pins": [
+    "tests/test_readiness6_metrics.py::TestOnePhantomBuriedTheOneRealFinding::test_the_real_finding_survives_now",
+    "tests/test_readiness6_textmatch.py::test_defect_c_nothing_testable_is_none_not_false"
+   ],
+   "sabotage": "Put the phantom p-value back in comprehensive_fairness_test: a metric whose permutation test could not run enters the Benjamini-Hochberg family as p=1.0 instead of not_assessable (src/vfairness/evaluation/vfairness_metrics/robustness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_metrics.py::TestOnePhantomBuriedTheOneRealFinding::test_the_real_finding_survives_now tests/test_readiness6_textmatch.py::test_defect_c_nothing_testable_is_none_not_false. Red: E   AssertionError: family is [0.04950495049504951, 1.0, 1.0] | E   assert 3 == 1 | FAILED tests/test_readiness6_metrics.py::TestOnePhantomBuriedTheOneRealFinding::test_the_real_finding_survives_now | FAILED tests/test_readiness6_textmatch.py::test_defect_c_nothing_testable_is_none_not_false. Source restored byte for byte (sha256 d0a1f8d2e5e40a47 equal before and after).",
+   "restored": true
+  },
+  "sensitivity_analysis": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_robustness_is_not_graded_on_the_draws_that_happened_to_survive"
+   ],
+   "sabotage": "Disabled the withholding of a pass graded on the surviving draws (if n_unmeasurable: if is_robust), so a run that lost draws to unmeasurable perturbations reports is_robust True (src/vfairness/evaluation/vfairness_metrics/robustness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_robustness_is_not_graded_on_the_draws_that_happened_to_survive. Red: E   AssertionError: graded True on a minority of draws | E   assert True is None | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_robustness_is_not_graded_on_the_draws_that_happened_to_survive. Source restored byte for byte (sha256 d0a1f8d2e5e40a47 equal before and after).",
+   "restored": true
+  },
+  "stress_test_fairness": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_stress_test_that_measured_nothing_is_not_overall_robust"
+   ],
+   "sabotage": "Disabled the no-test-assessed branch of stress_test_fairness, so overall_robust keeps its starting True when nothing was measured (src/vfairness/evaluation/vfairness_metrics/robustness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_stress_test_that_measured_nothing_is_not_overall_robust. Red: E   AssertionError: reported a robustness verdict | E   assert True is None | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_stress_test_that_measured_nothing_is_not_overall_robust. Source restored byte for byte (sha256 d0a1f8d2e5e40a47 equal before and after).",
+   "restored": true
+  },
+  "temperature_scaling": {
+   "pins": [
+    "tests/test_bgl_stage2b_s2b08.py::TestTemperatureDegeneracy::test_a_constant_score_column_is_refused[0.5]"
+   ],
+   "sabotage": "Disabled the rank-deficient refusal of TemperatureScaling.fit (fewer than two distinct scores), so a constant score column publishes the minimiser's bound as a temperature. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does (src/vfairness/post_processing/calibration/methods.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2b_s2b08.py::TestTemperatureDegeneracy::test_a_constant_score_column_is_refused[0.5]. Red: E   AssertionError: assert np.False_ | E    +  where np.False_ = <ufunc 'isnan'>(99.9999975432108) | FAILED tests/test_bgl_stage2b_s2b08.py::TestTemperatureDegeneracy::test_a_constant_score_column_is_refused[0.5]. Source restored byte for byte (sha256 1bc080f693dfab4b equal before and after).",
+   "restored": true
+  },
+  "temporal_fairness_analysis": {
+   "pins": [
+    "tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_it_refuses_instead_of_answering_decreasing",
+    "tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_the_summary_no_longer_publishes_the_fabricated_direction"
+   ],
+   "sabotage": "Disabled the non-finite-slope guard of TemporalFairnessAnalyzer.detect_trend, so a series with one inf value is graded 'decreasing' (the all-clear for a lower-is-better metric). The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does; the listed tests/test_readiness5_store5.py pin holds MetricsStore's ingest of analyzer rows and stayed green under this sabotage (src/vfairness/operations/monitoring/tracker.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_it_refuses_instead_of_answering_decreasing tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_the_summary_no_longer_publishes_the_fabricated_direction tests/test_readiness5_store5.py::TestUncomparedRowsAreNotCompliantRows::test_ingest_from_analyzer_does_not_certify_an_uncompared_history. Red: E   AssertionError: a non-finite slope was graded as a direction | E   assert 'decreasing' == 'not_assessed' | FAILED tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_it_refuses_instead_of_answering_decreasing | FAILED tests/test_bgl3_operations_2.py::TestTrendWithANonFiniteSlope::test_the_summary_no_longer_publishes_the_fabricated_direction. Stayed green under the same sabotage (not recorded as pins): tests/test_readiness5_store5.py::TestUncomparedRowsAreNotCompliantRows::test_ingest_from_analyzer_does_not_certify_an_uncompared_history. Source restored byte for byte (sha256 31794aba2d95d841 equal before and after).",
+   "restored": true
+  },
+  "temporal_tracker": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_needs_two_points_to_exist"
+   ],
+   "sabotage": "Made TemporalTracker.detect_drift return False instead of None when fewer than two turns carry a finite disparity (src/vfairness/agents/temporal.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_needs_two_points_to_exist. Red: E   AssertionError: got False | E   assert False is None | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_needs_two_points_to_exist. Source restored byte for byte (sha256 8c18acb02bed84e0 equal before and after).",
+   "restored": true
+  },
+  "text_fairness_analyzer": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_gap_that_could_not_be_tested_is_not_an_absence_of_bias"
+   ],
+   "sabotage": "Made TextFairnessAnalyzer._grade return 'info' and the no-material-bias caption when the significance test did not run (p_value None) (src/vfairness/llm/text_fairness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_gap_that_could_not_be_tested_is_not_an_absence_of_bias. Red: E   AssertionError: graded 'info' | E   assert 'info' == 'not_assessed' | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_gap_that_could_not_be_tested_is_not_an_absence_of_bias. Source restored byte for byte (sha256 8a485f05554ac628 equal before and after).",
+   "restored": true
+  },
+  "threshold_analysis": {
+   "pins": [
+    "tests/test_readiness2_threestate.py::TestFeasibilityThatCouldNotBeChecked::test_a_sweep_of_unmeasurable_thresholds_is_not_reported_as_infeasible"
+   ],
+   "sabotage": "Made ThresholdAnalyzer.find_optimal_threshold report is_feasible False instead of None when no searched threshold could be checked (src/vfairness/post_processing/threshold_optimization/analyzer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness2_threestate.py::TestFeasibilityThatCouldNotBeChecked::test_a_sweep_of_unmeasurable_thresholds_is_not_reported_as_infeasible. Red: E   assert False is None | FAILED tests/test_readiness2_threestate.py::TestFeasibilityThatCouldNotBeChecked::test_a_sweep_of_unmeasurable_thresholds_is_not_reported_as_infeasible. Source restored byte for byte (sha256 d0a45971106e0409 equal before and after).",
+   "restored": true
+  },
+  "threshold_optimization": {
+   "pins": [
+    "tests/test_p3_pins_mitigation.py::test_threshold_optimizer_fit_does_not_assess_a_single_group",
+    "tests/test_surface_grade_g017.py::TestSingleThresholdOptimizer::test_one_group_is_not_assessed"
+   ],
+   "sabotage": "Replaced _qualified_feasibility in ThresholdOptimizer.fit with bool(final_violation.is_satisfied), so an unmeasured constraint (one group) reads as infeasible. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does (src/vfairness/post_processing/threshold_optimization/optimizer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_p3_pins_mitigation.py::test_threshold_optimizer_fit_does_not_assess_a_single_group tests/test_surface_grade_g017.py::TestSingleThresholdOptimizer::test_one_group_is_not_assessed. Red: E   AssertionError: assert False is None | E    +  where False = ThresholdResult(global_threshold=np.float64(0.01), group_thresholds={'a': np.float64(0.01)}, constraint_violations=[Co...asured': 0, 'n_distinct_scores': 400, 'score_resolution_s | FAILED tests/test_p3_pins_mitigation.py::test_threshold_optimizer_fit_does_not_assess_a_single_group | FAILED tests/test_surface_grade_g017.py::TestSingleThresholdOptimizer::test_one_group_is_not_assessed. Source restored byte for byte (sha256 5e9dd555aad9567d equal before and after).",
+   "restored": true
+  },
+  "trainable_group_calibrator": {
+   "pins": [
+    "tests/test_surface_grade_g006.py::TestCalibrationLossRefusesWhenNothingIsMeasurable::test_a_batch_too_small_for_any_group_returns_nan_not_zero"
+   ],
+   "sabotage": "Made the no-group-measured branch of the calibration loss (TrainableGroupCalibrator.calibration_loss) return 0.0 instead of NaN. The batch's listed pins do not hold this refusal, so the pin recorded is an existing test that does; the listed tests/test_readiness2_inert.py pins hold a removed keyword (src/vfairness/in_processing/calibrators/group_calibrators.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_surface_grade_g006.py::TestCalibrationLossRefusesWhenNothingIsMeasurable::test_a_batch_too_small_for_any_group_returns_nan_not_zero. Red: E   AssertionError: expected a refusal, got 0.0 | E   assert False | FAILED tests/test_surface_grade_g006.py::TestCalibrationLossRefusesWhenNothingIsMeasurable::test_a_batch_too_small_for_any_group_returns_nan_not_zero. Source restored byte for byte (sha256 3f8db5ad3a860cf5 equal before and after).",
+   "restored": true
+  },
+  "worst_group_accuracy": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_worst_group_accuracy_refuses_when_a_group_was_dropped"
+   ],
+   "sabotage": "Disabled the size-gate refusal of worst_group_accuracy, so the minimum over the surviving groups is returned when a group was excluded (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_worst_group_accuracy_refuses_when_a_group_was_dropped. Red: E   AssertionError: a group was excluded by the size gate and this returned 1.0; the excluded group could be the worst, so the statistic is not assessable | E   assert False | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_worst_group_accuracy_refuses_when_a_group_was_dropped. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "xai_explainer_routing": {
+   "pins": [
+    "tests/test_audit6_wave4_c_xai_router.py::test_blank_component_id_is_refused"
+   ],
+   "sabotage": "Disabled the blank-component-id refusal in the router's _component_id_for, so route_explainer returns a decision with an empty catalogue component (src/vfairness/xai/explainers/router.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_wave4_c_xai_router.py::test_blank_component_id_is_refused. Red: E   Failed: DID NOT RAISE ValueError | FAILED tests/test_audit6_wave4_c_xai_router.py::test_blank_component_id_is_refused. Source restored byte for byte (sha256 ba64ff440ba2c525 equal before and after).",
+   "restored": true
+  }
+ }
+}

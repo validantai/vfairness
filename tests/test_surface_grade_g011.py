@@ -406,12 +406,13 @@ class TestTheDictsAReportReads:
         )
 
         assert d["could_not_evaluate"] is True
-        assert _is_nan(d["overall_violation"])
+        assert d["overall_violation"] is None
         assert d["details"]["insufficient_data"] is True
-        assert _is_nan(d["group_violations"]["a"])
-        # is_satisfied is the fail-closed steering field and must never read as
-        # a PASS here; could_not_evaluate is what tells it from a real breach.
-        assert d["is_satisfied"] is False
+        assert d["group_violations"]["a"] is None
+        # is_satisfied must never read as a PASS here, and since the G2 audit
+        # (2026-12-01) not as a measured breach either: null in the dict, while
+        # the object keeps its fail-closed False for the optimiser.
+        assert d["is_satisfied"] is None
 
     def test_control_a_measured_dict_carries_the_numbers(self):
         y_pred, y_true, sens = _healthy()
@@ -456,9 +457,11 @@ class TestTheDictsAReportReads:
         )
         d = r.to_dict()
 
-        assert _is_nan(d["final_violation"]), "a NaN violation must not become a 0.0"
-        assert _is_nan(d["best_gap"])
-        assert d["converged"] is False
+        # None (JSON null) since 2026-11-29: still not a 0.0, and not a bare NaN.
+        assert d["final_violation"] is None, "a NaN violation must not become a 0.0"
+        assert d["best_gap"] is None
+        # Decided from the unmeasured verdict, so null as well (G2 audit, 2026-12-01).
+        assert d["converged"] is None
         assert d["final_weights"] == [0.25, 0.75]
         assert d["n_iterations"] == 3
 
@@ -547,8 +550,8 @@ class TestEqualizedOddsSignedValueThreeStates:
 
     def test_an_arm_whose_centre_holds_one_rate_is_not_a_measured_gap(self):
         """The case a finite-centre test cannot see. Group 'b' carries a label
-        that is neither 1 nor 0 (an unknown/unresolved outcome, which this API
-        does not reject), so NEITHER of b's rates is defined and both of a's
+        that is missing (an unknown/unresolved outcome), so NEITHER of b's
+        rates is defined and both of a's
         arms are centred on a's own rate alone. Both gaps are then `r - r`,
         exactly 0.0 for every possible input, while the centres themselves are
         perfectly finite numbers, so ``overall_tpr == overall_tpr`` says
@@ -557,7 +560,11 @@ class TestEqualizedOddsSignedValueThreeStates:
         BEFORE: 0.0 returned in silence, byte-identical to a measured perfect
         parity between two groups.
         """
-        y_true = np.array([1] * 5 + [0] * 5 + [2] * 10)
+        # b's outcomes are UNRESOLVED, written as missing labels. This fixture
+        # used to code them 2, which the constraint now refuses as a label
+        # outside 0/1 (P2 audit, 2026-11-29); a missing label leaves both of b's
+        # rates undefined exactly as before.
+        y_true = np.array([1] * 5 + [0] * 5 + [np.nan] * 10)
         sens = np.array(["a"] * 10 + ["b"] * 10)
         y_pred = np.array([1] * 4 + [0] * 1 + [1] * 2 + [0] * 3 + [1] * 5 + [0] * 5)
 

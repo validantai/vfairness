@@ -1,12 +1,17 @@
 {
   "use_case": "recruitment",
   "jurisdiction": "ch",
-  "source_revision": "2026-05-20",
+  "source_revision": "2026-11-01",
   "rules": {
     "_principle": {
       "status": "info",
       "legal_basis": "Code of Obligations (OR) Art. 328b",
       "notes": "Switzerland applies the strictest principle in Europe: employers may process only data concerning the employee's suitability for the role or necessary for performance of the contract. Anything outside that is forbidden, and applicants have a recognised right to lie about forbidden questions."
+    },
+    "gender": {
+      "status": "restricted",
+      "legal_basis": "Gender Equality Act (GlG) Art. 3; Federal Constitution Art. 8(3)",
+      "notes": "Sex may not be a selection criterion: GlG Art. 3(1) prohibits direct and indirect discrimination on the basis of sex, and Art. 3(2) names hiring (Anstellung) explicitly. Art. 3(3) allows appropriate measures to achieve actual equality. Whether the column may be held to monitor outcomes is not settled by this pack (OR Art. 328b limits processing to suitability data)."
     },
     "pregnancy": {
       "status": "forbidden",

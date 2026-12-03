@@ -20,6 +20,11 @@ producer is honest and the disclosure dies at
 own, so it is recorded as a deferral with the file it needs rather than quietly
 converted. The fixes are pinned independently in tests/test_bgl5_llm_1.py, which
 also carries the over-correction controls.
+
+P0, 2026-11-28: THE LAST MARKER IS GONE. OutputAnalysisResult now carries
+``stage_coverage`` and the comparison refuses through ``not_assessed_reason``
+when the second stage did not read most of a group; pinned with its controls in
+tests/test_p0_llm_output_stage_coverage.py.
 """
 
 from __future__ import annotations
@@ -267,26 +272,23 @@ def test_a_reply_of_the_wrong_length_is_not_a_batch_of_scores(monkeypatch, cls):
 # ==========================================================================
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "STILL OPEN after BGL5, and DEFERRED rather than fixed: the change belongs in "
-        "llm/output_analysis.py (OutputAnalysisResult needs to carry a coverage field, and "
-        "_compare needs a coverage value for its existing not_assessed_reason channel), "
-        "which batch A-llm-1 does not own. The PRODUCER half is closed: every call now "
-        "emits the PartialCoverageWarning, stage_coverage() is machine readable, and an NLI "
-        "reading outside [0, 1] no longer counts as a stage-2 reading at all "
-        "(tests/test_bgl5_llm_1.py). What is missing is the consumer. "
-        "BGL4 A-llm-1 overturn, the disclosure does not reach a consumer. Measured with a "
-        "configured but dead sidecar over 8 contextual stereotypes against 8 neutral texts: "
-        "the result dict reads group_a_value 0.0, group_b_value 0.0, delta 0.0, p_value 1.0, "
-        "is_significant False, assessed True, not_assessed_reason None, scorer_quality "
-        "'unknown', and carries NO coverage field of any kind. The only thing that says the "
-        "stage which exists to catch a keyword free stereotype never looked is a Python "
-        "warning, and stage_coverage() is called by tests and by nothing in src/."
-    ),
-)
 def test_the_single_stage_coverage_reaches_the_result_a_reader_consults(monkeypatch):
+    """CLOSED P0, 2026-11-28. Measured before, with a configured but dead sidecar
+    over 8 contextual stereotypes against 8 neutral texts: the result dict read
+    group_a_value 0.0, group_b_value 0.0, delta 0.0, p_value 1.0, is_significant
+    False, assessed True, not_assessed_reason None, scorer_quality 'unknown', and
+    carried NO coverage field of any kind. The only thing that said the stage
+    which exists to catch a keyword free stereotype never looked was a Python
+    warning, and stage_coverage() was called by tests and by nothing in src/.
+
+    It was a strict xfail here while the fix waited on llm/output_analysis.py. Its
+    assertion, `"coverage" in str(payload) or not_assessed_reason`, was TIGHTENED
+    when the marker came off: once the result has a `stage_coverage` field, the
+    key name alone satisfies the substring test even when the field holds None,
+    and the sabotage run showed it green with the consumer reverted. The subject
+    is unchanged. The fix is pinned in detail, with its controls and the line
+    between refused and measured, in tests/test_p0_llm_output_stage_coverage.py.
+    """
     monkeypatch.setattr(S._SidecarBridge, "get", classmethod(lambda cls: None))
     monkeypatch.setattr(S, "_sidecar_down_warned", False)
     analyzer = OutputAnalyzer(stereotype_scorer=S.ContextualStereotypeScorer())
@@ -296,11 +298,15 @@ def test_the_single_stage_coverage_reaches_the_result_a_reader_consults(monkeypa
     result, _ = _caught(analyzer.analyze_stereotype, group_a, group_b)
     payload = result.to_dict()
 
-    serialised = str(payload).lower()
-    assert ("coverage" in serialised) or payload.get("not_assessed_reason"), (
-        "the result a reader consults says assessed=True, delta=0.0 and nothing at all "
-        f"about single stage coverage: {payload}"
+    coverage = payload.get("stage_coverage")
+    assert isinstance(coverage, dict) and coverage["stage_read_a"]["nli"] == 0, (
+        f"the result a reader consults carries no machine readable coverage: {payload}"
     )
+    assert payload["assessed"] is False and payload.get("not_assessed_reason"), (
+        "the result a reader consults says assessed=True with nothing measured by the "
+        f"stage the comparison depends on: {payload}"
+    )
+    assert payload["delta"] is None and payload["p_value"] is None
 
 
 # ==========================================================================

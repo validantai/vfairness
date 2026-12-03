@@ -119,7 +119,8 @@ class TestSPRTBelowTheFloorHasNoLikelihoodRatio:
         assert math.isnan(result.log_likelihood_ratio), (
             f"a ratio was reported for a test that never ran: {result.log_likelihood_ratio!r}"
         )
-        assert math.isnan(result.to_dict()["log_likelihood_ratio"])
+        # Null at the JSON boundary (the bare NaN token is not JSON), never 0.0.
+        assert result.to_dict()["log_likelihood_ratio"] is None
         # The instruction is kept: below the floor, more data WILL change this.
         assert result.decision is SPRTDecision.CONTINUE
         assert result.stopped_early is False
@@ -278,7 +279,9 @@ class TestZeroObservationsIsNotAPowerOfAlphaOverTwo:
         assert row["n_control"] == 0 and row["n_rows_control"] == 60
         assert math.isnan(detailed.power)
         assert detailed.is_powered is None
-        assert math.isnan(detailed.to_dict()["power"])
+        # Null in the dict since the BGL4 follow-up; the summary frame above and
+        # the dataclass keep NaN for in-process readers.
+        assert "power" in detailed.to_dict() and detailed.to_dict()["power"] is None
         assert detailed.to_dict()["n_rows_control"] == 60
         assert [m for m in _messages(caught) if "no outcome observation" in m]
 

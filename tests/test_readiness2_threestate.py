@@ -97,14 +97,19 @@ class TestHeterogeneityThatCouldNotRun:
         assert math.isnan(result.heterogeneity_p_value)
         assert "not assessed" in repr(result)
         assert result.to_dict()["heterogeneity_detected"] is None
-        assert math.isnan(result.to_dict()["heterogeneity_p_value"])
+        # Null at the JSON boundary since the BGL4 follow-up: the bare NaN token
+        # is not JSON. Still not a number, so still not a measured p-value.
+        assert result.to_dict()["heterogeneity_p_value"] is None
         assert experiment.get_summary()["heterogeneity_detected"] is None
 
-    def test_intersections_with_no_bootstrap_spread_cannot_run_the_test_either(self):
+    def test_intersections_with_no_bootstrap_spread_are_measured_exactly(self):
         """The worse half of the finding: two intersections whose effects are
         1.0 and 4.0, a fourfold difference, reported ``heterogeneity=no`` with
         ``p=1.0000`` because Cochran's Q needs a positive standard error and
-        neither cell had one."""
+        neither cell had one. Readiness 2 made that a could-not-check; the P2-21
+        fix wave (2026-11-29) reads it as what it is: constant arms make each
+        effect known without sampling error, so two exactly known effects that
+        differ are measured heterogeneity (p 0), never 'no' and never None."""
         control = _arms([("A", [1.0] * 40), ("B", [1.0] * 40)])
         treatment = _arms([("A", [2.0] * 40), ("B", [5.0] * 40)])
         experiment = FairnessExperiment(
@@ -115,15 +120,15 @@ class TestHeterogeneityThatCouldNotRun:
             config=ExperimentConfig(random_state=1234, n_bootstrap=100),
         )
 
-        with pytest.warns(UserWarning, match="heterogeneity test could not be computed"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             result = experiment.detect_heterogeneous_effects()
 
-        # The per-intersection effects WERE measured; only the test across them
-        # could not run. Both facts have to survive.
+        assert not any("heterogeneity test could not be computed" in str(w.message) for w in caught)
         assert [e.effect for e in result.intersection_effects] == [1.0, 4.0]
         assert result.n_intersections == 2
-        assert result.heterogeneity_detected is None
-        assert math.isnan(result.heterogeneity_p_value)
+        assert result.heterogeneity_detected is True
+        assert result.heterogeneity_p_value == 0.0
 
     def test_control_a_real_heterogeneity_still_reports_its_measured_p_value(self):
         """Over-correction control. Effects of 0.5 and 3.0 across two well
@@ -393,7 +398,7 @@ class TestTradeoffThatWasNeverMeasured:
         assert result.impossibility_diagnosis["impossibility_applies"] is None
         assert math.isnan(result.current_point.calibration_error)
         assert math.isnan(result.current_point.fairness_violation)
-        assert math.isnan(result.to_dict()["base_rate_disparity"])
+        assert result.to_dict()["base_rate_disparity"] is None
         assert result.to_dict()["tradeoff_severity"] == "not assessed"
 
     def test_it_answers_with_its_own_sibling_rather_than_a_second_opinion(self):

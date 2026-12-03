@@ -111,10 +111,19 @@ class TestTheDisparateImpactIntervalIsMeasuredNotFabricated:
         y_true_low, y_pred_low, sens = _two_groups(100, 6, 6)
         y_true_hi, y_pred_hi, _ = _two_groups(100, 50, 50)
 
-        low = disparate_impact_ratio_with_ci(y_true_low, y_pred_low, sens, random_state=0)
-        high = disparate_impact_ratio_with_ci(y_true_hi, y_pred_hi, sens, random_state=0)
+        # The bootstrap construction is the subject, so it is asked for by name:
+        # 'auto' gives the Katz interval since 2026-11-16 (pinned below).
+        low = disparate_impact_ratio_with_ci(
+            y_true_low, y_pred_low, sens, random_state=0, method="bootstrap"
+        )
+        high = disparate_impact_ratio_with_ci(
+            y_true_hi, y_pred_hi, sens, random_state=0, method="bootstrap"
+        )
 
         assert low.method == high.method == "stratified_bootstrap_percentile"
+        auto_low = disparate_impact_ratio_with_ci(y_true_low, y_pred_low, sens)
+        auto_high = disparate_impact_ratio_with_ci(y_true_hi, y_pred_hi, sens)
+        assert auto_low.method == auto_high.method == "katz_log"
 
     def test_a_fair_model_with_ample_data_clears_its_own_four_fifths_gate(self):
         """The consequence the seal reads. 250 of 500 selected in each group is
@@ -172,7 +181,7 @@ class TestTheIntervalCanStillSayItCouldNotCheck:
         # Neither of the two ways a could-not-check gets collapsed into an answer.
         assert not (r.lower_bound >= FOUR_FIFTHS), "the four-fifths seal cleared on 0/0"
         assert r.lower_bound != 0.0
-        assert r.is_significant is False
+        assert r.is_significant is None
 
 
 class TestTheZeroNullStatisticsKeepTheirFoldDebiasing:
@@ -188,7 +197,7 @@ class TestTheZeroNullStatisticsKeepTheirFoldDebiasing:
         sens = np.array(["A"] * n + ["B"] * n)
 
         r = demographic_parity_difference_with_ci(
-            y_true, y_pred, sens, n_bootstrap=300, random_state=1
+            y_true, y_pred, sens, n_bootstrap=300, random_state=1, method="bootstrap"
         )
 
         assert r.null_value == 0.0

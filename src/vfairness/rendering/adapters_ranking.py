@@ -100,12 +100,13 @@ def _count(value: Any) -> Optional[int]:
 def _gradable(value: Any) -> Optional[float]:
     """The number the badge loop may GRADE, or None when the row reported none.
 
-    Deliberately NOT ``_num``: this page fails closed on a NaN or infinite
-    metric value (pinned by ``test_adapters_ranking_verdicts.py::
-    test_an_unmeasurable_metric_fails_closed``), so a non-finite number has to
-    survive coercion and be recognised as non-finite further down. ``_num``
-    would fold it into None, i.e. into the neutral not-measured state, which is
-    the one relaxation that pin forbids.
+    Deliberately NOT ``_num``: a non-finite number survives coercion and is
+    recognised as non-finite further down, where the badge loop gives it its
+    own branch (NOT ASSESSED since the owner's decision of 2026-11-29; it was
+    FAIL before). Keeping it apart from an absent value keeps that branch, and
+    its pin ``test_adapters_ranking_verdicts.py::
+    test_an_unmeasurable_metric_is_not_assessed``, about the value the metric
+    module actually returned.
 
     What it does refuse is what ``float()`` alone accepted. G13, 2026-09-30, on
     the badge loop, which read ``float(raw) if raw is not None``:
@@ -167,6 +168,24 @@ def _pf_color(val: float, threshold: float, metric_name: str = "") -> str:
     if outcome is ThresholdOutcome.FAIL:
         return _FAIL
     return _UNKNOWN
+
+
+def _exposure_of(gm: Any) -> Any:
+    """A group's exposure under whichever of its names the entry carries.
+
+    ``get_ranking_group_metrics()``, the producer the docstring below names,
+    writes ``avg_exposure``; this panel read only ``mean_exposure`` and
+    ``exposure``, so every measured group exposure rendered "no exposure
+    reported" and the finding read "across 0 groups". The first name holding a
+    value wins, read key by key: a nested ``.get(a, .get(b))`` falls through
+    only for an ABSENT key, not for one present holding None.
+    """
+    if not isinstance(gm, dict):
+        return None
+    for key in ("mean_exposure", "exposure", "avg_exposure"):
+        if gm.get(key) is not None:
+            return gm.get(key)
+    return None
 
 
 def _headline(n_metrics: int, n_fail: int, n_unchecked: int = 0) -> Dict[str, str]:
@@ -328,17 +347,22 @@ def ranking_fairness_to_svg(
             # 0 / 0.1 pair that used to stand in here is where the false
             # all-clear came from.
             label = _NOT_MEASURED_LABEL
+        elif not math.isfinite(val):
+            # An unmeasurable VALUE (NaN, inf) is NOT ASSESSED, never FAIL.
+            # OWNER'S DECISION, 2026-11-29 (fix wave P2-03). This page used to
+            # fail closed here, and the second examiner measured what that does
+            # on the library's own producers: for ONE group exposure_parity_
+            # difference and exposure_parity_ratio return NaN, because there is
+            # no second group to compare, and the chart badged both FAIL with
+            # "failing: ..." at severity HIGH, a verdict on two metrics nobody
+            # could compute. The three-state rule says a could-not-check never
+            # becomes a fail any more than a pass: the row is ungraded, slate,
+            # out of the pass rate, and it holds the headline at NOT ASSESSED.
+            # Pinned by test_adapters_ranking_verdicts.py::
+            # test_an_unmeasurable_metric_is_not_assessed.
+            label = _NOT_MEASURED_LABEL
         else:
             label = _pf(val, thr, name)
-            if label == _NOT_CHECKED_LABEL and not math.isfinite(val):
-                # An unmeasurable VALUE (NaN, inf) is a different failure from an
-                # unresolvable DIRECTION: the metric was requested and could not
-                # be produced, and this page has always failed closed on it.
-                # Pinned by test_adapters_ranking_verdicts.py::
-                # test_an_unmeasurable_metric_fails_closed. Do NOT relax it into
-                # the neutral state; see the note in issues for the third-state
-                # follow-up on this row.
-                label = "FAIL"
         color = {"PASS": _PASS, "FAIL": _FAIL}.get(label, _UNKNOWN)
         badges.append(
             {
@@ -388,7 +412,7 @@ def ranking_fairness_to_svg(
     if group_metrics:
         reported = []
         for gm in group_metrics.values():
-            e = _num(gm.get("mean_exposure", gm.get("exposure")))
+            e = _num(_exposure_of(gm))
             if e is not None:
                 reported.append(e)
         # Scaled over the REPORTED exposures only: a defaulted 0 in here cannot
@@ -396,7 +420,7 @@ def ranking_fairness_to_svg(
         # this list is what every bar width on the panel is measured against.
         max_exp = max(reported, default=0) or 1
         for i, (name, gm) in enumerate(sorted(group_metrics.items())):
-            exp = _num(gm.get("mean_exposure", gm.get("exposure")))
+            exp = _num(_exposure_of(gm))
             groups.append(
                 {
                     "name": str(name),
@@ -556,7 +580,22 @@ def ranking_fairness_to_svg(
     # page that graded nothing has no counts to print, so the subtitle says what
     # happened instead. A page that graded SOME metrics keeps its real counts:
     # the unchecked ones are named in the recommendation panel.
-    subtitle = f"{len(badges)} metrics · {len(groups)} groups"
+    # NO GROUP METRICS IS NOT ZERO GROUPS (G2-16, 2026-12-01). group_metrics is
+    # optional, and a metrics-only call printed "1 metrics · 0 groups" on the
+    # canvas and "1/1 metrics pass across 0 groups" in the <desc>: a count of
+    # groups nobody counted, because none were supplied. The group half of the
+    # page is NOT ASSESSED then, and says so; the metric verdicts are untouched.
+    groups_assessed = bool(groups)
+    subtitle = (
+        f"{len(badges)} metrics · {len(groups)} groups"
+        if groups_assessed
+        else f"{len(badges)} metrics · groups not assessed (no group metrics supplied)"
+    )
+    if not groups_assessed and badges:
+        recs.append(
+            "No per-group ranking metrics were supplied, so group exposure and positions "
+            "were not assessed."
+        )
     if ungraded_groups:
         # Rule (c) for the group half of the page: "4 groups" is a count, and a
         # count reads as four measured groups. The metric half prints its
@@ -574,6 +613,9 @@ def ranking_fairness_to_svg(
         "subtitle": subtitle,
         "badges": badges[:6],
         "groups": groups[:8],
+        # Read by rendering.explain._fr_ranking and by the template's group
+        # panels: False means no group was supplied, not that zero were found.
+        "groups_assessed": groups_assessed,
         "n_pass": n_pass,
         # The denominator is the GRADED population, never every supplied row.
         # `rendering.explain._fr_ranking` writes the same two numbers into the

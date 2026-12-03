@@ -175,25 +175,33 @@ def test_auto_continuous_two_groups_returns_measured_ttest(
     These literals were captured from the same fixture before the refusal was
     added, so a fix that refused everything, or that perturbed the measured
     branch, fails here.
+
+    UPDATED 2026-11-21 (G-05, G-57): two groups now take Welch's t-test, the
+    interval is the Welch interval of female minus the reference group (male,
+    the larger group), and no group is named privileged because nobody
+    declared whether a higher income is favourable. The literals are scipy's
+    ttest_ind(equal_var=False) and the Welch-Satterthwaite interval computed
+    from the fixture lists directly; Student's t gave -24.1925 and p 2.79e-44.
     """
     result = run_disparity_tests(two_group_df, "income", "gender")
 
-    assert result["test_name"] == "Independent t-test"
+    assert result["test_name"] == "Welch's t-test"
     assert result["test_type_requested"] == "auto"
-    assert result["test_statistic"] == pytest.approx(-24.192461460438327, rel=1e-9, abs=0.0)
+    assert result["test_statistic"] == pytest.approx(-24.478386996330844, rel=1e-9, abs=0.0)
     # abs=0.0 is load-bearing: pytest.approx defaults to abs=1e-12, which on a
     # p-value of 1e-44 calls every possible value equal. Measured: a 14.6%
     # relative error passed under the default.
-    assert result["pvalue"] == pytest.approx(2.7881203219290533e-44, rel=1e-9, abs=0.0)
+    assert result["pvalue"] == pytest.approx(1.063447288597788e-43, rel=1e-9, abs=0.0)
     assert result["effect_size"] == pytest.approx(-4.770817738317193, rel=1e-9, abs=0.0)
     assert result["effect_size_type"] == "Cohen's d"
     assert result["significance"] == "highly_significant"
     assert result["effect_interpretation"] == "large"
-    assert result["privileged_group"] == "male"
-    assert result["disadvantaged_group"] == "female"
+    assert result["privileged_group"] is None
+    assert result["disadvantaged_group"] is None
+    assert result["reference_group"] == "male"
     assert result["disparity_magnitude"] == pytest.approx(4287.716666666667, rel=1e-12)
-    assert result["confidence_interval"][0] == pytest.approx(-4635.111890429663, rel=1e-9)
-    assert result["confidence_interval"][1] == pytest.approx(-3940.321442903671, rel=1e-9)
+    assert result["confidence_interval"][0] == pytest.approx(-4635.294042431344, rel=1e-9)
+    assert result["confidence_interval"][1] == pytest.approx(-3940.13929090199, rel=1e-9)
     assert result["group_statistics"]["male"]["mean"] == pytest.approx(51687.65, rel=1e-12)
     assert result["group_statistics"]["female"]["mean"] == pytest.approx(
         47399.933333333334, rel=1e-12
@@ -204,14 +212,20 @@ def test_auto_continuous_two_groups_returns_measured_ttest(
 def test_auto_binary_two_groups_returns_measured_chi_squared(
     two_group_df: pd.DataFrame,
 ) -> None:
-    """The categorical branch still returns its real chi-squared numbers."""
+    """The categorical branch still returns its real numbers.
+
+    UPDATED 2026-11-21 (G-05): a 2x2 table takes the uncorrected two-proportion
+    z-test (z of female against the reference male, p equal to scipy's
+    chi2_contingency(correction=False)) and the bias-corrected V. The
+    Yates-corrected chi-square gave 10.9848 and p 9.19e-04.
+    """
     result = run_disparity_tests(two_group_df, "approved", "gender")
 
-    assert result["test_name"] == "Chi-squared test"
+    assert result["test_name"] == "Two-proportion z-test"
     assert result["test_type_requested"] == "auto"
-    assert result["test_statistic"] == pytest.approx(10.984845011005135, rel=1e-9, abs=0.0)
-    assert result["pvalue"] == pytest.approx(0.0009185996422947638, rel=1e-9, abs=0.0)
-    assert result["effect_size"] == pytest.approx(0.32344639669253117, rel=1e-9, abs=0.0)
+    assert result["test_statistic"] == pytest.approx(-3.512633106748633, rel=1e-9, abs=0.0)
+    assert result["pvalue"] == pytest.approx(0.00044368969875306337, rel=1e-9, abs=0.0)
+    assert result["effect_size"] == pytest.approx(0.3300644383818746, rel=1e-9, abs=0.0)
     assert result["effect_size_type"] == "Cramér's V"
     assert result["privileged_group"] == "male"
     assert result["disadvantaged_group"] == "female"
@@ -233,8 +247,9 @@ def test_auto_continuous_three_groups_returns_measured_anova(
     assert result["pvalue"] == pytest.approx(2.799499015944359e-29, rel=1e-9, abs=0.0)
     assert result["effect_size"] == pytest.approx(0.6749756466674212, rel=1e-9, abs=0.0)
     assert result["effect_size_type"] == "Eta-squared"
-    assert result["privileged_group"] == "north"
-    assert result["disadvantaged_group"] == "east"
+    # No direction was declared for 'score' (G-57), so no group is named.
+    assert result["privileged_group"] is None
+    assert result["disadvantaged_group"] is None
     assert result["disparity_magnitude"] == pytest.approx(13.2625, rel=1e-9, abs=0.0)
     assert result["confidence_interval"] == (None, None)
 

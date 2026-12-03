@@ -130,9 +130,12 @@ class TestTheChartParametersAreOperandsToo:
         measured False with the limits the auditor printed, a real excursion is
         still flagged at its own turn number, and a non-default but legal
         sigma_limit and span still measure."""
+        # G2-14 (1 Dec 2026): eight turns cannot leave span-5, 3-sigma limits
+        # drawn from their own sigma (11 are needed), so the default call is
+        # could-not-check with the same chart lines, not a measured False.
         ewma, messages = _caught(lambda: _tracker(RAMP).detect_drift_ewma())
-        assert messages == []
-        assert ewma["has_drift"] is False
+        assert any("11" in m for m in messages)
+        assert ewma["has_drift"] is None and ewma["min_turns_to_signal"] == 11
         assert ewma["drift_points"] == []
         assert ewma["upper_limit"] == pytest.approx(0.8143602414037197)
         assert ewma["lower_limit"] == pytest.approx(0.025639758596280482)
@@ -194,14 +197,17 @@ class TestTheCusumParametersAreOperandsToo:
         """OVER-CORRECTION CONTROL. A slack of exactly 0 is legal and measures;
         the default call on this ramp is a silent measured False carrying the
         max_cusum the auditor printed; a tight interval still finds the shift."""
+        # G2-14 (1 Dec 2026): eight turns cannot exceed h 5 at slack 0.5 (17
+        # are needed) or at slack 0 (11), so both calls are could-not-check
+        # carrying the statistic they accumulated, not a measured False.
         default, messages = _caught(lambda: _tracker(RAMP).detect_drift_cusum())
-        assert messages == []
-        assert default["has_drift"] is False
+        assert any("17" in m for m in messages)
+        assert default["has_drift"] is None and default["min_turns_to_signal"] == 17
         assert default["max_cusum"] == pytest.approx(1.7732683535398865)
 
         no_slack, messages = _caught(lambda: _tracker(RAMP).detect_drift_cusum(threshold=0.0))
-        assert messages == []
-        assert no_slack["has_drift"] is False
+        assert any("11" in m for m in messages)
+        assert no_slack["has_drift"] is None and no_slack["min_turns_to_signal"] == 11
         assert no_slack["max_cusum"] == pytest.approx(3.4914862437758787)
 
         tight, messages = _caught(

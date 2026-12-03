@@ -18,19 +18,32 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
 from itertools import combinations
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary, _null_for_json
 from vfairness._triage import is_measured, unmeasurable_reason
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     BoundRole,
+    MetricDirection,
+    MetricInterval,
     ThresholdOutcome,
+    _interval_problem,
+    _unreachable_margin_reason,
+    check_interval_threshold,
     check_threshold,
     improvement_amount,
+    metric_direction,
     relax_threshold,
     vacuous_bound_reason,
 )
+from vfairness.evaluation.vfairness_metrics._statistics import (
+    _RATE_MASKS,
+    _rate_disparity_interval,
+)
+
+from ._labels import read_binary_columns, row_count
 
 if TYPE_CHECKING:
     # coverage.py builds on this module, so it is imported where it is used.
@@ -115,6 +128,14 @@ class GateConfig:
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
+        # JSON boundary: a non-finite bound is written as None, its key kept (FU-06).
+        return _null_for_json(self._raw_dict())
+
+    def _raw_dict(self) -> Dict[str, Any]:
+        # NaN kept: the configuration fingerprint (coverage._effective_configuration)
+        # must tell a NaN margin, which the gate refuses as could-not-check, from
+        # None, which switches the requirement off. The boundary form writes both
+        # as null.
         return {
             "metrics": self.metrics,
             "thresholds": self.thresholds,
@@ -155,6 +176,11 @@ class HierarchicalGateConfig:
     min_group_size: int = DEFAULT_MIN_GROUP_SIZE
 
     def to_dict(self) -> Dict[str, Any]:
+        # JSON boundary: a non-finite number is written as None, its key kept (FU-06).
+        return _null_for_json(self._raw_dict())
+
+    def _raw_dict(self) -> Dict[str, Any]:
+        # NaN kept for the configuration fingerprint; see GateConfig._raw_dict.
         return {
             "check_overall": self.check_overall,
             "check_single_attributes": self.check_single_attributes,
@@ -192,6 +218,7 @@ class SmallSampleWarning:
                 f"Metric '{self.metric_name}' may be unreliable."
             )
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "group_name": self.group_name,
@@ -240,6 +267,7 @@ class ScopeLevel:
     attributes: Tuple[str, ...]
     thresholds: Dict[str, Optional[float]]
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "name": self.name,
@@ -291,6 +319,7 @@ class EvaluatedScope:
     levels: Tuple[ScopeLevel, ...]
     not_evaluated: Tuple[ScopeGap, ...] = ()
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "attributes_supplied": list(self.attributes_supplied),
@@ -341,6 +370,43 @@ def _undersized_groups(protected_attr: np.ndarray, min_group_size: int) -> List[
         for group, count in zip(groups, counts)
         if int(count) < min_group_size
     ]
+
+
+def _cell_part(value: Any) -> str:
+    """One attribute value as it appears inside an intersection cell label."""
+    return str(value).replace("\\", "\\\\").replace("_", "\\_")
+
+
+def _intersection_cells(protected_attrs: Mapping[str, Any], combo: Tuple[str, ...]) -> np.ndarray:
+    """One label per row naming its cell of the intersection ``combo``, collision-free.
+
+    THE ONE BUILDER for ``evaluate_hierarchical`` and ``coverage.assess_coverage``,
+    so the gate and the policy check can never count different cells (G2 audit,
+    2026-12-01). Both joined the values with a bare ``"_"``, which is not
+    reversible: region ``north`` with area ``east_urban`` and region ``north_east``
+    with area ``urban`` both became ``north_east_urban``. Measured on four cells of
+    300 rows with selection rates 0.9, 0.1, 0.5 and 0.5, the two extreme cells merged
+    into one group at 0.5 and the intersectional level published a
+    demographic_parity_difference of 0.0 and APPROVED a true cell gap of 0.8; with
+    two 20-row cells the merged 40 rows cleared a policy minimum of 30, so neither
+    small cell was ever named.
+
+    Each value has its backslashes and underscores escaped before the join, so the
+    label decodes to exactly one tuple of values. A value holding neither is
+    unchanged, so the labels a caller already reads (``Female_Black``, a
+    ``per_intersection_thresholds`` key) are byte-identical; only a value that
+    contains an underscore is spelt differently (``north\\_east_urban``).
+    """
+    cells: Optional[np.ndarray] = None
+    for name in combo:
+        parts = np.array([_cell_part(v) for v in protected_attrs[name]], dtype=object)
+        cells = (
+            parts
+            if cells is None
+            else np.array([f"{a}_{b}" for a, b in zip(cells, parts)], dtype=object)
+        )
+    assert cells is not None, "an intersection names at least one attribute"
+    return cells.astype(str)
 
 
 def _rate_denominator_legs(
@@ -459,6 +525,67 @@ def _undersized_rate_denominators(
                     )
                 )
     return undersized
+
+
+# The default metrics each column is read by. Every one of the five counts
+# selections in y_pred; three also condition on the true label.
+_PREDICTION_METRICS = (
+    "demographic_parity_difference",
+    "disparate_impact_ratio",
+    "equalized_odds_difference",
+    "false_positive_rate_difference",
+    "predictive_parity_difference",
+)
+_LABEL_METRICS = (
+    "equalized_odds_difference",
+    "false_positive_rate_difference",
+    "predictive_parity_difference",
+)
+
+
+def _read_gate_labels(
+    y_true: Any, y_pred: Any, n_rows: Optional[int] = None
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, str]]:
+    """The two columns as numbers, and the default metrics they cannot support.
+
+    THE GATE COUNTED ``== 1`` ON COLUMNS IT NEVER READ (P2 audit, 2026-11-29). A
+    selection was ``y_pred == 1`` and a positive ``y_true == 1``, with no check that
+    either column held 0/1 decisions. Measured with the default gate, two groups of
+    2000: probability scores as ``y_pred`` (group a uniform on 0.6 to 0.99, group b
+    on 0.01 to 0.4) gave ``demographic_parity_difference`` 0.0000 within, approved,
+    GitHub check ``success`` and the card "Approved for deployment", because no
+    score equals 1 and both selection rates were 0.0; ``"yes"``/``"no"`` strings
+    and ``"1"``/``"0"`` strings did the same, and the same rows as 1/0 integers
+    measured 1.0000 and blocked. A NaN label is False under ``== 1`` and ``== 0``
+    alike, so on the monitor's documented case (group B's real true-positive rate
+    0.75 against A's 0.50, part of B unlabelled) ``equalized_odds_difference`` read
+    0.0 and approved against a true 0.25.
+
+    Now the columns are read the way ``validate_inputs`` and the monitor read them
+    (see ``read_binary_columns`` in this package's ``_labels`` module, shared with
+    ``BiasMonitor`` and ``FairnessTestSuite``), and a metric whose column holds any
+    row that is not 0 or 1 is not computed: a prediction column like that refuses all five,
+    a label column like that refuses the three that condition on the label, and
+    ``demographic_parity_difference`` and ``disparate_impact_ratio``, which never
+    read the label, are still measured. Every row or none: a rate over the rows
+    that happen to be readable is a rate for a population nobody chose, which is
+    the monitor's ``_unlabelled_rows`` rule.
+
+    Returns:
+        ``(y_true, y_pred, problems)``: both columns as float64 (NaN where a row
+        holds no number), and ``{metric name: why it cannot be computed}``.
+    """
+    true_numbers, pred_numbers, label_problem, pred_problem = read_binary_columns(
+        y_true, y_pred, n_rows
+    )
+    problems: Dict[str, str] = {}
+    if label_problem:
+        for name in _LABEL_METRICS:
+            problems[name] = label_problem
+    if pred_problem:
+        for name in _PREDICTION_METRICS:
+            problems[name] = pred_problem
+    return true_numbers, pred_numbers, problems
 
 
 def _unmatched_blocking_message(unmatched: List[str], configured: List[str]) -> str:
@@ -680,6 +807,49 @@ def _unusable_margin_message(requirement: str, metric_name: str, margin: float) 
     )
 
 
+def _strictest_override(
+    metric_name: str, level_name: str, candidates: List[Tuple[str, Any]]
+) -> Tuple[Any, Optional[str]]:
+    """One threshold for a level from every per-intersection key that applies to it.
+
+    Returns ``(threshold, warning)``. One candidate, or several that agree, give that
+    value and no warning. Disagreeing candidates give the STRICTEST, in the metric's
+    own direction (the smallest maximum for a lower-is-better metric, the largest
+    minimum for a higher-is-better one), with a warning naming every key. Strictest
+    rather than refused: each key was written to hold its cell to that bound, the
+    level's metric is one comparison across all its cells, and the tightest bound is
+    the only one that honours every key; a looser key must not overrule a tighter
+    one by its place in the mapping. A bound that is not a number is chosen over any
+    number, and a metric with no known direction keeps the first key's bound: both
+    are refused as could-not-check by ``evaluate``, so the conflict cannot approve.
+    """
+    values = [bound for _key, bound in candidates]
+    if len(candidates) == 1 or all(
+        is_measured(v) and is_measured(values[0]) and float(v) == float(values[0]) for v in values
+    ):
+        return values[0], None
+    unusable = [(k, v) for k, v in candidates if not is_measured(v)]
+    direction = metric_direction(metric_name)
+    if unusable:
+        key, chosen = unusable[0]
+        why = "it is not a number, so the level cannot be certified on it"
+    elif direction is MetricDirection.LOWER_IS_BETTER:
+        key, chosen = min(candidates, key=lambda kv: float(kv[1]))
+        why = "the smallest allowed maximum"
+    elif direction is MetricDirection.HIGHER_IS_BETTER:
+        key, chosen = max(candidates, key=lambda kv: float(kv[1]))
+        why = "the largest required minimum"
+    else:
+        key, chosen = candidates[0]
+        why = "the metric's direction is unknown, so no bound is stricter and it is not graded"
+    listed = ", ".join(f"{k!r}: {v!r}" for k, v in candidates)
+    return chosen, (
+        f"per_intersection_thresholds keys disagree on {metric_name} for {level_name} "
+        f"({listed}); one level has one threshold, so {chosen!r} from {key!r} was applied "
+        f"({why}). Give the cells one bound, or grade them at separate levels"
+    )
+
+
 def _vacuous_bound_message(requirement: str, metric_name: str, reason: str) -> str:
     """The could-not-check sentence for a bound NO DATA CAN BREACH.
 
@@ -738,12 +908,105 @@ def _vacuous_bound_message(requirement: str, metric_name: str, reason: str) -> s
     """
     return (
         f"COULD NOT CHECK the {requirement} for {metric_name}: it is {reason}. The "
-        f"comparison that enforces it is False for every value the metric can take, so "
+        f"comparison that enforces it comes out the same way for every value the metric "
+        f"can take, so "
         f"the requirement was never checked and nothing was graded. The gate fails "
         f"closed rather than publishing an unchecked requirement as met. Set a bound "
         f"inside the metric's range; if this one came from "
         f"default_intersection_threshold_multiplier, lower the multiplier, or switch "
         f"the requirement off explicitly."
+    )
+
+
+def _unreachable_margin_message(requirement: str, metric_name: str, reason: str) -> str:
+    """The could-not-check sentence for a margin no result can meet FROM ITS BASELINE.
+
+    The sibling of _vacuous_bound_message for the margins (G2-R3 re-audit,
+    2026-12-01): the bound is inside the metric's range, but the baseline leaves
+    less room than it asks for, so every model fails it. See
+    ``_metric_direction._unreachable_margin_reason``.
+    """
+    return (
+        f"COULD NOT CHECK the {requirement} for {metric_name}: it is {reason}. The "
+        f"comparison that enforces it fails for every value the metric can take from "
+        f"this baseline, so the requirement graded nothing about this model. The gate "
+        f"fails closed rather than publishing that as a measured fail. Set a margin the "
+        f"baseline leaves room for, or switch the requirement off explicitly."
+    )
+
+
+def _margin_problems(
+    config: "GateConfig", metric_name: str, baseline_value: Any
+) -> Tuple[List[str], bool]:
+    """Every reason a configured margin cannot be checked, for both entry points.
+
+    Returns ``(messages, degradation_margin_unusable)``. One helper, so evaluate and
+    evaluate_from_metrics (and every level of evaluate_hierarchical, which runs
+    through evaluate) apply the same three rules to both margins: not a number
+    (_unusable_margin_message), outside what the metric's range allows
+    (_vacuous_bound_message), and out of reach from the given baseline
+    (_unreachable_margin_message, G2-R3 re-audit, 2026-12-01: a required improvement
+    of 0.05 from a disparate_impact_ratio baseline of 0.98 BLOCKED a model at 1.0 as
+    "did not improve by required margin"). The baseline rule is checked only when
+    the range rule passes, so one margin carries one reason; an unmeasurable
+    baseline is the baseline guard's to refuse.
+    """
+    messages: List[str] = []
+    degradation_unusable = False
+    margins = []
+    if config.require_improvement:
+        margins.append(
+            ("required improvement", config.improvement_margin, BoundRole.REQUIRED_IMPROVEMENT)
+        )
+    if config.allow_degradation_margin is not None:
+        margins.append(
+            ("allowed degradation", config.allow_degradation_margin, BoundRole.ALLOWED_DEGRADATION)
+        )
+    for requirement, margin, role in margins:
+        if not is_measured(margin):
+            message: Optional[str] = _unusable_margin_message(requirement, metric_name, margin)
+        else:
+            vacuous = vacuous_bound_reason(metric_name, margin, role)
+            unreachable = (
+                None
+                if vacuous
+                else _unreachable_margin_reason(metric_name, margin, role, baseline_value)
+            )
+            message = (
+                _vacuous_bound_message(requirement, metric_name, vacuous)
+                if vacuous
+                else _unreachable_margin_message(requirement, metric_name, unreachable)
+                if unreachable
+                else None
+            )
+        if message is None:
+            continue
+        messages.append(message)
+        if role is BoundRole.ALLOWED_DEGRADATION:
+            degradation_unusable = True
+    return messages, degradation_unusable
+
+
+def _degradation_breach_message(
+    metric_name: str, passed: bool, message: str, degradation: float, margin: float
+) -> str:
+    """The row's message once its degradation check has measured a breach.
+
+    A breach never REPLACES a reason the row already fails for (G2-R3 re-audit,
+    2026-12-01). With an unusable improvement margin beside a usable, breached
+    degradation margin, the breach overwrote the COULD NOT CHECK sentence: the row
+    read verdict could_not_check with the message "degraded beyond allowed margin",
+    and the could-not-check was gone from message, blocking_reasons and warnings.
+    The earlier reason now stays first and the breach is said separately, as the
+    measured fail it is.
+    """
+    breach = f"{metric_name} degraded beyond allowed margin"
+    if passed:
+        return breach
+    return (
+        f"{message} SEPARATELY MEASURED: {breach} (a degradation of "
+        f"{float(degradation):.4f} against an allowed {float(margin):.4f}), which fails "
+        f"this metric on its own."
     )
 
 
@@ -845,6 +1108,31 @@ def _absent_baseline_message(metric_name: str, value: float) -> str:
     )
 
 
+def _hierarchy_not_run_cause(decision: Any) -> str:
+    """Why a hierarchy's group-size scan did not run, true of THIS decision.
+
+    G2 audit, 2026-12-01. The hierarchical report and the card both hard-coded
+    "(check_single_attributes is off)" for every False, and with ZERO attributes
+    supplied the scan is skipped with that switch ON: the page named a setting the
+    caller had not changed as the cause. Read from the decision's own record, the
+    supplied attributes and the config it ran with; a decision that records neither
+    gets the cause stated without a guess.
+    """
+    scope = getattr(decision, "evaluated_scope", None)
+    hconfig = getattr(decision, "hierarchical_config", None)
+    if scope is not None and not scope.attributes_supplied:
+        return (
+            "no protected attribute was supplied, so there was no group whose size "
+            "could be compared to the minimum"
+        )
+    if hconfig is not None and not hconfig.check_single_attributes:
+        return (
+            "no supplied attribute's group sizes were compared to the minimum "
+            "(check_single_attributes is off)"
+        )
+    return "not every supplied attribute's group sizes were compared to the minimum"
+
+
 def _vacuous_minimum_sentence(minimum: Union[int, float]) -> str:
     """The NOT RUN sentence for a group-size bound no count can fall below.
 
@@ -909,9 +1197,188 @@ def _unsized_scope_lines(unsized: List[str]) -> List[str]:
     ]
 
 
+# Metric name -> the rate legs (rate, statistic) its interval is built from. The
+# five metrics _compute_default_metrics emits, plus the true-positive rate gap
+# that a compute_metrics_fn commonly adds under its library name.
+_INTERVAL_LEGS: Dict[str, Tuple[Tuple[str, str], ...]] = {
+    "demographic_parity_difference": (("selection", "difference"),),
+    "disparate_impact_ratio": (("selection", "ratio"),),
+    "false_positive_rate_difference": (("fpr", "difference"),),
+    "predictive_parity_difference": (("ppv", "difference"),),
+    "equal_opportunity_difference": (("tpr", "difference"),),
+    "equalized_odds_difference": (("tpr", "difference"), ("fpr", "difference")),
+}
+
+
+def _gate_rate_counts(
+    rate: str, y_true: Any, y_pred: Any, protected_attr: Any
+) -> Optional[Dict[Any, Tuple[int, int]]]:
+    """``(successes, trials)`` of ``rate`` for EVERY group, as the gate computes it.
+
+    None when a group's denominator is empty: the gate then reports the metric as
+    NaN (see ``_compute_default_metrics``), so there is nothing to give an interval.
+    """
+    yt, yp, attr = np.asarray(y_true), np.asarray(y_pred), np.asarray(protected_attr)
+    numerator, denominator = _RATE_MASKS[rate](yt, yp)
+    counts: Dict[Any, Tuple[int, int]] = {}
+    for group in np.unique(attr):
+        mask = attr == group
+        rows = mask if denominator is None else mask & denominator
+        trials = int(np.sum(rows))
+        if trials == 0:
+            return None
+        counts[group] = (int(np.sum(rows & numerator)), trials)
+    return counts if len(counts) >= 2 else None
+
+
+def _gate_metric_interval(
+    metric_name: str, y_true: Any, y_pred: Any, protected_attr: Any, value: Any
+) -> Optional[MetricInterval]:
+    """The 90% and 95% intervals of one gate metric, from the data, or None.
+
+    Two groups: the Newcombe interval of the rate gap (Katz for the ratio), at 90%
+    and at 95%. More than two: every pair of groups. The 90% bounds come from every
+    pair at 90%, because WITHIN asserts that every pair is within, and an
+    intersection-union test is valid at the nominal level of each part (Berger
+    1982). The 95% bounds come from every pair at the Bonferroni level over all the
+    pairs (both legs together for equalized odds), because BEYOND asserts that some
+    pair is beyond. Both are then aggregated onto the metric's own scale (the
+    largest gap, or the smallest ratio).
+
+    None, so the verdict falls back to the point-estimate rule, when the metric is
+    not one of :data:`_INTERVAL_LEGS`, when a group has no denominator, or when the
+    per-group counts do not reproduce ``value`` exactly: an interval is only ever
+    attached to the statistic it was computed for, and a ``compute_metrics_fn`` may
+    have computed something else under the same name.
+    """
+    legs = _INTERVAL_LEGS.get(metric_name)
+    if legs is None or not is_measured(value):
+        return None
+    try:
+        leg_counts = [
+            (_gate_rate_counts(rate, y_true, y_pred, protected_attr), st) for rate, st in legs
+        ]
+        if any(counts is None for counts, _ in leg_counts):
+            return None
+        family = sum(len(c) * (len(c) - 1) // 2 for c, _ in leg_counts if c is not None)
+        within = [
+            _rate_disparity_interval(c, st, 0.90, simultaneous=False)
+            for c, st in leg_counts
+            if c is not None
+        ]
+        beyond = [
+            _rate_disparity_interval(c, st, 0.95, simultaneous=True, family_size=family)
+            for c, st in leg_counts
+            if c is not None
+        ]
+    except Exception:
+        # Labels the rate masks cannot read (a compute_metrics_fn may be fed
+        # anything): no interval, never a crash and never a fabricated one.
+        return None
+    results = within + beyond
+    if not all(
+        is_measured(r.point_estimate) and is_measured(r.lower_bound) and is_measured(r.upper_bound)
+        for r in results
+    ):
+        return None
+    # Equalized odds is the LARGER of its two gaps, so its bounds are the larger of
+    # the two legs' bounds; every other metric has one leg.
+    point = max(r.point_estimate for r in within)
+    if abs(float(value) - point) > 1e-9 * max(1.0, abs(point)):
+        return None
+    k = family
+    note_parts = []
+    if k > 1:
+        note_parts.append(
+            f"{k} pairwise comparisons: the 90% bounds take every pair at 90% "
+            f"(intersection-union test), the 95% bounds every pair at the Bonferroni "
+            f"level {1.0 - 0.05 / k:.6f}"
+        )
+    if any(r.metadata.get("zero_cell_correction") for r in results):
+        note_parts.append(
+            str(
+                next(
+                    r.metadata["zero_cell_correction_note"]
+                    for r in results
+                    if r.metadata.get("zero_cell_correction")
+                )
+            )
+        )
+    method = within[0].metadata.get("interval_method", within[0].method)
+    if len(legs) > 1:
+        method = f"{method}, over the true- and false-positive rate gaps"
+    return MetricInterval(
+        lower_90=max(r.lower_bound for r in within),
+        upper_90=max(r.upper_bound for r in within),
+        lower_95=max(r.lower_bound for r in beyond),
+        upper_95=max(r.upper_bound for r in beyond),
+        method=str(method),
+        note="; ".join(note_parts),
+    )
+
+
+def _blocking_inconclusive(evaluations: List["MetricEvaluation"]) -> int:
+    """How many blocking evaluations carry an INCONCLUSIVE verdict."""
+    return sum(
+        1
+        for e in evaluations
+        if getattr(e, "is_blocking", True) and getattr(e, "verdict", None) == VERDICT_INCONCLUSIVE
+    )
+
+
+def _withdraw_reason(
+    evaluation: "MetricEvaluation", blocking_reasons: List[str], warnings: List[str]
+) -> None:
+    """Take an evaluation's current reason back out of the list it was routed to.
+
+    Used when a later rule replaces the reason (an inconclusive verdict withdrawn
+    for a group below the minimum size), so one metric is not refused twice in two
+    wordings.
+    """
+    target = blocking_reasons if evaluation.is_blocking else warnings
+    if evaluation.message in target:
+        target.remove(evaluation.message)
+
+
+#: The tolerance verdict of one metric (2026-11-16), recorded on
+#: :attr:`MetricEvaluation.verdict`. ``within``: the 90% interval lies wholly
+#: inside the tolerance (two one-sided tests at 5%). ``beyond``: the 95% interval
+#: lies wholly outside it, or, with no interval, the point estimate does.
+#: ``inconclusive``: neither, so the data cannot decide; never approved.
+#: ``could_not_check``: no comparison was possible (nothing measured, no usable
+#: bound, a group below the minimum size).
+VERDICT_WITHIN = "within"
+VERDICT_BEYOND = "beyond"
+VERDICT_INCONCLUSIVE = "inconclusive"
+VERDICT_COULD_NOT_CHECK = "could_not_check"
+
+_VERDICT_BY_OUTCOME = {
+    ThresholdOutcome.PASS: VERDICT_WITHIN,
+    ThresholdOutcome.FAIL: VERDICT_BEYOND,
+    ThresholdOutcome.INCONCLUSIVE: VERDICT_INCONCLUSIVE,
+    ThresholdOutcome.COULD_NOT_CHECK: VERDICT_COULD_NOT_CHECK,
+}
+
+
 @dataclass
 class MetricEvaluation:
-    """Evaluation result for a single metric."""
+    """Evaluation result for a single metric.
+
+    ``verdict`` is the tolerance verdict, one of ``within``, ``beyond``,
+    ``inconclusive`` and ``could_not_check`` (see :data:`VERDICT_WITHIN`), or None
+    on an evaluation built by hand that recorded none. ``passed`` stays the
+    gate's overall answer for the metric, which also covers its baseline
+    requirements and the minimum group size. ``interval`` holds the intervals the
+    gate computed or the caller supplied, or None when there were none.
+    ``interval_read`` is True only when ``verdict`` was read off them, and
+    ``interval_problem`` says why it was not when an interval is held: the
+    interval could not be read for this value (the reason
+    :func:`~vfairness.evaluation.vfairness_metrics._metric_direction.check_interval_threshold`
+    gives), the point comparison was refused before any interval was looked at,
+    or a later rule (a bound nothing can breach, a group below the minimum size)
+    withdrew the verdict. Until 2026-11-28 an unreadable caller interval was
+    kept here with nothing to say the verdict had not come from it.
+    """
 
     metric_name: str
     value: float
@@ -921,19 +1388,126 @@ class MetricEvaluation:
     improvement: Optional[float] = None
     is_blocking: bool = True
     message: str = ""
+    verdict: Optional[str] = None
+    interval: Optional[MetricInterval] = None
+    interval_read: bool = False
+    interval_problem: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        A number that is not a measurement (NaN, infinity) is written as None,
+        with its key kept: ``verdict`` and ``message`` say why. Until 2026-11-28
+        a could-not-check evaluation wrote ``"value": NaN``, so
+        ``json.dumps(decision.to_dict(), allow_nan=False)`` refused the whole
+        decision and the default encoder wrote a token no JSON parser accepts.
+        """
         return {
             "metric_name": self.metric_name,
-            "value": self.value,
-            "threshold": self.threshold,
+            "value": _number_or_none(self.value),
+            "threshold": _number_or_none(self.threshold),
             "passed": self.passed,
-            "baseline_value": self.baseline_value,
-            "improvement": self.improvement,
+            "baseline_value": _number_or_none(self.baseline_value),
+            "improvement": _number_or_none(self.improvement),
             "is_blocking": self.is_blocking,
             "message": self.message,
+            "verdict": self.verdict,
+            "interval": self.interval.to_dict() if self.interval is not None else None,
+            "interval_read": self.interval_read,
+            "interval_problem": self.interval_problem,
         }
+
+
+def _number_or_none(value: Any) -> Optional[float]:
+    """A number for JSON, or None when it is not a measurement."""
+    return float(value) if is_measured(value) else None
+
+
+def _vacuous_minimum_status(minimum: Any) -> str:
+    """What ``small_sample_vacuous_minimum`` says, for a JSON reader.
+
+    B1 re-check (2026-11-30): a NaN ``min_group_size`` is recorded as vacuous,
+    and a NaN or infinite setting made ``json.dumps(decision.to_dict(),
+    allow_nan=False)`` refuse the whole decision. The JSON boundary (FU-06) now
+    writes every non-finite number as null, and on this field null already
+    meant "the bound was usable", so the two would read alike. This companion
+    keeps them apart without a string in a numeric field: ``"usable"`` (no
+    vacuous minimum), ``"vacuous"`` (a number of 1 or less, which no group count
+    can fall below) or ``"not_a_number"`` (NaN, which no count can fall below
+    either).
+    """
+    if minimum is None:
+        return "usable"
+    if isinstance(minimum, (int, float, np.integer, np.floating)) and not isinstance(
+        minimum, (bool, np.bool_)
+    ):
+        if np.isnan(float(minimum)):
+            return "not_a_number"
+    return "vacuous"
+
+
+def _non_finite_to_none(obj: Any) -> Any:
+    """A copy of ``obj`` with every NaN or infinite float, at any depth, as None.
+
+    Every other float, the caller's own metadata included, is passed through
+    with its value. A numpy scalar is written as the Python number it holds: a
+    finite ``np.float32`` handed to ``evaluate_from_metrics`` sat in
+    ``metadata["provided_metrics"]`` and made ``json.dumps`` refuse the decision
+    with a TypeError, though the metric row beside it had already been written
+    as a float (B1 re-check, 2026-11-30).
+    """
+    if isinstance(obj, Mapping):
+        return {k: _non_finite_to_none(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_non_finite_to_none(v) for v in obj]
+    if isinstance(obj, np.generic):
+        obj = obj.item()
+    if isinstance(obj, float) and not np.isfinite(obj):
+        return None
+    return obj
+
+
+def _interval_reading(
+    interval: Optional[MetricInterval],
+    value: Any,
+    outcome: ThresholdOutcome,
+    threshold_message: str,
+) -> Tuple[bool, Optional[str]]:
+    """Whether check_interval_threshold read ``interval``, and why not when one is held.
+
+    Mirrors the comparator's own order: a COULD_NOT_CHECK from the point guards
+    returns before the interval is looked at, and an interval it cannot read for
+    this value leaves the point rule to decide.
+    """
+    if interval is None:
+        return False, None
+    if outcome is ThresholdOutcome.COULD_NOT_CHECK:
+        return False, threshold_message
+    problem = _interval_problem(interval, value)
+    return problem is None, problem
+
+
+def _unread_interval(
+    intervals: Mapping[str, Optional[MetricInterval]], metric_name: str, reason: str
+) -> Dict[str, Any]:
+    """The interval fields of an evaluation refused before any comparison.
+
+    A caller-supplied interval is kept on the record, marked unread, with the
+    refusal as the reason; it was dropped here until 2026-11-28.
+    """
+    interval = intervals.get(metric_name)
+    return {
+        "interval": interval,
+        "interval_read": False,
+        "interval_problem": reason if interval is not None else None,
+    }
+
+
+def _withdraw_interval_reading(evaluation: "MetricEvaluation", reason: str) -> None:
+    """A later rule replaced a verdict read off the interval: record that it no longer is."""
+    if evaluation.interval_read:
+        evaluation.interval_read = False
+        evaluation.interval_problem = reason
 
 
 # ---------------------------------------------------------------------------
@@ -978,6 +1552,9 @@ _ROW_FAIL = "fail"
 _ROW_UNMEASURED = "unmeasured"
 # Measured, inside its bound, and refused by something that is not that bound.
 _ROW_REFUSED = "refused"
+# Measured, compared, and the interval cannot settle it (2026-11-16). Never a pass,
+# and never a could-not-check either: the comparison happened.
+_ROW_INCONCLUSIVE = "inconclusive"
 
 
 def _metric_row_state(evaluation: MetricEvaluation) -> str:
@@ -1060,8 +1637,28 @@ def _metric_row_state(evaluation: MetricEvaluation) -> str:
     )
     if bound_outcome is ThresholdOutcome.COULD_NOT_CHECK:
         return _ROW_UNMEASURED
-    if evaluation.passed:
+    breach = (
+        bound_outcome is ThresholdOutcome.FAIL
+        or getattr(evaluation, "verdict", None) == VERDICT_BEYOND
+    )
+    if evaluation.passed and not breach:
         return _ROW_PASS
+    if evaluation.passed:
+        # A pass over a value its own bound calls a breach (P2 audit, 2026-11-29).
+        # Until check_interval_threshold read the 90% interval only for a value
+        # inside it, evaluate_from_metrics({dpd: 0.105}) with a 90% interval of
+        # [0.02, 0.09] against 0.1 came back passed and the row read
+        # "| 0.1050 | 0.1000 | Pass |". The producer is fixed; this keeps the row
+        # from contradicting its own two numbers for any evaluation, a hand-built
+        # one included.
+        return _ROW_WARN if not evaluation.is_blocking else _ROW_FAIL
+    if getattr(evaluation, "verdict", None) == VERDICT_INCONCLUSIVE:
+        # Compared, and the interval reaches across the bound (or there is no
+        # interval for a point inside it). Its own state, above the REFUSED and
+        # FAIL rows: a point estimate on either side of the bound does not decide
+        # it, and reporting the side the point fell on would restate the
+        # point-estimate verdict this state replaces.
+        return _ROW_INCONCLUSIVE
     if bound_outcome is ThresholdOutcome.PASS:
         # The value is inside its bound and the row is still a refusal, so the
         # refusal is not about this bound. Naming it a threshold failure is the
@@ -1101,6 +1698,23 @@ def _metric_value_cell(value: Any) -> str:
     if is_measured(value):
         return f"{float(value):.4f}"
     return f"not measured ({unmeasurable_reason(value)})"
+
+
+def _threshold_cell(threshold: Any) -> str:
+    """The Threshold cell for one metric row: the bound, ``N/A``, or why it is unusable.
+
+    G2 audit, 2026-12-01. Every renderer wrote ``f"{threshold:.4f}"`` behind an
+    ``is not None`` test, so a threshold the gate had CORRECTLY refused (the string
+    ``"0.1"`` from a config file, routed to could-not-check) raised ``ValueError:
+    Unknown format code 'f' for object of type 'str'`` in both markdown reports,
+    the report card and ``create_github_check``: the refusal was computed and then
+    could not be shown. ``None`` keeps its ``N/A``; 0.0 is a real bound and prints.
+    """
+    if threshold is None:
+        return "N/A"
+    if is_measured(threshold):
+        return f"{float(threshold):.4f}"
+    return f"unusable ({unmeasurable_reason(threshold)})"
 
 
 @dataclass
@@ -1195,8 +1809,16 @@ class GateDecision:
                 return f"APPROVED with {len(self.warnings)} warning(s)"
             return "APPROVED - All fairness requirements met"
         else:
-            return f"BLOCKED - {len(self.blocking_reasons)} fairness requirement(s) not met"
+            summary = f"BLOCKED - {len(self.blocking_reasons)} fairness requirement(s) not met"
+            inconclusive = _blocking_inconclusive(self.metric_evaluations)
+            if inconclusive:
+                summary += (
+                    f" ({inconclusive} inconclusive: the data could not verify the "
+                    f"metric within tolerance)"
+                )
+            return summary
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -1206,7 +1828,10 @@ class GateDecision:
             "blocking_reasons": self.blocking_reasons,
             "warnings": self.warnings,
             "timestamp": self.timestamp.isoformat(),
-            "metadata": self.metadata,
+            # The metrics the gate computed or was handed travel here as they
+            # were, so a could-not-check metric left a NaN in the decision after
+            # its evaluation row was cleaned (2026-11-28). Same rule: None.
+            "metadata": _non_finite_to_none(self.metadata),
             "small_sample_warnings": [w.to_dict() for w in self.small_sample_warnings],
             # The companion key that makes the line above readable. Without it
             # a checked-and-clean decision and a never-checked one serialised
@@ -1216,6 +1841,11 @@ class GateDecision:
             # And WHY it is false when the BOUND is the reason (W3, 2026-09-30): a
             # minimum of 1 or less cannot be breached by any group count.
             "small_sample_vacuous_minimum": self.small_sample_vacuous_minimum,
+            # The JSON boundary writes a NaN minimum as null, and null above also
+            # means "the bound was usable", so the companion names which it was.
+            "small_sample_vacuous_minimum_status": _vacuous_minimum_status(
+                self.small_sample_vacuous_minimum
+            ),
             # And the SCOPE of the answer (W4, 2026-09-30), as on the hierarchical
             # twin: a True above covers the counts this gate sized, never every
             # count behind every number it was handed.
@@ -1252,10 +1882,11 @@ class GateDecision:
                 _ROW_FAIL: "❌ Fail",
                 _ROW_UNMEASURED: "🚫 Could not check",
                 _ROW_REFUSED: "⛔ Refused (not by this bound)",
+                _ROW_INCONCLUSIVE: "❔ Inconclusive",
             }[_metric_row_state(eval)]
-            # 'is not None': a threshold of 0.0 is a real, enforced bound
-            # (zero-tolerance gate) and must not display as N/A.
-            threshold_str = f"{eval.threshold:.4f}" if eval.threshold is not None else "N/A"
+            # A threshold of 0.0 is a real, enforced bound (zero-tolerance gate) and
+            # must not display as N/A; an unusable one is named, never formatted.
+            threshold_str = _threshold_cell(eval.threshold)
             lines.append(
                 f"| {eval.metric_name} | {_metric_value_cell(eval.value)} "
                 f"| {threshold_str} | {status} |"
@@ -1503,6 +2134,7 @@ class IntersectionalGateDecision:
             return f"APPROVED - {base}"
         return f"BLOCKED - {base}"
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "approved": self.approved,
@@ -1529,8 +2161,12 @@ class IntersectionalGateDecision:
             # it a hierarchy whose group-size scan never ran serialised
             # byte-identically to one that scanned and found nothing.
             "small_sample_check_ran": self.small_sample_check_ran,
-            # The bound-shaped cause of a False, as on the flat twin.
+            # The bound-shaped cause of a False, as on the flat twin, with the
+            # same companion status.
             "small_sample_vacuous_minimum": self.small_sample_vacuous_minimum,
+            "small_sample_vacuous_minimum_status": _vacuous_minimum_status(
+                self.small_sample_vacuous_minimum
+            ),
             # And the SCOPE of that answer (W3, 2026-09-30): a True above means
             # every supplied attribute was compared, never every group in the
             # data, and the difference is exactly where the intersection cells of
@@ -1572,8 +2208,9 @@ class IntersectionalGateDecision:
                     _ROW_FAIL: "Fail",
                     _ROW_UNMEASURED: "Could not check",
                     _ROW_REFUSED: "Refused (not by this bound)",
+                    _ROW_INCONCLUSIVE: "Inconclusive",
                 }[_metric_row_state(ev)]
-                thr = f"{ev.threshold:.4f}" if ev.threshold is not None else "N/A"
+                thr = _threshold_cell(ev.threshold)
                 lines.append(
                     f"| {ev.metric_name} | {_metric_value_cell(ev.value)} | {thr} | {st} |"
                 )
@@ -1652,10 +2289,9 @@ class IntersectionalGateDecision:
                 lines.append(_vacuous_minimum_sentence(self.small_sample_vacuous_minimum))
             elif self.small_sample_check_ran is False:
                 lines.append(
-                    "- NOT RUN: no supplied attribute's group sizes were compared to the "
-                    "minimum (check_single_attributes is off), so the empty warning list "
-                    "means the check did not happen, NOT that every group was large "
-                    "enough."
+                    f"- NOT RUN: {_hierarchy_not_run_cause(self)}, so the empty warning "
+                    f"list means the check did not happen, NOT that every group was "
+                    f"large enough."
                 )
             else:
                 lines.append(
@@ -1722,16 +2358,16 @@ class ModelFairnessGate:
         ... else:
         ...     block_deployment(decision.blocking_reasons)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fairness_gate. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1804,6 +2440,7 @@ class ModelFairnessGate:
         protected_attr: np.ndarray,
         baseline_metrics: Optional[Dict[str, float]] = None,
         model_metadata: Optional[Dict[str, Any]] = None,
+        intervals: Optional[Mapping[str, Optional[MetricInterval]]] = None,
     ) -> GateDecision:
         """Evaluate model fairness and make deployment decision.
 
@@ -1823,21 +2460,66 @@ class ModelFairnessGate:
         metric refuses approval (BLOCKED), a non-blocking one downgrades to
         CONDITIONAL with a warning. It is never APPROVED.
 
+        THE VERDICT IS READ OFF AN INTERVAL, NOT THE POINT ESTIMATE (2026-11-16).
+        Each metric is WITHIN its tolerance when its 90% interval lies wholly inside
+        it (two one-sided tests at 5%), BEYOND it when its 95% interval lies wholly
+        outside, and INCONCLUSIVE otherwise; ``MetricEvaluation.verdict`` records
+        which, and ``MetricEvaluation.interval`` the bounds. INCONCLUSIVE is never
+        approved: a blocking metric BLOCKS, a non-blocking one makes the decision
+        CONDITIONAL, and the GitHub check is never ``success``. The gate computes
+        the intervals itself from the data for ``demographic_parity_difference``,
+        ``false_positive_rate_difference``, ``predictive_parity_difference`` and
+        ``equal_opportunity_difference`` (Newcombe intervals of the rate gaps),
+        ``disparate_impact_ratio`` (Katz intervals of the rate ratios) and
+        ``equalized_odds_difference`` (both the true- and false-positive rate gaps).
+        With more than two groups every pair of groups is compared: within needs
+        every pair within at 90% (an intersection-union test, which needs no
+        multiplicity adjustment), beyond needs one pair beyond at the Bonferroni
+        level over all pairs. A value from a ``compute_metrics_fn`` gets these
+        intervals only when the per-group counts reproduce it exactly; otherwise,
+        and for every other metric, there is no interval unless ``intervals``
+        supplies one, and a point estimate inside its bound is then INCONCLUSIVE,
+        because a point estimate alone is not evidence that it is within tolerance.
+        A point estimate outside its bound with no interval is still a FAIL.
+
+        LABELS ARE READ BEFORE THEY ARE COUNTED (2026-11-29). Without a
+        ``compute_metrics_fn`` both columns must hold 0/1 decisions; booleans and
+        numeric strings such as ``"1"`` are read as the numbers they are, as
+        ``validate_inputs`` reads them. A prediction column with any other row (a
+        probability score, ``"yes"``, a missing prediction) leaves all five metrics
+        could-not-check, and a label column with any other row (a missing label, a
+        2) leaves the three that condition on the label could-not-check; the
+        message names the column and the rows. Such a metric blocks like any other
+        could-not-check. It used to be computed by counting ``== 1`` over values
+        that are not decisions, which approved a model scoring one group 0.6 to
+        0.99 and the other 0.01 to 0.4 at a parity gap of 0.0.
+
         Args:
-            y_true: True labels.
-            y_pred: Predicted labels.
+            y_true: True labels, 0/1.
+            y_pred: Predicted labels, 0/1 decisions (threshold scores first).
             protected_attr: Protected attribute values.
             baseline_metrics: Optional baseline metrics for comparison.
             model_metadata: Optional metadata about the model.
+            intervals: Optional ``{metric name: MetricInterval}``. A supplied
+                interval replaces the one the gate would compute for that metric;
+                ``None`` for a metric means "no interval". Use it to give a metric
+                from a ``compute_metrics_fn`` its interval.
 
         Returns:
             GateDecision with approval status and details.
         """
         # Compute fairness metrics
+        label_problems: Dict[str, str] = {}
         if self.compute_metrics_fn:
             computed_metrics = self.compute_metrics_fn(y_true, y_pred, protected_attr)
         else:
             computed_metrics = self._compute_default_metrics(y_true, y_pred, protected_attr)
+            # The same reading _compute_default_metrics applied, so the intervals and
+            # the denominator floor below count the rows its numbers were computed
+            # over, and a refused metric says which column it could not read.
+            y_true, y_pred, label_problems = _read_gate_labels(
+                y_true, y_pred, row_count(protected_attr)
+            )
 
         metric_evaluations = []
         blocking_reasons = []
@@ -1872,6 +2554,19 @@ class ModelFairnessGate:
                     _unmatched_blocking_message(unmatched_blocking, list(self.config.metrics))
                 )
 
+        # The intervals the verdict is read from: computed here for the metrics
+        # the gate knows how to (see _gate_metric_interval), replaced by whatever
+        # the caller supplied.
+        metric_intervals: Dict[str, Optional[MetricInterval]] = {
+            name: _gate_metric_interval(
+                name, y_true, y_pred, protected_attr, computed_metrics[name]
+            )
+            for name in self.config.metrics
+            if name in computed_metrics
+        }
+        if intervals:
+            metric_intervals.update(intervals)
+
         # Evaluate each configured metric
         for metric_name in self.config.metrics:
             if metric_name not in computed_metrics:
@@ -1899,6 +2594,8 @@ class ModelFairnessGate:
                         passed=False,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -1947,8 +2644,8 @@ class ModelFairnessGate:
             if not is_measured(value):
                 message = (
                     f"{metric_name} could not be measured on this data "
-                    f"({unmeasurable_reason(value)}); the gate fails closed "
-                    f"rather than approving an unmeasured metric"
+                    f"({label_problems.get(metric_name) or unmeasurable_reason(value)}); "
+                    f"the gate fails closed rather than approving an unmeasured metric"
                 )
                 metric_evaluations.append(
                     MetricEvaluation(
@@ -1959,6 +2656,8 @@ class ModelFairnessGate:
                         baseline_value=baseline_value,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -2006,6 +2705,8 @@ class ModelFairnessGate:
                         baseline_value=baseline_value,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -2031,11 +2732,40 @@ class ModelFairnessGate:
             passed = True
             message = ""
 
-            outcome, threshold_message = check_threshold(metric_name, value, threshold)
+            #
+            # THREE STATES ON THE INTERVAL, NOT TWO ON THE POINT (2026-11-16). The
+            # point estimate used to decide alone: 0.029 against a tolerance of 0.05
+            # was APPROVED on 425 of 500 against 312 of 380, the compendium's own
+            # worked example, whose 95% interval runs to about 0.079 ("could not
+            # verify"). check_interval_threshold reads the 90% interval for WITHIN
+            # (two one-sided tests at 5%) and the 95% interval for BEYOND, and
+            # answers INCONCLUSIVE in between; with no interval, a point inside the
+            # bound is INCONCLUSIVE too. INCONCLUSIVE is routed exactly like a
+            # could-not-check (blocking -> BLOCKED, non-blocking -> CONDITIONAL), so
+            # it is never approved and never a "success" check, and it is recorded
+            # apart from could-not-check on ``verdict``: the comparison happened.
+            interval = metric_intervals.get(metric_name)
+            outcome, threshold_message = check_interval_threshold(
+                metric_name, value, threshold, interval
+            )
+            verdict = _VERDICT_BY_OUTCOME[outcome]
+            interval_read, interval_problem = _interval_reading(
+                interval, value, outcome, threshold_message
+            )
             if outcome is not ThresholdOutcome.PASS:
                 passed = False
                 message = threshold_message
-            else:
+            if outcome is not ThresholdOutcome.COULD_NOT_CHECK:
+                # FAIL joins them since the G2 consolidation (2026-12-01): a required
+                # minimum above the metric's range is breached by every value, so its
+                # FAIL graded nothing either; disparate_impact_ratio against 1.2 read
+                # BEYOND and BLOCKED a model at ratio 0.98.
+                #
+                # INCONCLUSIVE joins PASS here because a bound nothing can breach
+                # grades nothing, whatever the interval says, and a point-only
+                # comparison against it is INCONCLUSIVE rather than PASS; the
+                # vacuous reason is the more precise one.
+                #
                 # VACUOUS-THRESHOLD GUARD, the wider rule check_threshold's own
                 # degenerate-bound test is one case of: a bound is unusable when the
                 # comparison it controls cannot be False for any data in the METRIC'S
@@ -2046,11 +2776,9 @@ class ModelFairnessGate:
                 # multiplier rows, including a gap of 1.0000, the largest a disparity
                 # can be, APPROVED against 60.0.
                 #
-                # IN THE ELSE ARM, and that is not a shortcut: a bound nothing can
-                # breach cannot have produced a FAIL, so PASS is the only outcome it
-                # can reach here, and when check_threshold has already refused, its
-                # reason is the more precise one and must stand (the same rule the
-                # baseline and small-sample blocks below follow).
+                # NOT WHEN check_threshold HAS ALREADY REFUSED: its reason is the more
+                # precise one and must stand (the same rule the baseline and
+                # small-sample blocks below follow).
                 #
                 # THIS ONE GUARD COVERS THREE BOUNDS. The relaxed intersectional
                 # threshold and any per_intersection_thresholds override both arrive
@@ -2064,6 +2792,9 @@ class ModelFairnessGate:
                 if vacuous_threshold:
                     passed = False
                     message = _vacuous_bound_message("threshold", metric_name, vacuous_threshold)
+                    verdict = VERDICT_COULD_NOT_CHECK
+                    if interval_read:
+                        interval_read, interval_problem = False, message
 
             # BASELINE GUARD, ABOVE BOTH BASELINE CHECKS, because both share the
             # precondition and a guard inside either one cannot cover the other.
@@ -2117,49 +2848,14 @@ class ModelFairnessGate:
             # allow_degradation_margin=1e9 each APPROVED a measured degradation of
             # 0.5 with zero warnings. One rule for both halves, one predicate for
             # all four bounds: see _vacuous_bound_message.
-            unusable_margins = []
-            if self.config.require_improvement:
-                if not is_measured(self.config.improvement_margin):
-                    unusable_margins.append(
-                        _unusable_margin_message(
-                            "required improvement",
-                            metric_name,
-                            self.config.improvement_margin,
-                        )
-                    )
-                else:
-                    vacuous_margin = vacuous_bound_reason(
-                        metric_name,
-                        self.config.improvement_margin,
-                        BoundRole.REQUIRED_IMPROVEMENT,
-                    )
-                    if vacuous_margin:
-                        unusable_margins.append(
-                            _vacuous_bound_message(
-                                "required improvement", metric_name, vacuous_margin
-                            )
-                        )
-            if self.config.allow_degradation_margin is not None:
-                if not is_measured(self.config.allow_degradation_margin):
-                    unusable_margins.append(
-                        _unusable_margin_message(
-                            "allowed degradation",
-                            metric_name,
-                            self.config.allow_degradation_margin,
-                        )
-                    )
-                else:
-                    vacuous_margin = vacuous_bound_reason(
-                        metric_name,
-                        self.config.allow_degradation_margin,
-                        BoundRole.ALLOWED_DEGRADATION,
-                    )
-                    if vacuous_margin:
-                        unusable_margins.append(
-                            _vacuous_bound_message(
-                                "allowed degradation", metric_name, vacuous_margin
-                            )
-                        )
+            #
+            # AND FROM THE BASELINE (G2-R3 re-audit, 2026-12-01): a margin inside the
+            # range that the given baseline leaves no room for. One helper for both
+            # entry points, _margin_problems. A refused degradation margin is not
+            # compared below at all: its comparison fails every model.
+            unusable_margins, degradation_margin_unusable = _margin_problems(
+                self.config, metric_name, baseline_value
+            )
             for margin_message in unusable_margins:
                 # The same fail-closed decision point as the baseline guard, and the
                 # same routing: a blocking metric refuses approval, one already
@@ -2168,6 +2864,9 @@ class ModelFairnessGate:
                 if passed:
                     passed = False
                     message = margin_message
+                    # The requirement was never checked, so the row's verdict says
+                    # so; the threshold reading beside it is not the reason it fails.
+                    verdict = VERDICT_COULD_NOT_CHECK
                 elif margin_message not in warnings:
                     warnings.append(margin_message)
             if not baseline_measurable and baseline_required:
@@ -2265,9 +2964,11 @@ class ModelFairnessGate:
                         message = unknown
                     elif unknown not in warnings:
                         warnings.append(unknown)
-                elif -improved > degradation_margin:
+                elif not degradation_margin_unusable and -improved > degradation_margin:
+                    message = _degradation_breach_message(
+                        metric_name, passed, message, -improved, degradation_margin
+                    )
                     passed = False
-                    message = f"{metric_name} degraded beyond allowed margin"
 
             evaluation = MetricEvaluation(
                 metric_name=metric_name,
@@ -2278,6 +2979,10 @@ class ModelFairnessGate:
                 improvement=improvement,
                 is_blocking=is_blocking,
                 message=message,
+                verdict=verdict,
+                interval=interval,
+                interval_read=interval_read,
+                interval_problem=interval_problem,
             )
             metric_evaluations.append(evaluation)
 
@@ -2333,7 +3038,7 @@ class ModelFairnessGate:
         if small_sample_warnings:
             detail = ", ".join(f"'{w.group_name}' n={w.sample_size}" for w in small_sample_warnings)
             for evaluation in metric_evaluations:
-                if not evaluation.passed:
+                if not evaluation.passed and evaluation.verdict != VERDICT_INCONCLUSIVE:
                     # Already failed on its own terms (threshold, NaN, absent).
                     # Its own reason is the more precise one; the group sizes are
                     # carried on decision.small_sample_warnings either way.
@@ -2344,8 +3049,17 @@ class ModelFairnessGate:
                     f"the comparison could not be certified; the gate reports "
                     f"could-not-check rather than approving an uncertifiable comparison"
                 )
+                # BELOW THE MINIMUM THERE IS NO VERDICT, an inconclusive one
+                # included: "the interval straddles the bound" is a statement about
+                # a comparison this gate does not certify on a group this small. A
+                # BEYOND verdict stands (its whole 95% interval is past the bound,
+                # the measured breach the line above keeps).
+                if evaluation.verdict == VERDICT_INCONCLUSIVE:
+                    _withdraw_reason(evaluation, blocking_reasons, warnings)
                 evaluation.passed = False
+                evaluation.verdict = VERDICT_COULD_NOT_CHECK
                 evaluation.message = message
+                _withdraw_interval_reading(evaluation, message)
                 if evaluation.is_blocking:
                     blocking_reasons.append(message)
                 else:
@@ -2407,9 +3121,16 @@ class ModelFairnessGate:
                     f"the rows the rate itself was computed over, which for this metric "
                     f"is a labelled subset of the group."
                 )
-                if evaluation.passed:
+                if evaluation.passed or evaluation.verdict == VERDICT_INCONCLUSIVE:
+                    # An inconclusive verdict on a rate computed over a handful of
+                    # labels is withdrawn the same way, for the reason given at the
+                    # row-count floor above.
+                    if evaluation.verdict == VERDICT_INCONCLUSIVE:
+                        _withdraw_reason(evaluation, blocking_reasons, warnings)
                     evaluation.passed = False
+                    evaluation.verdict = VERDICT_COULD_NOT_CHECK
                     evaluation.message = message
+                    _withdraw_interval_reading(evaluation, message)
                     if evaluation.is_blocking:
                         blocking_reasons.append(message)
                     else:
@@ -2483,9 +3204,21 @@ class ModelFairnessGate:
         A metric whose per-group rates cannot all be measured (a group with
         an empty denominator) is reported as NaN, never as a 0.0 gap;
         evaluate() then fails closed on it instead of approving.
+
+        So is a metric whose column holds a row that is not a 0 or 1 (a
+        probability score, a string such as ``"yes"``, a missing label or
+        prediction): see :func:`_read_gate_labels`. Booleans and numeric strings
+        are read as the numbers they are, as ``validate_inputs`` reads them.
         """
         metrics: Dict[str, float] = {}
 
+        y_true, y_pred, unreadable = _read_gate_labels(y_true, y_pred, row_count(protected_attr))
+        # An array, so ``protected_attr == g`` below is a row mask. On a plain list
+        # it is ONE bool, False, so every group selected no rows, every rate was
+        # NaN and a measurable list was refused as could-not-check (G2 audit,
+        # 2026-12-01), on this entry point and on the hierarchy and policy paths
+        # that hand it a column as supplied.
+        protected_attr = np.asarray(protected_attr)
         groups = np.unique(protected_attr)
         if len(groups) < 2:
             # A disparity needs at least two groups to compare.
@@ -2603,24 +3336,40 @@ class ModelFairnessGate:
             disparate_impact_ratio,
         )
 
-        try:
-            metrics["disparate_impact_ratio"] = float(
-                disparate_impact_ratio(
-                    y_true,
-                    y_pred,
-                    protected_attr,
-                    min_group_size=1,
-                    missing_strategy="exclude",
-                )
-            )
-        except Exception:
-            # The canonical implementation validates its inputs and refuses data
-            # the four raw-numpy gaps above tolerate (non-binary labels, for
-            # example). A deployment gate must not crash on that, and it must not
-            # omit the key either: record could-not-check (NaN) so evaluate()
-            # routes it to its explicit fail-closed branch and BLOCKS, exactly as
-            # it does for an unmeasurable gap. Never a pass.
+        # The predictions stand in for y_true, which a selection ratio never reads:
+        # passed the real labels, missing_strategy="exclude" dropped every row whose
+        # LABEL was missing, so this ratio was computed over fewer rows than the
+        # demographic parity gap above while both claimed the whole group.
+        # Not called at all on predictions it cannot read: the number is withdrawn
+        # below either way, and the call would only warn about rows it dropped.
+        if "disparate_impact_ratio" in unreadable:
             metrics["disparate_impact_ratio"] = float("nan")
+        else:
+            try:
+                metrics["disparate_impact_ratio"] = float(
+                    disparate_impact_ratio(
+                        y_pred,
+                        y_pred,
+                        protected_attr,
+                        min_group_size=1,
+                        missing_strategy="exclude",
+                    )
+                )
+            except Exception:
+                # The canonical implementation validates its inputs and can refuse
+                # data the four raw-numpy gaps above tolerate. A deployment gate must
+                # not crash on that, and it must not omit the key either: record
+                # could-not-check (NaN) so evaluate() routes it to its explicit
+                # fail-closed branch and BLOCKS, exactly as it does for an
+                # unmeasurable gap. Never a pass.
+                metrics["disparate_impact_ratio"] = float("nan")
+
+        # A metric whose column holds a row that is not a 0 or 1 was computed above
+        # by counting `== 1` over values that are not decisions, so the number is
+        # not a measurement and is withdrawn here. See _read_gate_labels.
+        for name in unreadable:
+            if name in metrics:
+                metrics[name] = float("nan")
 
         return metrics
 
@@ -2629,10 +3378,23 @@ class ModelFairnessGate:
         metrics: Dict[str, float],
         baseline_metrics: Optional[Dict[str, float]] = None,
         model_metadata: Optional[Dict[str, Any]] = None,
+        intervals: Optional[Mapping[str, Optional[MetricInterval]]] = None,
     ) -> GateDecision:
         """Evaluate pre-computed metrics and make deployment decision.
 
         Use this when you've already computed fairness metrics elsewhere.
+
+        A NUMBER WITHOUT AN INTERVAL IS NOT APPROVED (2026-11-16). This entry point
+        sees no data, so it can compute no interval. The verdict for each metric
+        is read off the intervals in ``intervals`` exactly as :meth:`evaluate`
+        reads its own: WITHIN when the 90% interval lies wholly inside the
+        tolerance, BEYOND when the 95% interval lies wholly outside, INCONCLUSIVE
+        otherwise. A metric given as a bare number is INCONCLUSIVE when it is
+        inside its bound (a point estimate alone is not evidence) and BEYOND when it
+        is outside. Until this date a bare number inside its bound was APPROVED, so
+        a caller that passes no ``intervals`` now gets BLOCKED for a blocking
+        metric, with the reason stated; the signature is unchanged and
+        ``intervals`` is the way to pass the evidence.
 
         This entry point is handed numbers, not group labels, so it cannot see
         sample sizes and applies no small-sample check: ``small_sample_warnings``
@@ -2651,6 +3413,8 @@ class ModelFairnessGate:
             metrics: Pre-computed fairness metrics.
             baseline_metrics: Optional baseline metrics for comparison.
             model_metadata: Optional metadata about the model.
+            intervals: Optional ``{metric name: MetricInterval}``, the 90% and 95%
+                intervals of each metric on its own scale.
 
         Returns:
             GateDecision with approval status and details.
@@ -2688,6 +3452,8 @@ class ModelFairnessGate:
                     _unmatched_blocking_message(unmatched_blocking, list(self.config.metrics))
                 )
 
+        metric_intervals: Dict[str, Optional[MetricInterval]] = dict(intervals or {})
+
         for metric_name in self.config.metrics:
             if metric_name not in metrics:
                 # A configured metric that was not supplied is a could-not-check,
@@ -2714,6 +3480,8 @@ class ModelFairnessGate:
                         passed=False,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -2769,6 +3537,8 @@ class ModelFairnessGate:
                         baseline_value=baseline_value,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -2801,6 +3571,8 @@ class ModelFairnessGate:
                         baseline_value=baseline_value,
                         is_blocking=is_blocking,
                         message=message,
+                        verdict=VERDICT_COULD_NOT_CHECK,
+                        **_unread_interval(metric_intervals, metric_name, message),
                     )
                 )
                 if is_blocking:
@@ -2815,11 +3587,40 @@ class ModelFairnessGate:
             # Same direction-aware comparison as evaluate(); see the comment
             # there. A ratio metric breaches BELOW its threshold, a
             # difference metric ABOVE it, and an unknown metric fails closed.
-            outcome, threshold_message = check_threshold(metric_name, value, threshold)
+            #
+            # THREE STATES ON THE INTERVAL, NOT TWO ON THE POINT (2026-11-16). The
+            # point estimate used to decide alone: 0.029 against a tolerance of 0.05
+            # was APPROVED on 425 of 500 against 312 of 380, the compendium's own
+            # worked example, whose 95% interval runs to about 0.079 ("could not
+            # verify"). check_interval_threshold reads the 90% interval for WITHIN
+            # (two one-sided tests at 5%) and the 95% interval for BEYOND, and
+            # answers INCONCLUSIVE in between; with no interval, a point inside the
+            # bound is INCONCLUSIVE too. INCONCLUSIVE is routed exactly like a
+            # could-not-check (blocking -> BLOCKED, non-blocking -> CONDITIONAL), so
+            # it is never approved and never a "success" check, and it is recorded
+            # apart from could-not-check on ``verdict``: the comparison happened.
+            interval = metric_intervals.get(metric_name)
+            outcome, threshold_message = check_interval_threshold(
+                metric_name, value, threshold, interval
+            )
+            verdict = _VERDICT_BY_OUTCOME[outcome]
+            interval_read, interval_problem = _interval_reading(
+                interval, value, outcome, threshold_message
+            )
             if outcome is not ThresholdOutcome.PASS:
                 passed = False
                 message = threshold_message
-            else:
+            if outcome is not ThresholdOutcome.COULD_NOT_CHECK:
+                # FAIL joins them since the G2 consolidation (2026-12-01): a required
+                # minimum above the metric's range is breached by every value, so its
+                # FAIL graded nothing either; disparate_impact_ratio against 1.2 read
+                # BEYOND and BLOCKED a model at ratio 0.98.
+                #
+                # INCONCLUSIVE joins PASS here because a bound nothing can breach
+                # grades nothing, whatever the interval says, and a point-only
+                # comparison against it is INCONCLUSIVE rather than PASS; the
+                # vacuous reason is the more precise one.
+                #
                 # VACUOUS-THRESHOLD GUARD, the wider rule check_threshold's own
                 # degenerate-bound test is one case of: a bound is unusable when the
                 # comparison it controls cannot be False for any data in the METRIC'S
@@ -2830,11 +3631,9 @@ class ModelFairnessGate:
                 # multiplier rows, including a gap of 1.0000, the largest a disparity
                 # can be, APPROVED against 60.0.
                 #
-                # IN THE ELSE ARM, and that is not a shortcut: a bound nothing can
-                # breach cannot have produced a FAIL, so PASS is the only outcome it
-                # can reach here, and when check_threshold has already refused, its
-                # reason is the more precise one and must stand (the same rule the
-                # baseline and small-sample blocks below follow).
+                # NOT WHEN check_threshold HAS ALREADY REFUSED: its reason is the more
+                # precise one and must stand (the same rule the baseline and
+                # small-sample blocks below follow).
                 #
                 # THIS ONE GUARD COVERS THREE BOUNDS. The relaxed intersectional
                 # threshold and any per_intersection_thresholds override both arrive
@@ -2848,6 +3647,9 @@ class ModelFairnessGate:
                 if vacuous_threshold:
                     passed = False
                     message = _vacuous_bound_message("threshold", metric_name, vacuous_threshold)
+                    verdict = VERDICT_COULD_NOT_CHECK
+                    if interval_read:
+                        interval_read, interval_problem = False, message
 
             # BASELINE GUARD, ABOVE BOTH BASELINE CHECKS, the same fix as in
             # evaluate() and for the same reason: both checks share the
@@ -2900,49 +3702,14 @@ class ModelFairnessGate:
             # allow_degradation_margin=1e9 each APPROVED a measured degradation of
             # 0.5 with zero warnings. One rule for both halves, one predicate for
             # all four bounds: see _vacuous_bound_message.
-            unusable_margins = []
-            if self.config.require_improvement:
-                if not is_measured(self.config.improvement_margin):
-                    unusable_margins.append(
-                        _unusable_margin_message(
-                            "required improvement",
-                            metric_name,
-                            self.config.improvement_margin,
-                        )
-                    )
-                else:
-                    vacuous_margin = vacuous_bound_reason(
-                        metric_name,
-                        self.config.improvement_margin,
-                        BoundRole.REQUIRED_IMPROVEMENT,
-                    )
-                    if vacuous_margin:
-                        unusable_margins.append(
-                            _vacuous_bound_message(
-                                "required improvement", metric_name, vacuous_margin
-                            )
-                        )
-            if self.config.allow_degradation_margin is not None:
-                if not is_measured(self.config.allow_degradation_margin):
-                    unusable_margins.append(
-                        _unusable_margin_message(
-                            "allowed degradation",
-                            metric_name,
-                            self.config.allow_degradation_margin,
-                        )
-                    )
-                else:
-                    vacuous_margin = vacuous_bound_reason(
-                        metric_name,
-                        self.config.allow_degradation_margin,
-                        BoundRole.ALLOWED_DEGRADATION,
-                    )
-                    if vacuous_margin:
-                        unusable_margins.append(
-                            _vacuous_bound_message(
-                                "allowed degradation", metric_name, vacuous_margin
-                            )
-                        )
+            #
+            # AND FROM THE BASELINE (G2-R3 re-audit, 2026-12-01): a margin inside the
+            # range that the given baseline leaves no room for. One helper for both
+            # entry points, _margin_problems. A refused degradation margin is not
+            # compared below at all: its comparison fails every model.
+            unusable_margins, degradation_margin_unusable = _margin_problems(
+                self.config, metric_name, baseline_value
+            )
             for margin_message in unusable_margins:
                 # The same fail-closed decision point as the baseline guard, and the
                 # same routing: a blocking metric refuses approval, one already
@@ -2951,6 +3718,9 @@ class ModelFairnessGate:
                 if passed:
                     passed = False
                     message = margin_message
+                    # The requirement was never checked, so the row's verdict says
+                    # so; the threshold reading beside it is not the reason it fails.
+                    verdict = VERDICT_COULD_NOT_CHECK
                 elif margin_message not in warnings:
                     warnings.append(margin_message)
             if not baseline_measurable and baseline_required:
@@ -3028,9 +3798,11 @@ class ModelFairnessGate:
                         message = unknown
                     elif unknown not in warnings:
                         warnings.append(unknown)
-                elif -improved > degradation_margin:
+                elif not degradation_margin_unusable and -improved > degradation_margin:
+                    message = _degradation_breach_message(
+                        metric_name, passed, message, -improved, degradation_margin
+                    )
                     passed = False
-                    message = f"{metric_name} degraded beyond allowed margin"
 
             evaluation = MetricEvaluation(
                 metric_name=metric_name,
@@ -3041,6 +3813,10 @@ class ModelFairnessGate:
                 improvement=improvement,
                 is_blocking=is_blocking,
                 message=message,
+                verdict=verdict,
+                interval=interval,
+                interval_read=interval_read,
+                interval_problem=interval_problem,
             )
             metric_evaluations.append(evaluation)
 
@@ -3154,9 +3930,23 @@ class ModelFairnessGate:
         # pinned in tests/test_readiness5_gate.py is unchanged: what changes is
         # that a reviewer can no longer read a green tick over an unmeasured
         # metric.
+        # INCONCLUSIVE (2026-11-16) has no conclusion of its own here on purpose.
+        # A blocking inconclusive metric BLOCKS, so it is 'failure', with a title
+        # that says the data could not decide rather than that a breach was
+        # measured; GitHub treats 'neutral' as passing a required check, and an
+        # unverified metric must not pass one. A non-blocking one makes the decision
+        # CONDITIONAL and lands on 'neutral' below.
         if not decision.approved:
             conclusion = "failure"
-            title = "Model Fairness Evaluation"
+            evaluations = list(getattr(decision, "metric_evaluations", None) or [])
+            for level in (getattr(decision, "level_results", None) or {}).values():
+                evaluations.extend(level.metric_evaluations)
+            title = (
+                "Model Fairness Evaluation: inconclusive, the data could not verify "
+                "every metric within tolerance"
+                if _blocking_inconclusive(evaluations)
+                else "Model Fairness Evaluation"
+            )
         elif decision.status is GateStatus.CONDITIONAL or decision.warnings:
             conclusion = "neutral"
             title = "Model Fairness Evaluation: not every metric could be checked"
@@ -3312,27 +4102,22 @@ class ModelFairnessGate:
                 all_warnings.extend(decision.warnings)
                 evaluated_attrs.append(attr_name)
 
+        # Which per_intersection_thresholds keys named a cell or an intersection, and
+        # which plain keys named more than one cell: see the matching below.
+        override_keys_matched: set = set()
+        override_keys_ambiguous: Dict[str, str] = {}
+        override_conflicts: List[str] = []
+
         # Level 3: Intersectional checks
         if hconfig.check_intersections and len(attr_names) >= 2:
             depth = min(hconfig.intersection_depth, len(attr_names))
             for r in range(2, depth + 1):
                 for combo in combinations(attr_names, r):
-                    # Build intersectional attribute
-                    combo_values = None
-                    for attr_name in combo:
-                        vals = np.array([str(v) for v in protected_attrs[attr_name]])
-                        if combo_values is None:
-                            combo_values = vals
-                        else:
-                            combo_values = np.array(
-                                [f"{a}_{b}" for a, b in zip(combo_values, vals)]
-                            )
+                    # Build intersectional attribute: one collision-free cell label
+                    # per row, from the builder assess_coverage counts with too.
+                    combo_values = _intersection_cells(protected_attrs, combo)
 
                     level_name = f"intersection:{'_x_'.join(combo)}"
-
-                    # combo has r >= 2 attribute names, so the loop above always
-                    # ran at least once and combo_values is a built ndarray.
-                    assert combo_values is not None
 
                     # Check group sizes for intersectional groups
                     groups, counts = np.unique(combo_values, return_counts=True)
@@ -3388,12 +4173,56 @@ class ModelFairnessGate:
                     # Previously every override leaked into every combination,
                     # so a threshold relaxed for one intersection silently
                     # relaxed all of them.
+                    #
+                    # THE PLAIN SPELLING MATCHES TOO (G2 consolidation, 2026-12-01).
+                    # Since the cell labels escape an underscore inside a value
+                    # (_intersection_cells), the cell gender non_binary x race black
+                    # is labelled 'non\_binary_black', and a key written as the
+                    # values joined, 'non_binary_black', matched nothing: the relaxed
+                    # default applied, approved, with no word said. A key now matches
+                    # the escaped label or the plain join of the cell's values; a
+                    # plain key that joins two different cells is named as
+                    # ambiguous, and a key that matches nothing anywhere is named in
+                    # a warning below.
                     group_set = {str(g) for g in groups}
+                    plain_cells: Dict[str, set] = {}
+                    for values in zip(*(protected_attrs[name] for name in combo)):
+                        plain_cells.setdefault("_".join(str(v) for v in values), set()).add(
+                            tuple(str(v) for v in values)
+                        )
                     combo_key = "_x_".join(combo)
+                    # Every override that applies to this level, per metric, in key
+                    # order; resolved below to ONE threshold per metric.
+                    applicable: Dict[str, List[Tuple[str, Any]]] = {}
                     for group_name, group_thresholds in hconfig.per_intersection_thresholds.items():
-                        if group_name in group_set or group_name in (combo_key, level_name):
+                        plain_match = group_name in plain_cells
+                        if (
+                            group_name in group_set
+                            or plain_match
+                            or group_name in (combo_key, level_name)
+                        ):
+                            override_keys_matched.add(group_name)
+                            if plain_match and len(plain_cells[group_name]) > 1:
+                                override_keys_ambiguous[group_name] = (
+                                    f"{level_name} cells "
+                                    + ", ".join(
+                                        " x ".join(t) for t in sorted(plain_cells[group_name])
+                                    )
+                                )
                             # Per-intersection thresholds override the multiplied defaults
-                            intersection_thresholds.update(group_thresholds)
+                            for m_name, m_bound in group_thresholds.items():
+                                applicable.setdefault(m_name, []).append((group_name, m_bound))
+                    # TWO KEYS, ONE LEVEL, ONE THRESHOLD (G2-R2 re-audit, 2026-12-01).
+                    # dict.update let the later key replace the earlier, so
+                    # {'female_black': 0.01, 'male_white': 0.3} graded the level at 0.3
+                    # and APPROVED, while the same keys in the other order BLOCKED. The
+                    # level's metric is one comparison across all its cells, so the
+                    # strictest applicable bound is applied, and the conflict is named.
+                    for m_name, candidates in applicable.items():
+                        chosen, conflict = _strictest_override(m_name, level_name, candidates)
+                        intersection_thresholds[m_name] = chosen
+                        if conflict and conflict not in override_conflicts:
+                            override_conflicts.append(conflict)
 
                     # Create a temporary gate with intersection thresholds.
                     #
@@ -3437,6 +4266,24 @@ class ModelFairnessGate:
                     all_blocking.extend(decision.blocking_reasons)
                     all_warnings.extend(decision.warnings)
                     evaluated_attrs.extend(combo)
+
+        # An override nobody applied is never silent: it was written for a cell, and
+        # that cell was graded against the relaxed default instead.
+        if hconfig.check_intersections and len(attr_names) >= 2:
+            for key in hconfig.per_intersection_thresholds:
+                if key not in override_keys_matched:
+                    all_warnings.append(
+                        f"per_intersection_thresholds key {key!r} matched no intersectional "
+                        "cell and no intersection name, so it was NOT applied; the cells "
+                        "were graded against the relaxed default thresholds"
+                    )
+        all_warnings.extend(override_conflicts)
+        for key, cells in override_keys_ambiguous.items():
+            all_warnings.append(
+                f"per_intersection_thresholds key {key!r} is ambiguous: it joins the values "
+                f"of more than one cell ({cells}); it was applied to that intersection. "
+                "Name the cell by its escaped label to tell them apart"
+            )
 
         # COVERAGE OF WHAT WAS ASKED FOR. W2 A-operations-1, 2026-09-29, the
         # sibling of the zero-level guard below: that guard is the ALL-or-nothing
@@ -3746,9 +4593,14 @@ class FairnessReportCard:
         >>> # Or get a payload for the GitHub Comments API:
         >>> payload = card.to_github_comment_payload()
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fairness_report_card. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -3914,8 +4766,7 @@ class FairnessReportCard:
             # establishes, which is the failure this whole section exists to stop.
             # The invariant half, what an empty list does NOT mean, is shared.
             cause = (
-                "no supplied attribute's group sizes were compared to the minimum "
-                "(check_single_attributes is off)"
+                _hierarchy_not_run_cause(self.decision)
                 if isinstance(self.decision, IntersectionalGateDecision)
                 else "this decision was made from numbers with no group sizes attached, "
                 "so no group size was compared to the minimum"
@@ -3956,8 +4807,9 @@ class FairnessReportCard:
                 _ROW_FAIL: "**FAIL**",
                 _ROW_UNMEASURED: "**COULD NOT CHECK**",
                 _ROW_REFUSED: "**REFUSED** (not by this bound)",
+                _ROW_INCONCLUSIVE: "**INCONCLUSIVE**",
             }[_metric_row_state(ev)]
-            thr = f"{ev.threshold:.4f}" if ev.threshold is not None else "N/A"
+            thr = _threshold_cell(ev.threshold)
             lines.append(
                 f"| {ev.metric_name} | {_metric_value_cell(ev.value)} | {thr} | {result} |"
             )
@@ -4012,9 +4864,12 @@ class FairnessReportCard:
             # rather than folded into it or dropped from it.
             n_fail = sum(1 for s in states if s in (_ROW_FAIL, _ROW_WARN, _ROW_REFUSED))
             n_unmeasured = sum(1 for s in states if s == _ROW_UNMEASURED)
+            n_inconclusive = sum(1 for s in states if s == _ROW_INCONCLUSIVE)
             cell = f"{n_fail}"
             if n_unmeasured:
                 cell += f" (+{n_unmeasured} could not be checked)"
+            if n_inconclusive:
+                cell += f" (+{n_inconclusive} inconclusive)"
             lines.append(f"| {level_name} | {status} | {cell} |")
 
         # Detail per level
@@ -4023,10 +4878,19 @@ class FairnessReportCard:
                 rows = [(ev, _metric_row_state(ev)) for ev in level_decision.metric_evaluations]
                 failed = [ev for ev, st in rows if st in (_ROW_FAIL, _ROW_WARN, _ROW_REFUSED)]
                 unmeasured = [ev for ev, st in rows if st == _ROW_UNMEASURED]
+                inconclusive = [ev for ev, st in rows if st == _ROW_INCONCLUSIVE]
+                if inconclusive:
+                    lines.extend(["", f"#### {level_name}: Inconclusive Metrics", ""])
+                    for ev in inconclusive:
+                        thr = _threshold_cell(ev.threshold)
+                        lines.append(
+                            f"- **{ev.metric_name}**: {_metric_value_cell(ev.value)} "
+                            f"(threshold: {thr}); the data could not verify it"
+                        )
                 if failed:
                     lines.extend(["", f"#### {level_name}: Failed Metrics", ""])
                     for ev in failed:
-                        thr = f"{ev.threshold:.4f}" if ev.threshold is not None else "N/A"
+                        thr = _threshold_cell(ev.threshold)
                         lines.append(
                             f"- **{ev.metric_name}**: {_metric_value_cell(ev.value)} "
                             f"(threshold: {thr})"
@@ -4038,7 +4902,7 @@ class FairnessReportCard:
                 if unmeasured:
                     lines.extend(["", f"#### {level_name}: Could Not Be Checked", ""])
                     for ev in unmeasured:
-                        thr = f"{ev.threshold:.4f}" if ev.threshold is not None else "N/A"
+                        thr = _threshold_cell(ev.threshold)
                         lines.append(
                             f"- **{ev.metric_name}**: {_metric_value_cell(ev.value)} "
                             f"(threshold: {thr}), so it was never compared against it"

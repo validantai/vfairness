@@ -349,6 +349,13 @@ class _ReportCoder:
 
     # The group-carrying places.
 
+    def _code_value(self, value: Any, path: str) -> Any:
+        """One group label as a value, coded; left out when it is not a known group."""
+        if str(value) not in self._codes:
+            self._leave_out(path, "a group label this report does not name")
+            return _DROP
+        return self.code(value)
+
     def code_keys(self, value: Any, path: str) -> Any:
         if not isinstance(value, Mapping):
             self._leave_out(path, f"a {type(value).__name__}, not a dict keyed by group")
@@ -479,7 +486,19 @@ class _ReportCoder:
                 entry,
                 entry_path,
                 {
-                    "metadata": lambda m, p: self._with(m, p, {"group_sizes": self.code_keys}),
+                    # The closed-form intervals (2026-11-16) name the groups they
+                    # compared: the counts per group, and for two groups which one
+                    # was the reference. Each is coded like group_sizes.
+                    "metadata": lambda m, p: self._with(
+                        m,
+                        p,
+                        {
+                            "group_sizes": self.code_keys,
+                            "group_counts": self.code_keys,
+                            "group": self._code_value,
+                            "reference_group": self._code_value,
+                        },
+                    ),
                 },
             )
             if kept is not _DROP:

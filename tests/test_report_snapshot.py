@@ -90,6 +90,9 @@ EXPECTED_CLASSIFICATION_SKELETON = {
         "assessable": "scalar",
         "failed_metrics": ["list"],
         "fairness_score": "scalar",
+        # The same fraction over the measured groups; equals fairness_score
+        # here because no group is withheld (report._headline_score).
+        "fairness_score_partial": "scalar",
         # Groups excluded from the verdict (n < min_group_size) are surfaced
         # here as explicit insufficient-evidence records; empty when every
         # group clears the size gate, as in this seeded fixture.

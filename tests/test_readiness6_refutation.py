@@ -127,7 +127,7 @@ def _fake_dowhy(observed, refuted_by_method):
         def estimate_effect(self, estimand, method_name=None):
             return _Estimate()
 
-        def refute_estimate(self, estimand, base, method_name=None):
+        def refute_estimate(self, estimand, base, method_name=None, **params):
             return _FakeRefutation(refuted_by_method[method_name])
 
     return _FakeCausalModel

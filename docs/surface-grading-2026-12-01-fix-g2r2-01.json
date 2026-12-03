@@ -1,0 +1,193 @@
+{
+ "_what_this_is": "Fix wave for the G2-R2 re-audit overturns of batch G2R2-01, with the gate rows of G2R2-04 and the necessity-record row of G2R2-05 the coordinator assigned here (third attempts for several units, so each defect class was fixed at its shared source and every caller routed through it). Pinned in tests/test_fix_g2r2_01.py with healthy controls; every guard sabotaged and restored byte for byte by sha256. Out of scope by assignment: XAI and the reference-distribution readers (harden/g2r2-fix-06), read_binary_columns, the monitor config and the experiments (G2R2-04 other agent), domain, redlining and proxy code (G2R2-05 other agent). audited is FALSE: the changed code has not been examined by a second examiner.",
+ "counts": {
+  "PROVEN": 15
+ },
+ "measured_on": "2026-12-01",
+ "reports_glob": "audit-G2R2-01.json, audit-G2R2-04.json (gate rows), audit-G2R2-05.json (necessity record) (the re-audit's reports, not published)",
+ "reports_read": 3,
+ "unresolved_by_this_method": 0,
+ "wave": "G2-fix",
+ "items": {
+  "vfairness._favourable.free_text_is_absent": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 and G2R2-05 overturned: membership was tested on the exact stripped text, so '(none)', 'N/A.', 'TBC', 'Nil', fullwidth 'Ｎ／Ａ' read as written and a necessity record of six such fields read valid and complete. Now the text is read as its words after NFKC, removal of format characters and case folding, and is absent when it has no letter or digit or is wholly made of FREE_TEXT_PLACEHOLDERS phrases (a word-sequence test, so 'None of the applicants', 'TBC Bank' stay written). Measured on a labelled set: 88 of 88 placeholders absent (42 of 88 before) and 48 of 48 entries present; the pinned subset is 59 placeholders and 24 entries. necessity_record_status pinned end to end with 'N/A.', 'Not applicable.', 'TBD.', 'None.', 'Nil', '(none)', 'TBC', 'Ｎ／Ａ', '[n/a]' and a future deletion date; LegitimateFactor basis and the Pulse basis check traced.",
+   "sabotage": "(A) free-text read as exact stripped text: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'placeholder or labelled or necessity or placeholder_basis or factor_set'` -> RED ['48 failed, 43 passed, 129 deselected in 6.38s'] e.g. [\"test_a_placeholder_however_typed_is_absent['None.']\", \"test_a_placeholder_however_typed_is_absent['(none)']\", \"test_a_placeholder_however_typed_is_absent['[none]']\", \"test_a_placeholder_however_typed_is_absent['<none>']\"]; restored byte-identical (sha256 prefix e3b327c474cd5736); (B) names judged by the free-text rule: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'factor_set'` -> RED ['3 failed, 13 passed, 204 deselected in 6.30s'] e.g. ['test_a_factor_set_name_is_a_label[NA]', 'test_a_factor_set_name_is_a_label[Na]', 'test_a_factor_set_name_is_a_label[TBC]']; restored byte-identical (sha256 prefix e3b327c474cd5736)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactorSet": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 side note: 'NA' (North America) was refused as a set name by the free-text rule. The name now goes through the new _favourable.name_text_is_absent (a name is a label: a bare code is present; a group-label absence, a non-text value and a free-text placeholder written as a phrase or with punctuation are absent; not a surface unit of its own, it is imported inside the method): 'NA', 'Na', 'EU 2026', 'TBC' accepted; 'N/A', '(none)', 'none', 'nan', '', blanks, '-', 'not applicable', 'N/A.', None refused with 'a name is required'.",
+   "sabotage": "(B) names judged by the free-text rule: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'factor_set'` -> RED ['3 failed, 13 passed, 204 deselected in 6.30s'] e.g. ['test_a_factor_set_name_is_a_label[NA]', 'test_a_factor_set_name_is_a_label[Na]', 'test_a_factor_set_name_is_a_label[TBC]']; restored byte-identical (sha256 prefix e3b327c474cd5736)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._metric_direction.vacuous_bound_reason": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 and G2R2-04 overturned: only one pole of each margin role was checked. A required improvement above the range's width (dpd 1.5, 5.0, 1.0000001, np.float64 2.0; DIR 2.0) and an allowed degradation below minus the width (-2.0, -1.0000001) are now named; 1.0, 0.5, 0.0 and -1.0, 0.0, 0.4 stay usable. Bounds print with the digits that set them apart from the edge (1.0000001, not 1.0000) via _show_bound. The negative-maximum threshold pole is left to check_threshold, as FairnessMonitorConfig words it separately (another agent's file).",
+   "sabotage": "(C) required-improvement pole above the range removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['11 failed, 21 passed, 188 deselected in 5.01s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.5-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-5.0-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.0000001-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-2.0-REQUIRED_IMPROVEMENT-no']; restored byte-identical (sha256 prefix acf999d29fea7256); (D) allowed-degradation pole below -span removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['5 failed, 27 passed, 188 deselected in 4.79s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--2.0-ALLOWED_DEGRADATION-every', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--1.0000001-ALLOWED_DEGRADATION-every', 'test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[-1.0000001-ALLOWED_DEGRADATION]', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed']; restored byte-identical (sha256 prefix acf999d29fea7256); (E) bound printed at four decimals: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'digits'` -> RED ['3 failed, 217 deselected in 4.55s'] e.g. ['test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[1.0000001-REQUIRED_IMPROVEMENT]', 'test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[1.0000001-THRESHOLD]', 'test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[-1.0000001-ALLOWED_DEGRADATION]']; restored byte-identical (sha256 prefix acf999d29fea7256)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._metric_direction.parity_value": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": true,
+   "fixed": false,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "New unit, the registry's parity value: 0 for a group difference (named gap or a difference/diff/gap/disparity token, so mae_parity_difference and error_rate_difference), 1 for a parity ratio, 0 for a log ratio, None for model error and calibration measures (mean_absolute_error, expected_calibration_error, brier_score, calibration), the higher-is-better floor worst_group_accuracy, and every name metric_direction cannot place. 17 names pinned.",
+   "sabotage": "(K) parity value 1 for every ratio, 0 for every lower-is-better name: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'parity or log_ratio or error_metric or disparity_interval'` -> RED ['8 failed, 26 passed, 186 deselected in 4.52s'] e.g. ['test_the_parity_value_registry[log_odds_ratio-0.0]', 'test_the_parity_value_registry[log_risk_ratio-0.0]', 'test_the_parity_value_registry[mean_absolute_error-None]', 'test_the_parity_value_registry[expected_calibration_error-None]']; restored byte-identical (sha256 prefix acf999d29fea7256)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.explainer.FairExplAIner.explain_confidence_interval": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 overturned: the null was chosen from is_ratio_metric and lower-is-better tokens, so a log ratio was tested against 1 and raw error metrics were read against zero as 'statistically significant'. The null now comes from _metric_direction.parity_value only: log_odds_ratio / log_risk_ratio read against parity (0); mean_absolute_error, expected_calibration_error, brier_score and unknown names COULD NOT CHECK significance; dpd, DIR and mae_parity_difference cards still graded; the report's six CI keys all still graded.",
+   "sabotage": "(K) parity value 1 for every ratio, 0 for every lower-is-better name: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'parity or log_ratio or error_metric or disparity_interval'` -> RED ['8 failed, 26 passed, 186 deselected in 4.52s'] e.g. ['test_the_parity_value_registry[log_odds_ratio-0.0]', 'test_the_parity_value_registry[log_risk_ratio-0.0]', 'test_the_parity_value_registry[mean_absolute_error-None]', 'test_the_parity_value_registry[expected_calibration_error-None]']; restored byte-identical (sha256 prefix acf999d29fea7256)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_ci": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 overturned: replicates that mixed finite and infinite values published one finite bound and a null one with no marker. One rule now lives in _bootstrap_replicates_refusal and every member calls it: any replicate that is NaN or infinite, or fewer than 10 replicates, gives null bounds, is_significant None, could_not_check with a reason naming the count (n_nonfinite/undefined/infinite_replicates), point estimate kept. NaN replicates are no longer dropped. Repro (18 zeros, 1, 2; 1/mean) refused under percentile, basic and bca with the count recomputed by replaying the generator; healthy data measured.",
+   "sabotage": "(J) infinite replicates ignored by the shared rule: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'replicate or healthy'` -> RED ['9 failed, 6 passed, 205 deselected in 5.07s'] e.g. ['test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-percentile]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-basic]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-bca]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[5-percentile]']; restored byte-identical (sha256 prefix c9d6478a11d0f166)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._statistics.stratified_bootstrap_ci": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 overturned (same class): the DI-style statistic finite on the data and infinite on resamples now refuses through the shared rule with n_groups kept; count recomputed by replaying the per-stratum draws; healthy N(0,1) v N(1,1) measured and significant.",
+   "sabotage": "(J) infinite replicates ignored by the shared rule: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'replicate or healthy'` -> RED ['9 failed, 6 passed, 205 deselected in 5.07s'] e.g. ['test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-percentile]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-basic]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-bca]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[5-percentile]']; restored byte-identical (sha256 prefix c9d6478a11d0f166)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._statistics.compute_metric_with_ci": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 overturned (same class): its own resampling loop now calls the shared rule (method bootstrap and auto), group_sizes kept; n_bootstrap=0 is could-not-check, not a numpy reduction error; healthy rate gap measured. Callers traced: classification *_with_ci, regression mae/rmse/mean-prediction CIs, the two report builders (all six CI keys still measured on 200-600 row data); disparity_decomposition now quotes the shared reason (decomposition._why_no_interval). On 13 rows per group the equalized-odds CI is refused in about 2 runs of 3, which is the rule working.",
+   "sabotage": "(J) infinite replicates ignored by the shared rule: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'replicate or healthy'` -> RED ['9 failed, 6 passed, 205 deselected in 5.07s'] e.g. ['test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-percentile]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-basic]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[0-bca]', 'test_bootstrap_ci_with_infinite_replicates_is_could_not_check[5-percentile]']; restored byte-identical (sha256 prefix c9d6478a11d0f166)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.fairness_decomposition.fairness_decomposition": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 overturned: a one-row group was picked as the disadvantaged side and graded 'critical'. A group below MIN_GROUP_ROWS (8, the module's proxy-score floor) is left out of the pair with a warning, a note and groups_below_minimum; fewer than two groups left, or an advantaged_group below the floor, raises COULD NOT CHECK (the module's existing refusal shape, caught by assess_proxy_use as could-not-check). Repro seeds 1 and 2 now compare a with b; 79+1, 7+7 refused; 8+8 measured. max_rows and n_bootstrap that are not whole numbers in range raise ConfigurationError.",
+   "sabotage": "(L) no group-size floor in fairness_decomposition: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'one_row_group or fewer_than_two or at_the_floor'` -> RED ['5 failed, 1 passed, 214 deselected in 4.12s'] e.g. ['test_a_one_row_group_is_left_out_not_graded[1]', 'test_a_one_row_group_is_left_out_not_graded[2]', 'test_fewer_than_two_groups_above_the_floor_is_could_not_check[groups0-None]', 'test_fewer_than_two_groups_above_the_floor_is_could_not_check[groups1-None]']; restored byte-identical (sha256 prefix 58d1606adc4c6dd2)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.fairness_decomposition.FairnessDecompositionResult": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "Two fields added for the floor: min_group_size and groups_below_minimum ({label: rows}); to_dict stays strict JSON.",
+   "sabotage": "(L) no group-size floor in fairness_decomposition: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'one_row_group or fewer_than_two or at_the_floor'` -> RED ['5 failed, 1 passed, 214 deselected in 4.12s'] e.g. ['test_a_one_row_group_is_left_out_not_graded[1]', 'test_a_one_row_group_is_left_out_not_graded[2]', 'test_fewer_than_two_groups_above_the_floor_is_could_not_check[groups0-None]', 'test_fewer_than_two_groups_above_the_floor_is_could_not_check[groups1-None]']; restored byte-identical (sha256 prefix 58d1606adc4c6dd2)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.attribution.FeatureAttributionExplainer.shapley_matrix": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 observation: max_rows 0, -3, 1.5, True, NaN and '3' now raise ConfigurationError; 1, 2, np.int64(4), 2.0 and None attribute that many rows with the exact linear Shapley values.",
+   "sabotage": "(M) shapley_matrix max_rows unchecked: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'shapley'` -> RED ['7 failed, 4 passed, 209 deselected in 3.93s'] e.g. ['test_shapley_matrix_max_rows_is_a_whole_number_of_at_least_one[0]', 'test_shapley_matrix_max_rows_is_a_whole_number_of_at_least_one[-3]', 'test_shapley_matrix_max_rows_is_a_whole_number_of_at_least_one[1.5]', 'test_shapley_matrix_max_rows_is_a_whole_number_of_at_least_one[True]']; restored byte-identical (sha256 prefix f536b1c41be4ff50)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics.individual.knn_consistency": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-01 observation: one row with min_rows=1 said 'no usable non-protected feature column'; it now returns too_few_rows with the reason that no row has a neighbour. Two rows still read (k reduced to 1).",
+   "sabotage": "(N) knn single-row reason from the column scan: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'knn'` -> RED ['1 failed, 1 passed, 218 deselected in 3.36s'] e.g. ['test_knn_consistency_on_one_row_gives_the_real_reason']; restored byte-identical (sha256 prefix 352508f96c576c21)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-04 overturned: improvement_margin 5.0 or 1.5 and allow_degradation_margin -1.5 blocked an improved model as a measured 'did not improve by required margin' / 'degraded beyond allowed margin'. The margins are routed through vacuous_bound_reason on both poles; an unusable margin sets verdict could_not_check with the COULD NOT CHECK message, and the degradation comparison (which overwrote the message unconditionally) is not made on an unusable degradation margin, so a measured fail cannot replace it. Approval stays withheld. Controls: margin 0.4, degradation -0.4 and 0.0 approve; margin 0.6 is still a measured 'did not improve'.",
+   "sabotage": "(C) required-improvement pole above the range removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['11 failed, 21 passed, 188 deselected in 5.01s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.5-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-5.0-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.0000001-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-2.0-REQUIRED_IMPROVEMENT-no']; restored byte-identical (sha256 prefix acf999d29fea7256); (D) allowed-degradation pole below -span removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['5 failed, 27 passed, 188 deselected in 4.79s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--2.0-ALLOWED_DEGRADATION-every', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--1.0000001-ALLOWED_DEGRADATION-every', 'test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[-1.0000001-ALLOWED_DEGRADATION]', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed']; restored byte-identical (sha256 prefix acf999d29fea7256); (F) gate row keeps the threshold verdict under an unusable margin: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin'` -> RED ['7 failed, 22 passed, 191 deselected in 8.20s'] e.g. ['test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg0-required', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg1-required', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate_from_metrics-cfg0-required']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167); (G) gate degradation comparison made on an unusable margin: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin'` -> RED ['2 failed, 27 passed, 191 deselected in 3.86s'] e.g. ['test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate_from_metrics-cfg2-allowed']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate_from_metrics": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-04 overturned: the same margin mirror (fixed as in evaluate), and its own FAIL-arm guard had no test: a disparate_impact_ratio minimum of 1.2 at 0.98 and at 0.5 is now pinned could_not_check through evaluate_from_metrics with an interval, beside a real breach (0.8 at 0.5) read BEYOND.",
+   "sabotage": "(C) required-improvement pole above the range removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['11 failed, 21 passed, 188 deselected in 5.01s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.5-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-5.0-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-1.0000001-REQUIRED_IMPROVEMENT-no', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference-2.0-REQUIRED_IMPROVEMENT-no']; restored byte-identical (sha256 prefix acf999d29fea7256); (D) allowed-degradation pole below -span removed: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin or digits'` -> RED ['5 failed, 27 passed, 188 deselected in 4.79s'] e.g. ['test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--2.0-ALLOWED_DEGRADATION-every', 'test_a_margin_no_result_can_meet_is_named[demographic_parity_difference--1.0000001-ALLOWED_DEGRADATION-every', 'test_a_bound_is_printed_with_the_digits_that_set_it_apart_from_the_edge[-1.0000001-ALLOWED_DEGRADATION]', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed']; restored byte-identical (sha256 prefix acf999d29fea7256); (F) gate row keeps the threshold verdict under an unusable margin: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin'` -> RED ['7 failed, 22 passed, 191 deselected in 8.20s'] e.g. ['test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg0-required', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg1-required', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate_from_metrics-cfg0-required']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167); (G) gate degradation comparison made on an unusable margin: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'margin'` -> RED ['2 failed, 27 passed, 191 deselected in 3.86s'] e.g. ['test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate-cfg2-allowed', 'test_a_margin_no_model_can_meet_is_could_not_check_not_a_measured_block[evaluate_from_metrics-cfg2-allowed']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167); (I) evaluate_from_metrics FAIL-arm guard, site 2 only: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'above_the_range or real_breach'` -> RED ['2 failed, 1 passed, 217 deselected in 3.45s'] e.g. ['test_evaluate_from_metrics_reads_a_minimum_above_the_range_as_could_not_check[0.98]', 'test_evaluate_from_metrics_reads_a_minimum_above_the_range_as_could_not_check[0.5]']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate_hierarchical": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-01-2026-12-01",
+   "judgement": "G2R2-04 overturned: two per_intersection_thresholds keys applying to one level were merged by dict.update, so the later key won. The strictest applicable bound is now applied in the metric's direction (smallest maximum, largest minimum; a non-number wins as it is refused downstream; unknown direction keeps the first and is refused anyway), with a warning naming every key. Strictest was chosen over refusing because each key was written to hold its cell to that bound and the level is one comparison across its cells, so only the tightest honours every key. Both key orders now give 0.01 and BLOCKED; one key applies as written with no warning; an unmeetable margin is could_not_check at every level.",
+   "sabotage": "(H) per-cell overrides by key order (dict.update): `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_01.py -k 'override'` -> RED ['2 failed, 2 passed, 216 deselected in 3.66s'] e.g. ['test_two_cell_overrides_on_one_level_apply_the_strictest_in_either_order[False]', 'test_two_cell_overrides_on_one_level_apply_the_strictest_in_either_order[True]']; restored byte-identical (sha256 prefix 4c83cc9d7ea3f167)",
+   "test_file": "tests/test_fix_g2r2_01.py",
+   "wave": "G2-fix"
+  }
+ }
+}

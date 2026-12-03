@@ -1,0 +1,133 @@
+{
+  "_what_this_is": "First examination of nine public units the P2 fix waves added without a grade: the shared readers every '== 1' in the package now goes through (read_as_numbers, read_binary, matches_value, value_key, value_label), the CI/CD column reader (read_binary_columns), the numeric-setting validator (validate_parameter), the metric range table (metric_value_range) and the employment-domain test that picks the adverse-impact rule pack (is_employment_domain). Each was run on healthy input with the expected value written out by hand, on the degenerate inputs where its claim becomes undefined, and with its defect put back. Seven defects were found and fixed: '1_2' read as 12, a Decimal 0/1 column refused, integer codes beyond 2**53 merged, 1e30 written as digits no row held, a missing y_pred reported readable, a list mixing booleans and text refused, and credit and rental domains given the US employment pack; validate_parameter let OverflowError escape. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 12
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._metric_direction.metric_value_range": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. Answers the closed interval a metric's values live in, or None, which means the library declares no range, never that the metric is unbounded (the monitor and the gate's vacuous-bound check read it). Healthy input: eight names typed by hand in the four-fifths, rate-difference, AUROC and worst-group families, written as snake case, a human label, hyphens, upper case with spaces and the _with_ci variant, each (0.0, 1.0). Degenerate input: an empty or blank name, None, an int, 'nan', and the families left out on purpose (brier_score, net_benefit_parity, ndkl, theil_index, a calibration and an error difference) each None. No defect found.",
+      "sabotage": "(1) an unknown name answered (0.0, 1.0) instead of None: 10 tests failed; restored byte-identical (SHA-256 prefix _metric_direction 7b63329c040dff56), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.validate_parameter": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: an int beyond the float range (10**400) escaped as OverflowError from float(), not the ConfigurationError the docstring promises and the callers expect; it is now refused as out of range. Healthy input: 0.05, np.float64, np.float32, np.int64 with high=None, 1e9 unbounded above, a negative range, and both ends with low_inclusive / high_inclusive, each returned as a float equal to the input. Degenerate input: True, False, np.bool_, '0.05', ' 0.05 ', None, Decimal, a list, NaN, +inf with high=None, -inf, both open ends as int and float, values a hair outside closed ends, 0 against 'greater than 0', and +/-10**400 each raise ConfigurationError naming the function and the parameter.",
+      "sabotage": "(1) the bool refusal dropped: 2 tests failed; (2) the huge-int guard dropped: 2 tests failed (OverflowError); each restored byte-identical (SHA-256 prefix _statistics 1d2d26697c4fe18b), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._validation.matches_value": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: the numeric match went through float64, so a row holding 2**53 matched a declared 2**53 + 1 (and 10**30 + 1 matched 10**30), and through float(), so the text '1_2' matched a declared 12. Rows are now compared by text or by value_key, which keeps both distinct. Healthy input: int, float (with a NaN), text with spaces and signs, bool and nullable Int64 columns against declared 1, '1', True and text, each matching exactly the rows a hand-written list names. Degenerate input: a declared None, NaN or pd.NA matches no row, an absent row matches nothing, the text 'None' matches only itself, an empty column gives an empty mask. Callers traced: output_metrics (xauc_difference, multiclass_selection_rates, the reference lookup), stratified_disparity, small_groups, legitimate_factor_gap, deprivation; their suites pass.",
+      "sabotage": "(1) compared through float64 again: 3 tests failed; (2) the digit-grouping refusal in the shared reader dropped: 7 tests failed, including the multiclass_selection_rates caller; each restored byte-identical (SHA-256 prefix _validation ecbee9df52f27c1c), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._validation.read_as_numbers": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: a string with Python's digit grouping was read as a number ('1_2' as 12, '0_1' as 1), which pd.to_numeric refuses, and a Decimal or Fraction was no number though astype(float) and pd.to_numeric read a Decimal. Healthy input: bool, np.bool_, int, np.int64, float, '1', ' 0 ', '+1', '-0', '1.0', '2.5', Decimal('1') and Fraction(1, 2) read as the numbers written beside them; nullable Int64, boolean, string and categorical columns, a 2-D array and +/-inf kept. Degenerate input: 'yes', None, NaN, pd.NA, NaT, '', ' ', '0x1', bytes, a complex, '1_2' and '0_1' are each NaN; an empty column is empty. Callers traced: small_groups and, through read_binary, matches_value and value_key, every reader below.",
+      "sabotage": "(1) the digit-grouping refusal dropped: 7 tests failed; (2) Decimal and Fraction refused again: 3 tests failed; each restored byte-identical (SHA-256 prefix _validation ecbee9df52f27c1c), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._validation.read_binary": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. Inherits the two read_as_numbers fixes: '0_1' was a positive label and a Decimal 0/1 column was refused as 'not a 0 or 1'. Healthy input: a 0/1 column in twelve spellings (int, bool, np.bool_, text with spaces and signs, '1.0', -0.0, Decimal, float) reads with no problem and the numbers written beside it. Degenerate input: a third value, probability scores (with the threshold hint), words, inf, 10**30, '0_1', '1_0', a negative score and the text 'nan' each produce a problem naming the exact count of offending rows, recomputed by hand; absent rows (None, NaN, pd.NA, NaT) are left NaN for the caller and are not a problem. Callers traced: robustness (three permutation and comprehensive tests), individual (two), tradeoffs, ReweightingAnalyzer (drops unlabelled rows before it), deprivation; their suites pass.",
+      "sabotage": "(1) absent rows counted as not 0/1: 1 test failed; (2) every non-0/1 row passes: 9 tests failed; (3) Decimal refused again: 3 tests failed; each restored byte-identical (SHA-256 prefix _validation ecbee9df52f27c1c), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._validation.value_key": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: integers beyond 2**53 were keyed by their float, so 2**53 and 2**53 + 1 (or 10**30 and 10**30 + 1) were one class, and '1_2' was the class 12. An integer the float would round is now keyed by its exact int, which equals and hashes like the float of the same value, so 1, 1.0, True and '1' are still one class. Healthy input: nine spellings of 1 give one key, 0.5 and '0.50' one key. Degenerate input: None, NaN, pd.NA and NaT give None (never a NaN key, which would make one class per row); inf is keyed by its text; huge codes stay distinct and their text, Python and numpy spellings agree. Callers traced: output_metrics, stratified, weighting (an int key falls to the text branch, which writes the same digits), deprivation.",
+      "sabotage": "(1) the exact int dropped: 4 tests failed; (2) the digit-grouping refusal dropped: 7 tests failed; each restored byte-identical (SHA-256 prefix _validation ecbee9df52f27c1c), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._validation.value_label": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: an integral float beyond 2**53 was written through int(), so 1e30 became 1000000000000000019884624838656, digits no row held; integral floats are written without .0 only below 2**53, and an exact int key as it is. Healthy input: 1.0, 0.0, -0.0, 2.0, np.float64(3.0) written without .0, 0.5 as 0.5, text as itself. Degenerate input: None, inf, 1e30 and the exact int keys from value_key each written as the value they are.",
+      "sabotage": "(1) integral floats beyond 2**53 written as digits again: 1 test failed; restored byte-identical (SHA-256 prefix _validation ecbee9df52f27c1c), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.operations.cicd._labels.read_binary_columns": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. TWO DEFECTS FOUND AND FIXED: a missing y_pred was read as zero rows and reported readable (no row that is not 0 or 1), and np.asarray turned a list mixing booleans and text into text, so True was no number and a 0/1 label column was refused (the gate answered could_not_check for equalized odds on [True, '0', ...]). Healthy input: labels in six spellings and boolean predictions read with no problem; through ModelFairnessGate.evaluate the mixed list measures an equalized-odds gap of 1.0, recomputed from the row counts. Degenerate input: probability scores, a third label value, NaN and None labels, a nullable Int64 NA, words, '0_1' and inf each give a problem with the exact count and the consequence sentence; a missing column on either side is named. Callers traced: ModelFairnessGate (_read_gate_labels), BiasMonitor._compute_default_metrics, FairnessTestSuite; their suites pass. Out of scope, recorded: evaluate with y_pred=None or columns of unequal length still raises an IndexError or ValueError further down; it refuses, it fabricates nothing.",
+      "sabotage": "(1) a missing column reported readable again: 1 test failed; (2) the list read through np.asarray again: 2 tests failed, including the gate caller; each restored byte-identical (SHA-256 prefix _labels bdd79bee249b7633), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.adverse_impact.is_employment_domain": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. DEFECT FOUND AND FIXED: 'hire purchase' (consumer credit), 'car hire' and 'equipment hire' (rental) and 'self-employed lending' were read as employment selection, so resolve_rule_pack('US', ...) gave the US employment pack and its four-fifths fail verdicts; and 'rehiring', 'lay off', 'lay_offs', 'human resources' and 'talent acquisition' were not read as employment. Those phrases are removed or matched before the whole words are read. Healthy input: 24 employment domains in mixed case and punctuation are True, 'rehiring' resolves to us_employment. Degenerate input: 'shirt', 'third-party lending', 'promotion(s)', 'termination', 'credit determination', 'unemployment benefits', 'jobless benefits', the credit and rental phrases, 'jobscreening', '', blank, None and 0 are False. Callers traced: resolve_rule_pack and the pulse legal-screen label (orchestrator); test_fix_p2_07_fairness_metrics passes.",
+      "sabotage": "(1) the other-sense phrases not removed: 9 tests failed; (2) the employment phrases not read: 6 tests failed; (3) substring matching instead of whole words: 3 tests failed; each restored byte-identical (SHA-256 prefix adverse_impact a11ef07c6014da07), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "grade-1"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.pop": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. Added by the P2-11 fix: dict.pop bypassed __missing__, so pop('b', []) handed back an empty list (read as 'no threshold works') for a group that was never assessed. Healthy: an assessed group pops its list, an absent key returns the caller's default. Degenerate: a not-assessed group raises the could-not-check KeyError with and without a default, and not_assessable is left intact.",
+      "sabotage": "the could-not-check refusal removed from pop: 1 failed (test_pop_of_an_unassessed_group_raises_the_could_not_check); restored byte-identical (SHA-256 prefix constraints.py b1426c9327bf5215), 4 of 4 pass",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py::TestFeasibleThresholdsDoors::test_pop_of_an_unassessed_group_raises_the_could_not_check",
+      "wave": "grade-1"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.copy": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. Added by the P2-11 fix: dict.copy returned a plain dict without not_assessable, after which .get('b', []) minted the fabrication again. Healthy: the copy is a FeasibleThresholds with the same groups and is independent of the original (mutating it leaves the original alone). Degenerate: a not-assessed group stays not assessed in the copy, through copy(), the | operator and copy.copy.",
+      "sabotage": "not_assessable dropped from the copy: 1 failed (test_copy_and_or_keep_not_assessable); restored byte-identical (SHA-256 prefix constraints.py b1426c9327bf5215), 4 of 4 pass",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py::TestFeasibleThresholdsDoors::test_copy_and_or_keep_not_assessable",
+      "wave": "grade-1"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.to_dict": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-helpers-2026-11-29",
+      "judgement": "Run 2026-11-29. Added by the P2-11 fix as the JSON form: json.dumps of the dict subclass writes only the assessed groups. Healthy: feasible, unmeasurable_thresholds and all_groups_assessed True for a fully assessed mapping. Degenerate: a not-assessed group appears under not_assessable with its reason and all_groups_assessed is False, surviving a json round trip.",
+      "sabotage": "not_assessable emptied in to_dict: 1 failed (test_the_json_form_carries_not_assessable); restored byte-identical (SHA-256 prefix constraints.py b1426c9327bf5215), 4 of 4 pass",
+      "test_file": "tests/test_fix_p2_11_threshold_training.py::TestFeasibleThresholdsDoors::test_the_json_form_carries_not_assessable",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

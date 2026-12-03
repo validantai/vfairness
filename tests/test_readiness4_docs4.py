@@ -73,7 +73,6 @@ import io
 import pathlib
 import re
 import typing
-import warnings
 from contextlib import redirect_stdout
 from typing import Any, Dict, List, Set, Tuple
 
@@ -396,7 +395,7 @@ class TestFdrBhBelongsToTheOtherFunction:
     def test_control_the_two_real_corrections_produce_measured_p_values(self):
         """OVER-CORRECTION CONTROL. Both corrections still run, and they give
         DIFFERENT adjusted p-values on the same three tests: 'bonferroni'
-        multiplies the smallest raw p (8.6952e-06) by 3, Benjamini-Hochberg by
+        multiplies the smallest raw p (8.6877e-06) by 3, Benjamini-Hochberg by
         3/2. A fix that disabled the correction, or collapsed the two methods
         into one, is red here.
 
@@ -453,13 +452,16 @@ class TestFdrBhBelongsToTheOtherFunction:
             "equal_opportunity_difference": ["equalized_odds_difference"],
         }
 
+        # Exact normal tails since 2026-11-22: proportion_z_test reads them
+        # from math.erfc. The previous pins (8.6952e-06, 5.154e-05) were the
+        # erf approximation, off in the third significant digit at this size.
         raw = [float(p) for p in bonf["original_p_values"]]
-        assert raw == pytest.approx([0.3118042508, 8.6952e-06, 5.154e-05], rel=1e-4)
+        assert raw == pytest.approx([0.3118042222, 8.68771e-06, 5.15141e-05], rel=1e-4)
         assert [float(p) for p in bonf["adjusted_p_values"]] == pytest.approx(
-            [0.9354127523, 2.60857e-05, 0.0001546200], rel=1e-4
+            [0.9354126666, 2.60631e-05, 0.0001545423], rel=1e-4
         )
         assert [float(p) for p in fdr["adjusted_p_values"]] == pytest.approx(
-            [0.3118042508, 2.60857e-05, 7.731e-05], rel=1e-4
+            [0.3118042222, 2.60631e-05, 7.72712e-05], rel=1e-4
         )
         assert bonf["n_rejected"] == 2 and fdr["n_rejected"] == 2
         # The whole point of the control: the two methods still DIFFER.
@@ -488,8 +490,12 @@ class TestFdrBhBelongsToTheOtherFunction:
         found = results[0]
         assert found.feature == "approved"
         assert found.protected_attribute == "gender"
-        assert found.pvalue == pytest.approx(1.1834715432612276e-32, rel=1e-6)
-        assert float(found.effect_size) == pytest.approx(0.595, abs=1e-6)
+        # The uncorrected two-proportion z-test and the bias-corrected V since
+        # G-05 (2026-11-21): scipy's chi2_contingency(correction=False) on
+        # [[160, 40], [40, 160]] gives this p, and Bergsma's V this value. Under
+        # the old Yates-corrected chi-square they were 1.18e-32 and 0.595.
+        assert found.pvalue == pytest.approx(3.552964224155384e-33, rel=1e-6)
+        assert float(found.effect_size) == pytest.approx(0.5986584667395884, abs=1e-9)
 
         page = _text(_API_HTML)
         section = _function_section(page, "analyze_statistical_disparities")
@@ -587,51 +593,56 @@ class TestBayesianDisparityIntervalDoesNotExist:
             f"{path.relative_to(_LIB_ROOT)} ships a claim the code refuses: {claim!r}"
         )
 
-    def test_refusal_pin_asking_for_bayesian_returns_a_bootstrap_and_says_so(self):
-        """REFUSAL PIN. Three states, not two: the request is neither honoured
-        silently nor rejected. It is answered with a bootstrap, a warning that
-        names the gap, and a result whose provenance field cannot be mistaken
-        for a credible interval."""
+    def test_refusal_pin_bayesian_is_real_on_a_rate_gap_and_refused_elsewhere(self):
+        """REFUSAL PIN, rewritten 2026-11-16. A 'bayesian' request on a rate gap
+        is answered with a genuine credible interval (the Jeffreys posterior),
+        and on a metric with no posterior it is refused. It is never a bootstrap
+        under another name."""
+        from vfairness.evaluation.vfairness_metrics.classification import (
+            equalized_odds_difference,
+        )
+
         y_true, y_pred, attr = _small_group_fixture()
 
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            result = compute_metric_with_ci(
-                demographic_parity_difference,
+        result = compute_metric_with_ci(
+            demographic_parity_difference,
+            y_true,
+            y_pred,
+            attr,
+            n_bootstrap=2000,
+            method="bayesian",
+            random_state=1,
+            min_group_size=5,
+        )
+        assert result.method == "jeffreys_beta_monte_carlo"
+        assert result.interval_type is IntervalType.CREDIBLE
+        assert result.metadata["random_seed"] == 1
+        assert np.isfinite(result.point_estimate)
+
+        with pytest.raises(ConfigurationError, match="rate metrics only"):
+            compute_metric_with_ci(
+                equalized_odds_difference,
                 y_true,
                 y_pred,
                 attr,
                 n_bootstrap=200,
                 method="bayesian",
-                random_state=1,
                 min_group_size=5,
             )
-        messages = " ".join(str(w.message) for w in caught)
-        assert "not implemented" in messages, messages
-        assert "Bayesian" in messages, messages
 
-        assert "bootstrap" in result.method
-        assert "bayesian" not in result.method
-        assert result.interval_type is IntervalType.CONFIDENCE
-        assert np.isfinite(result.point_estimate)
-
-        # 'auto' on the same small sample must not quietly claim otherwise.
-        with warnings.catch_warnings(record=True) as caught_auto:
-            warnings.simplefilter("always")
-            auto = compute_metric_with_ci(
-                demographic_parity_difference,
-                y_true,
-                y_pred,
-                attr,
-                n_bootstrap=200,
-                method="auto",
-                random_state=1,
-                min_group_size=5,
-            )
-        auto_messages = " ".join(str(w.message) for w in caught_auto)
-        assert "Bayesian interval is not implemented" in auto_messages, auto_messages
+        # 'auto' on the same small sample is a closed form, not a credible interval.
+        auto = compute_metric_with_ci(
+            demographic_parity_difference,
+            y_true,
+            y_pred,
+            attr,
+            n_bootstrap=200,
+            method="auto",
+            random_state=1,
+            min_group_size=5,
+        )
         assert auto.interval_type is IntervalType.CONFIDENCE
-        assert "bayesian" not in auto.method
+        assert auto.method == "newcombe_hybrid_score"
 
     def test_refusal_pin_prefer_bayesian_is_refused_not_ignored(self):
         """REFUSAL PIN. The size-based recommender refuses to be steered
@@ -766,18 +777,22 @@ class TestBayesianDisparityIntervalDoesNotExist:
         assert "Rate difference: 0.146 [0.015, 0.275]" in printed, printed
 
     def test_control_the_sealed_gates_still_return_a_measured_interval(self):
-        """OVER-CORRECTION CONTROL. The correction to the docs was to say these
-        are bootstraps. They must still BE intervals, with finite measured
-        bounds, and must still name the estimator that ran."""
+        """OVER-CORRECTION CONTROL. They must still BE intervals, with finite
+        measured bounds, and must still name the estimator that ran: Katz for the
+        ratio (2026-11-16), the bootstrap for equalized odds."""
         from vfairness import (
             disparate_impact_ratio_with_ci,
             equalized_odds_difference_with_ci,
         )
 
         y_true, y_pred, attr = _classification_fixture()
-        for func in (disparate_impact_ratio_with_ci, equalized_odds_difference_with_ci):
+        expected = {
+            disparate_impact_ratio_with_ci: "katz_log",
+            equalized_odds_difference_with_ci: "stratified_bootstrap",
+        }
+        for func, method in expected.items():
             result = func(y_true, y_pred, attr, n_bootstrap=200, random_state=3)
-            assert result.method.startswith("stratified_bootstrap"), result.method
+            assert result.method.startswith(method), result.method
             assert result.interval_type is IntervalType.CONFIDENCE
             assert np.isfinite(result.point_estimate)
             assert np.isfinite(result.lower_bound) and np.isfinite(result.upper_bound)

@@ -316,8 +316,9 @@ def test_a_method_whose_effect_could_not_be_measured_is_excluded_not_scored_zero
     assert "No methods could be analyzed successfully." in report.recommendations
     assert any("NOT EVALUATED" in r for r in report.recommendations)
     # Nothing here may claim a mitigation, and nothing may claim one failed to
-    # help either: there was no comparison at all.
-    assert report.metadata["no_method_reduced_disparity"] is False
+    # help either: there was no comparison at all. None, not False: False says
+    # some method did reduce the gap (R-03, 2026-11-30).
+    assert report.metadata["no_method_reduced_disparity"] is None
     assert not math.isfinite(report.metadata["best_fairness_improvement"])
     assert any("Cannot measure" in str(m.message) for m in caught)
 

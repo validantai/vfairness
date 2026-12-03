@@ -8,19 +8,33 @@ Grounding:
 * Fairness-definition choice by task/domain: Barocas, Hardt & Narayanan,
   *Fairness and Machine Learning* (ch. on classification criteria);
   EEOC Uniform Guidelines (US four-fifths) vs EU/UK proportionality
-  (Directives 2000/43/EC, 2000/78/EC; Equality Act 2010); Turing AI
-  Fairness Module 1-2.
+  (Directives 2000/43/EC, 2000/78/EC; Equality Act 2010).
 * Works WITHOUT ground truth: demographic parity / four-fifths and
   representation are label-free; equal-opportunity / equalized-odds /
   predictive-parity require labels and are recommended only when present.
-* Bias -> intervention mapping: Turing Module 2/4 intervention families
-  (pre / in / post processing).
+* Bias -> intervention mapping: the pre-, in- and post-processing
+  intervention families (Barocas, Hardt & Narayanan, as above).
 """
 
 from __future__ import annotations
 
 import re
 from typing import Any, Dict, List, Optional
+
+# Detected-bias-type -> recommended control family: the library's one map
+# (G-52, preprocessing/bias_detection/remedy.py), shared with group_findings
+# and, through the scan handler, the platform. Each entry: what to do, which
+# vfairness mechanism implements it, the pipeline stage and the diagnosis
+# class. The private names stay for importers of this module.
+from vfairness.preprocessing.bias_detection.remedy import (
+    BIAS_TYPE_SYNONYMS as _BIAS_TYPE_SYNONYMS,
+)
+from vfairness.preprocessing.bias_detection.remedy import (
+    BIAS_TYPES_WITHOUT_CONTROL as _BIAS_TYPES_WITHOUT_CONTROL,
+)
+from vfairness.preprocessing.bias_detection.remedy import (
+    INTERVENTION_MAP as _INTERVENTION_MAP,
+)
 
 # Split a human definition label into words on every run of non-alphanumerics,
 # so "False-positive parity / predictive parity" becomes
@@ -57,6 +71,53 @@ def _label_has(label: Any, phrase: str) -> bool:
     return any(words[i : i + len(wanted)] == wanted for i in range(len(words) - len(wanted) + 1))
 
 
+# The domain priors' words, whole words only (the stems they replace matched
+# inside other words; see recommend_fairness_definition). Employment is
+# adverse_impact.is_employment_domain, the rule that picks the rule pack.
+_LENDING_WORDS = (
+    "lend",
+    "lends",
+    "lending",
+    "lender",
+    "lenders",
+    "credit",
+    "credits",
+    "creditor",
+    "creditors",
+    "creditworthiness",
+    "loan",
+    "loans",
+    "mortgage",
+    "mortgages",
+    "insurance",
+    "reinsurance",
+)
+_HEALTH_WORDS = (
+    "health",
+    "healthcare",
+    "clinic",
+    "clinics",
+    "clinical",
+    "clinician",
+    "clinicians",
+    "medical",
+    "diagnosis",
+    "diagnoses",
+    "diagnostic",
+    "diagnostics",
+    "triage",
+)
+_JUSTICE_WORDS = (
+    "recidivism",
+    "recidivist",
+    "justice",
+    "bail",
+    "parole",
+    "police",
+    "policing",
+)
+
+
 def recommend_fairness_definition(
     domain: str,
     jurisdiction: str,
@@ -90,17 +151,30 @@ def recommend_fairness_definition(
     ``definitionsApplied`` / ``rejected`` / ``tradeoff`` are ADDITIVE to
     the existing keys, never replacements.
     """
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _names_any,
+        _names_united_states,
+        is_employment_domain,
+    )
+
     d = (domain or "").strip().lower()
     j = (jurisdiction or "").strip().lower()
 
-    # Domain priors. The primary is a NORMATIVE choice -- which harm matters
-    # most in this context -- and is independent of what happens to be
-    # computable on the uploaded data (Turing fairness-definition module:
-    # the primary definition is chosen from the harm model, then propagates
+    # Domain priors, read in whole words (follow-ups 3, 2026-11-29). Stems
+    # matched inside other words: "hir" made "chiropractic clinic" and
+    # "sapphire retail" hiring, "lend" made "calendar scheduling" lending and
+    # "bail" made "bailout underwriting" a liberty-affecting decision, while
+    # "job applicants" matched no stem at all. Employment is the shared rule
+    # that picks the rule pack (``is_employment_domain``).
+    #
+    # The primary is a NORMATIVE choice (which harm matters
+    # most in this context) and is independent of what happens to be
+    # computable on the uploaded data (the primary definition is chosen from
+    # the harm model, then propagates
     # through measurement, Pareto and interventions; computability only
     # changes HOW it is measured, never WHICH one is the objective).
     label_dependent_primary = False
-    if any(k in d for k in ("lend", "credit", "loan", "mortgage", "insurance")):
+    if _names_any(d, _LENDING_WORDS):
         primary = "Equal opportunity"
         secondaries = ["Demographic parity / four-fifths", "Calibration within groups"]
         label_dependent_primary = True
@@ -110,7 +184,7 @@ def recommend_fairness_definition(
             "normative objective. Demographic parity / four-fifths is the "
             "legal adverse-impact screen, monitored as a secondary signal."
         )
-    elif any(k in d for k in ("hir", "recruit", "employ", "promotion")):
+    elif is_employment_domain(d):
         primary = "Equal opportunity"
         secondaries = ["Demographic parity / four-fifths"]
         label_dependent_primary = True
@@ -120,7 +194,7 @@ def recommend_fairness_definition(
             "normative objective. The adverse-impact (four-fifths) test is "
             "the legal screen, monitored as a secondary signal."
         )
-    elif any(k in d for k in ("health", "clinic", "medical", "diagnos", "triage")):
+    elif _names_any(d, _HEALTH_WORDS):
         primary = "Equalized odds"
         secondaries = ["Calibration within groups", "Equal opportunity"]
         label_dependent_primary = True
@@ -128,7 +202,7 @@ def recommend_fairness_definition(
             "In clinical decisions both false negatives and false positives "
             "carry asymmetric harm, so error rates must match across groups."
         )
-    elif any(k in d for k in ("recidiv", "justice", "bail", "parole", "police")):
+    elif _names_any(d, _JUSTICE_WORDS):
         primary = "Equalized odds"
         secondaries = ["Calibration within groups", "False-positive parity"]
         label_dependent_primary = True
@@ -144,21 +218,25 @@ def recommend_fairness_definition(
             "refine once the harm model is clearer."
         )
 
-    # Jurisdiction framing (the *threshold* is jurisdiction-specific).
-    if any(k in j for k in ("us", "u.s", "united states", "america")):
+    # Jurisdiction framing (the *threshold* is jurisdiction-specific), in whole
+    # words: "us" inside "Australia", "Russia" and "Cyprus" gave them the EEOC
+    # four-fifths framing, and "uk" inside "Ukraine" the Equality Act 2010.
+    # "America" after a region word is not the US: "Latin America" and "South
+    # America" had the EEOC framing (follow-ups 4).
+    if _names_united_states(j):
         legal = (
             "US: read the disparity against the EEOC four-fifths (80%) rule, "
             "paired with a statistical-significance test (the confidence "
             "interval here provides it)."
         )
-    elif any(k in j for k in ("eu", "europe", "european")):
+    elif _names_any(j, ("eu", "europe", "european")):
         legal = (
             "EU: there is no fixed numeric threshold. A statistically "
             "significant disparity triggers a proportionality / objective-"
             "justification assessment (Directives 2000/43/EC, 2000/78/EC; "
             "EU AI Act Art. 10)."
         )
-    elif any(k in j for k in ("uk", "united kingdom", "britain", "england")):
+    elif _names_any(j, ("uk", "united kingdom", "britain", "england")):
         legal = (
             "UK: no fixed threshold; the Equality Act 2010 uses a "
             "particular-disadvantage + proportionality test."
@@ -343,11 +421,15 @@ def recommend_fairness_definition(
             "than enforced jointly."
         )
     elif calibration_applied and error_applied:
-        confirm = (
-            "group base rates could not be measured on this run (no ground-truth column)"
-            if base_rates_differ is None
-            else "no material base-rate difference was confirmed on this data"
-        )
+        # The reason a could-not-check carries names the cause it had: with a
+        # ground-truth column declared, "no ground-truth column" was untrue
+        # (P2 audit, 2026-11-29).
+        if base_rates_differ is None and not has_ground_truth:
+            confirm = "group base rates could not be measured on this run (no ground-truth column)"
+        elif base_rates_differ is None:
+            confirm = "group base rates could not be measured on this run"
+        else:
+            confirm = "no material base-rate difference was confirmed on this data"
         tradeoff = (
             "Calibration and error-rate parity can only hold together "
             "when group base rates match; " + confirm + ", so both are "
@@ -383,118 +465,6 @@ def recommend_fairness_definition(
         "headlineMetric": headline_metric,
         "harmDirection": hd or None,
     }
-
-
-# Detected-bias-type -> recommended control family. Each entry: what to do,
-# which vfairness mechanism implements it, and the pipeline stage.
-_INTERVENTION_MAP = {
-    "representation": {
-        "title": "Rebalance representation",
-        "control": "Reweighting or resampling under-represented groups",
-        "mechanism": "vfairness.post_processing.reweighting / pre-processing resample",
-        "stage": "pre-processing",
-        "how": "Reweight training rows so each group's effective size meets the "
-        "minimum, or collect more data for the named small groups before relying "
-        "on the model.",
-    },
-    "proxy": {
-        "title": "Cut proxy leakage",
-        "control": "Suppress or transform proxy features",
-        "mechanism": "vfairness.preprocessing.feature_engineering.FeatureSuppressor",
-        "stage": "pre-processing",
-        "how": "Remove or decorrelate the named proxy columns; dropping the "
-        "protected attribute alone is not enough while proxies remain.",
-    },
-    "historical": {
-        "title": "Break the historical pattern",
-        "control": "Relabel / reweight outcomes encoding past discrimination",
-        "mechanism": "vfairness.post_processing.reweighting + label audit",
-        "stage": "pre-processing",
-        "how": "Audit the labels that encode the historical pattern; reweight or "
-        "re-source them so the model does not learn the inherited bias.",
-    },
-    "disparity": {
-        "title": "Equalize the decision",
-        "control": "Group-aware threshold optimization",
-        "mechanism": "vfairness.post_processing.threshold_optimization",
-        "stage": "post-processing",
-        "how": "Tune per-group decision thresholds to equalize the chosen "
-        "fairness metric while holding overall accuracy.",
-    },
-    "calibration": {
-        "title": "Calibrate within groups",
-        "control": "Per-group calibration",
-        "mechanism": "vfairness.post_processing.calibration",
-        "stage": "post-processing",
-        "how": "Fit a per-group calibration map so a given score means the same "
-        "thing for every group.",
-    },
-}
-
-
-#: Bias-type synonyms that route to an intervention family. Whole-word, in
-#: order, exactly like _label_has. The KEY is the intervention; the values are
-#: the detected-category names that legitimately mean it.
-#:
-#: READINESS-6, 2026-09-10. The mapping was ``k in str(bt).lower()``, which is
-#: the cali-BRATIO-n substring test this file's own ``_label_has`` docstring
-#: forbids, three hundred lines above. MEASURED: 'multicalibration' and
-#: 'recalibration_error' both routed to the `calibration` intervention ("fit a
-#: per-group calibration map"), which is not what either of them asks for.
-#: Meanwhile 'intersectional', 'label_bias' and 'measurement' matched nothing
-#: and silently returned only the always-on `disparity` fallback, with no
-#: signal anywhere that the detected bias type had not been recognised.
-_BIAS_TYPE_SYNONYMS: Dict[str, List[str]] = {
-    "representation": [
-        "representation",
-        "representation bias",
-        "sample size",
-        "underrepresentation",
-        "coverage",
-    ],
-    "proxy": ["proxy", "proxy leakage", "redundant encoding", "surrogate"],
-    "historical": [
-        "historical",
-        "historical bias",
-        "label bias",
-        "label_bias",
-        "legacy bias",
-        "inherited bias",
-    ],
-    "disparity": [
-        "disparity",
-        "outcome disparity",
-        "demographic parity",
-        "adverse impact",
-        "selection rate",
-    ],
-    "calibration": ["calibration", "calibration bias", "miscalibration", "score calibration"],
-}
-
-#: Bias types this mapper knows it does NOT have an intervention family for.
-#: Naming them beats a silent fallback: the reader is told the detection was
-#: understood and that the control is out of scope here.
-_BIAS_TYPES_WITHOUT_CONTROL: Dict[str, str] = {
-    "intersectional": (
-        "Intersectional bias needs a control chosen per intersecting group; no single "
-        "pre/in/post-processing family applies. Re-run the disparity controls per "
-        "intersection rather than on the marginal attributes."
-    ),
-    "measurement": (
-        "Measurement bias sits in how the feature or outcome was recorded, upstream of "
-        "any model control. It is fixed in instrumentation, not by reweighting or "
-        "thresholding."
-    ),
-    "multicalibration": (
-        "Multicalibration is a stronger requirement than per-group calibration (it holds "
-        "across a whole family of overlapping subgroups). The per-group calibration "
-        "control does not satisfy it; see the multicalibration boosting literature."
-    ),
-    "recalibration_error": (
-        "A recalibration error is a defect in a fitted calibration map, not a bias family. "
-        "Refit or re-validate the existing map before adding another control."
-    ),
-}
 
 
 def recommend_interventions(bias_types: List[str]) -> List[Dict[str, str]]:

@@ -25,7 +25,10 @@
 {% set metrics_h = metrics_header_h + metrics|length * metrics_row_h + 16 %}
 {% set groups_header_h = 36 %}
 {% set groups_row_h = 32 %}
-{% set groups_h = groups_header_h + groups|length * groups_row_h + 16 %}
+{# Groups excluded before any comparison get a row each under the measured ones,
+   so a group the report never compared is named where the groups are. #}
+{% set _excluded = excluded_groups|default([], true) %}
+{% set groups_h = groups_header_h + (groups|length + _excluded|length) * groups_row_h + 16 %}
 {% set pairwise_header_h = 36 %}
 {% set pairwise_row_h = 28 %}
 {% set pairwise_h = pairwise_header_h + pairwise_comparisons|length * pairwise_row_h + 16 %}
@@ -136,8 +139,18 @@
    tests/test_rendering_direction.py; no assessment badge is drawn beside it,
    and rendering.explain::_fr_detailed_report leads the <desc> with
    COULD NOT CHECK off the same absent score. #}
+{% if partial is defined and partial %}
+{# PARTIAL: the size floor withheld a group, so there is no headline number, but
+   the measured groups were compared. "no fairness score was produced" beside
+   five graded rows was a false reason; this names their result, scoped to them,
+   and the groups that were withheld. #}
+<text x="476" y="103" font-size="14" font-weight="700" fill="#64748b">· NOT CERTIFIED</text>
+<text x="476" y="116" font-size="8" fill="#64748b">measured groups only: {% if fairness_score_partial is not none %}{{ fairness_score_partial }}/100, {% endif %}{{ n_passed }}P {{ n_failed }}F</text>
+<text x="476" y="127" font-size="8" fill="#94a3b8">withheld: {{ withheld_label }}</text>
+{% else %}
 <text x="476" y="106" font-size="14" font-weight="700" fill="#64748b">· NOT ASSESSABLE</text>
 <text x="476" y="122" font-size="8" fill="#94a3b8">no fairness score was produced for this report</text>
+{% endif %}
 {% else %}
 {% set _score_str = fairness_score|int|string %}
 {% set _score_x_end = 476 + _score_str|length * 16 %}
@@ -168,7 +181,7 @@
 
 <rect x="360" y="{{ stats_y }}" width="150" height="40" rx="8" fill="#ffffff"/>
 <text x="380" y="{{ stats_y + 14 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.5" font-weight="600">GROUPS</text>
-<text x="380" y="{{ stats_y + 30 }}" font-size="10" font-weight="600" fill="#0f172a">{{ n_groups }}</text>
+<text x="380" y="{{ stats_y + 30 }}" font-size="10" font-weight="600" fill="#0f172a">{{ n_groups }}{% if _excluded %} (+{{ _excluded|length }} not compared){% endif %}</text>
 
 <rect x="522" y="{{ stats_y }}" width="158" height="40" rx="8" fill="#ffffff"/>
 <text x="542" y="{{ stats_y + 14 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.5" font-weight="600">ATTRIBUTE</text>
@@ -279,6 +292,15 @@
 <text x="440" y="{{ gy + 18 }}" font-size="10.5" fill="#6b7280">{{ group.tpr|pct1 }}</text>
 <text x="560" y="{{ gy + 18 }}" font-size="10.5" fill="#6b7280">{{ group.fpr|pct1 }}</text>
 
+{% if not loop.last or _excluded %}
+<line x1="56" y1="{{ gy + groups_row_h }}" x2="660" y2="{{ gy + groups_row_h }}" stroke="#cbd5e1" stroke-width="0.5"/>
+{% endif %}
+{% endfor %}
+{% for name in _excluded %}
+{% set gy = groups_y + groups_header_h + (groups|length + loop.index0) * groups_row_h %}
+<rect x="36" y="{{ gy }}" width="2.5" height="{{ groups_row_h }}" fill="#64748b"/>
+<text x="56" y="{{ gy + 18 }}" font-size="10.5" font-weight="500" fill="#64748b">{{ name|truncate_text(22) }}</text>
+<text x="220" y="{{ gy + 18 }}" font-size="9.5" fill="#64748b">excluded before any comparison: never measured, not covered by any verdict</text>
 {% if not loop.last %}
 <line x1="56" y1="{{ gy + groups_row_h }}" x2="660" y2="{{ gy + groups_row_h }}" stroke="#cbd5e1" stroke-width="0.5"/>
 {% endif %}

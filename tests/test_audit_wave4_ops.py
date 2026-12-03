@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.operations.cicd.gate import (
     GateConfig,
     HierarchicalGateConfig,
@@ -71,7 +72,7 @@ class TestEvaluateFromMetricsDegradation:
     def test_degradation_beyond_margin_blocks(self):
         gate = ModelFairnessGate(config=self._config())
         decision = gate.evaluate_from_metrics(
-            {self.METRIC: 0.30}, baseline_metrics={self.METRIC: 0.05}
+            **exact_evidence({self.METRIC: 0.30}), baseline_metrics={self.METRIC: 0.05}
         )
         assert not decision.approved
         assert any("degraded" in r for r in decision.blocking_reasons)
@@ -79,7 +80,7 @@ class TestEvaluateFromMetricsDegradation:
     def test_degradation_within_margin_passes(self):
         gate = ModelFairnessGate(config=self._config())
         decision = gate.evaluate_from_metrics(
-            {self.METRIC: 0.06}, baseline_metrics={self.METRIC: 0.05}
+            **exact_evidence({self.METRIC: 0.06}), baseline_metrics={self.METRIC: 0.05}
         )
         assert decision.approved
 
@@ -103,7 +104,7 @@ class TestEvaluateFromMetricsDegradation:
         the same path.
         """
         gate = ModelFairnessGate(config=self._config())
-        decision = gate.evaluate_from_metrics({self.METRIC: 0.30})
+        decision = gate.evaluate_from_metrics(**exact_evidence({self.METRIC: 0.30}))
         assert not decision.approved
         # The comparison itself still did not run: that is this test's subject.
         assert not any("degraded" in r for r in decision.blocking_reasons)

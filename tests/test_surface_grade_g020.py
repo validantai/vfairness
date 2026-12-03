@@ -308,7 +308,7 @@ class TestMultiscaleDictKeepsTheThirdState:
 
         assert payload["drift_detected"] is None, payload["drift_detected"]
         assert payload["drift_detected"] is not False
-        assert math.isnan(payload["overall_drift_score"])
+        assert payload["overall_drift_score"] is None
         assert payload["mmd_score"] is None
         assert payload["scales"] == {}
 
@@ -340,7 +340,7 @@ class TestScaleDictSaysWhetherAnythingRan:
             ).to_dict()
 
         assert refused["comparison_ran"] is False, refused
-        assert math.isnan(refused["drift_score"])
+        assert refused["drift_score"] is None
 
     def test_control_a_measured_scale_is_marked_as_compared(self):
         detector = FairnessDriftDetector()

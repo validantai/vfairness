@@ -76,6 +76,7 @@ import json
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     BoundRole,
     metric_value_range,
@@ -94,15 +95,17 @@ INF = float("inf")
 
 
 def _one_cell_rejected():
-    """Four 50-row cells; only ``f_y`` is rejected, so the cell gap is exactly 1.0.
+    """Four 1,000-row cells; only ``f_y`` is rejected, so the cell gap is exactly 1.0.
 
-    Every single-attribute group is 100 rows and every cell is 50, so nothing here
-    is a small-sample refusal: the only thing that can block is the threshold.
+    Every single-attribute group is 2,000 rows and every cell is 1,000, so nothing
+    here is a small-sample refusal: the only thing that can block is the threshold.
+    1,000 and not 50 (2026-11-16): the verdict reads the interval, and a 50-row
+    cell cannot make even the largest gap a measured breach of 0.9.
     """
-    sex = np.array(["f"] * 100 + ["m"] * 100)
-    race = np.array((["x"] * 50 + ["y"] * 50) * 2)
+    sex = np.array(["f"] * 2000 + ["m"] * 2000)
+    race = np.array((["x"] * 1000 + ["y"] * 1000) * 2)
     y_pred = np.array([0 if (s == "f" and r == "y") else 1 for s, r in zip(sex, race)])
-    y_true = np.ones(200, dtype=int)
+    y_true = np.ones(4000, dtype=int)
     return y_true, y_pred, sex, race
 
 
@@ -274,7 +277,7 @@ class TestTheBaseThresholdIsTheSameBound:
         gate = _gate(thresholds={METRIC: threshold})
 
         if entry == "evaluate_from_metrics":
-            decision = gate.evaluate_from_metrics({METRIC: 0.90})
+            decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.90}))
         else:
             protected = np.array(["a"] * 100 + ["b"] * 100)
             y_pred = np.array([1] * 100 + [0] * 90 + [1] * 10)
@@ -288,8 +291,12 @@ class TestTheBaseThresholdIsTheSameBound:
     def test_control_a_loose_but_usable_threshold_still_approves(self):
         """0.99 is loose, and it is not vacuous: a gap of 1.0 exceeds it. A gate
         configured at 0.99 with a measured 0.5 must still approve, on the number."""
-        approved = _gate(thresholds={METRIC: 0.99}).evaluate_from_metrics({METRIC: 0.5})
-        blocked = _gate(thresholds={METRIC: 0.99}).evaluate_from_metrics({METRIC: 1.0})
+        approved = _gate(thresholds={METRIC: 0.99}).evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.5})
+        )
+        blocked = _gate(thresholds={METRIC: 0.99}).evaluate_from_metrics(
+            **exact_evidence({METRIC: 1.0})
+        )
 
         assert approved.approved is True
         assert approved.status is GateStatus.APPROVED
@@ -301,8 +308,12 @@ class TestTheBaseThresholdIsTheSameBound:
         """0.0 on a lower-is-better metric is the STRICTEST usable bound, not a
         degenerate one, and check_threshold's own comment says so. It must keep
         passing an exact 0.0 and failing anything above it."""
-        clean = _gate(thresholds={METRIC: 0.0}).evaluate_from_metrics({METRIC: 0.0})
-        dirty = _gate(thresholds={METRIC: 0.0}).evaluate_from_metrics({METRIC: 0.01})
+        clean = _gate(thresholds={METRIC: 0.0}).evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.0})
+        )
+        dirty = _gate(thresholds={METRIC: 0.0}).evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.01})
+        )
 
         assert clean.approved is True
         assert dirty.approved is False
@@ -315,14 +326,14 @@ class TestTheBaseThresholdIsTheSameBound:
         ratio = "disparate_impact_ratio"
         gate = ModelFairnessGate(config=GateConfig(metrics=[ratio], thresholds={ratio: 0.8}))
 
-        assert gate.evaluate_from_metrics({ratio: 0.95}).approved is True
-        failed = gate.evaluate_from_metrics({ratio: 0.62})
+        assert gate.evaluate_from_metrics(**exact_evidence({ratio: 0.95})).approved is True
+        failed = gate.evaluate_from_metrics(**exact_evidence({ratio: 0.62}))
         assert failed.approved is False
         assert "below the required minimum" in failed.metric_evaluations[0].message
 
         floor_zero = ModelFairnessGate(
             config=GateConfig(metrics=[ratio], thresholds={ratio: 0.0})
-        ).evaluate_from_metrics({ratio: 0.0})
+        ).evaluate_from_metrics(**exact_evidence({ratio: 0.0}))
         assert floor_zero.approved is False
         assert "no value can fall below" in floor_zero.metric_evaluations[0].message
 
@@ -336,7 +347,7 @@ class TestTheBaseThresholdIsTheSameBound:
 
         decision = ModelFairnessGate(
             config=GateConfig(metrics=[unbounded], thresholds={unbounded: 99.0})
-        ).evaluate_from_metrics({unbounded: 3.0})
+        ).evaluate_from_metrics(**exact_evidence({unbounded: 3.0}))
 
         assert decision.approved is True
         assert decision.metric_evaluations[0].passed is True
@@ -359,7 +370,7 @@ class TestBAMarginNoResultCanFallShortOf:
         adjacent.
         """
         from_metrics = _gate(thresholds={METRIC: 0.9}, **config_kwargs).evaluate_from_metrics(
-            self.DEGRADED, baseline_metrics=self.BASELINE
+            **exact_evidence(self.DEGRADED), baseline_metrics=self.BASELINE
         )
         protected = np.array(["a"] * 100 + ["b"] * 100)
         y_pred = np.array([1] * 100 + [1] * 30 + [0] * 70)
@@ -427,7 +438,7 @@ class TestBAMarginNoResultCanFallShortOf:
         improvement on the row."""
         decision = _gate(
             thresholds={METRIC: 0.9}, require_improvement=True, improvement_margin=0.01
-        ).evaluate_from_metrics({METRIC: 0.2}, baseline_metrics={METRIC: 0.5})
+        ).evaluate_from_metrics(**exact_evidence({METRIC: 0.2}), baseline_metrics={METRIC: 0.5})
 
         assert decision.approved is True
         assert decision.status is GateStatus.APPROVED
@@ -439,7 +450,7 @@ class TestBAMarginNoResultCanFallShortOf:
         not as a could-not-check. The two verdicts have to stay distinguishable."""
         decision = _gate(
             thresholds={METRIC: 0.9}, require_improvement=True, improvement_margin=0.01
-        ).evaluate_from_metrics(self.DEGRADED, baseline_metrics=self.BASELINE)
+        ).evaluate_from_metrics(**exact_evidence(self.DEGRADED), baseline_metrics=self.BASELINE)
 
         assert decision.approved is False
         assert decision.blocking_reasons == [f"{METRIC} did not improve by required margin"]
@@ -458,7 +469,9 @@ class TestBAMarginNoResultCanFallShortOf:
         the last usable value for a [0, 1] metric and is kept usable on purpose."""
         decision = _gate(
             thresholds={METRIC: 0.9}, require_improvement=True, improvement_margin=margin
-        ).evaluate_from_metrics({METRIC: degraded_to}, baseline_metrics=self.BASELINE)
+        ).evaluate_from_metrics(
+            **exact_evidence({METRIC: degraded_to}), baseline_metrics=self.BASELINE
+        )
 
         assert decision.approved is approved
         assert "COULD NOT CHECK" not in " ".join(decision.blocking_reasons)
@@ -472,7 +485,9 @@ class TestBAMarginNoResultCanFallShortOf:
         neither may be swept up by the vacuity rule."""
         decision = _gate(
             thresholds={METRIC: 0.9}, allow_degradation_margin=margin
-        ).evaluate_from_metrics({METRIC: degraded_to}, baseline_metrics=self.BASELINE)
+        ).evaluate_from_metrics(
+            **exact_evidence({METRIC: degraded_to}), baseline_metrics=self.BASELINE
+        )
 
         assert decision.approved is approved
         assert "COULD NOT CHECK" not in " ".join(decision.blocking_reasons)
@@ -483,7 +498,7 @@ class TestBAMarginNoResultCanFallShortOf:
         threshold alone. A guard that refused every gate without a baseline
         requirement would be the over-correction."""
         decision = _gate(thresholds={METRIC: 0.9}).evaluate_from_metrics(
-            self.DEGRADED, baseline_metrics=self.BASELINE
+            **exact_evidence(self.DEGRADED), baseline_metrics=self.BASELINE
         )
 
         assert decision.approved is True
@@ -722,7 +737,11 @@ class TestAGroupSizeMinimumNoCountCanFallBelow:
             y_true, y_pred, protected
         )
         assert blocked.approved is False
-        assert "exceeds threshold" in blocked.metric_evaluations[0].message
+        # A one-person group cannot make the 0.5 gap a measured breach of 0.1: its
+        # interval reaches below the bound, so the refusal is inconclusive
+        # (2026-11-16), and it is the threshold that refuses it.
+        assert blocked.metric_evaluations[0].verdict == "inconclusive"
+        assert "threshold (0.1000)" in blocked.metric_evaluations[0].message
 
     def test_control_the_default_minimum_is_untouched(self):
         """DEFAULT_MIN_GROUP_SIZE is 30, so no configuration the library ships

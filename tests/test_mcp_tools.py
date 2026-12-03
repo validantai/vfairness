@@ -147,7 +147,15 @@ def test_measure_fairness_with_string_labels():
             "prediction": np.where((race == "White") & (rng.random(n) < 0.7), "approve", "deny"),
         }
     )
-    out = tools.measure_fairness(df, ["race"], "prediction", "approved")
+    # Which label is favourable is declared, never read off the spelling (P2-22):
+    # the two columns use different labels, so each is named.
+    out = tools.measure_fairness(
+        df,
+        ["race"],
+        "prediction",
+        "approved",
+        favourable_value={"prediction": "approve", "approved": "yes"},
+    )
     _assert_json(out)
     metrics = out["per_attribute"]["race"].get("metrics", {})
     assert metrics.get("demographic_parity_difference") is not None

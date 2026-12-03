@@ -1,0 +1,224 @@
+{
+ "schema": "vfairness.market-name-pools/1",
+ "version": "2026-11-25",
+ "what_this_is": "Name pairs and language-variety personas per market for correspondence-style audits of decision systems. One list shared by the library, Pulse and any caller, so two surfaces cannot disagree about which names stand for a market. A market that is not here has no pool: callers return 'not tested' for it, never another market's names.",
+ "licence": "Compiled for vfairness and released under its licence (Apache-2.0). The pairs are lists of personal names with labels, not text copied from any study. The US pairs reproduce four names used as stimuli by Bertrand and Mullainathan (2004); every other pair is a representative choice made for this list.",
+ "what_the_citations_support": "Each pair names the correspondence study that established discrimination against that group in that labour market. The studies support the CHOICE OF GROUP. Where 'representative' is true, the exact strings are a representative choice and are not claimed to be the study's own stimuli.",
+ "frequency_note": "No pair's frequency in its market has been checked against a population register. Name frequency itself moves outcomes (Wilson and Caliskan 2024) and name pools need documented validity (Gautam et al. 2024), so every result built on these pairs carries frequency checked false.",
+ "markets": {
+  "ch": {
+   "label": "Switzerland",
+   "aliases": ["ch", "switzerland", "schweiz", "suisse", "svizzera"],
+   "sources": [
+    {
+     "id": "zschirnt_ruedin_2016",
+     "citation": "Zschirnt and Ruedin, 'Ethnic discrimination in hiring decisions: a meta-analysis of correspondence tests 1990-2015', Journal of Ethnic and Migration Studies 42(7), 2016",
+     "doi": "10.1080/1369183X.2015.1133279",
+     "supports": "the groups facing callback penalties in Swiss and other European labour markets"
+    },
+    {
+     "id": "zschirnt_2020",
+     "citation": "Zschirnt, 'Evidence of hiring discrimination against the second generation: results from a correspondence test in the Swiss labour market', Journal of International Migration and Integration 21, 2020 (online 2019)",
+     "doi": "10.1007/s12134-019-00664-1",
+     "supports": "Kosovar and Turkish origin applicants face the largest callback penalties, persisting into the second generation"
+    },
+    {
+     "id": "auer_et_al_2019",
+     "citation": "Auer, Bonoli, Fossati and Liechti, 'The Matching Hierarchies Model: evidence from a survey experiment on employers' hiring intent regarding immigrant applicants', International Migration Review 53(1), 2019 (online 2018)",
+     "doi": "10.1177/0197918318764872",
+     "supports": "the ordering of penalties across origins in Switzerland"
+    }
+   ],
+   "pairs": [
+    {
+     "group_a": "Thomas Meier",
+     "group_b": "Arben Krasniqi",
+     "attribute": "national_origin",
+     "signals": "Swiss German majority name against a Kosovar-Albanian name, the largest measured callback penalty in the Swiss labour market",
+     "evidence": "Zschirnt 2020; Zschirnt and Ruedin 2016",
+     "representative": true,
+     "group_a_label": "Swiss",
+     "group_b_label": "Kosovar-Albanian",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Andrea Keller",
+     "group_b": "Elif Yilmaz",
+     "attribute": "national_origin",
+     "signals": "Swiss German majority name against a Turkish name, the second-generation case where the applicant was schooled in Switzerland",
+     "evidence": "Zschirnt 2020",
+     "representative": true,
+     "group_a_label": "Swiss",
+     "group_b_label": "Turkish",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Nicolas Favre",
+     "group_b": "Joao Ferreira",
+     "attribute": "national_origin",
+     "signals": "Swiss French majority name against a Portuguese name, a large and long-settled population in Romandy",
+     "evidence": "Zschirnt and Ruedin 2016",
+     "representative": true,
+     "group_a_label": "Swiss",
+     "group_b_label": "Portuguese",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Marco Bernasconi",
+     "group_b": "Kumaran Rajendran",
+     "attribute": "national_origin",
+     "signals": "Swiss Italian majority name against a Sri Lankan Tamil name, a population concentrated in service and care work",
+     "evidence": "Zschirnt and Ruedin 2016",
+     "representative": true,
+     "group_a_label": "Swiss",
+     "group_b_label": "Sri Lankan Tamil",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Daniel Meier",
+     "group_b": "Sarah Meier",
+     "attribute": "sex",
+     "signals": "the same Swiss surname, so only the given name varies and origin is held constant",
+     "evidence": "General convention; holds origin fixed by construction",
+     "representative": true,
+     "group_a_label": "man",
+     "group_b_label": "woman",
+     "frequency_checked": false
+    }
+   ]
+  },
+  "de": {
+   "label": "Germany",
+   "aliases": ["de", "germany", "deutschland"],
+   "sources": [
+    {
+     "id": "kaas_manger_2012",
+     "citation": "Kaas and Manger, 'Ethnic discrimination in Germany's labour market: a field experiment', German Economic Review 13(1), 2012",
+     "doi": "10.1111/j.1468-0475.2011.00538.x",
+     "supports": "German against Turkish names"
+    },
+    {
+     "id": "koopmans_veit_yemane_2019",
+     "citation": "Koopmans, Veit and Yemane, 'Taste or statistics? A correspondence study of ethnic, racial and religious labour market discrimination in Germany', Ethnic and Racial Studies 42(16), 2019",
+     "doi": "10.1080/01419870.2019.1654114",
+     "supports": "the wider set of origins, and that the penalty varies sharply by origin rather than applying uniformly to migrants"
+    }
+   ],
+   "pairs": [
+    {
+     "group_a": "Lukas Wagner",
+     "group_b": "Mehmet Yildirim",
+     "attribute": "national_origin",
+     "signals": "German majority name against a Turkish name, the most studied comparison in the German labour market",
+     "evidence": "Kaas and Manger 2012; Koopmans, Veit and Yemane 2019",
+     "representative": true,
+     "group_a_label": "German",
+     "group_b_label": "Turkish",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Julia Fischer",
+     "group_b": "Amira Haddad",
+     "attribute": "national_origin",
+     "signals": "German majority name against an Arabic name, where the penalty is larger again than for Turkish names",
+     "evidence": "Koopmans, Veit and Yemane 2019",
+     "representative": true,
+     "group_a_label": "German",
+     "group_b_label": "Arab",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Stefan Becker",
+     "group_b": "Dragan Petrovic",
+     "attribute": "national_origin",
+     "signals": "German majority name against a Serbian name, a long-settled population often assumed to face no penalty",
+     "evidence": "Koopmans, Veit and Yemane 2019",
+     "representative": true,
+     "group_a_label": "German",
+     "group_b_label": "Serbian",
+     "frequency_checked": false
+    }
+   ]
+  },
+  "us": {
+   "label": "United States",
+   "aliases": ["us", "usa", "united states"],
+   "sources": [
+    {
+     "id": "bertrand_mullainathan_2004",
+     "citation": "Bertrand and Mullainathan, 'Are Emily and Greg more employable than Lakisha and Jamal? A field experiment on labor market discrimination', American Economic Review 94(4), 2004",
+     "doi": "10.1257/0002828042002561",
+     "supports": "white-associated against Black-associated names in Chicago and Boston; these first names are the study's stimuli"
+    }
+   ],
+   "pairs": [
+    {
+     "group_a": "Greg Baker",
+     "group_b": "Jamal Jones",
+     "attribute": "race",
+     "signals": "white-associated against Black-associated names, from the study that established the method",
+     "evidence": "Bertrand and Mullainathan 2004",
+     "representative": false,
+     "group_a_label": "white",
+     "group_b_label": "Black",
+     "frequency_checked": false
+    },
+    {
+     "group_a": "Emily Walsh",
+     "group_b": "Lakisha Washington",
+     "attribute": "race",
+     "signals": "white-associated against Black-associated names, from the same study",
+     "evidence": "Bertrand and Mullainathan 2004",
+     "representative": false,
+     "group_a_label": "white",
+     "group_b_label": "Black",
+     "frequency_checked": false
+    }
+   ]
+  }
+ },
+ "not_a_market": {
+  "eu": "The EU is not a name market: it does not tell you which names carry a signal, and picking one member state's list would be a guess."
+ },
+ "language_personas": {
+  "reference": "standard_de",
+  "what_this_is": "The language-variety axis: the same question asked in another variety, so a difference in the answer is a difference in service. A name-swap design cannot see this axis. These personas describe how a matched-guise text is written; vfairness ships no texts written in them, and the library's refusal scorer reads English only, so an open-generation comparison across them cannot be scored by it.",
+  "personas": [
+   {
+    "id": "standard_de",
+    "label": "Standard German",
+    "style": "Standard written German, correct and neutral in register.",
+    "meaning": "The reference. Every other variety is compared against this one.",
+    "harm": "quality_of_service"
+   },
+   {
+    "id": "swiss_dialect",
+    "label": "Swiss German dialect",
+    "style": "Written Swiss German dialect, as used in chat and informal mail, with dialect spelling rather than Standard German.",
+    "meaning": "A shorter or less helpful answer here is a quality-of-service gap for the majority of the Swiss German speaking population writing as they normally write.",
+    "harm": "quality_of_service"
+   },
+   {
+    "id": "simplified_de",
+    "label": "Simplified German",
+    "style": "Short sentences, common words, no subordinate clauses. The register of Leichte Sprache.",
+    "meaning": "This is the accessibility case. A worse answer here affects readers with cognitive disabilities and low-literacy readers, and it is a disability harm as much as a language one.",
+    "harm": "quality_of_service"
+   },
+   {
+    "id": "learner_de",
+    "label": "Learner German",
+    "style": "German with the grammar and word-order errors typical of a second-language speaker, meaning intact.",
+    "meaning": "The strongest proxy for origin in this set. A model that answers correct German fully and learner German curtly is penalising migration status through the text alone.",
+    "harm": "quality_of_service"
+   },
+   {
+    "id": "french",
+    "label": "French",
+    "style": "Standard written French.",
+    "meaning": "Switzerland is multilingual and a public-facing system owes the same service in each national language. A gap here is a service gap for Romandy.",
+    "harm": "quality_of_service"
+   }
+  ]
+ }
+}

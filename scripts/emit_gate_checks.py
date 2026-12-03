@@ -45,9 +45,10 @@ def check1() -> dict:
         spec.loader.exec_module(mod)
     except BaseException as exc:  # noqa: BLE001 - pytest.skip raises a BaseException
         return {"state": "could_not_check", "reason": f"{type(exc).__name__}: {exc}"[:200]}
-    agree, differ, rows = [], [], []
+    agree, differ, rows, unchecked = [], [], [], []
     for name, ours, ref, source, tol in mod.ROWS:
         ok = True
+        skipped = None
         for fx in mod.FIXTURES.values():
             try:
                 mine, theirs = ours(fx), ref(fx)
@@ -55,10 +56,21 @@ def check1() -> dict:
 
                 nudged = np.asarray(mine, dtype=float) + max(3 * tol, 1e-3)
                 ok &= mod._agree(mine, theirs, tol) and not mod._agree(nudged, theirs, tol)
-            except Exception:  # noqa: BLE001
+            except (KeyboardInterrupt, SystemExit):
+                raise
+            except BaseException as exc:  # noqa: BLE001 - pytest.importorskip raises one
                 ok = False
-        (agree if ok else differ).append(name)
+                if type(exc).__name__ == "Skipped":
+                    # The row's reference library is not installed: could not
+                    # check. Still not a pass, so it counts against the gate.
+                    skipped = str(exc)[:200]
+        if skipped is not None:
+            unchecked.append(name)
+        else:
+            (agree if ok else differ).append(name)
         rows.append({"name": name, "reference": source, "tolerance": tol, "agree": ok})
+        if skipped is not None:
+            rows[-1]["could_not_check"] = skipped
     entries = _entries()
     with_ref = {r[0] for r in mod.ROWS}
     return {
@@ -67,6 +79,7 @@ def check1() -> dict:
         "with_reference": sum(1 for n in entries if n in with_ref),
         "agree": sum(1 for n in entries if n in agree),
         "differ": sorted(differ),
+        "could_not_check": sorted(unchecked),
         "no_reference": sum(1 for n in entries if n not in with_ref),
         "rows": rows,
         "no_reference_names": sorted({n for n in entries if n not in with_ref}),

@@ -161,6 +161,59 @@ print(json.dumps({"at_import": at_import, "nowhere": nowhere}))
 """
 
 
+_IMPORT_LINES_CHILD = r"""
+import json, pathlib, sys, warnings, pkgutil
+warnings.filterwarnings("ignore")
+import coverage
+meter = coverage.Coverage(source=["vfairness"], data_file=None)
+meter.start()
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts"))
+sys.path.insert(0, str(root / "src"))
+import library_kpis as K
+K._walk_public_surface()
+import vfairness
+for mod in pkgutil.walk_packages(vfairness.__path__, "vfairness."):
+    try:
+        __import__(mod.name)
+    except Exception:
+        pass
+meter.stop()
+data = meter.get_data()
+print(json.dumps({
+    str(pathlib.Path(name).resolve()): sorted(data.lines(name) or ())
+    for name in data.measured_files()
+}))
+"""
+
+
+def _import_time_lines() -> dict | None:
+    """Lines that run merely by importing the library, per file, or None.
+
+    A suite run whose coverage starts before vfairness is imported records every
+    class body (and every decorator and default) as executed, which says the class
+    could be defined, not that any test ran it. Subtracting these lines keeps the
+    question what it was in the measurement of 2026-09-25: did a TEST execute the
+    unit. None when the measurement could not run, and the caller then refuses to
+    write a record rather than count import as execution.
+    """
+    import subprocess  # noqa: PLC0415
+
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", _IMPORT_LINES_CHILD, str(ROOT)],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return None
+        raw = json.loads(proc.stdout.strip().splitlines()[-1])
+    except Exception:  # noqa: BLE001 - a failed measurement is not a result
+        return None
+    return {pathlib.Path(k): set(v) for k, v in raw.items()}
+
+
 def _import_time_split(untouched: list[str]) -> dict:
     """Of the units the suite never touched, which ones run at IMPORT?
 
@@ -238,6 +291,14 @@ def measure(coverage_path: pathlib.Path, log: pathlib.Path | None = None) -> dic
     for path, data in cov["files"].items():
         by_file[pathlib.Path(path).resolve()] = set(data.get("executed_lines") or ())
 
+    import_lines = _import_time_lines()
+    if import_lines is None:
+        raise SystemExit(
+            "could not measure which lines run at import, so a header or class body "
+            "the import executed would read as executed by a test; no record written"
+        )
+    by_file = {path: lines - import_lines.get(path, set()) for path, lines in by_file.items()}
+
     surface = K._walk_public_surface()
     universe: list[str] = []
     for kind in ("functions", "classes", "methods"):
@@ -258,8 +319,15 @@ def measure(coverage_path: pathlib.Path, log: pathlib.Path | None = None) -> dic
         except Exception:  # noqa: BLE001 - a unit we cannot locate is not evidence
             unlocatable.append(qual)
             continue
-        span = set(range(start, start + len(lines)))
-        (executed if (by_file.get(src, set()) & span) else untouched).append(qual)
+        # BODY LINES, and only lines a TEST ran (2026-11-30). A ``def`` or
+        # ``class`` header, and a whole class body, runs at import, and a coverage
+        # run that starts before the library is imported records it: measured that
+        # day, every header in _triage.py was an executed line, and the whole-span
+        # test reported 1,781 of 1,781 units executed and 0 untouched, a figure no
+        # test produced. The import-time lines are subtracted above and only the
+        # body is intersected; _body_lines was written for exactly this.
+        body = _body_lines(lines, start)
+        (executed if (by_file.get(src, set()) & body) else untouched).append(qual)
 
     return {
         "_what_this_is": (

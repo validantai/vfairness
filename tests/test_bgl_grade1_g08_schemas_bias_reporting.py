@@ -561,6 +561,7 @@ class TestTheNothingExaminedClauseCanActuallyFail:
             "features_examined": 0,
             "unattributed_features": [],
             "adverse_attributions_not_ranked": [],
+            "proxy_excluded": [],
         }
 
     def test_a_notice_carrying_codes_but_no_examination_count_is_incomplete(self):

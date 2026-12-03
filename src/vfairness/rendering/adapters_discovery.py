@@ -18,7 +18,7 @@ _WARN = "#f59e0b"
 _INFO = "#3b82f6"
 _GROUP_COLORS = ["#3b82f6", "#ec4899", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444"]
 
-_SEVERITY_COLORS = {"high": _FAIL, "medium": _WARN, "low": _INFO}
+_SEVERITY_COLORS = {"critical": _FAIL, "high": _FAIL, "medium": _WARN, "low": _INFO}
 
 # Slate, the could-not-check tone. Same value and same reason as
 # ``adapters_validation._UNKNOWN`` and the NaN branch of ``engine._risk_color``:
@@ -32,8 +32,14 @@ _UNKNOWN = "#64748b"
 _WITHHELD_TEXT = "not reported"
 
 #: The only severities this page can colour and count. Anything else, including
-#: nothing at all, is ungraded.
-_SEVERITY_LEVELS = ("high", "medium", "low")
+#: nothing at all, is ungraded. "critical" is FairnessViolation's own top grade
+#: (its docstring lists low, medium, high, critical, and scan_fairness_violations
+#: assigns it): left out, the producer's most severe finding was drawn NOT GRADED
+#: and described as a violation that "reported no severity".
+_SEVERITY_LEVELS = ("critical", "high", "medium", "low")
+
+#: The severities counted on the "high severity" badge line.
+_HIGH_OR_WORSE = ("critical", "high")
 
 
 def _number_or_none(raw: Any) -> Optional[float]:
@@ -171,7 +177,10 @@ def auto_discovery_to_svg(
                 # `str(None)` MINTS a name: `.get(key, default)` does not fire for a
                 # key PRESENT holding None, so a candidate whose `name` field defaults
                 # to None was listed as the attribute "None". G13 2026-09-30.
-                "name": str(d.get("name") or d.get("attribute") or f"attr_{i}"),
+                # `column` is the field ProtectedAttributeCandidate carries
+                # (detect_protected_attributes' own output). Without it every real
+                # candidate was renamed attr_0, attr_1 and so on.
+                "name": str(d.get("name") or d.get("attribute") or d.get("column") or f"attr_{i}"),
                 "confidence": conf,
                 "confidence_reported": conf is not None,
                 "confidence_display": f"{conf:.2f}" if conf is not None else _WITHHELD_TEXT,
@@ -241,10 +250,41 @@ def auto_discovery_to_svg(
             }
         )
 
+    # WHAT THE SCAN COULD NOT CHECK. scan_fairness_violations returns a list
+    # subclass that carries `not_assessable` (checks it could not run: one
+    # group, or a group the size floor removed) and `zero_selection_alerts`
+    # (groups the floor removed that the model selected NOBODY from). This page
+    # read neither, so a scan that could not compare 'gender' at all, or that
+    # dropped a never-selected group of 8, published "0 violation(s) (0
+    # high-severity)" at severity INFO and a green zero on the badge. An empty
+    # violation list is clean only when nothing is in these two.
+    scan_gaps = [str(x) for x in (getattr(violations, "not_assessable", None) or []) if x]
+    zero_alerts = [
+        a for a in (getattr(violations, "zero_selection_alerts", None) or []) if isinstance(a, dict)
+    ]
+    zero_labels = [
+        f"{a.get('group')} (n={a.get('size')})"
+        if a.get("size") is not None
+        else str(a.get("group"))
+        for a in zero_alerts
+        if a.get("group") is not None
+    ]
+
     recs: List[str] = []
+    # First, so the four-line block cannot drop them: a group nobody was
+    # selected from, and the count of checks that were never made.
+    if zero_labels:
+        recs.append(
+            f"NEVER SELECTED and below the size floor, so in no metric: {', '.join(zero_labels)}."
+        )
+    if scan_gaps:
+        recs.append(
+            f"COULD NOT CHECK: {len(scan_gaps)} check(s) could not be assessed and are not "
+            "in the violation count."
+        )
     if cands:
         recs.append(f"{len(cands)} candidate attribute(s) discovered, verify relevance.")
-    high_viols = [v for v in viols if v["severity"] == "high"]
+    high_viols = [v for v in viols if v["severity"] in _HIGH_OR_WORSE]
     if high_viols:
         recs.append(f"{len(high_viols)} high-severity violation(s), immediate review needed.")
     # An ungraded row has no place in a count that implies it was assessed, and
@@ -355,12 +395,15 @@ def auto_discovery_to_svg(
         "violations": viols[:8],
         "groups": groups[:8],
         "n_violations": len(viols),
-        "n_high": len([v for v in viols if v["severity"] == "high"]),
+        "n_high": len(high_viols),
         # The badge sub-line said "{{ n_high }} high severity" and nothing else,
         # so a table of rows that reported no severity at all printed
         # "0 high severity" in emerald. That is a clean bill of health issued
         # over rows nobody graded. See the third badge branch in the template.
         "n_ungraded": len(ungraded_viols),
+        "n_not_assessed": len(scan_gaps),
+        "scan_gaps": scan_gaps,
+        "zero_selection": zero_labels,
         "scan_state": scan_state,
         "cand_state": cand_state,
         "viol_state": viol_state,

@@ -1,0 +1,35 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "education",
+  "jurisdiction": "international",
+  "entries": [
+    {
+      "id": "library-education-citations-0",
+      "jurisdiction": "international",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "gender",
+        "race_ethnicity"
+      ],
+      "sector": "education",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Buolamwini & Gebru (2018), 'Gender Shades', PMLR (for any face/photo-derived feature)",
+        "short": null,
+        "url": null,
+        "year": 2018,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Buolamwini & Gebru (2018), 'Gender Shades', PMLR (for any face/photo-derived feature)",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2018
+    }
+  ]
+}

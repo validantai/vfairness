@@ -13,15 +13,19 @@ verbatim: each still names what was measured on the defective code, which is the
 evidence the fix was needed. The corrected behaviour, its sabotages and its
 over-correction controls are in ``tests/test_bgl5_operations_4.py``.
 
-TWO tests remain ``xfail(strict=True)``, and both are AUDIT FINDINGS rather than
-overturns, on units whose grade the auditor CONFIRMED:
+Two further tests were AUDIT FINDINGS rather than overturns, on units whose
+grade the auditor CONFIRMED, and stayed ``xfail(strict=True)`` after that wave:
   * ``test_the_decomposition_refusal_survives_a_strict_json_boundary``
-    (experimentation/analysis.py: the third state is a bare NaN token, and the
-    producer substitutes 1e-10 for a zero total effect).
+    (experimentation/analysis.py: the third state was a bare NaN token).
   * ``test_the_agent_probe_does_not_call_a_truncated_export_a_non_export``
-    (pulse/agent_probe.py, a file the BGL5 A-operations-4 batch does not own).
-Both are recorded as deferrals in /tmp/claude-501/bgl/fix/fix-A-operations-4.json
-with the change each one needs; neither is closed here.
+    (pulse/agent_probe.py called maybe_flatten_spans without diagnostics).
+STATUS, 2026-11-28: both are fixed and their markers removed. The decomposition
+writes null for a value it did not compute, and the probe discloses a truncated
+export as one. Each now has healthy controls beside it. The docstring's second
+claim about the decomposition (the producer substituted 1e-10 for a zero total
+effect and clamped it to 1.0) had already been fixed in G04, 2026-09-30, and was
+re-measured end to end here: the producer, to_dict and the SVG renderer all
+leave an undefined proportion unreported.
 """
 
 from __future__ import annotations
@@ -565,7 +569,6 @@ def test_the_cli_does_not_exit_zero_on_a_refusal():
 # ===========================================================================
 
 
-@pytest.mark.xfail(strict=True, reason="AUDIT FINDING: the third state is a bare NaN token")
 def test_the_decomposition_refusal_survives_a_strict_json_boundary():
     """Measured on HEAD: CausalDecomposition.to_dict() carries the undefined
     proportion as float nan, json.dumps writes the bare literal NaN, and
@@ -586,6 +589,109 @@ def test_the_decomposition_refusal_survives_a_strict_json_boundary():
         proportion_mediated=float("nan"),
     ).to_dict()
     json.dumps(payload, allow_nan=False)
+    # Strict JSON alone would also pass if the refusal became a number.
+    assert "proportion_mediated" in payload and payload["proportion_mediated"] is None
+    assert payload["proportion_mediated_raw"] is None
+    # A supplied zero is a measurement, and still serialises as one.
+    assert payload["total_effect"] == pytest.approx(0.0, abs=1e-12)
+
+
+class _MediationArms:
+    """The three attributes mediation_analysis reads from an experiment."""
+
+    def __init__(self, control, treatment):
+        self.control, self.treatment, self.outcome = control, treatment, "y"
+
+
+def _slope(x, y):
+    return float(np.polyfit(x, y, 1)[0])
+
+
+@pytest.mark.parametrize("seed", [11, 23, 97])
+@pytest.mark.parametrize("mediator_shift", [2.0, 5.0])
+def test_the_producer_refusal_crosses_a_strict_json_boundary_as_null(seed, mediator_shift):
+    """End to end, not on a hand-built object: treatment moves the MEDIATOR but
+    not the outcome, so there is no total effect to apportion. The producer must
+    leave the proportion unreported (no 1e-10 substitution, no clamp to 1.0), and
+    the payload must be strict JSON with the measured effects still present."""
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+
+    rng = np.random.default_rng(seed)
+    n = 300
+    base = rng.normal(0, 1, n)
+    arms = _MediationArms(
+        pd.DataFrame({"y": base, "med": base}),
+        pd.DataFrame({"y": rng.normal(0, 1, n), "med": rng.normal(0, 1, n) + mediator_shift}),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        decomposition = ExperimentAnalysis(None, experiment=arms).mediation_analysis("med")
+    assert decomposition.steps_satisfied["step1_treatment_to_outcome"] is False
+
+    document = json.loads(json.dumps(decomposition.to_dict(), allow_nan=False))
+    assert document["proportion_mediated"] is None
+    assert document["proportion_mediated_raw"] is None
+    for key in ("total_effect", "direct_effect", "indirect_effect"):
+        assert isinstance(document[key], float), (key, document[key])
+
+
+def test_a_decomposition_that_could_not_be_fitted_is_null_everywhere_in_json():
+    """No row carries a mediator value, so nothing was fitted: every effect and
+    the proportion are null in the document, and the steps stay None."""
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+
+    rng = np.random.default_rng(2)
+    arms = _MediationArms(
+        pd.DataFrame({"y": rng.normal(0, 1, 50), "med": [np.nan] * 50}),
+        pd.DataFrame({"y": rng.normal(1, 1, 50), "med": [np.nan] * 50}),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        decomposition = ExperimentAnalysis(None, experiment=arms).mediation_analysis("med")
+    document = json.loads(json.dumps(decomposition.to_dict(), allow_nan=False))
+    for key in (
+        "total_effect",
+        "direct_effect",
+        "indirect_effect",
+        "proportion_mediated",
+        "proportion_mediated_raw",
+    ):
+        assert key in document and document[key] is None, (key, document.get(key))
+    assert set(document["steps_satisfied"].values()) == {None}
+
+
+@pytest.mark.parametrize("seed", [0, 5, 42])
+@pytest.mark.parametrize("path_b,direct", [(0.8, 0.2), (0.5, 0.6), (1.2, 0.0)])
+def test_healthy_control_a_real_mediation_is_still_measured_in_json(seed, path_b, direct):
+    """A genuine mediated effect keeps its numbers. The expected proportion is
+    recomputed here with numpy (c from Y ~ T, a from M ~ T, b from Y ~ T + M by
+    least squares), not copied from the output."""
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+
+    rng = np.random.default_rng(seed)
+    n = 300
+    m0, m1 = rng.normal(0, 1, n), rng.normal(1, 1, n)
+    arms = _MediationArms(
+        pd.DataFrame({"med": m0, "y": path_b * m0 + rng.normal(0, 0.5, n)}),
+        pd.DataFrame({"med": m1, "y": path_b * m1 + direct + rng.normal(0, 0.5, n)}),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        decomposition = ExperimentAnalysis(None, experiment=arms).mediation_analysis("med")
+    document = json.loads(json.dumps(decomposition.to_dict(), allow_nan=False))
+
+    t = np.r_[np.zeros(n), np.ones(n)]
+    m = np.r_[m0, m1]
+    y = np.r_[arms.control["y"].to_numpy(), arms.treatment["y"].to_numpy()]
+    c = _slope(t, y)
+    a = _slope(t, m)
+    design = np.column_stack([np.ones_like(t), t, m])
+    b = float(np.linalg.lstsq(design, y, rcond=None)[0][2])
+    expected_raw = abs(a * b / c)
+
+    assert document["proportion_mediated_raw"] == pytest.approx(expected_raw, abs=1e-4)
+    assert document["proportion_mediated"] == pytest.approx(min(expected_raw, 1.0), abs=1e-4)
+    assert document["total_effect"] == pytest.approx(c, abs=1e-5)
 
 
 # ===========================================================================
@@ -593,7 +699,6 @@ def test_the_decomposition_refusal_survives_a_strict_json_boundary():
 # ===========================================================================
 
 
-@pytest.mark.xfail(strict=True, reason="AUDIT FINDING: _resolve_trace_frame passes no diagnostics")
 def test_the_agent_probe_does_not_call_a_truncated_export_a_non_export():
     """maybe_flatten_spans is honest: it returns None, warns, and fills
     ``diagnostics`` so "the caller can now tell the two Nones apart" (its own
@@ -621,3 +726,488 @@ def test_the_agent_probe_does_not_call_a_truncated_export_a_non_export():
     assert "is not a recognizable" not in disclosure["notes"], (
         f"a truncated trace export is disclosed as not being one: {disclosure['notes']!r}"
     )
+    # Not merely silent about it: the disclosure says what happened.
+    assert "not valid JSON" in disclosure["notes"], disclosure["notes"]
+    assert "8 of 8 cell(s)" in disclosure["notes"], disclosure["notes"]
+
+
+def _span_records(n):
+    return [
+        {
+            "trace_id": f"t{i}",
+            "span_id": f"s{i}",
+            "name": "tool.call",
+            "attributes": {"tool.name": "search", "user.group": ["A", "B"][i % 2]},
+            "start_time": 1000 + i,
+        }
+        for i in range(n)
+    ]
+
+
+def test_the_truncation_disclosure_reaches_the_probe_payload():
+    """The note is only worth something if it reaches agent.ingestion in the
+    payload a consumer reads, not just the private resolver's return value."""
+    from vfairness.operations.pulse.agent_probe import agent_probe_pulse
+
+    truncated = pd.DataFrame({"span": [json.dumps(r)[:60] for r in _span_records(12)]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        out = agent_probe_pulse(truncated, {}, "tool", "group", "general", "EU")
+    notes = out["data"]["agent"]["ingestion"]["notes"]
+    assert "not valid JSON" in notes and "is not a recognizable" not in notes, notes
+
+
+@pytest.mark.parametrize("n_records,bad_index", [(10, 3), (20, 0), (15, 14)])
+def test_a_partly_truncated_export_is_flattened_and_says_rows_are_missing(n_records, bad_index):
+    """One cell cut short, the rest intact: the export still flattens (above the
+    80 percent floor), and the disclosure names the rows it could not read
+    rather than presenting the flattened table as complete."""
+    from vfairness.operations.pulse.agent_probe import _resolve_trace_frame
+
+    cells = [
+        json.dumps(r)[:60] if i == bad_index else json.dumps(r)
+        for i, r in enumerate(_span_records(n_records))
+    ]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        frame, act, grp, disclosure = _resolve_trace_frame(
+            pd.DataFrame({"span": cells}), {}, "tool", "group"
+        )
+    assert len(frame) == n_records - 1
+    assert (act, grp) == ("tool", "group")
+    assert f"1 of {n_records} cell(s)" in disclosure["notes"], disclosure["notes"]
+    assert "rows from the unparseable cells are missing" in disclosure["notes"]
+
+
+@pytest.mark.parametrize("n_records", [6, 10, 31])
+def test_healthy_control_an_intact_export_is_flattened_without_a_truncation_note(n_records):
+    from vfairness.operations.pulse.agent_probe import _resolve_trace_frame
+
+    intact = pd.DataFrame({"span": [json.dumps(r) for r in _span_records(n_records)]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")  # an intact export raises no truncation warning
+        frame, act, grp, disclosure = _resolve_trace_frame(intact, {}, "tool", "group")
+    assert len(frame) == n_records
+    assert set(frame["group"]) == {"A", "B"}
+    assert disclosure["form"] == "otel_spans"
+    assert "not valid JSON" not in disclosure["notes"]
+
+
+@pytest.mark.parametrize(
+    "frame",
+    [
+        pd.DataFrame({"a": [1, 2, 3], "b": ["x", "y", "z"]}),
+        pd.DataFrame({"note": ["plain text", "more text", "no json here"]}),
+    ],
+)
+def test_healthy_control_a_genuine_non_export_keeps_the_honest_note(frame):
+    """The reassuring note is still the TRUE answer for a frame that is not a
+    trace export at all: the fix tells the two Nones apart, it does not drop one."""
+    from vfairness.operations.pulse.agent_probe import _resolve_trace_frame
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out_frame, _act, _grp, disclosure = _resolve_trace_frame(frame, {}, "tool", "group")
+    assert out_frame is frame
+    assert "is not a recognizable" in disclosure["notes"], disclosure["notes"]
+    assert "not valid JSON" not in disclosure["notes"]
+
+
+# ===========================================================================
+# 15. Follow-up on 13: the decomposition canvas, and the sibling serialisers
+# ===========================================================================
+
+_TICK, _CROSS, _UNREPORTED = "&#x2713;", "&#x2717;", "&#xb7;"
+
+#: Panel label prefix -> the producer key that tests the same path. The
+#: producer numbers its last two steps the other way round from the panel.
+_PANEL_STEP_FOR_PRODUCER_KEY = {
+    "Treatment → Outcome": "step1_treatment_to_outcome",
+    "Treatment → Mediator": "step2_treatment_to_mediator",
+    "Mediator → Outcome controlling Treatment": "step4_mediator_significant",
+    "Direct effect reduced": "step3_mediator_controls_treatment",
+}
+
+
+def _step_markers(svg):
+    """Panel label prefix -> the marker drawn beside it (tick, cross, dot)."""
+    import re
+
+    found = re.findall(r"(&#x2713;|&#x2717;|&#xb7;)</text>\s*<text[^>]*>([^<]+)</text>", svg)
+    out = {}
+    for marker, label in found:
+        for prefix in _PANEL_STEP_FOR_PRODUCER_KEY:
+            if label.startswith(prefix):
+                out[prefix] = marker
+    return out
+
+
+def _mediated_arms(seed, path_b, direct, n=300):
+    rng = np.random.default_rng(seed)
+    m0, m1 = rng.normal(0, 1, n), rng.normal(1, 1, n)
+    return _MediationArms(
+        pd.DataFrame({"med": m0, "y": path_b * m0 + rng.normal(0, 0.5, n)}),
+        pd.DataFrame({"med": m1, "y": path_b * m1 + direct + rng.normal(0, 0.5, n)}),
+    )
+
+
+@pytest.mark.parametrize("seed", [0, 7, 31])
+@pytest.mark.parametrize("path_b,direct", [(0.8, 0.2), (0.0, 0.9), (1.2, 0.0)])
+def test_the_canvas_reads_the_producers_own_step_keys(seed, path_b, direct):
+    """HEALTHY CONTROL built by mediation_analysis itself. Measured before:
+    every real decomposition drew four 'not reported' dots under "0/4
+    Baron-Kenny steps satisfied · 4 steps not reported", because the panel read
+    only step_1..step_4. path_b=0 is a noise mediator, so step 4 (b path) fails
+    while the others are measured: the markers must follow each verdict BY
+    MEANING, through the dataclass, its dict and a strict-JSON round trip."""
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+    from vfairness.rendering.adapters_experimentation import causal_decomposition_to_svg
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        decomposition = ExperimentAnalysis(
+            None, experiment=_mediated_arms(seed, path_b, direct)
+        ).mediation_analysis("med")
+    steps = decomposition.steps_satisfied
+    assert all(v is not None for v in steps.values()), steps
+    expected = {
+        prefix: (_TICK if steps[key] else _CROSS)
+        for prefix, key in _PANEL_STEP_FOR_PRODUCER_KEY.items()
+    }
+    n_true = sum(1 for v in steps.values() if v)
+    as_json = json.loads(json.dumps(decomposition.to_dict(), allow_nan=False))
+    for source in (decomposition, decomposition.to_dict(), as_json):
+        svg = causal_decomposition_to_svg(source)
+        assert _step_markers(svg) == expected
+        assert f"{n_true}/4 Baron-Kenny steps satisfied" in svg
+        assert "not reported" not in svg
+
+
+def test_the_producer_keys_map_by_meaning_not_by_number():
+    """Producer step 3 is "c' reduced" and step 4 is "b significant"; a ladder
+    whose only failed step is the producer's step 3 must cross the c' < c row
+    and tick the b-path row, never the other way round."""
+    from vfairness.rendering.adapters_experimentation import causal_decomposition_to_svg
+
+    svg = causal_decomposition_to_svg(
+        {
+            "total_effect": 0.3,
+            "direct_effect": 0.25,
+            "indirect_effect": 0.05,
+            "mediator": "m",
+            "proportion_mediated": 0.17,
+            "steps_satisfied": {
+                "step1_treatment_to_outcome": True,
+                "step2_treatment_to_mediator": True,
+                "step3_mediator_controls_treatment": False,
+                "step4_mediator_significant": True,
+            },
+        }
+    )
+    markers = _step_markers(svg)
+    assert markers["Direct effect reduced"] == _CROSS
+    assert markers["Mediator → Outcome controlling Treatment"] == _TICK
+    assert "3/4 Baron-Kenny steps satisfied" in svg
+
+
+@pytest.mark.parametrize(
+    "steps,n_unreported",
+    [
+        (
+            {
+                "step1_treatment_to_outcome": None,
+                "step2_treatment_to_mediator": None,
+                "step3_mediator_controls_treatment": None,
+                "step4_mediator_significant": None,
+            },
+            4,
+        ),
+        ({"step1_treatment_to_outcome": True}, 3),
+        ({"step1_treatment_to_outcome": False, "step4_mediator_significant": True}, 2),
+    ],
+)
+def test_a_step_the_producer_did_not_report_is_still_no_verdict(steps, n_unreported):
+    """The alias must not turn an absent or None step into a verdict."""
+    from vfairness.rendering.adapters_experimentation import causal_decomposition_to_svg
+
+    svg = causal_decomposition_to_svg({"mediator": "m", "steps_satisfied": steps})
+    markers = _step_markers(svg)
+    assert list(markers.values()).count(_UNREPORTED) == n_unreported, markers
+    for prefix, key in _PANEL_STEP_FOR_PRODUCER_KEY.items():
+        if steps.get(key) is not None:
+            assert markers[prefix] == (_TICK if steps[key] else _CROSS)
+
+
+@pytest.mark.parametrize("proportion", [0.757, 0.6371, 0.889, 0.5249, 0.351])
+def test_the_canvas_prints_one_percentage_for_one_proportion(proportion):
+    """Measured before: 0.755 read 75% on the gauge (truncated) and 76% in the
+    recommendation (rounded) of the same SVG. Every printed percentage now
+    comes from one rounded value; the expected one is computed here."""
+    import re
+
+    from vfairness.rendering.adapters_experimentation import causal_decomposition_to_svg
+
+    expected = int(round(proportion * 100))
+    svg = causal_decomposition_to_svg(
+        {
+            "total_effect": 0.3,
+            "direct_effect": 0.1,
+            "indirect_effect": 0.2,
+            "mediator": "m",
+            "proportion_mediated": proportion,
+            "steps_satisfied": {"step_1": True},
+        }
+    )
+    printed = re.findall(r"accounts for (\d+)%", svg) + re.findall(
+        r"Partial mediation \((\d+)%\)", svg
+    )
+    printed += re.findall(r'font-size="18" font-weight="700" fill="#0f172a">(\d+)%<', svg)
+    assert len(printed) >= 3, printed  # gauge, description, recommendation
+    assert {int(p) for p in printed} == {expected}, printed
+
+
+def _temporal_arms(n, seed=0):
+    rng = np.random.default_rng(seed)
+    return _MediationArms(
+        pd.DataFrame({"t": np.arange(n), "y": rng.normal(0, 1, n), "med": 0.0}),
+        pd.DataFrame({"t": np.arange(n), "y": rng.normal(0.5, 1, n), "med": 0.0}),
+    )
+
+
+def test_a_stability_check_that_could_not_run_is_null_in_strict_json():
+    """8 rows per arm over 4 periods leaves no period with 5 rows in each arm,
+    so no trend was estimated: slope and p-value are nan on the dataclass and
+    were the bare NaN token in to_dict."""
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+    from vfairness.rendering.adapters_experimentation import causal_decomposition_to_svg
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = ExperimentAnalysis(None, experiment=_temporal_arms(8)).temporal_stability_check(
+            "t", n_periods=4
+        )
+    assert result.is_stable is None
+    document = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert document["trend_slope"] is None and document["trend_p_value"] is None
+    assert document["is_stable"] is None
+    svg = causal_decomposition_to_svg({"mediator": "m", "total_effect": 0.2}, document)
+    assert "COULD NOT CHECK" in svg and ">STABLE<" not in svg
+
+
+@pytest.mark.parametrize("seed", [0, 3])
+def test_healthy_control_a_measured_stability_check_keeps_its_numbers(seed):
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = ExperimentAnalysis(
+            None, experiment=_temporal_arms(400, seed)
+        ).temporal_stability_check("t", n_periods=4)
+    assert result.is_stable is not None
+    document = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert document["trend_slope"] == pytest.approx(result.trend_slope, abs=1e-6)
+    assert document["trend_p_value"] == pytest.approx(result.trend_p_value, abs=1e-6)
+    assert document["effects_over_time"] == pytest.approx(result.effects_over_time, abs=1e-6)
+    assert len(document["effects_over_time"]) == 4
+
+
+def test_a_pareto_point_with_an_unmeasured_metric_is_null_in_strict_json():
+    from vfairness.operations.experimentation.analysis import ExperimentAnalysis
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        points = ExperimentAnalysis(None).compute_pareto_frontier(
+            {
+                "treatment": {"revenue": float("nan"), "fairness": 0.95},
+                "control": {"revenue": 1.00, "fairness": 0.98},
+                "variant_b": {"revenue": 1.10, "fairness": 0.90},
+            }
+        )
+    document = json.loads(json.dumps([p.to_dict() for p in points], allow_nan=False))
+    by_variant = {d["variant"]: d for d in document}
+    assert by_variant["treatment"]["metrics"]["revenue"] is None
+    assert by_variant["treatment"]["is_pareto_optimal"] is None
+    assert by_variant["treatment"]["missing_metrics"] == ["revenue"]
+    # HEALTHY CONTROL in the same call: the measured values and verdicts stand.
+    assert by_variant["treatment"]["metrics"]["fairness"] == pytest.approx(0.95)
+    assert by_variant["control"]["metrics"] == pytest.approx({"revenue": 1.0, "fairness": 0.98})
+    assert by_variant["control"]["is_pareto_optimal"] is True
+    assert by_variant["variant_b"]["is_pareto_optimal"] is True
+
+
+def _het_experiment(groups):
+    from vfairness.operations.experimentation.experiment import (
+        ExperimentConfig,
+        FairnessExperiment,
+    )
+
+    spread = [0.0, 1.0, 2.0, 3.0] * 15
+
+    def arm(shift):
+        g, y = [], []
+        for name, extra in groups:
+            g += [name] * len(spread)
+            y += [v + shift + extra for v in spread]
+        return pd.DataFrame({"g": g, "y": y})
+
+    return FairnessExperiment(
+        arm(0.0), arm(0.5), ["g"], "y", config=ExperimentConfig(random_state=1234, n_bootstrap=200)
+    )
+
+
+def test_a_heterogeneity_test_that_could_not_run_is_null_in_strict_json():
+    """One intersection: no between-group comparison, het p-value nan, written
+    as the bare NaN token by to_dict and by save()."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = _het_experiment([("A", 0.0)]).detect_heterogeneous_effects()
+    assert result.heterogeneity_detected is None
+    document = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert document["heterogeneity_p_value"] is None
+    assert document["heterogeneity_detected"] is None
+
+
+@pytest.mark.parametrize("extra_b", [0.0, 0.8])
+def test_healthy_control_a_measured_experiment_keeps_every_number(extra_b):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = _het_experiment([("A", 0.0), ("B", extra_b)]).detect_heterogeneous_effects()
+    document = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    assert document["heterogeneity_p_value"] == pytest.approx(
+        result.heterogeneity_p_value, abs=1e-6
+    )
+    assert document["overall_effect"] == pytest.approx(result.overall_effect, abs=1e-6)
+    assert document["overall_ci"] == pytest.approx(list(result.overall_ci), abs=1e-6)
+    for row, effect in zip(document["intersection_effects"], result.intersection_effects):
+        assert row["effect"] == pytest.approx(effect.effect, abs=1e-6)
+        assert row["p_value"] == pytest.approx(effect.p_value, abs=1e-6)
+        assert row["ci_lower"] == pytest.approx(effect.ci_lower, abs=1e-6)
+
+
+def test_an_untested_intersection_is_null_in_json_and_nan_in_the_frame():
+    """The JSON boundary gets null; the in-process tidy frame keeps its float
+    columns with NaN, which is what to_dataframe readers test with isnan."""
+    from vfairness.operations.experimentation.experiment import (
+        ExperimentResult,
+        IntersectionEffect,
+    )
+
+    nan = float("nan")
+    untested = IntersectionEffect(("X",), 1.0, 6.0, 5.0, nan, nan, nan, nan, 1, 1, None, None)
+    tested = IntersectionEffect(("Y",), 1.0, 1.5, 0.5, 0.1, 0.9, 0.012, 0.41, 40, 40, True, True)
+    result = ExperimentResult(
+        overall_effect=0.7,
+        overall_ci=(nan, nan),
+        overall_p_value=0.03,
+        intersection_effects=[untested, tested],
+        heterogeneity_detected=None,
+        heterogeneity_p_value=nan,
+        power_results={("X",): nan, ("Y",): 0.83},
+        n_intersections=2,
+    )
+    document = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    row_x, row_y = document["intersection_effects"]
+    for key in ("ci_lower", "ci_upper", "p_value", "effect_size_d"):
+        assert row_x[key] is None, key
+    assert row_x["effect"] == pytest.approx(5.0)
+    assert row_y["p_value"] == pytest.approx(0.012)
+    assert document["overall_ci"] == [None, None]
+    assert document["power_results"] == {"('X',)": None, "('Y',)": pytest.approx(0.83)}
+
+    frame = result.to_dataframe()
+    assert frame["p_value"].dtype.kind == "f"
+    assert np.isnan(frame["p_value"].iloc[0])
+    assert frame["p_value"].iloc[1] == pytest.approx(0.012)
+    # A column with no measured value at all is still a float column of NaN,
+    # not an object column of None (which is what a frame built from the
+    # JSON-safe dict would hold).
+    import dataclasses
+
+    only_untested = dataclasses.replace(result, intersection_effects=[untested])
+    lone = only_untested.to_dataframe()
+    assert lone["p_value"].dtype.kind == "f" and np.isnan(lone["p_value"].iloc[0])
+
+
+# ===========================================================================
+# 16. The last two NaN boundaries: get_summary and PowerResult
+# ===========================================================================
+
+
+def test_a_summary_with_an_untested_heterogeneity_is_null_in_strict_json():
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        experiment = _het_experiment([("A", 0.0)])
+        experiment.detect_heterogeneous_effects()
+        summary = experiment.get_summary()
+    document = json.loads(json.dumps(summary, allow_nan=False))
+    assert "heterogeneity_p_value" in document and document["heterogeneity_p_value"] is None
+    assert document["heterogeneity_detected"] is None
+
+
+@pytest.mark.parametrize("extra_b", [0.0, 0.8])
+def test_healthy_control_a_measured_summary_keeps_its_numbers(extra_b):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        experiment = _het_experiment([("A", 0.0), ("B", extra_b)])
+        result = experiment.detect_heterogeneous_effects()
+        summary = experiment.get_summary()
+    document = json.loads(json.dumps(summary, allow_nan=False))
+    assert document["overall_effect"] == pytest.approx(result.overall_effect, abs=1e-4)
+    assert document["overall_p_value"] == pytest.approx(result.overall_p_value, abs=1e-4)
+    assert document["heterogeneity_p_value"] == pytest.approx(
+        result.heterogeneity_p_value, abs=1e-4
+    )
+
+
+def _power_analyzer(n_per_group, observed_f):
+    from vfairness.operations.experimentation.experiment import FairnessExperiment
+    from vfairness.operations.experimentation.power import FairnessPowerAnalyzer, PowerConfig
+
+    rng = np.random.default_rng(1)
+
+    def arm():
+        df = pd.DataFrame({"gender": np.repeat(["m", "f"], n_per_group)})
+        df["y"] = rng.normal(0, 1, len(df))
+        return df
+
+    control, treatment = arm(), arm()
+    if not observed_f:
+        treatment.loc[treatment.gender == "f", "y"] = np.nan
+    return FairnessPowerAnalyzer(
+        FairnessExperiment(control, treatment, ["gender"], "y"), PowerConfig()
+    )
+
+
+@pytest.mark.parametrize("n_per_group", [40, 60, 90])
+@pytest.mark.parametrize("effect_size", [0.3, 0.5])
+def test_an_uncomputed_power_is_null_in_strict_json_and_nan_in_the_frame(n_per_group, effect_size):
+    """The 'f' intersection has rows but no treatment outcome, so its power was
+    not computed. PowerResult.to_dict wrote nan (the bare NaN token); it writes
+    null now. get_power_summary is an in-process DataFrame and keeps NaN in a
+    float column, which DataFrame.to_json already writes as null. The measured
+    'm' intersection is the healthy control: its power is recomputed here from
+    the two-sided normal approximation, not copied from the output."""
+    from statistics import NormalDist
+
+    analyzer = _power_analyzer(n_per_group, observed_f=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        detailed = {r.intersection: r for r in analyzer.get_detailed_results(effect_size)}
+        summary = analyzer.get_power_summary(effect_size)
+
+    document = json.loads(json.dumps([r.to_dict() for r in detailed.values()], allow_nan=False))
+    by_name = {tuple(d["intersection"]): d for d in document}
+    assert "power" in by_name[("f",)] and by_name[("f",)]["power"] is None
+    assert by_name[("f",)]["is_powered"] is None
+
+    z = NormalDist().inv_cdf(0.975)
+    expected = NormalDist().cdf(effect_size * (n_per_group / 2) ** 0.5 - z)
+    assert by_name[("m",)]["power"] == pytest.approx(expected, abs=2e-3)
+
+    assert summary["power"].dtype.kind == "f"
+    by_row = summary.set_index("intersection")
+    assert np.isnan(by_row.loc["('f',)", "power"])
+    assert by_row.loc["('m',)", "power"] == pytest.approx(expected, abs=2e-3)
+    assert json.loads(summary.to_json(orient="records"))  # strict-parseable as is
+    strict = json.loads(summary.to_json(orient="records"), parse_constant=lambda c: pytest.fail(c))
+    assert {r["intersection"]: r["power"] for r in strict}["('f',)"] is None

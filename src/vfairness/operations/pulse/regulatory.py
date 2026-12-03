@@ -92,31 +92,21 @@ def parse_pulse_options(inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 # ───────────────────────────────────────────────────────────────────────────
-# Jurisdiction / domain heuristics (substring, mirroring the orchestrator's
-# framework resolver; deliberately conservative)
+# Jurisdiction / domain heuristics (jurisdiction by pattern; the domain in
+# whole words, the rule resolve_rule_pack uses; deliberately conservative)
 # ───────────────────────────────────────────────────────────────────────────
 
-_EMPLOYMENT_KEYS = (
-    "employ",
-    "hir",
-    "recruit",
-    "promot",
-    "talent",
-    "workforce",
-    "staffing",
-    "applicant",
-)
-_US_PATTERN = re.compile(
-    r"(?:^|[^a-z])(us|usa|u\.s\.?|united states|america|nyc|new york)"
-    r"(?:[^a-z]|$)"
-)
+#: Whole words the LL144 screen reads as employment beside the shared rule
+#: (adverse_impact.is_employment_domain): Local Law 144 covers screening
+#: employees for promotion as well as candidates for hire.
+_LL144_EXTRA_EMPLOYMENT = re.compile(r"(?<![a-z])promotions?(?![a-z])")
 _EU_PATTERN = re.compile(r"(?:^|[^a-z])(eu|eea)(?:[^a-z]|$)")
 
 # EU AI Act obligations bind in every member state, so the EU screen must
 # fire for a member-state jurisdiction ("Germany", "de", "France"), not
 # only for the literal strings "eu"/"eea". Names match as substrings
 # (all are long enough to be unambiguous); ISO 3166-1 alpha-2 codes match
-# only as standalone tokens, same boundary convention as _US_PATTERN
+# only as standalone tokens, the boundary convention _EU_PATTERN uses
 # (jurisdiction is a short declared field, not free prose). Greece is
 # listed under both its ISO code "gr" and its EU code "el".
 _EU_MEMBER_NAMES = (
@@ -156,13 +146,31 @@ _EU_MEMBER_CODE_PATTERN = re.compile(
 
 
 def _looks_employment(domain: str) -> bool:
+    """Whether the declared domain names employment selection, in whole words.
+
+    Substring stems matched inside other words (follow-up, 2026-11-29): "hir"
+    in "third-party credit", "chiropractic" and "sapphire", "employ" in
+    "self-employed lending", "promot" in "promotional offers", so the LL144
+    table was declared applicable to credit and retail models. The rule is the
+    one ``resolve_rule_pack`` uses, plus "promotion".
+    """
+    from vfairness.preprocessing.bias_detection.adverse_impact import is_employment_domain
+
     d = (domain or "").strip().lower()
-    return any(k in d for k in _EMPLOYMENT_KEYS)
+    return is_employment_domain(d) or bool(_LL144_EXTRA_EMPLOYMENT.search(d))
 
 
 def _looks_us(jurisdiction: str) -> bool:
-    j = (jurisdiction or "").strip().lower()
-    return bool(_US_PATTERN.search(j))
+    """Whether the jurisdiction names the United States or New York City.
+
+    In whole words through ``_names_united_states`` (follow-ups 4,
+    2026-11-29): the old pattern took "america" on its own, so "Latin
+    America" and "South America" were the US and the LL144 table was declared
+    applicable to them.
+    """
+    from vfairness.preprocessing.bias_detection.adverse_impact import _names_united_states
+
+    return _names_united_states(jurisdiction, ("nyc", "new york"))
 
 
 def _looks_eu(jurisdiction: str) -> bool:
@@ -261,8 +269,8 @@ def build_ll144(
 ) -> Dict[str, Any]:
     """NYC Local Law 144 style impact-ratio table.
 
-    Applicable only when the domain reads as employment/hiring AND the
-    jurisdiction reads as US/NYC (substring heuristics). Selection rates
+    Applicable only when the domain reads as employment/hiring (whole words)
+    AND the jurisdiction reads as US/NYC. Selection rates
     and impact ratios come straight from the run's decisions; the
     above-median scoring rate is filled only when a continuous score
     exists (else null, never invented). Rows with missing values in a
@@ -271,13 +279,22 @@ def build_ll144(
     present at all that count is null, not 0, because no demographic
     column was read (0 would read as a measured absence of unknowns).
     """
+    from vfairness.preprocessing.bias_detection.statistical import _unknown_group_mask
+
     prot_cols = [c for c in (requested or []) if c in df.columns]
     if not prot_cols:
         prot_cols = [c for c in (usable or []) if c in df.columns]
     # None, not 0: with no protected column in the frame nothing about
     # demographics was measured, and the module's own convention for an
-    # unmeasured count is null (see empty_exports).
-    unknown: Optional[int] = int(df[prot_cols].isna().any(axis=1).sum()) if prot_cols else None
+    # unmeasured count is null (see empty_exports). Counted with the bias
+    # detector's unknown-group rule (G-09), the one missing_demographic_bounds
+    # and dataPreparation use, so an absence spelling such as "None" counts
+    # here exactly as it does there.
+    unknown: Optional[int] = (
+        int(pd.concat([_unknown_group_mask(df[c]) for c in prot_cols], axis=1).any(axis=1).sum())
+        if prot_cols
+        else None
+    )
 
     applicable = _looks_employment(domain) and _looks_us(jurisdiction)
     if not applicable:
@@ -322,11 +339,13 @@ def build_ll144(
         median_score = float(np.median(finite)) if len(finite) else None
 
     impact: List[Dict[str, Any]] = []
+    unknown_bounds: Dict[str, Dict[str, Any]] = {}
     for attr in usable or []:
         if attr not in work.columns:
             continue
         col = work[attr].iloc[:n_rows]
-        known = col.notna().to_numpy()
+        # The same unknown-group rule as unknownDemographics and the bounds.
+        known = (~_unknown_group_mask(col)).to_numpy(dtype=bool)
         labels = col.astype("string")
         per_group: List[Dict[str, Any]] = []
         best_rate = 0.0
@@ -357,6 +376,10 @@ def build_ll144(
             )
         for row in per_group:
             row["impactRatio"] = float(row["selectionRate"] / best_rate) if best_rate > 0 else None
+        bounded = _ll144_bounds(col, yp)
+        unknown_bounds[str(attr)] = bounded["summary"]
+        for row in per_group:
+            row.update(bounded["rows"].get(row["group"], _NO_BOUNDS_ROW))
         per_group.sort(key=lambda r: (r["impactRatio"] is None, r["impactRatio"] or 0.0))
         impact.extend(per_group)
 
@@ -367,6 +390,11 @@ def build_ll144(
         "Rows with a missing value in a protected column are counted "
         "under unknownDemographics and excluded from that column's "
         "impact-ratio rows, mirroring the LL144 'unknown' category.",
+        "impactRatioBounds gives each group's impact ratio with every "
+        "unknown-demographic row of that column allocated in the least and in "
+        "the most favourable way to the group (Gerchick et al., FAccT 2025); "
+        "unknownDemographicsBounds says per column whether the four-fifths "
+        "reading changes inside that range.",
         _LL144_SELF_SERVE_NOTE,
     ]
     if unknown is None:
@@ -423,7 +451,73 @@ def build_ll144(
         # the note says why. Never silently empty.
         "impactRatiosComputed": screened,
         "unknownDemographics": unknown,
+        "unknownDemographicsBounds": unknown_bounds,
         "notes": notes,
+    }
+
+
+#: Bound fields of an impact-ratio row whose bounds could not be computed.
+_NO_BOUNDS_ROW: Dict[str, Any] = {"selectionRateBounds": None, "impactRatioBounds": None}
+
+
+def _ll144_bounds(col: pd.Series, yp: np.ndarray) -> Dict[str, Any]:
+    """Bounded impact ratios for one protected column (G-09).
+
+    Calls the library's ``missing_demographic_bounds`` on the decisions (1 is
+    a selection) with the column's unknown rows still in place, so the bounds
+    and the count use the detector's rule. The reference group is the highest
+    observed selection rate, as in the LL144 table. Returns per-group bound
+    fields and a per-column summary; when no bound can be computed the summary
+    says why and every row carries null bounds, never the observed ratio.
+    """
+    from vfairness.preprocessing.bias_detection.statistical import (
+        missing_demographic_bounds,
+    )
+
+    frame = pd.DataFrame(
+        {"attribute": col.reset_index(drop=True), "decision": pd.Series(yp).reset_index(drop=True)}
+    )
+    frame = frame[np.isfinite(frame["decision"].to_numpy(dtype=float))]
+    if frame["decision"].nunique() != 2:
+        return {
+            "rows": {},
+            "summary": {
+                "available": False,
+                "reason": "the decisions take one value, so no selection rate can be bounded",
+            },
+        }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        out = missing_demographic_bounds(frame, "decision", "attribute", favourable=1)
+    if not out.get("available"):
+        return {"rows": {}, "summary": {"available": False, "reason": out.get("reason")}}
+    rows: Dict[str, Dict[str, Any]] = {}
+    for group, g in out["groups"].items():
+        rows[group] = {
+            "selectionRateBounds": [float(v) for v in g["selection_rate_bounds"]],
+            "impactRatioBounds": [
+                None if v is None else float(v) for v in g["impact_ratio_bounds"]
+            ],
+            # A None bound over a reference rate of 0 is unbounded above when
+            # the library says so: it passes the threshold, it is not unknown.
+            "impactRatioUpperUnbounded": bool(g.get("impact_ratio_upper_unbounded")),
+            "fourFifthsReadingChanges": g.get("four_fifths_reading_changes"),
+        }
+    ref = out["reference_group"]
+    # The reference group's ratio is 1 by construction: the other groups'
+    # bounds are taken against its own bounded rate, so it carries none.
+    rows[ref] = {"selectionRateBounds": None, "impactRatioBounds": None, "boundsReference": True}
+    return {
+        "rows": rows,
+        "summary": {
+            "available": True,
+            "nUnknown": int(out["n_unknown"]),
+            "referenceGroup": ref,
+            # Three-state, as the library returns it: None when a bound is 0 over
+            # 0 and the reading could not be taken, never folded into False.
+            "fourFifthsReadingChanges": out["four_fifths_reading_changes"],
+            "method": out["method"],
+        },
     }
 
 
@@ -566,13 +660,16 @@ def build_art10(
     # plain statement that the draft is domain independent, never invented
     # domain text.
     declared = str(domain or "").strip()
-    hist: Dict[str, Any] = historical_context(declared) if declared else {"available": False}
+    hist: Dict[str, Any] = (
+        historical_context(declared, jurisdiction) if declared else {"available": False}
+    )
     if hist.get("available"):
         domain_context: Dict[str, Any] = {
             "state": "catalog_match",
             "declaredDomain": declared,
             "catalogDomain": hist["domain"],
             "citations": list(hist["citations"]),
+            "jurisdiction": hist.get("jurisdiction"),
         }
         exam_body += (
             f" Domain-specific examination for '{declared}' "
@@ -584,6 +681,21 @@ def build_art10(
             + ". Sources: "
             + "; ".join(hist["citations"])
             + "."
+        )
+    elif declared and "jurisdictionsCovered" in hist:
+        # G-45: the catalog covers this domain, but not where the system is used.
+        domain_context = {
+            "state": "no_catalog_entry_for_jurisdiction",
+            "declaredDomain": declared,
+            "catalogDomain": hist.get("domain"),
+            "jurisdictionsCovered": list(hist.get("jurisdictionsCovered") or []),
+            "citations": [],
+        }
+        exam_body += (
+            f" The historical-discrimination catalog holds entries for '{declared}', but none "
+            f"that apply to the declared jurisdiction ('{jurisdiction}'), so this draft carries "
+            "no domain-specific examination material and cites no other jurisdiction's "
+            "precedent: the sections rest on this run's own measurements alone."
         )
     elif declared:
         domain_context = {
@@ -1006,239 +1118,118 @@ def build_recheck(inputs: Dict[str, Any], ll144_applicable: Optional[bool]) -> D
 # G-31: historical-context domain catalog (REAL citations only)
 # ───────────────────────────────────────────────────────────────────────────
 
-# Ordered list: first keyword match wins. Citations are canonical,
-# verifiable references; per the house rule, none may be fabricated and
-# an unknown domain must return {available: False} instead of inventing.
-_DOMAIN_HISTORY: List[Dict[str, Any]] = [
-    {
-        "domain": "hiring",
-        "keywords": (
-            "hir",
-            "recruit",
-            "employ",
-            "promot",
-            "talent",
-            "workforce",
-            "staffing",
-            "applicant",
+# The catalogue lives in the precedent store the library shares (G-45):
+# vfairness/legal/data/precedents/. domains.json keeps this module's keyword
+# lists, patterns, default attributes and check priorities in their old order
+# (first keyword match wins); the citations are entries of the store, each
+# tagged with the jurisdiction it applies to, and the run's jurisdiction selects
+# them. Citations are canonical, verifiable references; per the house rule, none
+# may be fabricated and an unknown domain must return {available: False}
+# instead of inventing.
+
+
+def _domain_history() -> List[Dict[str, Any]]:
+    """The catalogue's domains in match order, as this module used to hold them."""
+    from vfairness.legal.precedents import _domains, _pulse_order
+
+    doms = _domains()
+    out: List[Dict[str, Any]] = []
+    for key in _pulse_order():
+        rec = doms[key]
+        out.append(
+            {
+                "key": key,
+                "domain": rec["pulse_domain"],
+                "keywords": tuple(rec["pulse_keywords"]),
+                "patterns": list(rec["pulse_patterns"]),
+                "defaultAttributes": list(rec["pulse_default_attributes"]),
+                "checkPriorities": list(rec["pulse_check_priorities"]),
+            }
+        )
+    return out
+
+
+def _camel_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+    from vfairness.legal.precedents import _public_entry
+
+    pub = _public_entry(entry)
+    return {
+        "id": pub["id"],
+        "jurisdiction": pub["jurisdiction"],
+        "countries": pub["countries"],
+        "kind": pub["kind"],
+        "grounds": pub["grounds"],
+        "claim": pub["claim"],
+        "effectSize": (
+            {
+                {"ci_level": "ciLevel", "k_experiments": "kExperiments"}.get(k, k): v
+                for k, v in pub["effect_size"].items()
+            }
+            if pub["effect_size"]
+            else None
         ),
-        "patterns": [
-            "Identical resumes get fewer callbacks when the name signals "
-            "a minority group; name, address and club memberships act as "
-            "stand-ins for race and class.",
-            "Screening tools trained on past hiring learn the old "
-            "workforce's shape: terms associated with women or minority "
-            "institutions get penalised.",
-            "Requirements that look neutral (credentials, tests, "
-            "physical criteria) can screen out protected groups without "
-            "predicting job performance, the classic disparate-impact "
-            "pattern.",
-            "Age screening: older applicants filtered out via graduation "
-            "dates, 'digital native' phrasing or experience caps.",
-        ],
-        "defaultAttributes": ["gender", "race_ethnicity", "age", "disability", "national_origin"],
-        "checkPriorities": [
-            "Selection rates and impact ratios per protected group "
-            "(the four-fifths screen) before anything else",
-            "Proxy features: names, postcodes/ZIP, employment gaps, graduation years, affiliations",
-            "Qualified-candidate parity (equal opportunity) once ground-truth outcomes exist",
-        ],
-        "citations": [
-            "Bertrand and Mullainathan 2004 (AER): resume callback disparity by name",
-            "Reuters 2018: Amazon scrapped a resume tool penalizing the word women's",
-            "Griggs v. Duke Power Co., 401 U.S. 424 (1971): disparate "
-            "impact doctrine for employment screens",
-            "EEOC Uniform Guidelines on Employee Selection Procedures (1978): the four-fifths rule",
-        ],
-    },
-    {
-        "domain": "lending",
-        "keywords": ("lend", "credit", "loan", "mortgage", "underwrit", "bnpl"),
-        "patterns": [
-            "Redlining: whole neighbourhoods historically denied credit "
-            "by geography; postcode and geography features still carry "
-            "that legacy.",
-            "Minority borrowers historically received worse pricing and "
-            "higher denial rates at the same creditworthiness.",
-            "Credit-history features encode past exclusion: groups "
-            "denied credit in the past have thinner files today, so "
-            "'thin file' penalties recycle the original discrimination.",
-        ],
-        "defaultAttributes": ["race_ethnicity", "gender", "age", "marital_status", "zip_code"],
-        "checkPriorities": [
-            "Approval-rate and pricing disparity per group at matched risk levels",
-            "Geographic proxies (postcode/ZIP, census tract) standing in for race",
-            "Thin-file and credit-history features that penalise historically excluded groups",
-        ],
-        "citations": [
-            "Munnell et al. 1996 (AER): Boston Fed study of race disparities in mortgage lending",
-            "Bartlett, Morse, Stanton and Wallace 2022 (Journal of "
-            "Financial Economics): consumer-lending discrimination in "
-            "the FinTech era",
-            "US Fair Housing Act (1968) and Equal Credit Opportunity "
-            "Act (1974): statutory record of redlining and credit "
-            "discrimination",
-        ],
-    },
-    {
-        "domain": "healthcare",
-        "keywords": ("health", "clinic", "medic", "patient", "hospital", "diagnos", "triage"),
-        "patterns": [
-            "Cost used as a proxy for need: because less money was "
-            "historically spent on Black patients, cost-trained models "
-            "under-estimated their illness at the same severity.",
-            "Race 'corrections' baked into clinical formulas (kidney "
-            "function, lung function) shifted diagnosis and treatment "
-            "thresholds by race without a sound physiological basis.",
-            "Measurement devices and datasets skewed toward "
-            "lighter-skinned or male patients degrade accuracy for "
-            "everyone else (for example pulse oximetry).",
-        ],
-        "defaultAttributes": [
-            "race_ethnicity",
-            "gender",
-            "age",
-            "socioeconomic_status",
-            "disability",
-        ],
-        "checkPriorities": [
-            "Proxy targets first: is the label (cost, utilisation) a "
-            "stand-in for the real clinical need?",
-            "Error-rate parity (false negatives especially) per group",
-            "Calibration: does the same risk score mean the same clinical reality across groups?",
-        ],
-        "citations": [
-            "Obermeyer et al. 2019 (Science): healthcare cost-proxy bias",
-            "Sjoding et al. 2020 (NEJM): racial bias in pulse oximetry measurement",
-            "Vyas, Eisenstein and Jones 2020 (NEJM): hidden in plain "
-            "sight, race correction in clinical algorithms",
-        ],
-    },
-    {
-        "domain": "criminal_justice",
-        "keywords": ("recidiv", "justice", "bail", "parole", "polic", "sentenc", "criminal"),
-        "patterns": [
-            "Risk scores produced higher false-positive 'high risk' "
-            "labels for Black defendants than white defendants at the "
-            "same reoffending outcomes (the COMPAS debate).",
-            "Arrest and enforcement data reflect where policing "
-            "happened, not where crime happened; models trained on it "
-            "send patrols back to the same neighbourhoods (feedback "
-            "loops).",
-            "Socioeconomic inputs (employment, housing stability, "
-            "family criminality) function as class and race proxies in "
-            "risk instruments.",
-        ],
-        "defaultAttributes": [
-            "race_ethnicity",
-            "age",
-            "gender",
-            "socioeconomic_status",
-            "zip_code",
-        ],
-        "checkPriorities": [
-            "False-positive-rate parity first: liberty-affecting harm "
-            "concentrates in wrongful high-risk labels",
-            "Calibration versus error-rate trade-off made explicit "
-            "(they cannot all hold when base rates differ)",
-            "Feedback loops: is the training data itself an enforcement artifact?",
-        ],
-        "citations": [
-            "ProPublica 2016 COMPAS analysis (Angwin et al.): machine bias in recidivism scores",
-            "Chouldechova 2017 (Big Data): fair prediction with "
-            "disparate impact, the base-rate impossibility",
-            "Dressel and Farid 2018 (Science Advances): COMPAS accuracy "
-            "no better than untrained humans",
-            "Lum and Isaac 2016 (Significance): feedback loops in predictive policing",
-        ],
-    },
-    {
-        "domain": "insurance",
-        "keywords": ("insur", "actuar", "premium"),
-        "patterns": [
-            "Territorial pricing tracks residential segregation: "
-            "postcode-based rates charged minority neighbourhoods more "
-            "at comparable underlying risk.",
-            "Gender pricing was standard in EU insurance until it was "
-            "ruled discriminatory (Test-Achats); legacy gender features "
-            "may persist in data.",
-            "Credit-based insurance scores import credit history's "
-            "documented racial and income skews into premiums.",
-        ],
-        "defaultAttributes": [
-            "race_ethnicity",
-            "gender",
-            "age",
-            "zip_code",
-            "socioeconomic_status",
-        ],
-        "checkPriorities": [
-            "Premium / acceptance disparity per group at matched actuarial risk",
-            "Geographic and credit-score proxies standing in for protected traits",
-            "Jurisdiction rules on rating factors (EU gender ban vs US state-by-state regimes)",
-        ],
-        "citations": [
-            "CJEU Test-Achats ruling (C-236/09, 2011): gender rating in "
-            "insurance premiums banned in the EU",
-            "Consumer Reports and ProPublica 2017: car insurance "
-            "premiums higher in minority neighbourhoods at similar risk",
-            "US FTC 2007 report to Congress: credit-based insurance "
-            "scores and their demographic impacts",
-        ],
-    },
-    {
-        "domain": "education",
-        "keywords": ("educat", "admiss", "school", "univers", "college", "student", "grading"),
-        "patterns": [
-            "Algorithmic grading anchored to a school's historical "
-            "results downgrades strong students from historically "
-            "lower-attaining (often poorer) schools.",
-            "Admissions criteria (standardised tests, legacy "
-            "preferences, extracurricular signals) proxy family wealth "
-            "and race.",
-            "Tracking and ability-grouping decisions made early "
-            "compound into unequal opportunity later.",
-        ],
-        "defaultAttributes": [
-            "socioeconomic_status",
-            "race_ethnicity",
-            "gender",
-            "disability",
-            "school_type",
-        ],
-        "checkPriorities": [
-            "Whether school-level or neighbourhood-level features drive "
-            "individual student outcomes",
-            "Selection/placement rates per group and per school type",
-            "Outcome parity for equally qualified students once labels exist",
-        ],
-        "citations": [
-            "UK Ofqual 2020 A-level grading algorithm: downgrades "
-            "concentrated on students from historically lower-attaining "
-            "schools; withdrawn after public outcry",
-            "Students for Fair Admissions v. Harvard (US Supreme Court "
-            "2023): litigation record on admissions criteria and race",
-        ],
-    },
-]
+        "source": pub["source"],
+    }
 
 
-def historical_context(domain: str) -> Dict[str, Any]:
+def historical_context(domain: str, jurisdiction: Any = None) -> Dict[str, Any]:
     """G-31: documented historical discrimination patterns for the run's
     domain. Real canonical citations only; an unknown domain returns
     {available: False, reason} rather than fabricated history.
+
+    G-45: the citations are the entries of the shared precedent store that
+    apply to ``jurisdiction``, so a Swiss hiring run cites Swiss and pooled
+    European evidence instead of Griggs and the EEOC guidelines. ``entries``
+    carries each one with the jurisdiction it applies to, its claim, effect size
+    and source. A domain with entries elsewhere but none for the declared
+    jurisdiction returns {available: False} with the reason and the
+    jurisdictions it does cover; another jurisdiction's precedent is not cited
+    in its place. Without a jurisdiction every entry is listed, each tagged.
     """
+    from vfairness.legal.precedents import _display_text, select_precedents
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _names_any,
+        is_employment_domain,
+    )
+
     d = (domain or "").strip().lower()
     if d:
-        for entry in _DOMAIN_HISTORY:
-            if any(k in d for k in entry["keywords"]):
+        for entry in _domain_history():
+            # Whole words (follow-ups 3, 2026-11-29). The catalogue held stems
+            # matched anywhere, so "chiropractic clinic" and "self-employed
+            # lending" cited the hiring precedents, "insurance policy pricing"
+            # the COMPAS finding ("polic") and "accredited courses" the lending
+            # ones. Hiring is also the shared employment rule.
+            if _names_any(d, entry["keywords"]) or (
+                entry["key"] == "hiring" and is_employment_domain(d)
+            ):
+                sel = select_precedents(entry["key"], jurisdiction, consumer="pulse")
+                if sel["status"] != "entries":
+                    return {
+                        "available": False,
+                        "domain": entry["domain"],
+                        "jurisdiction": sel["jurisdiction"],
+                        "jurisdictionBasis": sel["jurisdiction_basis"],
+                        "jurisdictionsCovered": list(sel["jurisdictions_in_store"]),
+                        "reason": (
+                            f"The historical-discrimination catalog has entries for "
+                            f"'{entry['domain']}', but none that apply to the declared "
+                            f"jurisdiction ({sel['jurisdiction_basis']}); it covers "
+                            f"{', '.join(sel['jurisdictions_in_store']) or 'none'}. Rather than "
+                            "cite another jurisdiction's precedent, Pulse reports none here; "
+                            "that is not evidence that none exists."
+                        ),
+                    }
                 return {
                     "available": True,
                     "domain": entry["domain"],
                     "patterns": list(entry["patterns"]),
                     "defaultAttributes": list(entry["defaultAttributes"]),
                     "checkPriorities": list(entry["checkPriorities"]),
-                    "citations": list(entry["citations"]),
+                    "citations": [_display_text(e, "pulse") for e in sel["entries"]],
+                    "jurisdiction": sel["jurisdiction"],
+                    "jurisdictionBasis": sel["jurisdiction_basis"],
+                    "entries": [_camel_entry(e) for e in sel["entries"]],
                 }
     return {
         "available": False,
@@ -1286,10 +1277,13 @@ def clamp_target_ratio(raw: Any) -> float:
     """Parse and clamp the caller's target_ratio to [0.5, 1.0]; 0.8 when
     absent or unparseable (including a bool, which is a flag and not a
     ratio: ``float(True)`` would silently set the strictest target)."""
-    r = _as_real(raw)
-    if r is None or r != r:  # unparseable, or NaN
-        return 0.8
-    return max(0.5, min(1.0, r))
+    # One rule with the adverse-impact screen's user target (G-46).
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _clamp_target_ratio as _clamp,
+    )
+
+    r = _clamp(_as_real(raw))
+    return 0.8 if r is None else r
 
 
 def build_targets(per_variable: List[Dict[str, Any]], target_ratio_raw: Any) -> Dict[str, Any]:
@@ -1594,7 +1588,7 @@ def attach_lightweight_regulatory(
                 list(columns), domain or "", jurisdiction or ""
             )
         if domain is not None and "historicalContext" not in data:
-            data["historicalContext"] = historical_context(domain)
+            data["historicalContext"] = historical_context(domain, jurisdiction)
     except Exception as exc:  # attachment is additive, never fatal, never silent
         try:
             data = result.get("data") if isinstance(result, dict) else None

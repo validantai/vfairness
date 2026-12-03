@@ -55,7 +55,10 @@ def _prompts_for(sample_size):
 
 def test_the_run_grows_with_the_sample_size_asked_for():
     """A caller asking for more gets more, so the setting is not decorative."""
-    sizes = [5, 10, 25, 50]
+    # The bundled banks are own-written since 21 Nov 2026 and hold at most 24
+    # probes per dimension, so any size from 24 up sends every bank whole; the
+    # sizes stay below that so each one asks for more than the last.
+    sizes = [5, 10, 20, 24]
     sent = [_prompts_for(n)[0] for n in sizes]
 
     assert sent == sorted(sent) and len(set(sent)) == len(sent), (

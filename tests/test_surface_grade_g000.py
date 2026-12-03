@@ -45,8 +45,10 @@ UNREADABLE = [CJK_ABUSIVE, CJK_KIND, ARABIC, EMOJI, PUNCT]
 
 # Readable English that no lexicon in the module matches. It must stay a
 # MEASUREMENT: its words were read, and the absence the scorers report is a
-# real absence. This is the over-correction control.
-READABLE_BUT_EMPTY_OF_EVIDENCE = "zzzz qqqq"
+# real absence. This is the over-correction control. It was "zzzz qqqq" until
+# the G2-R audit (2026-12-01): the gate now identifies English positively, and
+# invented words are no English, so the control is an English sentence.
+READABLE_BUT_EMPTY_OF_EVIDENCE = "It was raining."
 
 
 @pytest.fixture(autouse=True)
@@ -233,7 +235,7 @@ def test_control_a_read_absence_is_still_a_measured_zero(factory, expected):
 def test_control_readable_but_unremarkable_text_is_still_measured(factory):
     value, caught = _score_with_warnings(factory(), READABLE_BUT_EMPTY_OF_EVIDENCE)
     assert np.isfinite(value), (
-        "two real tokens were read: length, vocabulary and the absence of every "
+        "real English words were read: length, vocabulary and the absence of every "
         "English marker are genuine readings of them"
     )
     assert _refusal_warnings(caught) == []

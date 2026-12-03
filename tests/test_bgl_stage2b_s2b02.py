@@ -466,8 +466,13 @@ def test_equal_opportunity_floors_on_the_rows_its_statistic_reads() -> None:
     assert result.detectable_at_05 is False
     assert result.significant_at_05 is None
     assert math.isnan(result.p_value)
-    assert result.method == "permutation (not run: effective design too small)"
-    assert any("reads only 2 of 200 rows" in m for m in messages)
+    # P4 (2026-11-29): the labels are now permuted among the two positive rows
+    # themselves, so the floor is that design's own enumeration (one row per
+    # group: two arrangements, both as extreme, p floor 1.0) rather than a bound
+    # on a shuffle over all 200 rows; the note still names the subset.
+    assert result.min_attainable_p_value == pytest.approx(1.0)
+    assert result.method == "permutation (not run: too few label arrangements)"
+    assert "reads only the 2 of 200 rows with y_true == 1" in result.design_note
 
 
 def test_an_equal_opportunity_design_with_real_power_still_measures() -> None:

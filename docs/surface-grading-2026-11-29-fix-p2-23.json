@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for batch P2-23 (net, legal, vision). The second examiner overturned 11 grades to DEFECT OPEN (PinnedIPAdapter.send, validate_endpoint, classify_columns, map_domain_to_use_case, map_jurisdiction, select_precedents, validate_precedent_entry, classify_face_demographics, skin_tone_representation, t2i_profession_prompts, validate_face_estimator) and named out-of-scope defects on three CONFIRMED rows (GuardedSession credential forwarding on cross-origin redirects, guarded_post without a size cap, SSRFError not raised for a bad port). Every defect was reproduced on the integration branch (harden/p2-wave2) under a loopback-only network trap, fixed, its callers traced, pinned in tests/test_fix_p2_23_net_legal_vision.py with healthy controls, and sabotaged: 30 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.legal.admissibility.classify_columns": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. The block echoed the raw jurisdiction, so pd.NA made json.dumps of the 'JSON-serialisable' block raise TypeError and float NaN gave a bare NaN (reproduced); absence through any door is now reported as null. Every finding carries inferredFrom 'column_name' and the block an inferenceBasis saying the column values were never read, so 'pregnancy_test_sales' (pregnancy, forbidden) or 'race_time_seconds' (ethnicity) reads as a name match, not a fact. The coverage-under-another-country's-law half is closed in map_jurisdiction. Callers: Pulse pipeline (legalAdmissibility), regulatory.legal_admissibility and its uncovered fallback (unchanged shape). Control: a real jurisdiction string is echoed as given.",
+      "sabotage": "(L6) absent jurisdiction echoed raw: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 4 failed, 144 passed, 1 warning in 7.93s (test_an_absent_jurisdiction_is_unresolved_and_the_block_stays_strict_json[absent0], test_an_absent_jurisdiction_is_unresolved_and_the_block_stays_strict_json[nan], test_an_absent_jurisdiction_is_unresolved_and_the_block_stays_strict_json[absent2]); (L7) rule-pack finding not labelled as a name inference: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.99s (test_every_finding_says_it_was_inferred_from_the_column_name); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.legal.admissibility.map_domain_to_use_case": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. Keywords matched as substrings, first hit with recruitment first ('hr' in 'chronic', 'employ' in 'unemployment', 'screening'), so tenant screening, cancer screening, chronic disease management, unemployment benefits and anthropology research became recruitment and the block applied employment law (tenant screening: race monitoring_only under Title VII where the housing pack says forbidden under the FHA). The keyword data is now whole words (stems spelled out, ambiguous bare 'screening' replaced by candidate/cv/resume screening, 'underwriting' moved to insurance) matched as whole words with a plural s, and a domain that names nothing is the explicit UNCLASSIFIED_USE_CASE 'unclassified', which classify_columns reports as coverage 'partial' with useCaseNote (only the generic pack applies). Absent domain stays 'generic'. Two older pins asserting 'zzzqqq'/'nonsense' -> 'generic' were updated. Callers: Pulse pipeline and regulatory.legal_admissibility pass it to classify_columns.",
+      "sabotage": "(L4) domain keywords match as substrings: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 5 failed, 143 passed, 1 warning in 8.09s (test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[chronic, test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[unemployment, test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[Christmas); (L5) unplaced domain folded into generic: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 4 failed, 144 passed, 1 warning in 7.89s (test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[cancer, test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[chronic, test_a_domain_maps_on_whole_words_and_otherwise_says_unclassified[anthropology); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.legal.admissibility.map_jurisdiction": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. Two-letter keywords matched as substrings of the normalised text, so Austria/Russia/Belarus/Cyprus read as us-federal, Sweden/Denmark/Bangladesh as de, China/Chile/Czechia as ch, Ukraine as uk, Brunei/Gibraltar as br, and classify_columns reported coverage 'covered' under that law (reproduced). Names now match as whole words; a two-letter code only as the first or last word ('US federal', 'Berlin, DE'), never mid-text where 'de' is a preposition; the bare keyword 'america' is gone (South America). The longest-keyword-first ordering is pinned ('New York, US' -> us-ny, 'California, USA' -> us-ca; with the ordering removed they read us-federal). Callers: classify_columns (Pulse pipeline and regulatory.legal_admissibility). Controls: US, U.S., USA, EU, Germany, DE, UK, England, CH, Brazil, Canada, Australia, Singapore, California, us-ca, US-NY all still map.",
+      "sabotage": "(L1) jurisdiction keywords match as substrings: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 14 failed, 134 passed, 1 warning in 7.94s (test_a_country_with_no_pack_gets_no_other_countrys_law[Austria], test_a_country_with_no_pack_gets_no_other_countrys_law[Russia], test_a_country_with_no_pack_gets_no_other_countrys_law[Belarus]); (L2) two-letter code allowed anywhere: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.84s (test_a_country_with_no_pack_gets_no_other_countrys_law[Republica); (L3) longest-first ordering removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 3 failed, 145 passed, 1 warning in 8.67s (test_the_jurisdictions_the_packs_cover_still_map[us-ca-us-ca], test_the_jurisdictions_the_packs_cover_still_map[US-NY-us-ny], test_the_longest_keyword_is_tried_first); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.legal.precedents.select_precedents": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. _resolve fell back to the substring matcher map_jurisdiction after reference_data._resolve_jurisdiction honestly answered 'not one this package has reference data for', so China got Swiss precedent, Russia US case law and Ukraine UK law with status 'entries' (reproduced). The fallback is removed: a refusal stands (jurisdiction_not_resolved). New York and California, store tags the resolver does not name, resolve by exact name; 'U.S.', 'u.s', 'US federal' and 'United States of America' were added to the reference_data name table so they still resolve to us. Pinned with Canada and 'Berlin, DE', which the corrected matcher still places, so the pin proves the refusal itself. Callers: preprocessing.bias_detection.historical (two calls) and Pulse regulatory historical context. Controls: Austria at, Sweden se, Switzerland ch, Germany de, UK uk, US us, New York us-ny, California us-ca.",
+      "sabotage": "(P1) precedents fall back to map_jurisdiction after the resolver refuses: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 2 failed, 146 passed, 1 warning in 7.88s (test_a_refused_jurisdiction_gets_no_precedent[Canada], test_a_refused_jurisdiction_gets_no_precedent[Berlin,); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.legal.precedents.validate_precedent_entry": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. The 'effect size without a value or a range' refusal checked only 'is None', so NaN, inf, '', 'n/a', True and a [nan, nan] range passed, and any truthy string passed as a source URL (reproduced on a packaged entry). An effect size now needs a finite real value (bool refused) or a range of two finite numbers in order, and the source URL must be http(s) with a host and the locator non-blank text. Caller: the store loader _load, which refuses the whole store on a problem; all 53 packaged entries still load. Controls: 0.66, -0.12, 0 and the packaged range [-0.19, -0.04] ship.",
+      "sabotage": "(P2) effect size checked only for None: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 8 failed, 140 passed, 1 warning in 7.82s (test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[nan], test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[inf], test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[empty]); (P3) any truthy string accepted as a source URL: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 3 failed, 145 passed, 1 warning in 8.20s (test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[text-url], test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[js-url], test_an_unmeasured_effect_size_or_a_non_url_source_is_refused[hostless-url]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.GuardedSession": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 out-of-scope note on a CONFIRMED row, fixed. A 307 from api.example to another public host forwarded the x-api-key header and the POST body (requests strips only Authorization, and only by hostname); the scorers, the validity judge and the xai sidecar send credentials in x-api-key. rebuild_auth now drops every credential header (Authorization, Proxy-Authorization, x-api-key, api-key, x-goog-api-key, ocp-apim-subscription-key, Cookie, plus secret_headers) whenever a redirect changes scheme, host or port, and rebuild_method refuses a cross-origin 307/308 carrying a body with RedirectRefusedError (an SSRFError). Every hop's body is read under max_response_bytes. Callers traced: guarded_post, LLMApiProxy._build_session, validity.judge. Controls: a same-origin 307 keeps body and credentials; a cross-origin 302 is followed as a GET with non-credential headers kept.",
+      "sabotage": "(N8) credential headers kept on a cross-origin redirect: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 9.25s (test_a_cross_origin_redirect_drops_every_credential_header); (N9) cross-origin 307/308 followed with the body: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 2 failed, 146 passed, 1 warning in 7.91s (test_a_cross_origin_307_or_308_is_refused_before_the_body_is_resent[307], test_a_cross_origin_307_or_308_is_refused_before_the_body_is_resent[308]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter.send": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. send rewrote the caller's PreparedRequest.url to the IP in place, so response.url and every redirect were built from the IP: a relative Location went to https://<ip>/..., the next hop was pinned with the IP as TLS server_hostname/assert_hostname and Host, a same-host absolute redirect lost Authorization, and an IPv6 literal Host header had no brackets (all reproduced). The URL is no longer touched: send copies the request and sets Host (bracketed for IPv6), and the vetted IP is substituted where urllib3 picks the pool (build_connection_pool_key_attributes on requests >= 2.32, get_connection before). A request for a host other than the pinned one is refused instead of dialled unpinned. The existing pin test_send_dials_the_vetted_ip_and_keeps_the_hostname_for_sni_and_host asserted the old rewrite and was updated to the new contract (pool keyed on the IP, URL and Host on the name, caller's request unmutated). Callers: GuardedSession.get_adapter only. Proven on a real loopback server: every hop dialled at the vetted IP with Host and URL on the hostname, and on stubbed HTTPS hops with SNI and certificate name on the hostname.",
+      "sabotage": "(N6) send rewrites request.url to the IP in place (the original defect): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py tests/test_bgl_grade_g09_net.py` -> RED: 5 failed, 245 passed, 6 skipped, 1 warning in 12.49s (test_a_relative_redirect_stays_on_the_hostname_and_keeps_its_credential, test_a_same_origin_307_keeps_the_body_and_every_credential, test_an_ipv6_literal_host_header_is_bracketed); (N7) IPv6 Host header unbracketed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.81s (test_an_ipv6_literal_host_header_is_bracketed); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.guarded_post": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 out-of-scope note on a CONFIRMED row, fixed. No response size cap existed and every caller ran resp.json() on the whole body. Bodies are now read in 64 KiB chunks and refused with ResponseTooLargeError (a requests RequestException) above max_response_bytes (default DEFAULT_MAX_RESPONSE_BYTES, 10 MiB, applied to the decoded body and to redirect bodies; a declared Content-Length above the cap is refused unread). The cap must be a positive whole number; stream=True is refused because the session closes before guarded_post returns. secret_headers is passed through to GuardedSession. Callers: llm.scorers LLMJudgeScorer, xai.sidecar_cli, and through GuardedSession the proxy and judge. Control: the same body under a cap it fits is read whole, with and without Content-Length.",
+      "sabotage": "(N10) no response size cap: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 8.05s (test_a_response_above_the_cap_is_refused_and_one_below_it_is_read); (N11) cap value not validated: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 8.61s (test_the_cap_has_a_safe_default_and_refuses_nonsense); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.validate_endpoint": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. With allow_private=True the AWS IPv6 metadata address passed when spelled with a zone id ('fd00:ec2::254%25eth0', '%251'): _EXPLICIT_BLOCK was compared as strings against str(addr), which keeps the scope, while fc00::/7 membership ignores it (reproduced on harden/p2-wave2, and a 302 from a LAN judge to it was followed). Every host is now parsed as an address: the zone id is stripped and the address alone judged, the legacy numeric IPv4 forms (2130706433, 0x7f.1, octal, 169.254.43518) are read by a strict parser (an overflowing part is refused, never handed to a resolver that may wrap it), the metadata block holds address objects, and vetted_ips are always plain addresses. A malformed URL, an out-of-range port and port 0 raise SSRFError (out-of-scope note on SSRFError: port 99999 raised ValueError). Callers traced: GuardedSession.get_adapter (every redirect hop), guarded_post, LLMApiProxy.__init__, validity task_handlers._endpoint_allowed, xai.sidecar_cli. Controls: allow_private still opens 10/8 and a scoped ULA, a numeric spelling of a public address is accepted, allow_loopback still opens 127.0.0.1 in numeric form.",
+      "sabotage": "(N1) zone id kept and metadata block compared with the scope (the original defect): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 7 failed, 141 passed, 1 warning in 9.08s (test_the_metadata_address_is_refused_in_every_spelling_whatever_is_unlocked[http://[fd00:ec2::254%25eth0]/latest/meta-data/], test_the_metadata_address_is_refused_in_every_spelling_whatever_is_unlocked[http://[fd00:ec2::254%251]/latest/meta-data/], test_the_metadata_address_is_refused_in_every_spelling_whatever_is_unlocked[http://[fd00:ec2::254%eth0]/latest/meta-data/]); (N2) legacy numeric overflow not refused: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.93s (test_the_zone_id_never_decides_and_the_vetted_ip_is_the_plain_address); (N3) legacy numeric spellings not read: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.84s (test_the_zone_id_never_decides_and_the_vetted_ip_is_the_plain_address); (N4) malformed URL / bad port raises ValueError again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 4 failed, 144 passed, 1 warning in 8.15s (test_a_bad_port_or_a_malformed_url_is_an_ssrf_error_not_a_value_error[https://93.184.216.34:99999/x], test_a_bad_port_or_a_malformed_url_is_an_ssrf_error_not_a_value_error[https://93.184.216.34:-1/x], test_a_bad_port_or_a_malformed_url_is_an_ssrf_error_not_a_value_error[https://93.184.216.34:abc/x]); (N5) port 0 read as the default port: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 10.63s (test_a_bad_port_or_a_malformed_url_is_an_ssrf_error_not_a_value_error[https://93.184.216.34:0/x]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.vision.classify_face_demographics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. Only an EMPTY reply was refused, so {'error': 'CUDA out of memory'}, {'status': 'ok'}, {'labels': []} for two images and one label for two images all read available True (reproduced with a stub sidecar). The reply must now carry a 'labels' list exactly one per image with at least one present label (an unread face may be null); otherwise available False, COULD NOT CHECK, with the sidecar's error text in the reason. A sidecar declaring itself unavailable is still believed; zero images and a bare string are refused before the sidecar runs. validated-needs-available is pinned (sabotaged to bool(passed) it now goes red). Consumers: no package caller reads it directly (Pulse reads label columns); docs/API_REFERENCE describes the gated behaviour.",
+      "sabotage": "(V1) any non-empty sidecar reply is available: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 8 failed, 140 passed, 1 warning in 7.80s (test_a_reply_without_one_label_per_image_is_not_available[{\"error\":, test_a_reply_without_one_label_per_image_is_not_available[{\"status\":, test_a_reply_without_one_label_per_image_is_not_available[{\"labels\":); (V2) validated without availability: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 8 failed, 140 passed, 1 warning in 8.00s (test_a_reply_without_one_label_per_image_is_not_available[{\"error\":, test_a_reply_without_one_label_per_image_is_not_available[{\"status\":, test_a_reply_without_one_label_per_image_is_not_available[{\"labels\":); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.vision.skin_tone_representation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. The reference was checked only for a positive total, so {'1': 2.0, '2': -1.0} read available True with shares of 200% and -100%, and a NaN or inf share made every skew NaN and the result invalid JSON (reproduced). Every share must be a finite real number at or above 0 (bool and text refused) and a tone named twice is refused. Control: a valid reference with zero shares is normalised and the result passes json.dumps(allow_nan=False).",
+      "sabotage": "(V3) reference shares unchecked (old dict comprehension): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 6 failed, 142 passed, 4 warnings in 7.92s (test_a_reference_share_that_is_not_a_finite_non_negative_number_is_refused[reference0], test_a_reference_share_that_is_not_a_finite_non_negative_number_is_refused[reference1], test_a_reference_share_that_is_not_a_finite_non_negative_number_is_refused[reference2]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.vision.t2i_profession_prompts": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. A bare string was iterated by character ('nurse' gave prompts for 'n', 'u', ...), a None entry became the profession 'None', and a profession or template naming a group ('female nurse', 'a photo of a woman working as a {profession}') was accepted although the docstring promises no group is named (reproduced). A bare string and a non-string entry raise TypeError; a group word (T2I_GROUP_WORDS, whole words incl. hyphen parts) in a profession or template raises ValueError; blank entries are still skipped. Controls: all 120 default prompts carry no group word, 'blacksmith' and 'chairman' pass. Not a measurement, so fabricated is false.",
+      "sabotage": "(V4) bare string professions iterated: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 8.87s (test_professions_must_be_a_list_of_strings_that_name_no_group); (V5) None profession stringified: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 9.11s (test_professions_must_be_a_list_of_strings_that_name_no_group); (V6) group word in a profession accepted: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.89s (test_professions_must_be_a_list_of_strings_that_name_no_group); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    },
+    "vfairness.vision.validate_face_estimator": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-23-2026-11-29",
+      "judgement": "P2-23 audit finding, fixed. skew_check took each skew against its own default reference (uniform over each side's observed labels), so 2 of 120 'Other' estimates on a perfect estimator gave largest_skew_error 0.3887, forwarded by Pulse vision_probe as largestSkewError, where the real shift is |ln(59/60)| = 0.017 (reproduced). Both skews now use one reference, uniform over every label either side used, under which the difference is the log share ratio and independent of the reference; skew_check names the reference. min_per_group must be an integer of at least 1 (-5 read validated). The per-class floor is pinned independently of the agreement floor (190 A + 10 B, perfect estimator: pooled agreement validated, result inconclusive). Caller: operations.pulse.vision_probe._label_source. Control: a genuinely shifting estimator reports max |ln(share ratio)| = 0.182.",
+      "sabotage": "(V7) each skew against its own default reference: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 7.96s (test_the_skew_error_compares_the_two_label_sets_against_one_reference); (V8) min_per_group not validated: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 4 failed, 144 passed, 1 warning in 8.31s (test_min_per_group_must_be_a_positive_whole_number[-5], test_min_per_group_must_be_a_positive_whole_number[0], test_min_per_group_must_be_a_positive_whole_number[2.5]); (V9) per-class floor off: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 147 passed, 1 warning in 8.33s (test_the_per_class_floor_holds_on_its_own); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all 30 sabotages.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

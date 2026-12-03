@@ -210,6 +210,15 @@ def test_no_interval_is_the_third_state_never_a_number(decisions, reason):
         y = np.where(y == 1, 0.9, 0.2)
     row = o._per_variable(df, "g", y, None, min_group=2)
 
+    if decisions == "tiny":
+        # Since the P2-21 fix wave a group under 10 rows never builds the gap
+        # (its note says it is excluded from the verdict), so with one
+        # interpretable group there is no pair, no interval and no number at
+        # all: the third state covers the whole row.
+        assert row["assessable"] is False
+        assert row["reason"] == o._TOO_FEW_INTERPRETABLE_GROUPS
+        assert "gap" not in row and "ciLow" not in row and "pValue" not in row
+        return
     assert row["ciLow"] is None and row["ciHigh"] is None
     assert row["pValue"] is None and row["significant"] is False
     assert row["ciMethod"] is None and row["ciLevel"] is None

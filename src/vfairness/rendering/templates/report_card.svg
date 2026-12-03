@@ -175,7 +175,7 @@
    is_blocking True by default) was badged a red FAIL with the failure stripe
    beside it, on a card that is pasted into a pull request. A metric that was not
    measured has not breached anything. NEVER collapse the first branch away. #}
-{% if m.passed is not defined or m.passed is none %}{% set m_color = '#64748b' %}{% set m_bg = '#f1f5f9' %}{% set m_label = 'NOT GRADED' %}{% elif m.passed %}{% set m_color = '#059669' %}{% set m_bg = '#ecfdf5' %}{% set m_label = 'PASS' %}{% elif m.is_blocking %}{% set m_color = '#dc2626' %}{% set m_bg = '#fef2f2' %}{% set m_label = 'FAIL' %}{% else %}{% set m_color = '#f59e0b' %}{% set m_bg = '#fffbeb' %}{% set m_label = 'WARN' %}{% endif %}
+{% if m.passed is not defined or m.passed is none %}{% set m_color = '#64748b' %}{% set m_bg = '#f1f5f9' %}{% set m_label = 'NOT GRADED' %}{% elif m.inconclusive %}{% set m_color = '#b45309' %}{% set m_bg = '#fff7ed' %}{% set m_label = 'INCONCLUSIVE' %}{% elif m.passed %}{% set m_color = '#059669' %}{% set m_bg = '#ecfdf5' %}{% set m_label = 'PASS' %}{% elif m.is_blocking %}{% set m_color = '#dc2626' %}{% set m_bg = '#fef2f2' %}{% set m_label = 'FAIL' %}{% else %}{% set m_color = '#f59e0b' %}{% set m_bg = '#fffbeb' %}{% set m_label = 'WARN' %}{% endif %}
 
 {# FAIL row highlight #}
 {% if m_label == 'FAIL' %}
@@ -193,8 +193,8 @@
 {% endif %}
 
 {# Status badge #}
-<rect x="{{ 574 if m_label == 'NOT GRADED' else 590 }}" y="{{ ry + 5 }}" width="{{ 66 if m_label == 'NOT GRADED' else 50 }}" height="18" rx="9" fill="{{ m_bg }}"/>
-<text x="{{ 607 if m_label == 'NOT GRADED' else 615 }}" y="{{ ry + 18 }}" text-anchor="middle" font-size="{{ 7 if m_label == 'NOT GRADED' else 8 }}" font-weight="600" fill="{{ m_color }}">{{ m_label }}</text>
+<rect x="{{ 574 if m_label in ('NOT GRADED', 'INCONCLUSIVE') else 590 }}" y="{{ ry + 5 }}" width="{{ 66 if m_label in ('NOT GRADED', 'INCONCLUSIVE') else 50 }}" height="18" rx="9" fill="{{ m_bg }}"/>
+<text x="{{ 607 if m_label in ('NOT GRADED', 'INCONCLUSIVE') else 615 }}" y="{{ ry + 18 }}" text-anchor="middle" font-size="{{ 7 if m_label in ('NOT GRADED', 'INCONCLUSIVE') else 8 }}" font-weight="600" fill="{{ m_color }}">{{ m_label }}</text>
 
 {% if not loop.last %}
 <line x1="56" y1="{{ ry + metrics_row_h }}" x2="660" y2="{{ ry + metrics_row_h }}" stroke="#cbd5e1" stroke-width="0.5"/>

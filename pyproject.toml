@@ -132,6 +132,9 @@ dependencies = [
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
+    # Runs the suite on every core (`pytest -n auto`): about 45 minutes in
+    # one process on a 2-core runner. pytest-cov combines the workers' coverage.
+    "pytest-xdist>=3.6",
     # Property-based tests (tests/test_property_invariants.py, VB-TEST-2); without
     # this in an installed extra they silently importorskip in CI.
     "hypothesis>=6.0",
@@ -306,13 +309,37 @@ pulse = [
     "cryptography>=3.4",
     "certifi>=2020.6.20",
 ]
+# Conditional fairness tests (G-18, G-20, G-21, G-22): differential prediction
+# and DIF, stratified Mantel-Haenszel analysis with the Breslow-Day test, the
+# explained/unexplained decomposition and the legitimate-factor pay gap share
+# one regression engine (evaluation/vfairness_metrics/_stats_engine.py) on
+# statsmodels, BSD-3-Clause. Without this extra those functions return
+# available False with the reason. The causal extra already brings statsmodels
+# through dowhy; this extra names it for users who want only these tests.
+# Floor 0.14.0: the first release with wheels for every Python this project
+# supports that has OrderedModel, StratifiedTable and the separation warning
+# the engine reads. It was not measured at the floor in a dependency-floor run.
+stats = [
+    "statsmodels>=0.14.0",
+]
+# Speech recognition disparity on transcripts (vfairness.audio, G-41): jiwer
+# (Apache-2.0, with rapidfuzz MIT and click BSD-3-Clause) aligns the words,
+# statsmodels (BSD-3-Clause) fits the Poisson model with a random intercept
+# per speaker. Without this extra asr_error_disparity returns available False
+# with the reason. Floors: jiwer 3.0.0 is the first release with
+# process_words and per-sentence alignments; neither floor was measured in a
+# dependency-floor run.
+audio = [
+    "jiwer>=3.0.0",
+    "statsmodels>=0.14.0",
+]
 # XAI async worker + storage (xai.worker / xai.storage): persists explainability
 # jobs to Supabase (Postgres).
 worker = [
     "supabase>=2.0",
 ]
 all = [
-    "vfairness[dev,viz,rendering,dashboard,interactive,monitoring,training,mlops,embeddings,llm,xai,causal,mcp,pulse,worker,parity,cicd]",
+    "vfairness[dev,viz,rendering,dashboard,interactive,monitoring,training,mlops,embeddings,llm,xai,causal,mcp,pulse,worker,parity,cicd,stats,audio]",
 ]
 
 [project.scripts]
@@ -410,6 +437,17 @@ addopts = "-v --tb=short"
 # run can skip them with `pytest -m "not slow"`.
 markers = [
     "slow: marks tests as slow (large-scale performance/stress; deselect with '-m \"not slow\"')",
+    # G-54. The full planted-bias grid (tests/planted_bias/) runs for tens of
+    # minutes, so it is skipped unless selected with `-m planted`; its smoke
+    # subset carries no marker and runs in every suite.
+    "planted: the full planted-bias detector benchmark grid (run with '-m planted')",
+    # A check of a committed generated file against its generator. These run
+    # first and a failure stops the suite after them (tests/conftest.py).
+    "generated_file: compares a committed generated file with its generator; runs first, and a failure ends the run",
+    # B2c, 2026-11-30. On a strict xfail that pins a measured coverage shortfall: names
+    # the limitation in vfairness._coverage_limitations and the tests proving the
+    # warning fires and stays silent. scripts/release_gate.py reads it.
+    "disclosed_limitation(*keys, warning_test, control_test): a strict xfail whose coverage shortfall the library states in a warning and in its result",
 ]
 
 # N-22, structural half, applied 2026-09-07. A NON-strict xfail over a test that
@@ -445,8 +483,8 @@ skip_covered = false
 #
 # NOTE: the monorepo also runs .github/workflows/vfairness-tests.yml, at the repo
 # root and outside this package tree. It has since been re-baselined and its gate
-# is --cov-fail-under=55 (read from that workflow on 2026-08-28; this comment
-# claimed 43 long after it moved). It sits higher than the 48 here because it
+# is --cov-fail-under=88 (raised from 55 on 2026-11-30, under a measured 91.94%;
+# this comment once claimed 43 long after it moved). It sits higher than the 48 here because it
 # installs a DIFFERENT extras set, not a narrower one: it adds `causal`, a large
 # subsystem whose covered lines lift the figure, and omits `cicd`. Two gates over
 # two extras sets are expected to differ, so keep each just under its OWN measured

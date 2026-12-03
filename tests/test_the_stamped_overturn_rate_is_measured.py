@@ -34,8 +34,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import library_kpis  # noqa: E402
 
 SRC = ROOT / "src" / "vfairness"
-PHRASE = re.compile(r"Roughly one grade in ([a-z]+|\d+) has been overturned")
+PHRASE = re.compile(r"About ([a-z]+|\d+) grades? in ten ha(?:ve|s) been overturned")
 _WORDS = {
+    "one": 1,
     "two": 2,
     "three": 3,
     "four": 4,
@@ -44,6 +45,7 @@ _WORDS = {
     "seven": 7,
     "eight": 8,
     "nine": 9,
+    "ten": 10,
 }
 
 
@@ -55,7 +57,7 @@ def _measured_n() -> int:
         "the overturn rate could not be measured, so this test cannot say whether the "
         f"stamped sentence agrees with it: overturned={overturned} audited={audited}"
     )
-    return max(2, round(audited / overturned))
+    return min(10, max(1, round(10 * overturned / audited)))
 
 
 def _stamped() -> dict[int, list[str]]:
@@ -86,10 +88,10 @@ def test_the_stamped_fraction_is_the_measured_one():
     )
     wrong = {n: files for n, files in stamped.items() if n != expected}
     assert not wrong, (
-        f"the measured overturn rate is one grade in {expected}, and these docstrings "
+        f"the measured overturn rate is about {expected} grades in ten, and these docstrings "
         f"tell a reader something else: "
         + "; ".join(
-            f"one in {n} in {len(files)} file(s), e.g. {files[0]}" for n, files in wrong.items()
+            f"{n} in ten in {len(files)} file(s), e.g. {files[0]}" for n, files in wrong.items()
         )
         + ". Re-run ./scripts/refresh-docs.sh; the phrase is derived, not written."
     )
@@ -106,19 +108,19 @@ def test_the_sentence_appears_only_where_the_grade_is_unchecked():
     )
 
 
-@pytest.mark.parametrize("stale", ["five", "ten", "20"])
+@pytest.mark.parametrize("stale", ["one", "nine", "2"])
 def test_the_check_would_catch_a_pasted_stale_wording(stale, tmp_path, monkeypatch):
     """The refusal half: prove this test can fail, on a tree that carries the old
     wording, rather than trusting that it would."""
     fake = tmp_path / "vfairness"
     fake.mkdir()
     (fake / "unit.py").write_text(
-        f'"""Roughly one grade in {stale} has been overturned when somebody did."""\n',
+        f'"""About {stale} grades in ten have been overturned when somebody did."""\n',
         encoding="utf-8",
     )
     monkeypatch.setattr(sys.modules[__name__], "SRC", fake)
     stamped = _stamped()
     assert stamped, "the fixture was not read at all"
     assert all(n != _measured_n() for n in stamped), (
-        f"'one grade in {stale}' was read as agreeing with the measurement"
+        f"'{stale} grades in ten' was read as agreeing with the measurement"
     )

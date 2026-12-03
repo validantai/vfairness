@@ -248,7 +248,9 @@ class TestPowerIsAboutObservationsNotRows:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             key = ("F", "B")
-            assert analyzer.power_for_sample_size(effect_size=0.5)[key] == pytest.approx(0.7818)
+            # Phi(0.5 * sqrt(30) - z_0.975) = 0.78191 with the exact normal quantile
+            # (0.7818 under the old approximation; G2 consolidation, 2026-12-01).
+            assert analyzer.power_for_sample_size(effect_size=0.5)[key] == pytest.approx(0.7819)
             assert analyzer.required_sample_size(effect_size=0.5)[key] == 63
             assert analyzer.minimum_detectable_effect()[key] == pytest.approx(0.5115)
             plan = analyzer.adaptive_sampling_plan(budget=1000, effect_size=0.5)
@@ -392,8 +394,11 @@ class TestToolBiasIntervalExcludesUndefinedDraws:
         rare, caught = self._rare_tool_result()
         # The point estimate is a real measurement and must survive.
         assert rare.disparity_ratio == 0.0
-        assert rare.confidence_interval[1] < 1.0
-        assert rare.confidence_interval == (0.0, 0.0)
+        # Leftovers wave (2026-11-30): with the 133 undefined draws excluded every
+        # defined draw is 0.0, so the zero-width rule gives (nan, nan), never the
+        # perfect-parity upper bound of 1.0 this test was written against.
+        assert rare.confidence_interval[1] != 1.0
+        assert all(math.isnan(b) for b in rare.confidence_interval)
         assert rare.n_bootstrap_undefined == 133
         assert rare.ci_coverage == pytest.approx(0.867)
         assert "not scored as 1.0" in _messages(caught)
@@ -401,8 +406,10 @@ class TestToolBiasIntervalExcludesUndefinedDraws:
     def test_the_coverage_survives_serialisation(self):
         rare, _ = self._rare_tool_result()
         payload = rare.to_dict()
-        # SerializableMixin turns the tuple into a list on the way out.
-        assert payload["confidence_interval"] == [0.0, 0.0]
+        # SerializableMixin turns the tuple into a list on the way out, and writes
+        # the bounds nobody estimated as null (strict JSON, FU-06).
+        assert payload["confidence_interval"] == [None, None]
+        assert all(math.isnan(b) for b in rare.confidence_interval)
         assert payload["n_bootstrap_undefined"] == 133
         assert payload["ci_coverage"] == pytest.approx(0.867)
 

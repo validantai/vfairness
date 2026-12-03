@@ -1,0 +1,157 @@
+{
+  "_what_this_is": "Fix wave for G2-R2 batch G2R2-04 (the second examiner's report on the G2-R fixes). Each OVERTURNED row in scope (read_binary_columns, detect_heterogeneous_effects, run_full_analysis, FairnessMonitorConfig, FeasibleRegion) and the DriftAlert.to_dict side note was reproduced on the local integration commit 3d7e6600, fixed at its root (the shared reader, the shared cluster test, the shared JSON boundary), its callers traced, pinned with healthy controls in tests/test_fix_g2r2_04.py and sabotaged (defect put back, pin red, file restored byte for byte, sha256). Out of scope here and owned by other branches: ModelFairnessGate margins and vacuous_bound_reason (fix-01), weighting design_* (fix-02). gate.py changed only where it calls the shared reader (it passes the group column's row count). audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 12
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.operations.cicd._labels.read_binary_columns": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04): the G2 shape rule asked only the axes after the first, so a (1, 400) row vector of 0/1 decisions (hand dpd 0.0200, measured 0.0200 before the rule) read as ONE NaN row: gate and suite raised IndexError, the monitor reported NaN. A (2, 400) matrix was refused but its NaN column took the matrix's first axis, so gate and suite still raised IndexError. Now a positive rule: one value per row is a scalar or any array with at most one axis longer than 1 ((n,), (1, n), (n, 1), (n, 1, 1), one-row and one-column DataFrames, lists), measured 0.0200 on all three callers; two axes longer than 1 ((n, 2) predict_proba, (2, n), (1, n, 2), a two-column DataFrame) is refused by name and read as NaN over the caller's group-column rows (new n_rows argument, passed by every caller in gate, monitor and testing; else the other column's length). Deliberately a superset of 'a 1-D array or a 2-D array with one row or one column': (n, 1, 1) was measured before and is kept.",
+      "sabotage": "(shape-rule) in src/vfairness/operations/cicd/_labels.py: `if sum(1 for d in shape if d != 1) <= 1:` -> `if len(shape) <= 1 or all(int(d) == 1 for d in shape[1:]):`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 7 failed, 48 passed in 8.30s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[row vector (1, n)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[one-row DataFrame], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_suite_measures_it[one-row DataFrame]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after. (refused-rows) in src/vfairness/operations/cicd/_labels.py: `pred_numbers = np.full(int(np.shape(y_pred)[0] if rows is None else rows), np.nan)` -> `pred_numbers = np.full(int(np.shape(y_pred)[0]), np.nan)`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 3 failed, 52 passed in 18.15s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_reader_keeps_the_rows_of_the_group_column, tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[(1, n, 2)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[two rows (2, n)]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.log_batch": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04, root in read_binary_columns): a (1, 400) row vector read dpd NaN, named '(1, 400), not one value per row'; measured 0.0200 before. Now 0.0200 (= hand) for every one-value-per-row shape, label column in the same shapes read too; matrices still NaN with the shape named. Call sites pass len(protected_attr) as the row count.",
+      "sabotage": "(shape-rule) in src/vfairness/operations/cicd/_labels.py: `if sum(1 for d in shape if d != 1) <= 1:` -> `if len(shape) <= 1 or all(int(d) == 1 for d in shape[1:]):`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 7 failed, 48 passed in 8.30s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[row vector (1, n)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[one-row DataFrame], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_suite_measures_it[one-row DataFrame]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after. (refused-rows) in src/vfairness/operations/cicd/_labels.py: `pred_numbers = np.full(int(np.shape(y_pred)[0] if rows is None else rows), np.nan)` -> `pred_numbers = np.full(int(np.shape(y_pred)[0]), np.nan)`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 3 failed, 52 passed in 18.15s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_reader_keeps_the_rows_of_the_group_column, tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[(1, n, 2)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[two rows (2, n)]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.monitor.DriftAlert.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04 side note): a pd.Series, a pd.Timestamp or an np.int64 dict key in hand-built metadata made json.dumps(alert.to_dict(), allow_nan=False) raise TypeError. Fixed in the shared _json_boundary._null_for_json (every to_dict): Series and Index to lists, a DataFrame to row records, Timestamp, datetime, date, time and datetime64 to ISO 8601 text (NaT stays null), numpy dict keys to their plain value (written '7' by JSON, still found as 7 in process), a time key to ISO text, a non-finite float key to its text. The metadata object is not mutated; plain metadata and measured numbers unchanged.",
+      "sabotage": "(json-series) in src/vfairness/_json_boundary.py: `if isinstance(value, (pd.Series, pd.Index)):` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 6.22s (first: tests/test_fix_g2r2_04.py::TestDriftAlertMetadataIsWrittenAsJson::test_series_timestamps_and_numpy_keys_reach_strict_json); restored byte for byte, sha256 dbc6a0982d00 before and dbc6a0982d00 after. (json-numpy-key) in src/vfairness/_json_boundary.py: `if isinstance(key, np.generic) and not isinstance(key, str):` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 8.67s (first: tests/test_fix_g2r2_04.py::TestDriftAlertMetadataIsWrittenAsJson::test_series_timestamps_and_numpy_keys_reach_strict_json); restored byte for byte, sha256 dbc6a0982d00 before and dbc6a0982d00 after. (json-time) in src/vfairness/_json_boundary.py: `if isinstance(value, (datetime.datetime, datetime.date, datetime.time)):` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 6.39s (first: tests/test_fix_g2r2_04.py::TestDriftAlertMetadataIsWrittenAsJson::test_series_timestamps_and_numpy_keys_reach_strict_json); restored byte for byte, sha256 dbc6a0982d00 before and dbc6a0982d00 after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.testing.FairnessTestSuite.test_predictions": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04, root in read_binary_columns): a (1, 400) y_pred raised a bare IndexError (was PASSED 0.0200 before the G2 rule); a (2, 400) matrix raised IndexError too. Now the row vector passes at 0.0200 (= hand) and a matrix is SKIPPED with 'not one value per row'.",
+      "sabotage": "(shape-rule) in src/vfairness/operations/cicd/_labels.py: `if sum(1 for d in shape if d != 1) <= 1:` -> `if len(shape) <= 1 or all(int(d) == 1 for d in shape[1:]):`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 7 failed, 48 passed in 8.30s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[row vector (1, n)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_gate_measures_it[one-row DataFrame], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_suite_measures_it[one-row DataFrame]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after. (refused-rows) in src/vfairness/operations/cicd/_labels.py: `pred_numbers = np.full(int(np.shape(y_pred)[0] if rows is None else rows), np.nan)` -> `pred_numbers = np.full(int(np.shape(y_pred)[0]), np.nan)`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 3 failed, 52 passed in 18.15s (first: tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_the_reader_keeps_the_rows_of_the_group_column, tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[(1, n, 2)], tests/test_fix_g2r2_04.py::TestARowVectorIsOneValuePerRow::test_a_matrix_is_refused_by_name_on_all_three[two rows (2, n)]); restored byte for byte, sha256 89d9b32ea34a before and 89d9b32ea34a after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.experimentation.analysis.ExperimentAnalysis.spillover_detection": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "Found while closing the class (not in the G2R2-04 report): the same Welch t on cluster means with unequal pure-control and mixed cluster counts. Now calls the shared experiment._t_on_cluster_means (pooled). No spillover, 300 runs at 2 pure v 10 mixed: within the nominal bound (pin); the scipy-free Welch fallback with its `diff / se if se > 0 else 0` is gone and its verdict-ledger entry retired. Code changed here, so recorded unaudited.",
+      "sabotage": "(spillover-pooled) in src/vfairness/operations/experimentation/analysis.py: `p_val = _t_on_cluster_means(...)` -> scipy `ttest_ind(pure_means, mixed_means, equal_var=False)` (Welch); `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 6.39s (first: tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_the_spillover_test_holds_its_level_at_unequal_cluster_counts); restored byte for byte, sha256 b2eee7d9cb79 before and b2eee7d9cb79 after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.experimentation.analysis.ExperimentAnalysis.to_report_sections": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "Text only: the methodology line reads 'Inference: pooled t on cluster means' (it named Welch's t, which no longer runs). Code changed here, so recorded unaudited.",
+      "sabotage": "(report-line) in src/vfairness/operations/experimentation/analysis.py: `Inference: pooled t on cluster means` -> `Inference: Welch t on cluster means`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2_09_experimentation.py` -> RED: 1 failed, 25 passed in 4.72s (first: tests/test_fix_g2_09_experimentation.py::test_the_report_names_the_inference); restored byte for byte, sha256 b2eee7d9cb79 before and b2eee7d9cb79 after.",
+      "test_file": "tests/test_fix_g2_09_experimentation.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.experimentation.experiment.FairnessExperiment.detect_heterogeneous_effects": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04): Welch's t on cluster means held its level only with equal cluster counts per arm: 2 v 10 clusters of 40, no effect, overall rejection and interval miss 0.097, per intersection 0.099, heterogeneity false positives 0.112 (examiner, 2,000 runs); this fix's own scipy Welch on the same frames 0.091 to 0.134 at 2 v 10, 10 v 2 and binary designs. Replaced by the pooled t on cluster means (df k_t + k_c - 2; Hayes and Moulton 2017 section 9.2; Gail et al. 1996), interval and p from the same t (0 disagreements in 96,000 runs). Through run_full_analysis, 2,000 runs per design, 2v2, 3v3, 5v5, 2v10, 10v2, 3v8 clusters, sizes 40 or U(10, 200), normal and binary (24 designs): null rejection and interval miss 0.040 to 0.062, per intersection 0.042 to 0.060, heterogeneity false positives 0.037 to 0.058; normal effect 1.5: power 0.15 (2v2) to 0.54 (5v5), 0.41 to 0.43 at 2v10/10v2 (Welch 0.32), interval miss 0.044 to 0.054; binary logit effect 1.0: interval miss 0.025 to 0.065 except 10 treated v 2 control at 0.074 and 0.079 (disclosed in the docstring: an effect that changes the spread with very unequal counts; Welch 0.13 there). An exact permutation test was measured too and held its level but cannot reject below 4 v 4 clusters. metadata['cluster_test'] names the test.",
+      "sabotage": "(pooled-t) in src/vfairness/operations/experimentation/experiment.py: the pooled variance and df = k_t + k_c - 2 -> Welch's variance and Satterthwaite df (the G2-R code); `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 6 failed, 49 passed in 6.80s (first: tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_no_effect_rejects_at_about_alpha[2v10], tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_no_effect_rejects_at_about_alpha[bin2v8], tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_the_cluster_result_is_the_pooled_t_on_cluster_means_recomputed); restored byte for byte, sha256 dba5e5eb9dbe before and dba5e5eb9dbe after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.experimentation.experiment.FairnessExperiment.run_full_analysis": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "Delegates to detect_heterogeneous_effects: G2-R2 (G2R2-04): Welch's t on cluster means held its level only with equal cluster counts per arm: 2 v 10 clusters of 40, no effect, overall rejection and interval miss 0.097, per intersection 0.099, heterogeneity false positives 0.112 (examiner, 2,000 runs); this fix's own scipy Welch on the same frames 0.091 to 0.134 at 2 v 10, 10 v 2 and binary designs. Replaced by the pooled t on cluster means (df k_t + k_c - 2; Hayes and Moulton 2017 section 9.2; Gail et al. 1996), interval and p from the same t (0 disagreements in 96,000 runs). Through run_full_analysis, 2,000 runs per design, 2v2, 3v3, 5v5, 2v10, 10v2, 3v8 clusters, sizes 40 or U(10, 200), normal and binary (24 designs): null rejection and interval miss 0.040 to 0.062, per intersection 0.042 to 0.060, heterogeneity false positives 0.037 to 0.058; normal effect 1.5: power 0.15 (2v2) to 0.54 (5v5), 0.41 to 0.43 at 2v10/10v2 (Welch 0.32), interval miss 0.044 to 0.054; binary logit effect 1.0: interval miss 0.025 to 0.065 except 10 treated v 2 control at 0.074 and 0.079 (disclosed in the docstring: an effect that changes the spread with very unequal counts; Welch 0.13 there). An exact permutation test was measured too and held its level but cannot reject below 4 v 4 clusters. metadata['cluster_test'] names the test.",
+      "sabotage": "(pooled-t) in src/vfairness/operations/experimentation/experiment.py: the pooled variance and df = k_t + k_c - 2 -> Welch's variance and Satterthwaite df (the G2-R code); `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 6 failed, 49 passed in 6.80s (first: tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_no_effect_rejects_at_about_alpha[2v10], tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_no_effect_rejects_at_about_alpha[bin2v8], tests/test_fix_g2r2_04.py::TestTheClusterTestHoldsItsLevelAtUnequalClusterCounts::test_the_cluster_result_is_the_pooled_t_on_cluster_means_recomputed); restored byte for byte, sha256 dba5e5eb9dbe before and dba5e5eb9dbe after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.monitoring.tracker.FairnessMonitorConfig": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04): the consequence test was `float(bound) > 1.0` for both roles, so alert_threshold -1.0 and -0.5 (difference maximum 2.0 / 1.5) warned the demographic_parity alert 'fires for every window', when it can never fire. Now decided per bound direction from metric_direction and metric_value_range: a minimum above the range fires always (5.0, 1.5, 1.0000001 on disparate_impact), a maximum below zero fires always (the separate negative-band warning), every other vacuous bound can never fire (-1.0, -0.5, -1e-9, 0.0 on demographic_parity; -1.0 and 0.0 on disparate_impact). 0.8, 1.0, 0.5, 0.01 silent.",
+      "sabotage": "(bound-direction) in src/vfairness/operations/monitoring/tracker.py: `fires_always = value_range is not None and (` -> `fires_always = float(bound) > 1.0 or None is (` (the G2 consolidation rule); `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 3 failed, 52 passed in 8.06s (first: tests/test_fix_g2r2_04.py::TestEachBoundIsJudgedInItsOwnDirection::test_a_maximum_above_the_range_can_never_fire[-1.0], tests/test_fix_g2r2_04.py::TestEachBoundIsJudgedInItsOwnDirection::test_a_maximum_above_the_range_can_never_fire[-0.5], tests/test_fix_g2r2_04.py::TestEachBoundIsJudgedInItsOwnDirection::test_a_maximum_above_the_range_can_never_fire[-1e-09]); restored byte for byte, sha256 321a980fcec6 before and 321a980fcec6 after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.FeasibleRegion": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "G2-R2 (G2R2-04): the derived default counted an endpoint as stated when it was not None: FeasibleRegion(nan, nan) read assessed True, status 'feasible' over n_searched 0; FeasibleRegion(None, 0.8) 'infeasible'. Now a region is stated only by two measured endpoints (is_measured); endpoints present but not both numbers (nan, inf, one missing) are never assessed, whatever assessed/n_searched say, so status not_assessed. Controls: (0.2, 0.8), numpy and int endpoints feasible; (None, None) not_assessed, with assessed=True or a measured search infeasible.",
+      "sabotage": "(stated-endpoints) in src/vfairness/post_processing/threshold_optimization/analyzer.py: `stated = is_measured(lower) and is_measured(upper)` -> `stated = lower is not None or upper is not None`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 6 failed, 49 passed in 7.67s (first: tests/test_fix_g2r2_04.py::TestANaNEndpointIsNotAStatedRegion::test_unreadable_endpoints_are_not_assessed[nan-nan], tests/test_fix_g2r2_04.py::TestANaNEndpointIsNotAStatedRegion::test_unreadable_endpoints_are_not_assessed[None-0.8], tests/test_fix_g2r2_04.py::TestANaNEndpointIsNotAStatedRegion::test_unreadable_endpoints_are_not_assessed[0.2-None]); restored byte for byte, sha256 bd034c106ebf before and bd034c106ebf after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalysisReport.summary": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "Found with FeasibleRegion: summary printed any region with `region[0] is not None` as a range, so a NaN region printed '[nan, nan]'. Now read through _endpoints_stated: 'NOT ASSESSED'. Code changed here, so recorded unaudited.",
+      "sabotage": "(report-reading) in src/vfairness/post_processing/threshold_optimization/analyzer.py: `return is_measured(region[0]) and is_measured(region[1])` -> `return region[0] is not None` in _endpoints_stated; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 7.34s (first: tests/test_fix_g2r2_04.py::TestANaNEndpointIsNotAStatedRegion::test_the_report_does_not_print_or_recommend_it_as_a_range); restored byte for byte, sha256 bd034c106ebf before and bd034c106ebf after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.full_analysis": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-04-2026-12-01",
+      "judgement": "Found with FeasibleRegion: _generate_recommendations sorted regions by `region[0] is not None`, so a NaN region was listed as feasible. Now read through _endpoints_stated, so it lands in not-assessed, never in 'No single threshold can satisfy'. Code changed here, so recorded unaudited.",
+      "sabotage": "(report-reading) in src/vfairness/post_processing/threshold_optimization/analyzer.py: `return is_measured(region[0]) and is_measured(region[1])` -> `return region[0] is not None` in _endpoints_stated; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_04.py` -> RED: 1 failed, 54 passed in 7.34s (first: tests/test_fix_g2r2_04.py::TestANaNEndpointIsNotAStatedRegion::test_the_report_does_not_print_or_recommend_it_as_a_range); restored byte for byte, sha256 bd034c106ebf before and bd034c106ebf after.",
+      "test_file": "tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    }
+  }
+}

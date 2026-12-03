@@ -163,8 +163,39 @@ def _verdict(obj: Any, name: str) -> Optional[bool]:
     ``rendering.explain`` treats an absent key that way: a duck-typed result
     that never reported the verdict has not reported a negative one.
     """
-    value = getattr(obj, name, None)
-    return None if value is None else bool(value)
+    return _verdict_value(getattr(obj, name, None))
+
+
+def _verdict_value(value: Any) -> Optional[bool]:
+    """A reported verdict as True/False, or None when it is not one.
+
+    G2 audit, 2026-12-01: ``bool(value)`` read NaN, which is how None comes
+    back from any DataFrame or CSV round trip, as True, so ``passed=nan`` was
+    "Validation PASSED" and ``any_alert=nan`` raised "0 alert(s) active" at
+    high. Only a real boolean, numpy's included, and the integers 0 and 1 are a
+    verdict, the reader ``rendering.adapters_validation._coerce_passed`` applies
+    (``result._coerce_success`` is the same rule, stdlib only, and is used here
+    so this module keeps no import-time edge into the rendering layer).
+    """
+    from .result import _coerce_success
+
+    return None if value is None else _coerce_success(value)
+
+
+#: Printed where a number a result should carry is absent or not a number.
+_NOT_REPORTED = "not reported"
+
+
+def _num(value: Any, spec: str) -> str:
+    """*value* formatted with *spec* when it is a measurement, else "not reported".
+
+    G2 audit, 2026-12-01: the drift and experiment handlers formatted
+    ``getattr(result, field, 0.0)`` and ``getattr(..., 1.0)``, so a result
+    that carried no score read "overall score 0.0000" and a heterogeneity
+    verdict without its p-value read "p=1.0000". An absent value is said to be
+    absent.
+    """
+    return format(float(value), spec) if is_measured(value) else _NOT_REPORTED
 
 
 def _measured(value: Any) -> bool:
@@ -273,7 +304,16 @@ def _risk_band(score: float) -> str:
 
 
 def _explain_bias_audit(report: Any) -> ExplanationReport:
-    score = getattr(report, "overall_risk_score", 0.0)
+    raw_score = getattr(report, "overall_risk_score", None)
+    # AN ABSENT SCORE IS NOT A SCORE OF 0.0 (P2 audit, 2026-11-29). This read
+    # `getattr(report, "overall_risk_score", 0.0)`, so a report that carried no
+    # score was banded as MINIMAL risk: measured on an empty object, 'info' and
+    # "The dataset appears suitable for training with standard monitoring." A
+    # missing or non-numeric score is could-not-check, and so is NaN, which the
+    # band comparisons below would otherwise all answer False.
+    if raw_score is None or not _measured(raw_score):
+        return _bias_audit_not_measured(report, raw_score)
+    score = raw_score
     # Severity, evaluation text and interpretation guide all derive from the
     # SAME band scale the SVG badge uses (_risk_band: 0.25/0.50/0.75), so the
     # explanation can never contradict the badge. Previously the severity used
@@ -494,12 +534,79 @@ def _explain_bias_audit(report: Any) -> ExplanationReport:
     )
 
 
+def _bias_audit_not_measured(report: Any, raw_score: Any) -> ExplanationReport:
+    """The explanation of a bias audit report that carries no measured risk score.
+
+    Nothing else on such a report is read: the per-module cards are built from
+    the same object whose aggregate is missing, so this says what is missing and
+    withholds every verdict instead of grading a partial picture.
+    """
+    statement = (
+        f"{_COULD_NOT_CHECK}: this report carries no measured overall risk score "
+        f"({raw_score!r}), so no risk band was assigned. This is not a finding of low risk."
+    )
+    return ExplanationReport(
+        title="Bias Audit Explanation",
+        summary=statement,
+        explanations=[
+            MetricExplanation(
+                metric_name="Overall Bias Risk Score",
+                definition=(
+                    "Aggregate measure of dataset bias risk (0 = no risk, 1 = critical). "
+                    "Combines historical patterns, representation balance, statistical "
+                    "disparities, and proxy variable exposure."
+                ),
+                interpretation_guide=(
+                    "A band can only be read once the score has a value; this report carries none."
+                ),
+                value=_COULD_NOT_CHECK,
+                evaluation=statement,
+                benchmark_context=(
+                    "Industry best practice targets a score below 0.3. Regulatory frameworks "
+                    "(EU AI Act, ECOA, EEOC) require documented bias assessment for "
+                    "high-risk systems."
+                ),
+                recommendation="Run BiasDetector.full_audit() and explain the report it returns.",
+                severity=_UNKNOWN_SEV,
+                related_metrics=["representation_bias", "statistical_disparity", "proxy_risk"],
+            )
+        ],
+        severity=_UNKNOWN_SEV,
+        recommendations=list(getattr(report, "recommendations", None) or [])[:5],
+    )
+
+
 def _explain_feature_analysis(report: Any) -> ExplanationReport:
-    n_prox = len(getattr(report, "proxy_variables", []))
-    n_high = len(getattr(report, "high_risk_features", []))
+    # THREE STATES. P2 re-audit R-05, 2026-11-30: proxy_variables was read with
+    # a default of [], so a report carrying no screen at all (measured on an
+    # object with no fields) said "0 proxy variable(s) detected" at severity
+    # 'info', the all-clear a completed screen that found nothing earns. And a
+    # real report whose screen skipped pairs (proxy_screen_complete False: the
+    # report's own rule is that the empty list then means "not looked at") was
+    # graded the same way. Both are now said to be not assessed.
+    proxies = getattr(report, "proxy_variables", None)
+    screened = proxies is not None
+    complete = screened and getattr(report, "proxy_screen_complete", None) is True
+    n_prox = len(proxies) if proxies is not None else 0
+    n_high = len(getattr(report, "high_risk_features", None) or [])
     sev: Severity = (
         "high" if n_high > 2 else ("medium" if n_high else ("low" if n_prox else "info"))
     )
+    if not complete:
+        sev = _worst_severity(sev, _UNKNOWN_SEV)
+    if not screened:
+        evaluation = (
+            f"{_COULD_NOT_CHECK}: this report carries no proxy screen, so no proxy variable "
+            f"was looked for. This is not a finding of zero proxies."
+        )
+    elif not complete:
+        evaluation = (
+            f"{n_prox} proxy variable(s) detected; {n_high} high-risk feature(s) flagged. "
+            f"NOT ASSESSED in full: the proxy screen did not cover every feature/attribute "
+            f"pair (proxy_screen_complete is not True), so pairs it skipped may hold proxies."
+        )
+    else:
+        evaluation = f"{n_prox} proxy variable(s) detected; {n_high} high-risk feature(s) flagged."
 
     explanations: List[MetricExplanation] = []
 
@@ -515,9 +622,7 @@ def _explain_feature_analysis(report: Any) -> ExplanationReport:
                 "information (> 0.1 nats) suggests non-linear associations."
             ),
             value=f"{getattr(report, 'n_features', '?')} features analysed",
-            evaluation=(
-                f"{n_prox} proxy variable(s) detected; {n_high} high-risk feature(s) flagged."
-            ),
+            evaluation=evaluation,
             benchmark_context=(
                 "Feldman et al. (2015) showed that even low-correlation features can "
                 "compound to produce disparate impact when used jointly."
@@ -569,7 +674,11 @@ def _explain_feature_analysis(report: Any) -> ExplanationReport:
         summary=(
             f"Analysed {getattr(report, 'n_features', '?')} features across "
             f"{getattr(report, 'n_protected_attributes', '?')} protected attribute(s). "
-            f"{n_prox} proxy variable(s) and {n_high} high-risk feature(s) identified."
+            + (
+                f"{n_prox} proxy variable(s) and {n_high} high-risk feature(s) identified."
+                if complete
+                else evaluation
+            )
         ),
         explanations=explanations,
         severity=sev,
@@ -813,15 +922,76 @@ def _explain_threshold_analysis(report: Any) -> ExplanationReport:
         sev = "medium"
 
     coverage_clauses = []
-    if not_assessed:
+    # A region left not assessed by a PARTIAL search says how many thresholds went
+    # unchecked, not "at any searched threshold" (G2-R3 re-audit, 2026-12-01).
+    partly = sorted(
+        name
+        for name in not_assessed
+        if 0
+        < getattr(feasible.get(name), "n_not_assessed", 0)
+        < getattr(feasible.get(name), "n_searched", 0)
+    )
+    none_checked = [name for name in not_assessed if name not in partly]
+    if none_checked:
         coverage_clauses.append(
-            f"{len(not_assessed)} could not be evaluated at any searched threshold "
-            f"({', '.join(not_assessed)})"
+            f"{len(none_checked)} could not be evaluated at any searched threshold "
+            f"({', '.join(none_checked)})"
+        )
+    for name in partly:
+        coverage_clauses.append(
+            f"{name} was NOT ASSESSED: {getattr(feasible.get(name), 'not_assessed_reason', '')}"
         )
     if no_status:
         coverage_clauses.append(
             f"{len(no_status)} region(s) carry no recorded feasibility status, so "
             f"they were neither assessed nor ruled out ({', '.join(no_status)})"
+        )
+    # A SEARCH THAT SEPARATED NOTHING (P2 audit, 2026-11-29). Measured on 200 rows
+    # whose y_prob was 0.5 for every row: the regions came from two decisions,
+    # approve-all and reject-all, and this explanation said "3 constraint(s) are
+    # satisfiable within the threshold range" at INFO with no caveat, because it
+    # read the region status and nothing else. The test is the analyzer's own,
+    # so the report's summary, its recommendations and this explanation cannot
+    # disagree about which regions rest on a search.
+    from vfairness.post_processing.threshold_optimization.analyzer import (
+        _region_not_a_search,
+    )
+
+    not_a_search = sorted(
+        str(name) for name, region in (feasible or {}).items() if _region_not_a_search(region)
+    )
+    if not_a_search:
+        sev = _UNKNOWN_SEV
+        coverage_clauses.append(
+            f"NOT A SEARCH for {', '.join(not_a_search)}: the searched thresholds could "
+            "not separate the scores (too few distinct values, or every threshold made "
+            "the same decision), or the only thresholds that satisfied the constraint "
+            "approve everybody or nobody, so those regions describe a fixed decision rule rather "
+            "than a range of thresholds, and a cut that puts every row on one side is "
+            "trivially equal across groups, not a finding about the model"
+        )
+    # A GAPPED REGION IS NOT A RANGE (G2 consolidation, 2026-12-01). The region's
+    # contiguous flag, which summary() prints, never reached this explanation: a
+    # region whose satisfying thresholds were indices 0 to 5 and 94 to 99 read
+    # "1 constraint(s) are satisfiable within the threshold range" with nothing
+    # said about the violating thresholds between its endpoints. A false flag of
+    # any type is read as false (G2-R2 re-audit, 2026-12-01): ``is False`` let a
+    # numpy False through as one range. None is an unknown flag, not a split.
+    # Read through the analyzer's one helper (G2-R3 re-audit, 2026-12-01): the
+    # text 'False' read as one range here, and pd.NA raised.
+    from vfairness.post_processing.threshold_optimization.analyzer import _contiguity
+
+    gapped = sorted(
+        str(name)
+        for name, region in (feasible or {}).items()
+        if _region_status(region) == "feasible"
+        and _contiguity(getattr(region, "contiguous", True)) is False
+    )
+    if gapped:
+        coverage_clauses.append(
+            f"NOT ONE RANGE for {', '.join(gapped)}: the thresholds that satisfy the "
+            "constraint do not form one unbroken run, so thresholds between the region's "
+            "endpoints were measured as violating it"
         )
     coverage_clause = f" {'; '.join(coverage_clauses)}." if coverage_clauses else ""
     n_uncovered = len(not_assessed) + len(no_status)
@@ -887,8 +1057,97 @@ def _explain_threshold_analysis(report: Any) -> ExplanationReport:
 def _explain_reweighting_analysis(report: Any) -> ExplanationReport:
     explanations: List[MetricExplanation] = []
     best = getattr(report, "best_method", "unknown")
-    methods = getattr(report, "method_results", [])
+    methods = getattr(report, "method_results", None) or []
     sev: Severity = "info"
+
+    # NO METHOD COMPARED IS NO RECOMMENDATION (P2 audit, 2026-11-29). Measured on
+    # an empty object: 'info', "Recommended method: unknown." and "Apply unknown
+    # as the post-processing step". A real report whose every method failed has
+    # method_results [] and best_method "None (all methods failed)", and read the
+    # same way. With nothing compared there is no winner and no verdict.
+    if not methods:
+        statement = (
+            f"{_COULD_NOT_CHECK}: this report compares no reweighting method "
+            f"(best_method={best!r}), so no method was recommended and no fairness "
+            f"effect was measured."
+        )
+        failed = getattr(report, "failed_methods", None) or {}
+        return ExplanationReport(
+            title="Reweighting Analysis Explanation",
+            summary="Compared 0 reweighting method(s). "
+            + statement
+            + (f" Methods that failed: {sorted(failed)}." if failed else "")
+            + " This is not a finding that the predictions need no adjustment.",
+            explanations=[
+                MetricExplanation(
+                    metric_name="Prediction Reweighting Comparison",
+                    definition=(
+                        "Compares post-processing reweighting strategies that adjust "
+                        "predictions or decision boundaries to improve fairness without "
+                        "retraining."
+                    ),
+                    interpretation_guide=(
+                        "A comparison needs at least one evaluated method; this report has none."
+                    ),
+                    value=_COULD_NOT_CHECK,
+                    evaluation=statement,
+                    benchmark_context=(
+                        "Kamiran et al. (2012) introduced reject-option classification; "
+                        "Hardt et al. (2016) formalised post-processing equalised odds."
+                    ),
+                    recommendation="Re-run the reweighting analysis and resolve the failures.",
+                    severity=_UNKNOWN_SEV,
+                    related_metrics=["demographic_parity_difference", "calibration_disparity"],
+                )
+            ],
+            severity=_UNKNOWN_SEV,
+            recommendations=list(getattr(report, "recommendations", None) or [])[:5],
+        )
+
+    # A WINNER THAT HELPED NOBODY IS NOT A FIX. The analyzer publishes
+    # metadata['no_method_reduced_disparity'] beside best_method for exactly this
+    # (G10, 2026-09-30), and this card used to ignore it, telling the reader at
+    # 'info' to "Apply <best> as the post-processing step" when not one method
+    # reduced the gap.
+    metadata = getattr(report, "metadata", None) or {}
+    if metadata.get("no_method_reduced_disparity") is True:
+        sev = "medium"
+        explanations.append(
+            MetricExplanation(
+                metric_name="Prediction Reweighting Comparison",
+                definition=(
+                    "Compares post-processing reweighting strategies that adjust predictions "
+                    "or decision boundaries to improve fairness without retraining."
+                ),
+                interpretation_guide=(
+                    "Each method trades off fairness improvement against performance loss. "
+                    "A method only helps when it reduces the disparity."
+                ),
+                value=f"{len(methods)} method(s) compared; none reduced the disparity",
+                evaluation=(
+                    f"Not one of the {len(methods)} evaluated method(s) reduced the "
+                    f"demographic-parity gap. {best} won the comparison between them, which "
+                    f"is not an improvement in fairness."
+                ),
+                benchmark_context=(
+                    "Kamiran et al. (2012) introduced reject-option classification; "
+                    "Hardt et al. (2016) formalised post-processing equalised odds."
+                ),
+                recommendation=(
+                    "Do not apply a reweighting method as a fairness fix here; look at the "
+                    "data or the model instead."
+                ),
+                severity=sev,
+                related_metrics=["demographic_parity_difference", "calibration_disparity"],
+            )
+        )
+        return ExplanationReport(
+            title="Reweighting Analysis Explanation",
+            summary=(f"Compared {len(methods)} reweighting method(s); none reduced the disparity."),
+            explanations=explanations,
+            severity=sev,
+            recommendations=list(getattr(report, "recommendations", None) or [])[:5],
+        )
 
     explanations.append(
         MetricExplanation(
@@ -1032,13 +1291,50 @@ def _explain_training_report(report: Any) -> ExplanationReport:
 
     # Method comparison
     if comparisons:
-        satisfied = [m for m in comparisons if getattr(m, "constraint_satisfied", False)]
+        # THREE STATES PER METHOD (P2 audit, 2026-11-29). This was
+        # `getattr(m, "constraint_satisfied", False)` over len(comparisons), and
+        # MethodComparison.constraint_satisfied is None when the constraint could
+        # not be evaluated (the producer's own summary() prints "not assessed").
+        # Measured: two NOT EVALUATED methods gave "0/2 methods satisfy the
+        # fairness constraint" at 'medium', byte-identical to two measured
+        # breaches (violations 0.31 and 0.40), and one met plus one not evaluated
+        # read "1/2". Not evaluated is not failed: the count is over the methods
+        # that WERE evaluated, the rest are named, and they floor the card at the
+        # unknown band, as the disparity card in _explain_bias_audit does.
+        verdicts = [_verdict(m, "constraint_satisfied") for m in comparisons]
+        n_met = sum(1 for v in verdicts if v is True)
+        n_unknown = sum(1 for v in verdicts if v is None)
+        n_evaluated = len(comparisons) - n_unknown
         # Roll the comparison card's severity into the report severity: a
         # report must never be labelled below its own worst card (e.g. 'info'
         # while the comparison card says 'medium' because nothing satisfies
         # the constraint).
-        comp_sev: Severity = "low" if satisfied else "medium"
+        comp_sev: Severity = _worst_severity(
+            "low" if n_met else "medium", _UNKNOWN_SEV if n_unknown else "info"
+        )
         sev = _worst_severity(sev, comp_sev)
+        if not n_unknown:
+            comp_value = f"{len(comparisons)} methods compared, {n_met} satisfy constraint"
+            comp_eval = f"{n_met}/{len(comparisons)} methods satisfy the fairness constraint."
+        elif n_evaluated:
+            comp_value = (
+                f"{len(comparisons)} methods compared, {n_met} of {n_evaluated} evaluated "
+                f"satisfy constraint, {n_unknown} not evaluated"
+            )
+            comp_eval = (
+                f"{n_met}/{n_evaluated} evaluated methods satisfy the fairness constraint."
+                + _unknown_tail(n_unknown, "method(s) were not evaluated against it")
+            )
+        else:
+            comp_value = (
+                f"{_COULD_NOT_CHECK}: {len(comparisons)} methods compared, none evaluated "
+                f"against the constraint"
+            )
+            comp_eval = (
+                f"{_COULD_NOT_CHECK}: the fairness constraint could not be evaluated for any "
+                f"of the {len(comparisons)} method(s), so none was found to satisfy it and "
+                f"none to breach it."
+            )
         explanations.append(
             MetricExplanation(
                 metric_name="Training Method Comparison",
@@ -1050,10 +1346,8 @@ def _explain_training_report(report: Any) -> ExplanationReport:
                     "Methods satisfying the fairness constraint are preferred. Among those, "
                     "choose the one with highest accuracy."
                 ),
-                value=f"{len(comparisons)} methods compared, {len(satisfied)} satisfy constraint",
-                evaluation=(
-                    f"{len(satisfied)}/{len(comparisons)} methods satisfy the fairness constraint."
-                ),
+                value=comp_value,
+                evaluation=comp_eval,
                 benchmark_context=(
                     "Agarwal et al. (2018) and Zafar et al. (2017) provide theoretical "
                     "guarantees for different constraint-satisfaction approaches."
@@ -1130,13 +1424,22 @@ def _explain_drift_result(result: Any) -> ExplanationReport:
     # ``reports._drift_verdict_word`` printed COULD NOT CHECK for the same
     # object. Reproduced 2026-09-10 with a two-point series.
     detected = _verdict(result, "drift_detected")
-    score = getattr(result, "overall_drift_score", 0.0)
+    # None, not 0.0, when the result carries no score (G2 audit, 2026-12-01):
+    # a drift result with no score read "overall score 0.0000" at 'low'.
+    score: Any = getattr(result, "overall_drift_score", None)
+    score_measured = is_measured(score)
+    score_text = _num(score, ".4f")
     # Severity follows the SAME 0.3/0.6 bands as the SVG drift colouring
     # (rendering.adapters_monitoring._drift_color), so the text can never
     # call amber-charted drift 'low' or red-charted drift 'medium'. With no
     # verdict there is no band to sit in: the score is the aggregate of
-    # nothing, so the card floors at the unresolved-unknown band instead.
-    sev = _UNKNOWN_SEV if detected is None else _sev(_bands.drift_severity(score, detected))
+    # nothing, so the card floors at the unresolved-unknown band instead. A
+    # verdict without a score has no band either.
+    sev = (
+        _sev(_bands.drift_severity(score, detected))
+        if detected is not None and score_measured
+        else _UNKNOWN_SEV
+    )
 
     explanations.append(
         MetricExplanation(
@@ -1151,12 +1454,12 @@ def _explain_drift_result(result: Any) -> ExplanationReport:
                 "drift, investigate the cause. >= 0.60: severe drift, intervene "
                 "(retrain or recalibrate)."
             ),
-            value=score,
+            value=score if score_measured else None,
             evaluation=(
                 f"{_COULD_NOT_CHECK}: no temporal scale was analysed, so no drift "
                 "test ran and there is no verdict. This is not a finding of stability."
                 if detected is None
-                else f"Drift {'DETECTED' if detected else 'not detected'} (score = {score:.4f})."
+                else f"Drift {'DETECTED' if detected else 'not detected'} (score = {score_text})."
             ),
             benchmark_context=(
                 "Rabanser et al. (2019) recommend multi-scale drift detection to catch "
@@ -1179,14 +1482,17 @@ def _explain_drift_result(result: Any) -> ExplanationReport:
     # Per-scale details
     scales = getattr(result, "scales", {})
     for scale_name, dr in scales.items():
-        if getattr(dr, "drift_detected", False):
+        if _verdict(dr, "drift_detected") is True:
             explanations.append(
                 MetricExplanation(
                     metric_name=f"Drift at Scale: {scale_name}",
                     definition=f"KS test result for the {scale_name} component of the wavelet decomposition.",
                     interpretation_guide="KS statistic measures the maximum CDF divergence; p-value < 0.05 indicates significant drift.",
-                    value=f"KS={getattr(dr, 'ks_statistic', 0):.4f}, p={getattr(dr, 'p_value', 1):.4f}",
-                    evaluation=f"Mean shift: {getattr(dr, 'mean_shift', 0):+.4f} at scale {scale_name}.",
+                    value=(
+                        f"KS={_num(getattr(dr, 'ks_statistic', None), '.4f')}, "
+                        f"p={_num(getattr(dr, 'p_value', None), '.4f')}"
+                    ),
+                    evaluation=f"Mean shift: {_num(getattr(dr, 'mean_shift', None), '+.4f')} at scale {scale_name}.",
                     benchmark_context="Wavelet decomposition separates long-term trends from short-term fluctuations.",
                     recommendation=f"Scale {scale_name} shows drift; compare with other scales to determine if drift is sudden or gradual.",
                     severity="medium",
@@ -1206,10 +1512,11 @@ def _explain_drift_result(result: Any) -> ExplanationReport:
             "longer series and re-run the drift check."
         )
     elif detected:
-        recs.append(f"Drift detected (score {score:.3f}). Investigate root cause.")
+        recs.append(f"Drift detected (score {_num(score, '.3f')}). Investigate root cause.")
         if worst:
             recs.append(
-                f"Worst scale: {getattr(worst, 'scale', '?')} (mean shift {getattr(worst, 'mean_shift', 0):+.4f})."
+                f"Worst scale: {getattr(worst, 'scale', '?')} "
+                f"(mean shift {_num(getattr(worst, 'mean_shift', None), '+.4f')})."
             )
         recs.append("Consider retraining or recalibrating the model.")
 
@@ -1226,7 +1533,7 @@ def _explain_drift_result(result: Any) -> ExplanationReport:
             if detected is None
             else (
                 f"Drift {'detected' if detected else 'not detected'} with overall score "
-                f"{score:.4f}. Analysed {len(scales)} temporal scale(s)."
+                f"{score_text}. Analysed {len(scales)} temporal scale(s)."
             )
         ),
         explanations=explanations,
@@ -1262,7 +1569,8 @@ def _explain_window_metrics(snap: Any) -> ExplanationReport:
         # single CLEAN comparison an active alert.
         any_alert: Optional[bool] = bool(fired) if alerts else None
     else:
-        any_alert = None if raw_any_alert is None else bool(raw_any_alert)
+        # Through the three-state reader: NaN is no verdict (G2 audit, 2026-12-01).
+        any_alert = _verdict_value(raw_any_alert)
     sev: Severity = "high" if any_alert else (_UNKNOWN_SEV if any_alert is None else "info")
 
     for name, val in metrics.items():
@@ -1349,7 +1657,15 @@ def _explain_window_metrics(snap: Any) -> ExplanationReport:
 
 def _explain_validation_result(result: Any) -> ExplanationReport:
     explanations: List[MetricExplanation] = []
-    passed = getattr(result, "passed", True)
+    # THREE STATES (P2 audit, 2026-11-29). `getattr(result, "passed", True)` read
+    # a result that never reported a verdict as a PASS: measured on an empty
+    # object, "Validation PASSED. 0 issue(s) found" at 'info' with "All checks
+    # passed; proceed to training with confidence." Same reading as _verdict
+    # everywhere else in this module: absent or None is could-not-check.
+    verdict = _verdict(result, "passed")
+    if verdict is None:
+        return _validation_not_reported(result)
+    passed = verdict
     issues = getattr(result, "issues", [])
     sev: Severity = "info" if passed else "high"
 
@@ -1432,16 +1748,144 @@ def _explain_validation_result(result: Any) -> ExplanationReport:
     )
 
 
+def _validation_not_reported(result: Any) -> ExplanationReport:
+    """The explanation of a validation result that carries no pass/fail verdict."""
+    n_issues = len(getattr(result, "issues", None) or [])
+    statement = (
+        f"{_COULD_NOT_CHECK}: this validation result reports no pass/fail verdict, so "
+        f"it is neither a pass nor a failure ({n_issues} issue(s) recorded)."
+    )
+    return ExplanationReport(
+        title="Data Validation Explanation",
+        summary=statement + " This is not a finding that the data is ready for training.",
+        explanations=[
+            MetricExplanation(
+                metric_name="Data Validation Result",
+                definition=(
+                    "Pre-training data validation checking representation balance, outcome "
+                    "disparities, missing-value patterns, and label quality."
+                ),
+                interpretation_guide=(
+                    "PASS: data meets all configured thresholds. FAIL: at least one "
+                    "error-level issue detected. A result without a verdict is neither."
+                ),
+                value=_COULD_NOT_CHECK,
+                evaluation=statement,
+                benchmark_context=(
+                    "Data validation is the first gate in a responsible AI pipeline. "
+                    "Catching bias pre-training is cheaper than post-deployment remediation."
+                ),
+                recommendation="Run the data validation and explain its result.",
+                severity=_UNKNOWN_SEV,
+                related_metrics=["representation_bias", "outcome_disparity"],
+            )
+        ],
+        severity=_UNKNOWN_SEV,
+        recommendations=["Run the data validation before proceeding to model training."],
+    )
+
+
+def _gate_row_state(evaluation: Any) -> str:
+    """The gate's own state for one metric row, from the resolver its reports use.
+
+    G2 audit, 2026-12-01. This explanation read ``passed`` alone, and ``passed`` is
+    False for a breach, a could-not-check, an inconclusive interval and a refused
+    baseline alike, so every one of them was told to "Improve <metric> to meet the
+    threshold", including a refused-baseline row whose value of 0.0 was already
+    inside its threshold of 0.1. The gate's reports classify each row with
+    ``_metric_row_state``; the explanation now asks the same function. An object
+    it cannot read is classed by ``passed``, as before.
+    """
+    from vfairness.operations.cicd import gate as _gate
+
+    try:
+        return _gate._metric_row_state(evaluation)
+    except (AttributeError, TypeError, ValueError):
+        if getattr(evaluation, "passed", False):
+            return _gate._ROW_PASS
+        return _gate._ROW_FAIL if getattr(evaluation, "is_blocking", True) else _gate._ROW_WARN
+
+
+def _gate_metric_advice(evaluation: Any, state: str) -> str:
+    """What to do about one gate metric row, true of the row's own state."""
+    from vfairness.operations.cicd import gate as _gate
+
+    name = getattr(evaluation, "metric_name", "?")
+    reason = getattr(evaluation, "message", "") or "no reason was recorded"
+    if state == _gate._ROW_PASS:
+        return "No action."
+    if state == _gate._ROW_UNMEASURED:
+        return (
+            f"{name} could not be checked ({reason}). Supply data or a bound it can be "
+            f"measured against; nothing about it passed or failed."
+        )
+    if state == _gate._ROW_INCONCLUSIVE:
+        return (
+            f"The data could not decide {name} against its threshold. Collect more "
+            f"rows for the smallest groups before reading it either way."
+        )
+    if state == _gate._ROW_REFUSED:
+        return (
+            f"{name} is inside its threshold, and the gate refused it for another reason: {reason}"
+        )
+    return f"Improve {name} to meet the threshold."
+
+
 def _explain_gate_decision(decision: Any) -> ExplanationReport:
+    from vfairness.operations.cicd import gate as _gate
+
     explanations: List[MetricExplanation] = []
-    approved = getattr(decision, "approved", False)
+    # Three states (G2 audit, 2026-12-01): `getattr(decision, "approved",
+    # False)` read a decision that reported no verdict as BLOCKED at high, and
+    # a metric with no `passed` as a PASS. Absent is not reported.
+    approved = _verdict(decision, "approved")
     status = getattr(decision, "status", None)
-    evals = getattr(decision, "metric_evaluations", [])
-    sev: Severity = "info" if approved else "high"
+    evals = getattr(decision, "metric_evaluations", None) or []
+    # One state per row. A row that reports no `passed` verdict is could not check
+    # (None); every other row is classed by the gate's own resolver, so a breach,
+    # a could-not-check, an inconclusive interval and a refused baseline are told
+    # apart (G2-04 and G2-15, both 2026-12-01).
+    verdicts = [_verdict(me, "passed") for me in evals]
+    states = [None if v is None else _gate_row_state(me) for me, v in zip(evals, verdicts)]
+    n_pass = sum(1 for s in states if s == _gate._ROW_PASS)
+    n_unknown = sum(1 for s in states if s is None)
+    # CONDITIONAL is an approval with something NOT checked: a non-blocking metric
+    # could not be measured or the data could not decide it. It read "info", "Model
+    # is cleared for deployment" and "All metrics pass." beside its own summary of
+    # "1/2 metrics pass" (G2 audit, 2026-12-01). It is approved, so not "high".
+    conditional = bool(approved) and (
+        status is _gate.GateStatus.CONDITIONAL
+        or bool(getattr(decision, "warnings", None))
+        or n_pass < len(states)
+    )
+    if approved is None:
+        sev: Severity = _UNKNOWN_SEV
+    else:
+        sev = ("medium" if conditional else "info") if approved else "high"
+    if n_unknown:
+        sev = _worst_severity(sev, _UNKNOWN_SEV)
 
     status_str = (
-        getattr(status, "value", str(status)) if status else ("approved" if approved else "blocked")
+        getattr(status, "value", str(status))
+        if status
+        else ("not reported" if approved is None else ("approved" if approved else "blocked"))
     )
+    if approved is None:
+        gate_advice = (
+            f"{_COULD_NOT_CHECK}: the decision reports no approval verdict, so it neither "
+            "clears nor blocks the model. Re-run the gate."
+        )
+    elif not approved:
+        gate_advice = "Model is blocked. Address the failing metrics before re-evaluating."
+    elif conditional:
+        gate_advice = (
+            f"Model is approved with conditions: {len(states) - n_pass} of {len(states)} "
+            f"metric(s) did not pass a check, because they could not be measured or the "
+            f"data could not decide them. Read the warnings before deploying; nothing "
+            f"here says those metrics are within their thresholds."
+        )
+    else:
+        gate_advice = "Model is cleared for deployment. Continue monitoring in production."
 
     explanations.append(
         MetricExplanation(
@@ -1461,30 +1905,39 @@ def _explain_gate_decision(decision: Any) -> ExplanationReport:
                 "Google's Model Cards and Microsoft's Responsible AI Standard "
                 "recommend automated fairness gates in CI/CD."
             ),
-            recommendation=(
-                "Model is cleared for deployment. Continue monitoring in production."
-                if approved
-                else "Model is blocked. Address the failing metrics before re-evaluating."
-            ),
+            recommendation=gate_advice,
             severity=sev,
             related_metrics=[],
         )
     )
 
     # Per-metric evaluations
-    for me in evals:
-        m_passed = getattr(me, "passed", True)
+    for me, state in zip(evals, states):
+        if state is None:
+            explanations.append(
+                MetricExplanation(
+                    metric_name=f"Gate Metric: {getattr(me, 'metric_name', '?')}",
+                    definition=f"Evaluation of {getattr(me, 'metric_name', '?')} against threshold.",
+                    interpretation_guide=f"Threshold: {getattr(me, 'threshold', 'N/A')}.",
+                    value=getattr(me, "value", None),
+                    evaluation=f"{_COULD_NOT_CHECK}: this metric reports no pass/fail verdict.",
+                    benchmark_context="",
+                    recommendation="Re-run the gate so this metric is evaluated.",
+                    severity=_UNKNOWN_SEV,
+                    related_metrics=[],
+                )
+            )
+            continue
+        m_passed = state == _gate._ROW_PASS
         explanations.append(
             MetricExplanation(
                 metric_name=f"Gate Metric: {getattr(me, 'metric_name', '?')}",
                 definition=f"Evaluation of {getattr(me, 'metric_name', '?')} against threshold.",
                 interpretation_guide=f"Threshold: {getattr(me, 'threshold', 'N/A')}. Blocking: {getattr(me, 'is_blocking', True)}.",
                 value=getattr(me, "value", None),
-                evaluation=getattr(me, "message", f"{'PASS' if m_passed else 'FAIL'}"),
+                evaluation=getattr(me, "message", "") or ("PASS" if m_passed else state.upper()),
                 benchmark_context="",
-                recommendation="No action."
-                if m_passed
-                else f"Improve {getattr(me, 'metric_name', '?')} to meet the threshold.",
+                recommendation=_gate_metric_advice(me, state),
                 severity="info"
                 if m_passed
                 else ("high" if getattr(me, "is_blocking", True) else "medium"),
@@ -1492,20 +1945,40 @@ def _explain_gate_decision(decision: Any) -> ExplanationReport:
             )
         )
 
-    blocking = list(getattr(decision, "blocking_reasons", []))
+    blocking = list(getattr(decision, "blocking_reasons", None) or [])
+    warnings_ = list(getattr(decision, "warnings", None) or [])
+    # "All metrics pass." only when every row PASSED and there was a row: a
+    # decision with nothing blocking can still hold metrics nobody measured.
+    if blocking:
+        recommendations = blocking
+    elif approved is None:
+        recommendations = [
+            f"{_COULD_NOT_CHECK}: no approval verdict and no blocking reason were reported."
+        ]
+    elif warnings_:
+        recommendations = warnings_
+    elif states and n_pass == len(states):
+        recommendations = ["All metrics pass."]
+    else:
+        recommendations = [
+            (
+                f"{getattr(me, 'metric_name', '?')} reported no pass/fail verdict; re-run the gate."
+                if state is None
+                else _gate_metric_advice(me, state)
+            )
+            for me, state in zip(evals, states)
+            if state != _gate._ROW_PASS
+        ] or ["No metric was evaluated, so nothing passed."]
     return ExplanationReport(
         title="Fairness Gate Explanation",
         summary=(
-            f"Gate status: {status_str.upper()}. "
-            f"{sum(1 for e in evals if getattr(e, 'passed', True))}/{len(evals)} metrics pass."
+            f"Gate status: {status_str.upper()}. {n_pass}/{len(evals)} metrics pass."
+            + _unknown_tail(n_unknown, "metric(s) reported no pass/fail verdict")
         ),
         explanations=explanations,
         severity=sev,
-        recommendations=blocking if blocking else ["All metrics pass."],
+        recommendations=recommendations,
     )
-
-
-# ExperimentResult (Unit 4: A/B Testing for Fairness)
 
 
 def _explain_experiment_result(result: Any) -> ExplanationReport:
@@ -1521,22 +1994,38 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
     # intersection), and an untested intersection must not be counted as a
     # cleared one.
     het = _verdict(result, "heterogeneity_detected")
-    het_p = getattr(result, "heterogeneity_p_value", 1.0)
-    overall = getattr(result, "overall_effect", 0.0)
-    overall_p = getattr(result, "overall_p_value", 1.0)
+    # None, not 1.0 / 0.0, when the result does not carry the field (G2 audit,
+    # 2026-12-01): an object with no fields read "Overall effect +0.0000
+    # (p=1.0000)" and a heterogeneity verdict without its p-value "Heterogeneous
+    # effects detected (p=1.0000)". An absent p-value is an untested overall
+    # effect (see `_measured`), an absent effect is "not reported".
+    het_p: Any = getattr(result, "heterogeneity_p_value", None)
+    overall: Any = getattr(result, "overall_effect", None)
+    overall_p: Any = getattr(result, "overall_p_value", None)
+    overall_text = _num(overall, "+.4f")
     # ``overall_p_value`` is a THREE-STATE float, not a two-state one: the
     # producer sets NaN when both arms are constant and no test could be run.
     # See `_measured` for the reading this used to give.
     overall_p_measured = _measured(overall_p)
     overall_significant = overall_p_measured and float(overall_p) < 0.05
-    effects = getattr(result, "intersection_effects", [])
-    n_ix = getattr(result, "n_intersections", len(effects))
+    effects = getattr(result, "intersection_effects", None)
+    # A count nobody reported is not 0 (an object with no fields read "0
+    # intersections analysed").
+    n_ix_raw = getattr(result, "n_intersections", None)
+    n_ix: Any = (
+        n_ix_raw if n_ix_raw is not None else (len(effects) if effects is not None else None)
+    )
+    n_ix_text = "an unreported number of" if n_ix is None else str(n_ix)
+    effects = effects or []
     n_untested = sum(1 for e in effects if _verdict(e, "significant") is None)
 
     # Report-level severity based on heterogeneity
     sev: Severity
     if het and any(
-        getattr(e, "effect", 0) < 0 and _verdict(e, "significant") is True for e in effects
+        is_measured(getattr(e, "effect", None))
+        and getattr(e, "effect") < 0
+        and _verdict(e, "significant") is True
+        for e in effects
     ):
         sev = "high"
     elif het:
@@ -1572,13 +2061,13 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
                 "average.  Statistical significance (p < 0.05) provides evidence "
                 "that the effect is real, not due to chance."
             ),
-            value=overall,
+            value=overall if is_measured(overall) else None,
             evaluation=(
-                f"Effect = {overall:+.4f}, p = {overall_p:.4f} "
+                f"Effect = {overall_text}, p = {overall_p:.4f} "
                 f"({'significant' if overall_significant else 'not significant'})."
                 if overall_p_measured
                 else (
-                    f"Effect = {overall:+.4f}. Significance {_COULD_NOT_CHECK}: no overall "
+                    f"Effect = {overall_text}. Significance {_COULD_NOT_CHECK}: no overall "
                     "test was run, so no p-value was produced. This is not a finding that "
                     "the effect is real, and it is not a finding that it is absent."
                 )
@@ -1609,15 +2098,15 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
                 "p < 0.05 indicates that the treatment does not affect all "
                 "groups equally: some benefit more or less than others."
             ),
-            value=het_p,
+            value=het_p if is_measured(het_p) else None,
             evaluation=(
                 f"Heterogeneity {_COULD_NOT_CHECK}: the test did not run, so no "
-                f"p-value was produced across {n_ix} intersections. This is not a "
+                f"p-value was produced across {n_ix_text} intersections. This is not a "
                 "finding of consistent effects."
                 if het is None
                 else (
                     f"Heterogeneity {'DETECTED' if het else 'not detected'} "
-                    f"(p = {het_p:.4f}) across {n_ix} intersections."
+                    f"(p = {_num(het_p, '.4f')}) across {n_ix_text} intersections."
                 )
             ),
             benchmark_context=(
@@ -1645,7 +2134,11 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
     # of harm) and is counted in `n_untested`, which is stated in the summary
     # and floors the report severity above the all-clear.
     sig_effects = [e for e in effects if _verdict(e, "significant") is True]
-    harmed = [e for e in sig_effects if getattr(e, "effect", 0) < 0]
+    harmed = [
+        e
+        for e in sig_effects
+        if is_measured(getattr(e, "effect", None)) and getattr(e, "effect") < 0
+    ]
 
     if harmed:
         for e in harmed:
@@ -1655,11 +2148,11 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
                     metric_name=f"Harmed Group: {ix}",
                     definition="Intersection where the treatment has a significant negative effect.",
                     interpretation_guide="Negative effect means the treatment worsens outcomes for this group.",
-                    value=getattr(e, "effect", 0),
+                    value=getattr(e, "effect", None),
                     evaluation=(
-                        f"Effect = {getattr(e, 'effect', 0):+.4f}, "
-                        f"d = {getattr(e, 'effect_size_d', 0):.3f}, "
-                        f"p = {getattr(e, 'p_value', 1):.4f}."
+                        f"Effect = {_num(getattr(e, 'effect', None), '+.4f')}, "
+                        f"d = {_num(getattr(e, 'effect_size_d', None), '.3f')}, "
+                        f"p = {_num(getattr(e, 'p_value', None), '.4f')}."
                     ),
                     benchmark_context="|d| > 0.2 is a small effect, > 0.5 medium, > 0.8 large.",
                     recommendation=f"Investigate why {ix} is negatively affected before deploying.",
@@ -1676,7 +2169,9 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
             "not a finding of consistent effects."
         )
     elif het:
-        recs.append(f"Heterogeneous effects detected (p={het_p:.4f}). Review per-group results.")
+        recs.append(
+            f"Heterogeneous effects detected (p={_num(het_p, '.4f')}). Review per-group results."
+        )
     if harmed:
         recs.append(f"{len(harmed)} group(s) harmed by treatment. Investigate before deploying.")
     if n_untested:
@@ -1702,11 +2197,15 @@ def _explain_experiment_result(result: Any) -> ExplanationReport:
         title="A/B Experiment Explanation",
         summary=(
             (
-                f"Overall effect {overall:+.4f} (p={overall_p:.4f}). "
+                f"Overall effect {overall_text} (p={overall_p:.4f}). "
                 if overall_p_measured
-                else f"Overall effect {overall:+.4f} (significance: not assessed). "
+                else f"Overall effect {overall_text} (significance: not assessed). "
             )
-            + f"{n_ix} intersections analysed. "
+            + (
+                f"{n_ix} intersections analysed. "
+                if n_ix is not None
+                else "Intersection count not reported. "
+            )
             + f"Heterogeneity: {'not assessed' if het is None else ('YES' if het else 'no')}."
             + _unknown_tail(n_untested, "intersection(s) reported no significance verdict")
         ),
@@ -1733,16 +2232,14 @@ class FairnessExplainer:
     >>> explanation = FairnessExplainer.explain(report)
     >>> print(explanation)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fairness_explainer. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

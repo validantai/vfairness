@@ -130,15 +130,23 @@ def test_a_card_whose_severity_key_holds_none_does_not_kill_the_printout():
 
 
 def test_control_a_measurable_report_prints_its_real_intervals():
-    """OVER-CORRECTION CONTROL. Both groups carry both labels and group b is never
-    selected, so every interval IS computable: the console must print the numbers and
-    must not call any interval unmeasured.
+    """OVER-CORRECTION CONTROL. Both groups carry both labels and both make errors of
+    both kinds, so every interval IS computable: the console must print the numbers
+    and must not call any interval unmeasured.
 
-    Recomputed here rather than copied from the output: group a is selected 30/60 and
-    group b 0/60, so the demographic parity difference is 0.5 exactly.
+    Recomputed here rather than copied from the output: group a is selected 36/60 and
+    group b 6/60, so the demographic parity difference is 0.5 exactly.
+
+    Until 2026-11-29 group a was predicted perfectly and group b never selected. Every
+    bootstrap resample then gave an equalized odds difference of exactly 1.0, and since
+    the P4 interval wave bootstrap_ci refuses an interval whose resamples never vary
+    (a zero-width interval covered a true rate of 0.05 in 0.806 of samples). That
+    fixture had stopped being measurable for one interval, so it was varied.
     """
     y = np.array([1] * 30 + [0] * 30 + [1] * 30 + [0] * 30)
-    pred = np.array([1] * 30 + [0] * 30 + [0] * 30 + [0] * 30)
+    pred = np.array(
+        [1] * 28 + [0] * 2 + [1] * 8 + [0] * 22 + [1] * 4 + [0] * 26 + [1] * 2 + [0] * 28
+    )
     groups = np.array(["a"] * 60 + ["b"] * 60)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

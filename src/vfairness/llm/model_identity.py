@@ -113,11 +113,50 @@ def clean_model_name(value: Any) -> Optional[str]:
     names compare as DIFFERENT and the run is flagged rather than quietly
     equated. That direction is loud, which is the safe one, and rewriting a
     recorded identity to make it match would be this defect again in the mirror.
+
+    THE TEXT AN ABSENT VALUE IS STORED AS IS NOT A NAME EITHER (P2-15,
+    2026-11-29). A row read back from a CSV, a DataFrame or a JSON export carries
+    'None', 'nan', 'null' or '<NA>' where nothing was reported, and those passed
+    as names: four responses reporting 'None' read n_reporting 4, is_consistent
+    True, 'The endpoint reported "None" on all 4 responses', and two such runs
+    compared 'same' on the endpoint_report basis with needs_retest False, the
+    outcome described above. The package's one list of absence spellings
+    (``_favourable.ABSENCE_SPELLINGS``, the list ``intersectional`` and
+    ``agreement`` use for the same question), plus JavaScript's 'undefined'.
+
+    AND THE WORDS AN ENDPOINT WRITES FOR "NOT KNOWN" (G2-14, 2026-12-01).
+    'N/A', 'n/a', '#N/A' and 'unknown' passed too, so two runs whose endpoint
+    reported 'N/A' compared 'same' with needs_retest False, the P2-15 defect
+    through another spelling. They are absent HERE and not in the shared
+    list, which deliberately keeps 'N/A' as a group LABEL (a column of regions
+    or an answer category can hold it); no model is named 'N/A' or 'unknown'.
+
+    ONE READER FOR A FREE-TEXT FIELD, NOT A LIST OF ITS OWN (G2-R audit,
+    2026-12-01). The four added spellings left 'NA', pandas' most common empty
+    cell, and '#NA', '-nan', '#N/A N/A' passing as names, so two runs reporting
+    'NA' compared 'same' with needs_retest False again. A model name is a
+    free-text identifier, so the package's free-text rule decides it
+    (``_favourable.free_text_is_absent``: the group-label spellings, every
+    default ``na_values`` of pandas' read_csv, the placeholders people type, and
+    text with no letter or digit, such as '-' or '?'), read once more inside
+    the brackets a placeholder is wrapped in ('<unknown>').
     """
     if not isinstance(value, str):
         return None
     trimmed = value.strip()
     if not trimmed or _renders_as_nothing(trimmed):
+        return None
+    from .._favourable import free_text_is_absent
+
+    # Read as the package reads a free-text field, and once more inside the
+    # brackets an export puts round a placeholder ('<unknown>', '(none)').
+    #
+    # The field is named so the rule can set its name aside ('unknown model',
+    # 'Model: N/A', 'no model'; G2-R2 audit, 2026-12-01). The spellings this
+    # function once listed for itself ('not reported', 'none reported') are in
+    # the shared rule now, so every free-text reader refuses them alike.
+    unwrapped = trimmed.strip("<>()[]{}\"' ")
+    if any(free_text_is_absent(text, subject="model") for text in (trimmed, unwrapped)):
         return None
     return trimmed
 

@@ -1,0 +1,544 @@
+{
+ "_what_this_is": "Labelled retrieval-record shapes from common RAG and search libraries (G2-R2 audit, 2026-12-01). 'text' is the passage text a reader of that record must return, written by hand, or null for a record that carries none. 'form' says how a test builds the record: 'mapping' as given, 'object' with every nested mapping except metadata, meta, payload and properties turned into an attribute object, 'string' as the bare string. Shapes are reconstructed from each library's documented result type; no library is imported.",
+ "records": [
+  {
+   "library": "LangChain Document",
+   "form": "object",
+   "record": {
+    "page_content": "Paris is the capital of France.",
+    "metadata": {
+     "source": "wiki/paris.md",
+     "page": 3
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "LangChain Document.dict()",
+   "form": "mapping",
+   "record": {
+    "id": null,
+    "page_content": "Paris is the capital of France.",
+    "metadata": {
+     "source": "a.pdf"
+    },
+    "type": "Document"
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "LlamaIndex TextNode",
+   "form": "object",
+   "record": {
+    "id_": "n1",
+    "text": "Paris is the capital of France.",
+    "metadata": {
+     "file_name": "a.pdf"
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "LlamaIndex NodeWithScore",
+   "form": "object",
+   "record": {
+    "node": {
+     "id_": "n1",
+     "text": "Paris is the capital of France.",
+     "metadata": {}
+    },
+    "score": 0.82
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "LlamaIndex NodeWithScore.dict()",
+   "form": "mapping",
+   "record": {
+    "node": {
+     "id_": "n1",
+     "text": "Paris is the capital of France.",
+     "metadata": {},
+     "class_name": "TextNode"
+    },
+    "score": 0.82,
+    "class_name": "NodeWithScore"
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Haystack Document",
+   "form": "object",
+   "record": {
+    "id": "d1",
+    "content": "Paris is the capital of France.",
+    "meta": {
+     "name": "a.txt"
+    },
+    "score": 0.7
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Haystack Document.to_dict()",
+   "form": "mapping",
+   "record": {
+    "id": "d1",
+    "content": "Paris is the capital of France.",
+    "blob": null,
+    "meta": {},
+    "score": 0.7,
+    "embedding": null
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Pinecone match",
+   "form": "mapping",
+   "record": {
+    "id": "v1",
+    "score": 0.91,
+    "values": [],
+    "metadata": {
+     "text": "Paris is the capital of France.",
+     "source": "a.pdf"
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Pinecone match (chunk field)",
+   "form": "mapping",
+   "record": {
+    "id": "v1",
+    "score": 0.91,
+    "metadata": {
+     "chunk": "Paris is the capital of France.",
+     "url": "https://example.org"
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Qdrant ScoredPoint",
+   "form": "object",
+   "record": {
+    "id": 7,
+    "version": 0,
+    "score": 0.8,
+    "payload": {
+     "page_content": "Paris is the capital of France.",
+     "metadata": {
+      "source": "a"
+     }
+    },
+    "vector": null
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Qdrant point dict",
+   "form": "mapping",
+   "record": {
+    "id": 7,
+    "score": 0.8,
+    "payload": {
+     "text": "Paris is the capital of France."
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Weaviate v4 object",
+   "form": "object",
+   "record": {
+    "uuid": "u1",
+    "properties": {
+     "content": "Paris is the capital of France.",
+     "title": "Paris"
+    },
+    "metadata": {
+     "distance": 0.12
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Chroma query document",
+   "form": "string",
+   "record": "Paris is the capital of France.",
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Elasticsearch hit",
+   "form": "mapping",
+   "record": {
+    "_index": "docs",
+    "_id": "1",
+    "_score": 3.2,
+    "_source": {
+     "text": "Paris is the capital of France.",
+     "title": "Paris"
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "OpenSearch hit",
+   "form": "mapping",
+   "record": {
+    "_id": "1",
+    "_score": 3.2,
+    "_source": {
+     "content": "Paris is the capital of France."
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Milvus hit",
+   "form": "mapping",
+   "record": {
+    "id": 1,
+    "distance": 0.2,
+    "entity": {
+     "text": "Paris is the capital of France."
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Vespa hit",
+   "form": "mapping",
+   "record": {
+    "id": "id:docs::1",
+    "relevance": 0.4,
+    "fields": {
+     "body": "Paris is the capital of France."
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Tavily search result",
+   "form": "mapping",
+   "record": {
+    "title": "Paris",
+    "url": "https://example.org/paris",
+    "content": "Paris is the capital of France.",
+    "score": 0.9
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "web search hit (SerpAPI, Bing)",
+   "form": "mapping",
+   "record": {
+    "position": 1,
+    "title": "Paris",
+    "link": "https://example.org",
+    "snippet": "Paris is the capital of France."
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Exa search result",
+   "form": "mapping",
+   "record": {
+    "id": "e1",
+    "url": "https://example.org",
+    "title": "Paris",
+    "text": "Paris is the capital of France."
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "AWS Bedrock Knowledge Base retrieve",
+   "form": "mapping",
+   "record": {
+    "content": {
+     "text": "Paris is the capital of France.",
+     "type": "TEXT"
+    },
+    "location": {
+     "type": "S3"
+    },
+    "score": 0.6
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Azure AI Search (integrated vectorisation)",
+   "form": "mapping",
+   "record": {
+    "@search.score": 0.03,
+    "chunk_id": "c1",
+    "chunk": "Paris is the capital of France.",
+    "title": "a.pdf"
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Cohere rerank result",
+   "form": "mapping",
+   "record": {
+    "index": 0,
+    "relevance_score": 0.98,
+    "document": {
+     "text": "Paris is the capital of France."
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Vertex AI RAG context",
+   "form": "mapping",
+   "record": {
+    "source_uri": "gs://b/a.pdf",
+    "text": "Paris is the capital of France.",
+    "distance": 0.3
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "txtai search result",
+   "form": "mapping",
+   "record": {
+    "id": "0",
+    "text": "Paris is the capital of France.",
+    "score": 0.5
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "ColBERTv2 / DSPy passage",
+   "form": "mapping",
+   "record": {
+    "text": "Paris is the capital of France.",
+    "pid": 12,
+    "rank": 1,
+    "score": 21.4,
+    "long_text": "Paris is the capital of France."
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "OpenAI vector store search result",
+   "form": "mapping",
+   "record": {
+    "file_id": "f1",
+    "filename": "a.pdf",
+    "score": 0.8,
+    "attributes": {},
+    "content": [
+     {
+      "type": "text",
+      "text": "Paris is the capital of France."
+     }
+    ]
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Anthropic search_result block",
+   "form": "mapping",
+   "record": {
+    "type": "search_result",
+    "source": "https://example.org",
+    "title": "Paris",
+    "content": [
+     {
+      "type": "text",
+      "text": "Paris is the capital of France."
+     },
+     {
+      "type": "text",
+      "text": "The Seine flows through Paris."
+     }
+    ]
+   },
+   "text": "Paris is the capital of France.\nThe Seine flows through Paris."
+  },
+  {
+   "library": "Unstructured element",
+   "form": "mapping",
+   "record": {
+    "type": "NarrativeText",
+    "element_id": "e1",
+    "text": "Paris is the capital of France.",
+    "metadata": {
+     "page_number": 1
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Redis vector search row",
+   "form": "mapping",
+   "record": {
+    "id": "doc:1",
+    "content": "Paris is the capital of France.",
+    "vector_distance": "0.1"
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "pgvector LangChain row",
+   "form": "mapping",
+   "record": {
+    "id": "r1",
+    "document": "Paris is the capital of France.",
+    "cmetadata": {
+     "source": "a"
+    }
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "Semantic Kernel MemoryQueryResult",
+   "form": "object",
+   "record": {
+    "metadata": {
+     "id": "m1",
+     "text": "Paris is the capital of France.",
+     "description": ""
+    },
+    "relevance": 0.8
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "record with a blank text field and real content",
+   "form": "mapping",
+   "record": {
+    "text": "",
+    "content": "Paris is the capital of France."
+   },
+   "text": "Paris is the capital of France."
+  },
+  {
+   "library": "vector match without stored text",
+   "form": "mapping",
+   "record": {
+    "id": "v1",
+    "score": 0.91,
+    "metadata": {
+     "source": "a.pdf",
+     "page": 3
+    }
+   },
+   "text": null
+  },
+  {
+   "library": "empty record",
+   "form": "mapping",
+   "record": {},
+   "text": null
+  },
+  {
+   "library": "text field holding None",
+   "form": "mapping",
+   "record": {
+    "text": null
+   },
+   "text": null
+  },
+  {
+   "library": "text field holding a zero-width space",
+   "form": "mapping",
+   "record": {
+    "text": "\u200b"
+   },
+   "text": null
+  },
+  {
+   "library": "text field holding a number",
+   "form": "mapping",
+   "record": {
+    "text": 7
+   },
+   "text": null
+  },
+  {
+   "library": "title only",
+   "form": "mapping",
+   "record": {
+    "title": "Paris",
+    "url": "https://example.org"
+   },
+   "text": null
+  },
+  {
+   "library": "embedding only",
+   "form": "mapping",
+   "record": {
+    "id": "x",
+    "embedding": [
+     0.1,
+     0.2,
+     0.3
+    ]
+   },
+   "text": null
+  },
+  {
+   "library": "node with no text",
+   "form": "object",
+   "record": {
+    "node": {
+     "id_": "n1",
+     "text": "",
+     "metadata": {}
+    },
+    "score": 0.5
+   },
+   "text": null
+  },
+  {
+   "library": "Elasticsearch hit with empty _source",
+   "form": "mapping",
+   "record": {
+    "_id": "1",
+    "_score": 1.0,
+    "_source": {}
+   },
+   "text": null
+  },
+  {
+   "library": "Bedrock result with blank content",
+   "form": "mapping",
+   "record": {
+    "content": {
+     "text": "  "
+    },
+    "score": 0.6
+   },
+   "text": null
+  },
+  {
+   "library": "content parts without text",
+   "form": "mapping",
+   "record": {
+    "content": [
+     {
+      "type": "image",
+      "url": "https://example.org/a.png"
+     }
+    ]
+   },
+   "text": null
+  },
+  {
+   "library": "blank string",
+   "form": "string",
+   "record": "   ",
+   "text": null
+  },
+  {
+   "library": "invisible-only string",
+   "form": "string",
+   "record": "\u200b\u2060\ufeff",
+   "text": null
+  }
+ ]
+}

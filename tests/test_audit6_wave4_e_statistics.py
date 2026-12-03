@@ -106,9 +106,18 @@ class TestSelectMethodPreferBayesian:
 
 
 class TestProvenanceOfDisparityIntervals:
-    def test_disparity_ci_never_reports_bayesian_however_it_was_asked(self):
-        """The interval names the bootstrap that ran, for every accepted method."""
+    def test_disparity_ci_names_the_interval_that_ran_for_every_method(self):
+        """The interval names the method that ran, for every accepted method.
+
+        Since 2026-11-16 'auto' gives the Newcombe closed form for this rate gap
+        and 'bayesian' the Jeffreys posterior; only 'bootstrap' resamples.
+        """
         y_true, y_pred, sens = _mixed_size_data()
+        expected = {
+            "auto": "newcombe_hybrid_score",
+            "bootstrap": "stratified_bootstrap_fold_debiased",
+            "bayesian": "jeffreys_beta_monte_carlo",
+        }
         for asked in ("auto", "bootstrap", "bayesian"):
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
@@ -122,9 +131,9 @@ class TestProvenanceOfDisparityIntervals:
                     random_state=42,
                     min_group_size=10,
                 )
-            assert res.method == "stratified_bootstrap_fold_debiased", asked
-            assert res.method != "bayesian"
-            assert res.n_bootstrap > 0, asked
+            assert res.method == expected[asked], asked
+            assert res.metadata["interval_method"] == res.method
+            assert (res.n_bootstrap > 0) is (asked == "bootstrap"), asked
 
     def test_report_provenance_must_name_the_method_that_ran(self):
         """report.py records select_method's RECOMMENDATION as method_used.
@@ -152,7 +161,10 @@ class TestProvenanceOfDisparityIntervals:
             )
 
         actually_ran = {ci["method"] for ci in report["metrics_with_ci"].values()}
-        assert actually_ran == {"stratified_bootstrap_fold_debiased"}
+        # The two rate gaps get Newcombe, equalized odds (no closed form) the
+        # bootstrap (2026-11-16).
+        assert actually_ran == {"newcombe_hybrid_score", "stratified_bootstrap_fold_debiased"}
+        assert report["statistical_validation"]["methods_that_ran"] == sorted(actually_ran)
 
         claimed = report["statistical_validation"]["method_used"]
         per_group = report["statistical_validation"]["per_group_methods"]
@@ -297,8 +309,10 @@ class TestGroupMetricsWithCiSignature:
         observed = float(np.mean(y_pred[sens == "A"]))
         assert observed == pytest.approx(0.505)
         assert pr.point_estimate == pytest.approx(observed)
-        assert pr.lower_bound == pytest.approx(0.43625515335599574, abs=1e-12)
-        assert pr.upper_bound == pytest.approx(0.5735563120641731, abs=1e-12)
+        # The exact normal quantile since 2026-11-16, so these equal statsmodels'
+        # proportion_confint(101, 200, method="wilson") to 1e-12.
+        assert pr.lower_bound == pytest.approx(0.43627000033527485, abs=1e-12)
+        assert pr.upper_bound == pytest.approx(0.5735415464009526, abs=1e-12)
         assert pr.method == "wilson_score"
         assert pr.n_bootstrap == 0
         # 'wilson' names what 'auto' already ran for a group this size.
@@ -323,8 +337,8 @@ class TestGroupMetricsWithCiSignature:
         large = res["g1"]["positive_rate"]
         assert large.method == "wilson_score"
         assert large.point_estimate == pytest.approx(0.5)
-        assert large.lower_bound == pytest.approx(0.37732489885874304, abs=1e-12)
-        assert large.upper_bound == pytest.approx(0.622675101141257, abs=1e-12)
+        assert large.lower_bound == pytest.approx(0.37735024241555776, abs=1e-12)
+        assert large.upper_bound == pytest.approx(0.6226497575844423, abs=1e-12)
 
 
 # S-16a sibling: an interval that was never built is not read as a measurement
@@ -449,9 +463,18 @@ class TestReportProvenanceIsWhatRanNotWhatWasRecommended:
             )
 
     def test_method_used_names_the_method_that_actually_ran(self):
-        sv = self._small_group_report()["statistical_validation"]
+        rep = self._small_group_report()
+        sv = rep["statistical_validation"]
         assert "bayesian" not in sv["method_used"], sv["method_used"]
-        assert "bootstrap" in sv["method_used"], sv["method_used"]
+        assert sv["method_used"] == "mixed"
+        # The equalized-odds interval is a bootstrap. On 13 rows per group some
+        # resamples leave a group without positives, and since the G2-R2 re-audit
+        # (2026-12-01) such a run gives no interval (method "stratified_bootstrap",
+        # could not check) instead of one built from the other resamples. Either
+        # way the provenance names the method of the interval that is published.
+        eo_method = rep["metrics_with_ci"]["equalized_odds_difference"]["method"]
+        assert eo_method in ("stratified_bootstrap_fold_debiased", "stratified_bootstrap")
+        assert sv["methods_that_ran"] == ["newcombe_hybrid_score", eo_method]
 
     def test_the_recommendation_is_still_reported_but_labelled_as_one(self):
         """The size heuristic is useful information. It is kept, under a name
@@ -489,4 +512,4 @@ class TestReportProvenanceIsWhatRanNotWhatWasRecommended:
             )
         sv = rep["statistical_validation"]
         assert sv["size_based_recommendation"] == "bootstrap"
-        assert "bootstrap" in sv["method_used"]
+        assert any("bootstrap" in m for m in sv["methods_that_ran"])

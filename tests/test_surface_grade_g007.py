@@ -542,9 +542,12 @@ class TestExponentiatedGradientOnOneGroup:
         must still be able to tell this from a measured 0.0."""
         _, result, _, _, _ = self._fit_one_group()
         payload = result.to_dict()
-        assert np.isnan(payload["final_violation"])
+        # None (JSON null) since 2026-11-29, never 0.0 and never a bare NaN.
+        assert payload["final_violation"] is None
         assert payload["fairness_metrics"]["insufficient_data"] is True
-        assert payload["fairness_metrics"]["constraint_satisfied"] is False
+        # null since the G2 audit (2026-12-01): false in JSON reads as a measured
+        # breach. The object keeps its fail-closed False (asserted above).
+        assert payload["fairness_metrics"]["constraint_satisfied"] is None
 
     def test_it_is_still_a_fail_state_and_not_a_crash(self):
         estimator, result, X, y, _ = self._fit_one_group()

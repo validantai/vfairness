@@ -42,10 +42,11 @@ def _plain_containers(value):
     finding. ``np.int64(3)`` became ``"3"`` and ``np.bool_(True)`` became
     ``"True"`` by the same route.
 
-    NaN is deliberately PRESERVED here. ``to_dict()`` is the in-process surface and
-    its consumers test it with ``np.isfinite``; the JSON boundary is where a
-    non-finite value becomes ``null`` (see :func:`_json_safe`). That split is the
-    one ``CalibrationReport.to_json`` already established for G005-JSON.
+    NaN is PRESERVED by this function: it only converts types. The non-finite
+    value becomes ``null`` in :func:`_json_safe`, which ``to_dict()`` applies on
+    its way out since FU-06 (2026-11-30): the rule decided 2026-11-29 is that a
+    ``to_dict`` is a JSON boundary, writes ``None`` for an unmeasured number and
+    keeps the key, while the result object itself keeps its NaN.
     """
     import numpy as np
 
@@ -159,16 +160,25 @@ class RunMetadata:
         threshold, a seed, a sample count read off a DataFrame). ``asdict`` copies
         them through unchanged, and the JSON layer above then rendered
         ``np.float32(0.3)`` as the string ``"0.3"``, so normalise them here (G10).
-        NaN is preserved; ``SerializableMixin.to_json`` is where it becomes null.
+        A non-finite parameter is written as ``None`` with its key kept (FU-06);
+        ``self.parameters`` keeps the NaN.
         """
-        return _plain_containers(asdict(self))
+        return _json_safe(_plain_containers(asdict(self)))
 
 
 class SerializableMixin:
     """Mixin providing to_dict() and to_json() for all result dataclasses."""
 
     def to_dict(self) -> dict:
-        """Convert result to a plain dict for database storage or API response."""
+        """Convert result to a plain dict for database storage or API response.
+
+        This is a JSON boundary (FU-06, 2026-11-30): an unmeasured number is
+        written as ``None`` and its key is kept, so ``json.dumps(r.to_dict(),
+        allow_nan=False)`` succeeds and null still differs from an absent field.
+        Measured before, every result built on this mixin wrote the bare token
+        ``NaN`` for an unmeasured p-value or disparity, which a strict parser
+        refuses. The result object itself keeps its NaN.
+        """
         import numpy as np
 
         result = {}
@@ -183,15 +193,14 @@ class SerializableMixin:
                 result[k] = _plain_containers(v.to_dict())
             else:
                 result[k] = _plain_containers(v)
-        return result
+        return _json_safe(result)
 
     def to_json(self, indent: int = 2) -> str:
         """Serialize result to STRICT JSON, with could-not-check as JSON ``null``.
 
         A non-finite number and an absence sentinel both become ``null`` rather
         than the bare ``NaN`` token or a minted ``"<NA>"`` string; see
-        :func:`_json_safe` for the measurement and the reason. ``to_dict()`` is
-        untouched and still carries the float NaN its in-process consumers test
-        with ``np.isfinite``.
+        :func:`_json_safe` for the measurement and the reason. ``to_dict()``
+        applies the same rule, so this is the dict it returns, indented.
         """
         return json.dumps(_json_safe(self.to_dict()), indent=indent, default=str)

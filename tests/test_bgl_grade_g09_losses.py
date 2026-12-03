@@ -89,7 +89,7 @@ def test_loss_components_carries_what_it_was_given_and_invents_nothing():
         total_loss=float("nan"), task_loss=float("nan"), fairness_loss=float("nan")
     )
     out = nan_comps.to_dict()
-    assert all(math.isnan(out[k]) for k in ("total_loss", "task_loss", "fairness_loss"))
+    assert all(out[k] is None for k in ("total_loss", "task_loss", "fairness_loss"))
     # The mutable defaults are per-instance, not shared class state.
     first, second = LossComponents(1.0, 1.0, 1.0), LossComponents(1.0, 1.0, 1.0)
     first.auxiliary_losses["adv"] = 0.5
@@ -116,7 +116,7 @@ def test_training_metrics_carries_what_it_was_given_and_invents_nothing():
         avg_task_loss=float("nan"),
         avg_fairness_loss=float("nan"),
     )
-    assert math.isnan(nan_metrics.to_dict()["avg_task_loss"])
+    assert nan_metrics.to_dict()["avg_task_loss"] is None
     assert nan_metrics.to_dict()["epoch"] == 0
     first, second = TrainingMetrics(0, 1.0, 1.0, 1.0), TrainingMetrics(0, 1.0, 1.0, 1.0)
     first.fairness_metrics["dp"] = 0.2

@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for G2 batch G2-08 (preprocessing.feature_engineering, its visualization, operations.reporting). The second examiner overturned 7 grades: 6 to DEFECT OPEN and create_analysis_dashboard to SEMI-PROVEN, and noted loose ends in confirmed rows (ProxyScreenFindings, TransformationResult, InteractiveConfig and to_standalone_html, ReweightingTransformer.fit, ProxyChainResult.to_dict). Every defect was reproduced on main, fixed at its root, its callers traced (platform consumer read-only), pinned in tests/test_fix_g2_08_feature_engineering_reporting.py with healthy controls, and sabotaged: each guard put back, the pin red, the file restored byte for byte (sha256). audited is FALSE: the second examiner examined the code before these fixes, and a confirmation of old code does not transfer to changed code (P2-24); a re-audit wave of the fixed units follows.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.operations.reporting.compliance.compute_signed_test_log": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: a DERIVED pass against a bound no value of the metric can breach was sealed as passed: demographic_parity_difference 0.9 against 5.0, 1.5 or 1.0 gave passed True, basis 'derived', summary passed 1, because _metric_verdict asked only check_threshold, which by design does not refuse a finite out-of-range bound. Fixed at the shared reader _metric_verdict (so generate_risk_register_from_audit, generate_dpia_sections, generate_annex_iv_data and generate_model_card get it too): vacuous_bound_reason, the gate's rule, makes such a row could-not-check whether the pass was derived or reported. Callers traced: the platform consumer's reporting handler serialises the log (fields kept; passed is null and verdict_basis 'unassessed' for such a row). Controls: breachable bounds still graded both ways for a gap (0.95 pass, 0.1 fail) and a ratio (0.8 minimum), and a reported pass against a usable bound is still believed.",
+      "sabotage": "(S12-signed-log-derived) a derived pass against an unbreachable bound sealed again in operations/reporting/compliance.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k signed_test_log` -> RED: 3 failed, 40 deselected in 3.90s (test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[1.0], test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[1.5], test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[5.0]); restored byte-identical (sha256 prefix a8dc748b96ce2024); (S13-signed-log-reported) a reported pass against an unbreachable bound believed again in operations/reporting/compliance.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k signed_test_log` -> RED: 3 failed, 40 deselected in 3.64s (test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[1.0], test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[1.5], test_a_signed_test_log_does_not_seal_a_pass_against_an_unbreachable_bound[5.0]); restored byte-identical (sha256 prefix a8dc748b96ce2024)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.reporting.interactive.InteractiveConfig": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED): a NaN min_group_display_size (and True, None, -5) silently turned the display floor off: a 3-member group was drawn and listed with no note and no warning. Fixed: the floor must be a number >= 0 (0 is no floor, inf hides every sized group), refused with ValueError where the config is built and again in InteractiveDashboard.__init__ (the config is mutable), the rule MetricsStoreConfig's privacy thresholds follow (P2-02). Callers traced: InteractiveDashboard, _DisplayFloorStore, to_standalone_html; the platform consumer does not use it. Controls: 0, 10, 10.0 and inf are accepted and a dashboard builds.",
+      "sabotage": "(S18-display-floor-check) the display floor check disabled in operations/reporting/interactive.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k display_floor` -> RED: 5 failed, 4 passed, 34 deselected in 7.81s (test_an_unusable_display_floor_is_refused[nan], test_an_unusable_display_floor_is_refused[True], test_an_unusable_display_floor_is_refused[None], ...); restored byte-identical (sha256 prefix 0d604835429bec05)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.reporting.interactive.InteractiveDashboard.to_standalone_html": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED, same NaN-floor note as InteractiveConfig): the page applied no floor under a NaN min_group_display_size and said nothing. Fixed by the same check in InteractiveDashboard.__init__, so a page is never built under an unusable floor. Control: usable floors are accepted.",
+      "sabotage": "(S18-display-floor-check) the display floor check disabled in operations/reporting/interactive.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k display_floor` -> RED: 5 failed, 4 passed, 34 deselected in 7.81s (test_an_unusable_display_floor_is_refused[nan], test_an_unusable_display_floor_is_refused[True], test_an_unusable_display_floor_is_refused[None], ...); restored byte-identical (sha256 prefix 0d604835429bec05)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.reporting.reports.ReportGenerator.generate_threshold_breach_report": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: a bound no value of the metric can breach was reported as a measured pass: ('demographic_parity_difference', 0.9, 5.0) and (..., 1.0) published 'Threshold Check Report: no breach measured' and 'Breach Magnitude: none: the value is within its threshold'; the method's own comment promised could-not-check but relied on check_threshold. Fixed: vacuous_bound_reason turns that outcome into COULD_NOT_CHECK with the reason, so the title, magnitude, recommendations and JSON (comparison_made false, breach null) say so. Callers traced: no library caller besides the public method. Controls: a passing gap still reads 'no breach measured'; a ratio of 0.7 against 0.8 still breaches by the recomputed 12.5%.",
+      "sabotage": "(S14-breach-report-vacuous) generate_threshold_breach_report reads an unbreachable bound as a pass again in operations/reporting/reports.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k breach_report` -> RED: 3 failed, 1 passed, 39 deselected in 3.24s (test_a_breach_report_against_an_unbreachable_bound_is_could_not_check[1.0], test_a_breach_report_against_an_unbreachable_bound_is_could_not_check[1.5], test_a_breach_report_against_an_unbreachable_bound_is_could_not_check[5.0]); restored byte-identical (sha256 prefix 591ca308e05dae72)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.analyzer.FeatureAnalysisReport": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: a screen of zero feature/attribute pairs (feature_columns=[], or only the attribute itself) gave risk_summary every band 0 AND not_assessed 0, byte-identical to a clean complete screen, a summary ending 'No significant proxy variables detected.' and no NOT_ASSESSED recommendation, while proxy_screen_complete was False: risk_summary read only screens_not_run and the ungraded list, and _generate_summary / _generate_recommendations were never handed not_screened_reason. Fixed: one shared count (_n_not_assessed) for risk_summary, the summary and the recommendations counts a zero-pair screen recorded on neither list as one not_assessed (as a whole skipped attribute is one screens_not_run entry), and never twice when screens_not_run already names its pairs (columns dropped as non-numeric); full_analysis passes not_screened_reason to both text builders, which print NOTHING SCREENED, 'No all-clear can be given' and a NOT_ASSESSED recommendation carrying the reason. test_grade_g07_feature_engineering's row that pinned not_assessed 0 for this state is corrected to 1. Callers traced: get_explanation (already qualified on not_screened_reason), create_analysis_dashboard (reads the record itself), the platform consumer (agent_testing runs a different analyzer's full_analysis; nothing reads risk_summary). Control: the healthy 300-row screen keeps income graded HIGH at the recomputed point-biserial r, not_assessed 0, no COULD NOT CHECK.",
+      "sabotage": "(S01-not-assessed-not-screened) the shared not-assessed count ignores not_screened_reason again in preprocessing/feature_engineering/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k zero_pair_screen_is_not_assessed` -> RED: 2 failed, 41 deselected in 2.56s (test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns0], test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns1]); restored byte-identical (sha256 prefix 4bd3d6f7ad5b562a); (S01b-not-assessed-double-count) a zero-pair screen counted on top of the pairs that already name it in preprocessing/feature_engineering/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k not_counted_twice` -> RED: 1 failed, 42 deselected in 3.15s (test_a_zero_pair_screen_whose_pairs_are_already_named_is_not_counted_twice); restored byte-identical (sha256 prefix 4bd3d6f7ad5b562a); (S02-summary-not-screened) _generate_summary handed no not_screened_reason in preprocessing/feature_engineering/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k zero_pair_screen` -> RED: 2 failed, 1 passed, 40 deselected in 2.54s (test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns0], test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns1]); restored byte-identical (sha256 prefix 4bd3d6f7ad5b562a); (S03-recommendations-not-screened) _generate_recommendations handed no not_screened_reason in preprocessing/feature_engineering/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k zero_pair_screen` -> RED: 2 failed, 1 passed, 40 deselected in 5.20s (test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns0], test_a_zero_pair_screen_is_not_assessed_in_every_text_a_reader_gets[columns1]); restored byte-identical (sha256 prefix 4bd3d6f7ad5b562a)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.analyzer.ProxyScreenFindings": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED, latent): since R-04 ProxyScreenResult.complete also requires headlines_not_measured to be empty and this override, rebuilt field by field, did not carry it, so ProxyScreenFindings([row with correlation nan]).complete was True where the base class gives False. Only a direct construction reached it (the analyzer partitions such rows out). Fixed: the override calls the base predicate and adds its own ungraded term, so a term added later cannot be dropped. Callers traced: analyze_proxies, full_analysis, create_analysis_dashboard and the two charts read complete or the record. Control: a measured row and the analyzer's complete screen stay True.",
+      "sabotage": "(S16-psf-complete-headlines) ProxyScreenFindings.complete rebuilt field by field without headlines_not_measured in preprocessing/feature_engineering/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k every_term` -> RED: 1 failed, 42 deselected in 4.27s (test_proxy_screen_findings_complete_reads_every_term_of_its_base_class); restored byte-identical (sha256 prefix 4bd3d6f7ad5b562a)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.correlation.ProxyChainResult.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED), pinned: emptying the pairs_not_computed LIST in to_dict stayed green in every test (the count, complete and the note still carried the third state), so WHICH pairs could not be correlated was unpinned. Pin: on 20 rows the dict lists exactly (income, race), (f2, race), (z, race) with their insufficient-samples reason, equal to the object's list, strict JSON. Control: a 300-row frame writes [] with complete True.",
+      "sabotage": "(S20-proxy-chain-pairs) ProxyChainResult.to_dict empties its pairs_not_computed list in preprocessing/feature_engineering/correlation.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k proxy_chain` -> RED: 1 failed, 42 deselected in 2.87s (test_proxy_chain_to_dict_names_the_pairs_it_could_not_correlate); restored byte-identical (sha256 prefix 842b51bc4e71fdd4)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.transformers.ReweightingTransformer.fit": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED): method='custom' with a target_distribution missing an observed group gives those rows NaN weights, and that was said only as a Python warning; fit_result.warnings, the serialised record, was []. Fixed: the same sentence is appended to fit_result.warnings. Callers traced: the platform consumer's interventions handler reads get_sample_weights, unchanged. Control: a full target distribution records nothing and gives the recomputed weights 0.5/(50/80) and 0.5/(30/80), summing to n.",
+      "sabotage": "(S19-reweighting-record) the uncovered-group note kept off fit_result.warnings in preprocessing/feature_engineering/transformers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k reweighting` -> RED: 1 failed, 1 passed, 41 deselected in 7.40s (test_reweighting_records_a_group_without_a_target_share_on_the_fit_result); restored byte-identical (sha256 prefix 456f5f65ba0b0b2f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.transformers.TransformationResult": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 loose end (row CONFIRMED): to_dict nulled only the two correlation dicts, so a NaN in fit_metrics was written bare and the record failed strict JSON (no library producer was found writing one). Fixed: to_dict is under @_json_boundary, so every non-finite number is null with its key kept and the object keeps NaN. Callers traced: every transformer's fit_result and the platform consumer's interventions handler serialise it (fields kept). Control: a finite fit metric (0.25) is written exactly. Also recorded for the audit: the first examiner's named test (tests/test_fix_p2_13_preprocessing.py) did not hold one of this unit's guards (sabotage S22 GREEN there); tests/test_grade_g07_feature_engineering.py did, and this file now pins the boundary.",
+      "sabotage": "(S17-transformation-to-dict-boundary) TransformationResult.to_dict without @_json_boundary in preprocessing/feature_engineering/transformers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k strict_json` -> RED: 1 failed, 42 deselected in 3.58s (test_transformation_result_to_dict_is_strict_json_with_keys_kept); restored byte-identical (sha256 prefix 456f5f65ba0b0b2f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.create_analysis_dashboard": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 audit finding (OVERTURNED to SEMI-PROVEN), pinned. Behaviour was honest, but the R-04 half (reading ProxyScreenFindings.ungraded_screens) was held by no test: with that loop emptied every suite stayed green. Pin: on analyze_proxies output with a constant feature the panel carries 'NOT GRADED: 1 screened pair(s)' and 'race ~ flat'; on a constant attribute's full_analysis report it reads 'none graded, on unmeasurable' with 'NOT GRADED: 2'. Control: a complete screen's dashboard has no NOT GRADED block and lists Top Concerns.",
+      "sabotage": "(S15-dashboard-ungraded-loop) create_analysis_dashboard's ungraded_screens loop emptied (R-04 half) in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k dashboard` -> RED: 1 failed, 1 passed, 41 deselected in 3.16s (test_the_dashboard_names_the_pairs_the_analyzer_could_not_grade); restored byte-identical (sha256 prefix 7823367646ca777f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.plot_feature_correlation_matrix": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: an unmeasured cell (a constant column, a pair under min_periods) was masked with nothing on the figure or any warning channel saying so, and on the default RdBu_r centred at 0 a blank cell is the colour of a measured r = 0 (pixel 255,255,255 against 247,246,246): a constant feature rendered as a row of 'no correlation'. Fixed as its sibling plot_correlation_heatmap: an 'N of M cell(s) NOT MEASURED' coverage line and a warn_not_assessed warning, plus a hatched axes background behind the masked cells so a blank cell cannot pass for a pale one (pinned by the mean pixel intensity of the cell against the measured near-zero cell). Callers traced: no library caller; public export only. Controls: a fully measured matrix keeps the bare 'Features' label, no hatch, no warning, and draws r(a, b) equal to pandas' corr.",
+      "sabotage": "(S10-matrix-label) plot_feature_correlation_matrix drops its coverage line and warning in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k matrix` -> RED: 2 failed, 1 passed, 40 deselected in 4.00s (test_an_unmeasured_matrix_cell_is_labelled_and_not_the_colour_of_a_zero, test_a_matrix_with_no_rows_says_every_cell_is_unmeasured); restored byte-identical (sha256 prefix 7823367646ca777f); (S11-matrix-hatch) the unmeasured cells blank again (no hatched background) in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k unmeasured_matrix_cell` -> RED: 1 failed, 42 deselected in 3.22s (test_an_unmeasured_matrix_cell_is_labelled_and_not_the_colour_of_a_zero); restored byte-identical (sha256 prefix 7823367646ca777f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.plot_proxy_risk_chart": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: on its own docstring call (plot_proxy_risk_chart(analyzer.analyze_proxies())) the unmeasured pairs are not in the list but in ProxyScreenFindings.ungraded_screens, and screens_not_run / not_screened_reason were not read either: a partial screen drew only the measured proxy with no 'not measured' row and no warning, and a screen that measured nothing returned None with 'No proxy variables to plot', the found-nothing sentence. Fixed: the chart reads the record as create_analysis_dashboard does since R-04 (shared _screen_coverage): ungraded pairs are drawn as 'not measured' rows with the existing warning, pairs never screened are named under the axis and warned about, and a screen that measured nothing returns None with a COULD NOT CHECK warning. Callers traced: create_analysis_dashboard passes a plain graded list (no record), unchanged. Controls: a complete screen draws its bar at |r| with no caveat and no warning; an empty complete screen and an empty plain list still say 'No proxy variables to plot'.",
+      "sabotage": "(S04-chart-off-list-ungraded) plot_proxy_risk_chart drops ungraded_screens again in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k risk_chart_draws` -> RED: 2 failed, 41 deselected in 4.66s (test_the_risk_chart_draws_the_ungraded_pairs_the_analyzer_holds_outside_the_list, test_the_risk_chart_draws_a_screen_that_graded_nothing_as_not_measured_rows); restored byte-identical (sha256 prefix 7823367646ca777f); (S05-chart-nothing-measured) plot_proxy_risk_chart says 'No proxy variables to plot' over a screen that measured nothing in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k measured_nothing` -> RED: 1 failed, 1 passed, 41 deselected in 6.66s (test_a_screen_that_measured_nothing_says_so_instead_of_none_found[plot_proxy_risk_chart]); restored byte-identical (sha256 prefix 7823367646ca777f); (S06-chart-not-screened-line) plot_proxy_risk_chart no longer names pairs never screened in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k never_screened` -> RED: 1 failed, 42 deselected in 3.94s (test_the_risk_chart_names_pairs_never_screened_under_the_axis); restored byte-identical (sha256 prefix 7823367646ca777f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.feature_engineering.visualization.plot_risk_distribution": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-08-2026-12-01",
+      "judgement": "G2-08 finding: same gap as plot_proxy_risk_chart: on analyze_proxies output a partial screen drew 'HIGH (1) 100.0%' over '1 features' with no NOT_ASSESSED wedge and no warning, and a screen that measured nothing returned None with 'No proxy variables to plot'. Fixed: ungraded_screens and screens_not_run are counted into the NOT_ASSESSED wedge (the count risk_summary makes), with a warning naming both, and a screen that measured nothing returns None with a COULD NOT CHECK warning. Callers traced: create_analysis_dashboard passes a plain graded list, unchanged. Controls: a complete screen draws its band with no NOT_ASSESSED wedge and no warning; an empty complete screen still says 'No proxy variables to plot'.",
+      "sabotage": "(S07-pie-off-list-ungraded) plot_risk_distribution drops ungraded_screens again in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k risk_pie` -> RED: 1 failed, 42 deselected in 2.21s (test_the_risk_pie_counts_ungraded_and_unscreened_pairs_into_not_assessed); restored byte-identical (sha256 prefix 7823367646ca777f); (S08-pie-not-screened) plot_risk_distribution leaves screens_not_run out of NOT_ASSESSED in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k risk_pie` -> RED: 1 failed, 42 deselected in 2.50s (test_the_risk_pie_counts_ungraded_and_unscreened_pairs_into_not_assessed); restored byte-identical (sha256 prefix 7823367646ca777f); (S09-pie-nothing-measured) plot_risk_distribution says 'No proxy variables to plot' over a screen that measured nothing in preprocessing/feature_engineering/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_08_feature_engineering_reporting.py -k measured_nothing` -> RED: 1 failed, 1 passed, 41 deselected in 2.98s (test_a_screen_that_measured_nothing_says_so_instead_of_none_found[plot_risk_distribution]); restored byte-identical (sha256 prefix 7823367646ca777f)",
+      "test_file": "tests/test_fix_g2_08_feature_engineering_reporting.py",
+      "wave": "G2-fix"
+    }
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix"
+}

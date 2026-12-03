@@ -99,8 +99,33 @@ class TestHeadlineVerdict:
 
         assert ">UNFAIR<" in svg
 
-    def test_an_unmeasurable_metric_fails_closed(self):
-        results = [{"metric_name": "exposure_parity", "value": float("nan"), "threshold": 0.1}]
+    @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+    def test_an_unmeasurable_metric_is_not_assessed(self, value):
+        # REVISED 2026-11-29 by the OWNER'S DECISION in fix wave P2-03: a NaN
+        # metric on one group is NOT ASSESSED, not FAIL. This test used to be
+        # test_an_unmeasurable_metric_fails_closed and asserted UNFAIR and 0/1.
+        # The second examiner measured what that did on the library's own
+        # producers: exposure_parity_difference and exposure_parity_ratio return
+        # NaN for a single group, and the chart badged both FAIL at severity
+        # HIGH, a verdict on metrics nobody could compute. A could-not-check
+        # becomes neither a pass nor a fail.
+        results = [{"metric_name": "exposure_parity", "value": value, "threshold": 0.1}]
+
+        svg = ranking_fairness_to_svg(results, GROUP_METRICS)
+
+        assert ">UNFAIR<" not in svg
+        assert ">FAIR<" not in svg
+        assert ">NOT ASSESSED<" in svg
+        assert ">FAIL<" not in svg
+        assert not re.findall(r">(\d+/\d+)<", svg), "no pass ratio over an ungraded metric"
+        assert "(severity: HIGH)" not in svg
+
+    def test_a_measured_breach_beside_an_unmeasurable_metric_stays_unfair(self):
+        # The control for the decision above: a real breach is still a finding.
+        results = [
+            {"metric_name": "exposure_parity", "value": float("nan"), "threshold": 0.1},
+            {"metric_name": "ndkl", "value": 0.27, "threshold": 0.1},
+        ]
 
         svg = ranking_fairness_to_svg(results, GROUP_METRICS)
 

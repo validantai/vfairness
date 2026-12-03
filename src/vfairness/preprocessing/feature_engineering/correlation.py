@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._names import name_tokens, resolve_attribute_key
 from vfairness._not_assessed import NOT_ASSESSED
 
@@ -123,6 +124,7 @@ class CorrelationResult:
     cramers_v: Optional[float] = None
     sample_size: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -172,6 +174,7 @@ class ProxyVariableResult:
     recommendations: List[str] = field(default_factory=list)
     evidence: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -247,6 +250,9 @@ class FeatureCorrelationMatrix:
         feature_names: List of feature names
         protected_attributes: List of protected attribute names
         method: Correlation method used
+        identifier_columns: Columns refused because they identify rows
+            (``vfairness._identifiers``), ``{column: reason}``. Their cells
+            are NaN: not measured, on purpose, never "no correlation".
     """
 
     correlations: pd.DataFrame
@@ -254,7 +260,9 @@ class FeatureCorrelationMatrix:
     feature_names: List[str]
     protected_attributes: List[str]
     method: str
+    identifier_columns: Dict[str, str] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -263,6 +271,7 @@ class FeatureCorrelationMatrix:
             "feature_names": self.feature_names,
             "protected_attributes": self.protected_attributes,
             "method": self.method,
+            "identifier_columns": dict(self.identifier_columns),
         }
 
     def get_high_correlations(
@@ -827,6 +836,7 @@ def compute_feature_correlations(
     *,
     feature_columns: Optional[List[str]] = None,
     method: str = "auto",
+    refuse_identifier_columns: bool = True,
 ) -> FeatureCorrelationMatrix:
     """
     Compute correlation matrix between features and protected attributes.
@@ -846,6 +856,12 @@ def compute_feature_correlations(
         feature_columns: Columns to include (auto-detect if None)
         method: Correlation method ('auto', 'pearson', 'spearman', 'cramers_v');
             anything else raises ValueError
+        refuse_identifier_columns: When the columns are auto-detected, do not
+            measure the ones that identify rows (a numeric row id or row
+            number; see ``vfairness._identifiers``): their cells are NaN, a
+            warning names them, and ``identifier_columns`` gives each reason.
+            Default True. Columns the caller names in ``feature_columns`` are
+            always measured.
 
     Returns:
         FeatureCorrelationMatrix with correlations and p-values
@@ -858,16 +874,16 @@ def compute_feature_correlations(
         ... )
         >>> print(matrix.correlations)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: compute_feature_correlations. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -887,8 +903,27 @@ def compute_feature_correlations(
             f"got {method!r}"
         )
 
+    identifiers: Dict[str, str] = {}
     if feature_columns is None:
         feature_columns = [c for c in df.columns if c not in protected_attributes]
+        if refuse_identifier_columns:
+            # Measured 2026-11-01: a row ``id`` on a frame sorted by gender
+            # correlated -0.866 with gender here, the strongest cell in the
+            # matrix. It is the sort order, not a proxy. The column stays in
+            # the matrix with NaN cells (not measured) and is named below.
+            from vfairness._identifiers import identifier_columns
+
+            identifiers = identifier_columns(df, feature_columns)
+            if identifiers:
+                warnings.warn(
+                    "compute_feature_correlations: "
+                    + "; ".join(
+                        f"{c!r} COULD NOT BE MEASURED, {why}" for c, why in identifiers.items()
+                    )
+                    + " Its cells are nan; see identifier_columns.",
+                    UserWarning,
+                    stacklevel=2,
+                )
     else:
         feature_columns = [c for c in feature_columns if c in df.columns]
 
@@ -904,6 +939,10 @@ def compute_feature_correlations(
 
         for feature in feature_columns:
             if feature not in df.columns:
+                continue
+            if str(feature) in identifiers:
+                corr_matrix.loc[feature, attr] = np.nan
+                pval_matrix.loc[feature, attr] = np.nan
                 continue
 
             feature_series = df[feature].dropna()
@@ -967,6 +1006,7 @@ def compute_feature_correlations(
         feature_names=feature_columns,
         protected_attributes=protected_attributes,
         method=method,
+        identifier_columns=identifiers,
     )
 
 
@@ -995,7 +1035,12 @@ class ProxyScreenResult(List[ProxyVariableResult]):
             case: a request holding no feature/attribute pair at all. ``None``
             when at least one pair was requested.
         complete: True only when every requested pair was actually screened AND
-            at least one pair was requested.
+            at least one pair was requested AND every returned row's headline
+            association was measured.
+        headlines_not_measured: the returned rows whose headline association
+            is not a number (a refused measure, or a constant column). They are
+            kept, because their evidence survives, and they keep ``complete``
+            False.
     """
 
     def __init__(
@@ -1017,7 +1062,37 @@ class ProxyScreenResult(List[ProxyVariableResult]):
         # which is what the docstring above promises, from "no pair was
         # requested". The sibling :class:`HighCorrelationResult` in this module
         # was given exactly this second term in BGL5 and this class was not.
-        return not self.screens_not_run and self.not_screened_reason is None
+        #
+        # R-04 audit (2026-11-30): a row whose headline association is nan was
+        # screened and measured nothing, so it is not coverage either. A constant
+        # feature read complete=True beside correlation nan.
+        return (
+            not self.screens_not_run
+            and self.not_screened_reason is None
+            and not self.headlines_not_measured
+        )
+
+    @property
+    def headlines_not_measured(self) -> List[ProxyVariableResult]:
+        return [r for r in self if _headline_not_measured(r)]
+
+
+def _finite_number(value: Any) -> bool:
+    """True for a real finite number that is not a bool."""
+    if value is None or isinstance(value, (bool, np.bool_)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _headline_not_measured(row: Any) -> bool:
+    """True when a proxy row's headline association is not a measurement."""
+    measures = (getattr(row, "evidence", None) or {}).get("correlation_measures") or {}
+    if measures.get("headline_measure_status") == NOT_ASSESSED:
+        return True
+    return not _finite_number(getattr(row, "correlation", None))
 
 
 def identify_proxy_variables(
@@ -1061,6 +1136,26 @@ def identify_proxy_variables(
         >>> for r in results:
         ...     print(f"{r.feature} -> {r.protected_attribute}: {r.risk_level.value}")
     """
+    # R-03 (2026-11-30). A NaN threshold disabled the gate it sets: the test is
+    # `abs_corr < correlation_threshold`, False for every pair against NaN, so
+    # every pair went on to the p-value gate and was graded on it alone; a NaN
+    # significance_level skipped the p-value gate the same way
+    # (`significance_level < 1.0` is False). A setting that cannot gate screens
+    # nothing, and the result says so as a could-not-check, the way
+    # find_proxy_chains in this module answers the same threshold (P2-13), so the
+    # analyzer above still reports its other screens.
+    bad_setting = _unusable_screen_setting(
+        correlation_threshold, "correlation_threshold", low_open=False
+    ) or _unusable_screen_setting(significance_level, "significance_level", low_open=True)
+    if bad_setting is not None:
+        warnings.warn(
+            f"identify_proxy_variables: {bad_setting} See result.not_screened_reason "
+            f"and result.complete.",
+            UserWarning,
+            stacklevel=2,
+        )
+        return ProxyScreenResult([], screens_not_run=[], not_screened_reason=bad_setting)
+
     results: List[ProxyVariableResult] = []
     # BGL-S2b (2026-09-17). Every gate below used to be a bare `continue`, so a
     # pair the screen NEVER LOOKED AT left no trace at all and the caller read
@@ -1266,11 +1361,23 @@ def identify_proxy_variables(
             stacklevel=2,
         )
 
-    return ProxyScreenResult(
+    screen = ProxyScreenResult(
         results,
         screens_not_run=screens_not_run,
         not_screened_reason=not_screened_reason,
     )
+    if screen.headlines_not_measured:
+        _names = [f"{r.protected_attribute} ~ {r.feature}" for r in screen.headlines_not_measured]
+        warnings.warn(
+            f"identify_proxy_variables: {len(_names)} screened pair(s) carry NO measured "
+            f"headline association ({', '.join(_names[:5])}"
+            f"{' and more' if len(_names) > 5 else ''}), so result.complete is False. "
+            f"Their risk level is the grader's fall-through band, not a finding of low "
+            f"risk. See result.headlines_not_measured.",
+            UserWarning,
+            stacklevel=2,
+        )
+    return screen
 
 
 def _proxy_screen_skipped(
@@ -1336,6 +1443,8 @@ class ProxyChainResult(List[Dict[str, Any]]):
         pairs_not_computed: Optional[List[Tuple[str, str, str]]] = None,
         protected_attribute_present: bool = True,
         depths_not_searched: Optional[List[int]] = None,
+        identifier_columns: Optional[Dict[str, str]] = None,
+        not_compared_reason: Optional[str] = None,
     ) -> None:
         super().__init__(chains or [])
         self.pairs_not_computed: List[Tuple[str, str, str]] = list(pairs_not_computed or [])
@@ -1346,7 +1455,29 @@ class ProxyChainResult(List[Dict[str, Any]]):
         #: ran. An unimplemented depth is could-not-check, exactly like an
         #: uncomputable pair, and it belongs in the same verdict.
         self.depths_not_searched: List[int] = list(depths_not_searched or [])
+        #: Columns refused because they identify rows (``vfairness._identifiers``),
+        #: ``{column: reason}``. Each one's pair with the protected attribute is
+        #: also in ``pairs_not_computed``, so the search is not called complete
+        #: over a column it did not measure.
+        self.identifier_columns: Dict[str, str] = dict(identifier_columns or {})
+        #: How many chains passed, of which the list holds the strongest 20.
+        self.n_chains_found: int = len(self)
+        #: Links permutation-tested in each correction family (F12).
+        self.link_family_sizes: Dict[str, int] = {}
+        #: Why NOTHING could be compared, when that is the case: a threshold no
+        #: association can reach (NaN, or above 1.0), or a frame holding no
+        #: column besides the protected attribute. ``None`` when a real search
+        #: ran. The term the siblings :class:`HighCorrelationResult`
+        #: (``not_compared_reason``) and :class:`ProxyScreenResult`
+        #: (``not_screened_reason``) already carry.
+        self.not_compared_reason: Optional[str] = not_compared_reason
 
+    @property
+    def truncated(self) -> bool:
+        """True when more chains were found than the list holds."""
+        return self.n_chains_found > len(self)
+
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """The result as JSON-safe data, coverage INCLUDED.
 
@@ -1368,6 +1499,15 @@ class ProxyChainResult(List[Dict[str, Any]]):
             "n_pairs_not_computed": len(self.pairs_not_computed),
             "depths_not_searched": list(self.depths_not_searched),
             "coverage_note": self.coverage_note,
+            "not_compared_reason": self.not_compared_reason,
+            "identifier_columns": dict(self.identifier_columns),
+            "n_chains_found": self.n_chains_found,
+            "truncated": self.truncated,
+            "link_family_sizes": dict(self.link_family_sizes),
+            "method": (
+                "type-aware association per link (bias-corrected Cramer's V, correlation "
+                "ratio or |Pearson r|), permutation test, Benjamini-Hochberg per stage"
+            ),
         }
 
     @property
@@ -1381,6 +1521,8 @@ class ProxyChainResult(List[Dict[str, Any]]):
                 "frame, so no proxy chain search was performed at all. An empty "
                 "result is not a finding that no chain exists."
             )
+        if self.not_compared_reason is not None:
+            return f"COULD NOT CHECK: {self.not_compared_reason}"
         parts = []
         if self.pairs_not_computed:
             parts.append(f"{len(self.pairs_not_computed)} column pair(s) could not be correlated")
@@ -1398,10 +1540,16 @@ class ProxyChainResult(List[Dict[str, Any]]):
 
     @property
     def complete(self) -> bool:
+        # P2 audit (2026-11-29): without the last term a NaN threshold, which
+        # every comparison is False against, and a frame holding only the
+        # protected column both read complete=True with coverage_note '' over a
+        # search that compared nothing. Complete coverage of nothing is the
+        # reassuring half of a two-state answer.
         return (
             self.protected_attribute_present
             and not self.pairs_not_computed
             and not self.depths_not_searched
+            and self.not_compared_reason is None
         )
 
 
@@ -1411,31 +1559,58 @@ def find_proxy_chains(
     *,
     max_chain_length: int = 2,
     correlation_threshold: float = 0.3,
+    refuse_identifier_columns: bool = True,
+    significance_level: float = 0.05,
+    n_permutations: int = 199,
+    random_state: Optional[int] = 0,
 ) -> ProxyChainResult:
     """
     Find chains of proxy relationships (A -> B -> Protected).
 
-    Identifies indirect proxies where a feature is correlated with another
+    Identifies indirect proxies where a feature is associated with another
     feature that is itself a proxy for the protected attribute.
+
+    F12 (2026-11-22): this is the function ``vfairness.find_proxy_chains``,
+    Pulse and the MCP server call, and it measured every link as a Pearson
+    correlation on category CODES with no test, so an unordered category's
+    arbitrary code order decided whether a link existed. It now delegates to
+    ``preprocessing.bias_detection.proxy.find_proxy_chains``: each link is
+    the type-aware association (bias-corrected Cramer's V, correlation ratio
+    or absolute Pearson r by dtype), tested against a permutation null with
+    Benjamini-Hochberg over each stage. This function keeps what it added on
+    top: row identifiers are refused, unimplemented depths are named, and the
+    result says whether the search was complete.
 
     Args:
         df: DataFrame to analyze
         protected_attribute: Protected attribute to trace proxies for
         max_chain_length: Maximum length of proxy chains to find (currently only 2 is supported)
         correlation_threshold: Minimum correlation for chain links
+        significance_level: Threshold for each link's adjusted p-value.
+        n_permutations: Fewest permutation draws per link (0 skips the test;
+            links then pass on the threshold alone).
+        random_state: Seed of the permutation draws.
+        refuse_identifier_columns: Do not measure columns that identify rows
+            (a numeric row id or row number; see ``vfairness._identifiers``),
+            neither as proxies nor as chain links. Default True. Each one's
+            pair with the protected attribute goes to ``pairs_not_computed``
+            with its reason, and ``identifier_columns`` names them.
 
     Returns:
         ProxyChainResult: a ``list`` of proxy chain dictionaries with structure
 
         {
             'chain': [feature, intermediate, protected_attribute],
-            'correlations': [corr1, corr2],
-            'indirect_correlation': product of correlations,
+            'correlations': [assoc1, assoc2],
+            'link_pvalues': [p1, p2],
+            'link_adjusted_pvalues': [q1, q2],
+            'indirect_correlation': product of the associations,
             'chain_length': length of chain
         }
 
-        carrying ``pairs_not_computed``, ``protected_attribute_present`` and
-        ``complete`` beside them. An EMPTY result is only a finding when
+        carrying ``pairs_not_computed``, ``protected_attribute_present``,
+        ``complete``, ``n_chains_found``, ``truncated`` and
+        ``link_family_sizes`` beside them. An EMPTY result is only a finding when
         ``complete`` is True; otherwise part of the frame was never examined.
 
     Example:
@@ -1445,16 +1620,25 @@ def find_proxy_chains(
         >>> if not result.complete:
         ...     print(result.pairs_not_computed)
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: find_proxy_chains. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
     (end Beta Go-Live proof status)
     """
-    chains: List[Dict[str, Any]] = []
-    not_computed: List[Tuple[str, str, str]] = []
+    from vfairness.preprocessing.bias_detection.proxy import (
+        find_proxy_chains as _typed_chains,
+    )
+
     # BGL-S2b (2026-09-17). Only depth 2 is implemented. A caller asking for
     # more (pulse/orchestrator.py passes max_chain_length=3) got the depth-2
     # answer stamped complete=True, i.e. a certificate over a search that never
@@ -1480,54 +1664,82 @@ def find_proxy_chains(
             depths_not_searched=depths_not_searched,
         )
 
-    direct_proxies: Dict[str, float] = {}
+    # A row identifier is neither a proxy nor a link: any column that drifts
+    # with the row order "reaches" the protected attribute through a row id
+    # on a sorted frame. Refused with its reason like any pair not computed.
+    identifiers: Dict[str, str] = {}
+    if refuse_identifier_columns:
+        from vfairness._identifiers import identifier_columns
 
-    for col in df.columns:
-        if col == protected_attribute:
-            continue
+        identifiers = identifier_columns(df, [c for c in df.columns if c != protected_attribute])
+    not_computed: List[Tuple[str, str, str]] = [
+        (col, protected_attribute, why) for col, why in identifiers.items()
+    ]
+    frame = df[[c for c in df.columns if str(c) not in identifiers]]
 
-        try:
-            corr, reason = _safe_correlation(df, col, protected_attribute)
-            if corr is None:
-                # Distinguish "measured and below threshold" (a finding) from
-                # "could not be measured" (an absence of evidence).
-                not_computed.append((col, protected_attribute, reason))
-                continue
-            if abs(corr) >= correlation_threshold:
-                direct_proxies[col] = abs(corr)
-        except Exception as e:
-            not_computed.append((col, protected_attribute, f"error: {e}"))
-            warnings.warn(f"Failed to compute correlation for {col}: {e}")
-            continue
+    # THE THRESHOLD AND THE FRAME ITSELF, decided above the search, exactly as
+    # get_high_correlations decides them (P2 audit, 2026-11-29). Measured on 400
+    # rows where zipcode is strongly tied to race and income = 2 * zipcode:
+    # correlation_threshold=nan returned 0 chains with complete True, coverage_note
+    # '' and no warning, and a frame of the race column alone did the same. Both
+    # searches compared nothing.
+    n_candidates = sum(1 for c in df.columns if c != protected_attribute)
+    not_compared_reason: Optional[str] = None
+    if not _is_finite_number(correlation_threshold):
+        not_compared_reason = (
+            f"correlation_threshold={correlation_threshold!r} is not a finite number, and "
+            "every comparison against it is False, so no link could pass or fail. This "
+            "empty result is a could-not-check, not a finding that no proxy chain exists."
+        )
+    elif float(correlation_threshold) > 1.0:
+        not_compared_reason = (
+            f"correlation_threshold={correlation_threshold} is above 1.0 and no association "
+            "can exceed 1.0, so no link could ever pass. This empty result is a "
+            "could-not-check, not a finding that no proxy chain exists."
+        )
+    elif n_candidates == 0:
+        not_compared_reason = (
+            f"the frame holds no column besides {protected_attribute!r}, so there was no "
+            "feature to trace a chain through. An empty result over zero candidates is not "
+            "a finding that no proxy chain exists."
+        )
+    if not_compared_reason is not None:
+        warnings.warn(
+            f"find_proxy_chains: {not_compared_reason} See result.not_compared_reason and "
+            f"result.complete.",
+            UserWarning,
+            stacklevel=2,
+        )
+        return ProxyChainResult(
+            [],
+            pairs_not_computed=not_computed,
+            protected_attribute_present=True,
+            depths_not_searched=depths_not_searched,
+            identifier_columns=identifiers,
+            not_compared_reason=not_compared_reason,
+        )
 
-    if max_chain_length >= 2:
-        for proxy, proxy_corr in direct_proxies.items():
-            for col in df.columns:
-                if col in [protected_attribute, proxy]:
-                    continue
-                if col in direct_proxies:
-                    continue  # Already a direct proxy
-
-                try:
-                    corr, reason = _safe_correlation(df, col, proxy)
-                    if corr is None:
-                        not_computed.append((col, proxy, reason))
-                        continue
-                    if abs(corr) >= correlation_threshold:
-                        chains.append(
-                            {
-                                "chain": [col, proxy, protected_attribute],
-                                "correlations": [abs(corr), proxy_corr],
-                                "indirect_correlation": abs(corr) * proxy_corr,
-                                "chain_length": 2,
-                            }
-                        )
-                except Exception as e:
-                    not_computed.append((col, proxy, f"error: {e}"))
-                    warnings.warn(f"Failed to compute chain correlation for {col}->{proxy}: {e}")
-                    continue
-
-    chains.sort(key=lambda x: x["indirect_correlation"], reverse=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        typed = _typed_chains(
+            frame,
+            protected_attribute,
+            max_chain_length=min(int(max_chain_length), 2),
+            correlation_threshold=correlation_threshold,
+            significance_level=significance_level,
+            n_permutations=n_permutations,
+            random_state=random_state,
+        )
+    for w in caught:
+        # The coverage warning is re-issued below in this function's words,
+        # with the identifier columns in it; everything else passes through.
+        if "COULD NOT BE MEASURED" not in str(w.message):
+            warnings.warn(w.message, w.category, stacklevel=2)
+    for a, b, why in getattr(typed, "pairs_not_computed", []) or []:
+        # Kept under the reason token this function published.
+        if "aligned non-null row" in why:
+            why = f"insufficient_samples: {why}"
+        not_computed.append((a, b, why))
 
     if not_computed:
         _detail = "; ".join(f"{a} ~ {b}: {why}" for a, b, why in not_computed[:6])
@@ -1553,12 +1765,16 @@ def find_proxy_chains(
             stacklevel=2,
         )
 
-    return ProxyChainResult(
-        chains[:20],
+    result = ProxyChainResult(
+        list(typed),
         pairs_not_computed=not_computed,
         protected_attribute_present=True,
         depths_not_searched=depths_not_searched,
+        identifier_columns=identifiers,
     )
+    result.n_chains_found = int(getattr(typed, "n_chains_found", len(typed)))
+    result.link_family_sizes = dict(getattr(typed, "link_family_sizes", {}) or {})
+    return result
 
 
 def _safe_correlation(
@@ -1976,6 +2192,28 @@ def analyze_intersectional_correlations(
 
 
 # Helper functions
+
+
+def _unusable_screen_setting(value: Any, name: str, *, low_open: bool) -> Optional[str]:
+    """Why ``value`` cannot gate a proxy screen, or None when it can.
+
+    Both settings live in [0, 1]: an association cannot exceed 1, and a
+    significance level is a probability. ``low_open`` excludes 0 (a level of 0
+    passes nothing). A bool or a string is not a setting, it is a mistake.
+    """
+    if (
+        isinstance(value, (bool, str))
+        or not _is_finite_number(value)
+        or not ((0.0 < float(value)) if low_open else (0.0 <= float(value)))
+        or float(value) > 1.0
+    ):
+        return (
+            f"{name}={value!r} is not a finite number in "
+            f"{'(0, 1]' if low_open else '[0, 1]'}, so it cannot gate the screen: every "
+            "comparison against it decides nothing. Nothing was screened, so this empty "
+            "result is a could-not-check, not a finding that no feature is a proxy."
+        )
+    return None
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -2451,6 +2689,19 @@ def _analyze_proxy_relationship(
                 correlation_results["pvalue"] = correlation_results["chi2_pvalue"]
 
         correlation = float(correlation)
+        if _refused_measure is None and not math.isfinite(correlation):
+            # A MEASURE THAT RAN AND RETURNED NAN IS STILL NO MEASUREMENT (R-04
+            # audit, 2026-11-30). The refusal above keys on the measure's key
+            # being absent, and a constant feature gets PAST that: Pearson runs
+            # and answers nan. Measured on 300 rows with a constant 'flat' column:
+            # correlation nan, pvalue nan, pvalue_status 'computed', no
+            # headline_measure_status, and the screen read complete=True. It is
+            # the same could-not-check as a refused measure and is said the same
+            # way.
+            _refused_measure = {
+                "Pearson": "pearson",
+                "Correlation ratio (eta)": "correlation_ratio",
+            }.get(correlation_type, "cramers_v")
         if _refused_measure is not None:
             # Name it where a consumer reads it, not only in a warning.
             _missing = list(correlation_results.get("measures_not_computed", []))
@@ -2544,9 +2795,10 @@ def _analyze_proxy_relationship(
             evidence={
                 "correlation_measures": correlation_results,
                 "attribute_catalogue_key": attr_key,
+                # A nan p is not a computed p (R-04 audit, 2026-11-30).
                 "pvalue_status": (
                     "computed"
-                    if correlation_results.get("pvalue") is not None
+                    if _finite_number(correlation_results.get("pvalue"))
                     else "could_not_compute"
                 ),
             },

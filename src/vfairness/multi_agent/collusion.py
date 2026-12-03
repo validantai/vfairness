@@ -104,7 +104,7 @@ class AdversarialCollusionDetector:
         >>> result = detector.analyze(pre, post, groups)
         >>> result.is_collusion
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -146,8 +146,20 @@ class AdversarialCollusionDetector:
         in the result saying so. Max-minus-min is identical to the old
         expression when there are exactly two groups, so the binary contract in
         the docstring is unchanged and the third group stops being invisible.
+
+        NaN when any group's mean is not a finite number (G2 audit,
+        2026-12-01). Python's ``max`` and ``min`` do not propagate NaN, they
+        keep whichever element came first in the comparison, so a group whose
+        outputs were all NaN dropped out of the gap: measured with group 1's
+        post-interaction outputs all NaN (pre 0.5 everywhere, group 0 post
+        0.9), is_collusion False, collusion_score 0.0, is_significant False and
+        no warning, while the control with group 1 post 0.1 reads True at 0.4.
+        A gap with a group nobody measured is not a gap; NaN sends the run to
+        the could-not-check branch of :meth:`analyze`.
         """
         means = [float(np.mean(outputs[m])) for m in masks]
+        if not all(np.isfinite(means)):
+            return float("nan")
         return float(max(means) - min(means))
 
     def _design_floor(self, masks: Sequence[np.ndarray], n_samples: int) -> Optional[float]:

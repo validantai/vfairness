@@ -309,7 +309,7 @@ def test_constraint_violation_carries_all_three_states_and_serialises_them():
     # None must NOT be serialised as False: that would be a measured failure
     # nobody measured.
     assert out["is_satisfied"] is None
-    assert math.isnan(out["violation"])
+    assert out["violation"] is None
     assert out["unmeasured"] == ["b.fpr"]
 
     lower_bound = _violation(

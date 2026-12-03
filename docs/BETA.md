@@ -1,18 +1,23 @@
 # vfairness Beta Programme
 
 vfairness is in public beta on PyPI: `0.1.0`, the first beta, was published on
-2026-10-02 and `0.2.0`, the second, on 2026-10-26, both with the
+2026-10-02, `0.2.0`, the second, on 2026-10-26 and `0.3.0`, the third, on
+2026-12-04, all with the
 `Development Status :: 4 - Beta` classifier. A plain SemVer 0.x release
 installs with a normal `pip install`, signals beta maturity through the
 classifier, and is honest about stability: the API is not frozen until `1.0.0`.
 Beta means: ready for real users to rely on, while we keep improving it. It is
 free and open source under Apache-2.0, and it stays that way.
 
-**The beta gate passes.** `scripts/release_gate.py` is what decides it, and it
-reported **BETA READY** before each tag (2026-10-01 for `v0.1.0`, 2026-10-26 for
-`v0.2.0`): all eight beta conditions are met and no known defect is open. The
-stricter 1.0 gate is not met: a second, independent examiner still has to confirm
-part of the graded code. Each version is published from its `v<version>` tag on
+**The beta gate passed before each release.** `scripts/release_gate.py` is what
+decides it, and it reported **BETA READY** before each tag (2026-10-01 for
+`v0.1.0`, 2026-10-26 for `v0.2.0`, 2026-12-04 for `v0.3.0`), with every one of the
+beta conditions it had then met (eight, and nine from 2026-11-28) and no known
+defect open. It is run again as the code changes, and a
+later audit can reopen a defect in code that has already shipped, so its verdict
+today is the generated table under "The gate" below, not this paragraph. The
+stricter 1.0 gate has not been met: a second, independent examiner still has to
+confirm part of the graded code. Each version is published from its `v<version>` tag on
 `validantai/vfairness` by the release pipeline; there is no TestPyPI leg.
 
 ## What "done enough for beta" means (exit criteria)
@@ -31,29 +36,30 @@ B1 passed, B2 went to zero and back up on an audit, B4 passed 500 and came back
 down. Reproduce it with `python scripts/release_gate.py`, which is the authority.
 
 <!-- BGL:gate:start -->
-_Generated 2026-10-02 by `scripts/release_gate.py`._
+_Generated 2026-12-03 by `scripts/release_gate.py`._
 
-**Beta bar: READY.** 8 of 8 criteria pass.
+**Beta bar: READY.** 9 of 9 criteria pass.
 
 | | Criterion | Measured | Verdict |
 | --- | --- | --- | --- |
-| B1 | Every public code unit has been EXECUTED and its result recorded | 1599 of 1599 executed and recorded | passes |
-| B1b | Every public code unit's examination state is PUBLISHED where it is described | 1599 of 1599 carry a published state | passes |
+| B1 | Every public code unit has been EXECUTED and its result recorded | 1788 of 1788 executed and recorded | passes |
+| B1b | Every public code unit's examination state is PUBLISHED where it is described | 1788 of 1788 carry a published state | passes |
 | B2 | No open defect in code that returns a fairness number or verdict | 0 open (0 measuring, 0 unclassified) | passes |
 | B2b | No open defect recorded by the second-round audit | 0 open of 59 recorded claims | passes |
+| B2c | No defect recorded as still live by the test suite | 0 pinned open; 3 disclosed limitations, coverage measured and stated against a nominal 0.95, each with its assessed severity: bootstrap_ci.small_skewed_sample 0.893 to 0.917 (medium), bootstrap_ci.basic_rare_binary 0.892 (low), stratified_bootstrap_ci.rare_outcome_small_stratum 0.901 to 0.919 (medium), NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread 0.888 (medium) | passes |
 | B3 | Every remaining open defect carries an assessed severity | 0 non-measuring open, severity unassessed | passes |
 | B5 | Capability census complete and clear | see G5 | passes |
-| B6 | Same answer as an established library, where one exists | 34 of 34 agree; 76 have no outside reference | passes |
+| B6 | Same answer as an established library, where one exists | 56 of 56 agree; 54 have no outside reference | passes |
 | B7 | No invented number on broken data | 109 of 109 measuring capabilities pass; 0 fabricate, 0 over-refuse, 0 not covered | passes |
 
 **Full release bar: NOT READY.** 4 of 5 criteria pass.
 
 | | Criterion | Measured | Verdict |
 | --- | --- | --- | --- |
-| G1 | Every public code unit carries a grade | 1599 of 1599 | passes |
-| G2 | Every grade was confirmed by an independent check | 637 unaudited | **fails** |
-| G3 | No open defect anywhere in the public surface | 0 open | passes |
-| G4 | Every open defect has an assessed severity | 0 unassessed | passes |
+| G1 | Every public code unit carries a grade | 1788 of 1788 | passes |
+| G2 | Every grade was confirmed by an independent check | 146 unaudited | **fails** |
+| G3 | No open defect anywhere in the public surface | 0 open; 3 disclosed limitations, coverage measured and stated against a nominal 0.95, each with its assessed severity: bootstrap_ci.small_skewed_sample 0.893 to 0.917 (medium), bootstrap_ci.basic_rare_binary 0.892 (low), stratified_bootstrap_ci.rare_outcome_small_stratum 0.901 to 0.919 (medium), NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread 0.888 (medium) | passes |
+| G4 | Every open defect has an assessed severity | 0 unassessed; the 3 disclosed pins carry one for each limitation named: bootstrap_ci.small_skewed_sample medium, bootstrap_ci.basic_rare_binary low, stratified_bootstrap_ci.rare_outcome_small_stratum medium, NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread medium | passes |
 | G5 | Capability census complete and clear | 0 open, 0 unproven | passes |
 
 Reproduce with `python scripts/release_gate.py`. Every figure above is read from the recorded evidence, so a criterion cannot pass by assertion.
@@ -189,7 +195,8 @@ response time, no uptime commitment, and no legal or contractual assurance. APIs
 may still change before the stable `1.0.0`. If you need managed, independent,
 service-backed assurance, that lives on the validant.ai platform, not in this
 library. If the library is useful to you, please consider sponsoring its
-development (this funds maintenance; it does not buy private features).
+development on [GitHub Sponsors](https://github.com/sponsors/validantai) (this
+funds maintenance; it does not buy private features).
 
 ## After beta
 

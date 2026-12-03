@@ -22,7 +22,7 @@ def test_nan_interval_is_not_significant():
         upper_bound=float("nan"),
         interval_type=IntervalType.CONFIDENCE,
     )
-    assert r.is_significant is False
+    assert r.is_significant is None
     ok = StatisticalResult(
         point_estimate=0.4,
         lower_bound=0.1,

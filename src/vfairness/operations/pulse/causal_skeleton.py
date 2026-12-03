@@ -16,9 +16,12 @@ are available the GML is additionally handed to
 ``vfairness.operations.causal.identify.identify_paths`` for a formal
 identifiability verdict; otherwise we fall back to the structural reading.
 
-Strength uses Cramer's V (categorical) / |corr| (numeric), the same family
-the proxy detector uses. Edges below a small floor are dropped so the graph
-stays an overview, per the product spec ("not all of them listed").
+Strength is the library's one association estimator (``_association``):
+bias-corrected Cramer's V (Bergsma 2013) for two categorical columns, the
+correlation ratio (corrected for its number of levels) for a number against a
+category, and |corr| for two numbers, the family the proxy detector uses. Edges below a small floor are
+dropped so the graph stays an overview, per the product spec ("not all of them
+listed").
 """
 
 from __future__ import annotations
@@ -69,30 +72,42 @@ def _assoc(a: pd.Series, b: pd.Series) -> Optional[float]:
 
     None is the third state. Callers must exclude it from edge decisions AND
     count it, so the overview can say what it did not look at.
+
+    ONE ESTIMATOR WITH THE LIBRARY (P2 audit, 2026-11-29). This computed an
+    uncorrected Cramer's V over a crosstab of the values as text, for every
+    pair that was not two numbers. Plain V is biased upward by the number of
+    levels: an independent 60-level column over 300 rows read 0.42 against
+    the protected attribute and 0.46 against the outcome and was drawn as a
+    proxy path; and a number against a category was crosstabbed value by
+    value. It is now ``_association``'s statistic: Bergsma's bias-corrected V
+    for two categories, |corr| for two numbers, and for a number against a
+    category the correlation ratio with the same kind of correction (epsilon
+    squared: eta squared less the share ``k - 1`` levels explain by chance),
+    because the plain ratio of that 60-level column against a 0/1 outcome
+    read 0.46 on independent data.
     """
-    a2, b2 = a.dropna(), b.dropna()
-    idx = a2.index.intersection(b2.index)
-    if len(idx) < _MIN_OVERLAP:
+    from vfairness._association import _statistic, aligned_pair
+
+    av, bv, an, bn = aligned_pair(a, b)
+    if len(av) < _MIN_OVERLAP:
         return None
-    a2, b2 = a2.loc[idx], b2.loc[idx]
-    if pd.api.types.is_numeric_dtype(a2) and pd.api.types.is_numeric_dtype(b2):
-        if a2.nunique() < 2 or b2.nunique() < 2:
-            # A constant column has no variance, so correlation is undefined.
-            # It is NOT a measured absence of association.
+    if av.nunique() < 2 or bv.nunique() < 2:
+        # A constant column has no variance, so no association is defined.
+        # It is NOT a measured absence of association.
+        return None
+    stat = _statistic(av, bv, an, bn)
+    if stat is None:
+        return None
+    v = float(stat[0])
+    if not math.isfinite(v):
+        return None
+    if an != bn:
+        k = int((bv if an else av).nunique())
+        n = len(av)
+        if n <= k:
             return None
-        r = np.corrcoef(a2.astype(float), b2.astype(float))[0, 1]
-        return float(abs(r)) if np.isfinite(r) else None
-    ct = pd.crosstab(a2.astype("string"), b2.astype("string"))
-    if ct.size == 0 or min(ct.shape) < 2:
-        return None
-    obs = ct.to_numpy(dtype=float)
-    n = obs.sum()
-    if n == 0:
-        return None
-    exp = obs.sum(1, keepdims=True) @ obs.sum(0, keepdims=True) / n
-    with np.errstate(divide="ignore", invalid="ignore"):
-        chi2 = np.nansum((obs - exp) ** 2 / np.where(exp == 0, np.nan, exp))
-    v = math.sqrt((chi2 / n) / max(1, min(ct.shape) - 1))
+        eta2 = v * v
+        v = math.sqrt(max(0.0, eta2 - (k - 1) / (n - k) * (1.0 - eta2)))
     return float(min(1.0, v))
 
 
@@ -144,15 +159,47 @@ def build_causal_skeleton(
         _is_identifier_name,
     )
 
-    def _is_idish(c: str) -> bool:
-        if _is_identifier_name(c) or _is_dob(c):
-            return True
-        nun = df[c].nunique(dropna=True)
-        return nun > _MAX_GROUP_CARDINALITY and nun / max(1, len(df)) >= 0.5
+    def _is_named_id(c: str) -> bool:
+        return bool(_is_identifier_name(c) or _is_dob(c))
 
-    feats = candidate_features or [
-        c for c in df.columns if c not in set(prot) | {outcome} and not _is_idish(c)
-    ]
+    def _is_near_unique(c: str) -> bool:
+        """A different value on nearly every row, read as an identifier.
+
+        A CONTINUOUS NUMBER IS NOT AN IDENTIFIER (P2 audit, 2026-11-29). Every
+        column with more than the group cardinality and at least half its
+        values distinct was dropped here, so income, the textbook proxy, was
+        never assessed and never listed as unassessed, and the overview then
+        said "No strong proxy mediators detected; any disparity is a more
+        direct effect of the protected attribute(s)" on data whose decision
+        was a pure function of income. A number is measured (correlation),
+        unless it is a row counter (consecutive integers, one per row).
+        """
+        s = df[c]
+        nun = s.nunique(dropna=True)
+        if not (nun > _MAX_GROUP_CARDINALITY and nun / max(1, len(df)) >= 0.5):
+            return False
+        if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+            v = pd.to_numeric(s, errors="coerce").dropna().to_numpy(dtype=float)
+            v = v[np.isfinite(v)]
+            if len(v) == 0 or not np.all(v == np.round(v)):
+                return False
+            return bool(nun == len(v) and v.max() - v.min() + 1 == nun)
+        return True
+
+    near_unique: List[str] = []
+    if candidate_features:
+        feats = list(candidate_features)
+    else:
+        feats = []
+        for c in df.columns:
+            if c in set(prot) | {outcome} or _is_named_id(c):
+                continue
+            if _is_near_unique(c):
+                # Not measured, so never inside a claim of absence: listed as
+                # unassessed below, beside the unmeasurable columns.
+                near_unique.append(c)
+                continue
+            feats.append(c)
     y = df[outcome]
 
     for p in prot:
@@ -160,6 +207,13 @@ def build_causal_skeleton(
     sk.nodes.append({"id": outcome, "kind": "outcome", "label": outcome})
 
     proxies: List[Tuple[str, float, float]] = []
+    # Protected attributes some assessed candidate could not be measured
+    # against (G2 audit, 2026-12-01). A candidate measured on one attribute
+    # used to count as assessed, so a zip code that fully carries race, with
+    # race recorded on 9 rows, sat inside "any disparity is a more direct
+    # effect" although zip against race was never measured. The attribute is
+    # listed in ``unassessed`` and no absence is claimed for it.
+    unassessed_attrs: List[str] = []
     for f in feats:
         # Association with ANY protected attr and with the outcome.
         #
@@ -168,22 +222,47 @@ def build_causal_skeleton(
         # candidate proxy nobody could assess looked exactly like one that was
         # assessed and cleared. Measure over what was MEASURED, and record the
         # rest instead of discarding it.
-        prot_values = [v for v in (_assoc(df[p], df[f]) for p in prot) if v is not None]
+        per_attr = {p: _assoc(df[p], df[f]) for p in prot}
+        prot_values = [v for v in per_attr.values() if v is not None]
         a_out = _assoc(df[f], y)
         if not prot_values or a_out is None:
             sk.unassessed.append(f)
             continue
+        for p, v in per_attr.items():
+            if v is None and p not in unassessed_attrs:
+                unassessed_attrs.append(p)
         a_prot = max(prot_values)
         if a_prot >= _PROXY_MIN and a_out >= _PROXY_MIN:
             proxies.append((f, a_prot, a_out))
     proxies.sort(key=lambda t: t[1] * t[2], reverse=True)
     proxies = proxies[:_MAX_PROXIES]
+    sk.unassessed.extend(near_unique)
+    n_candidates = len(feats) + len(near_unique)
+    unassessed_feats = list(sk.unassessed)
+    sk.unassessed.extend(unassessed_attrs)
+    attr_gap = (
+        f" Association with {', '.join(unassessed_attrs)} could not be measured "
+        f"(fewer than {_MIN_OVERLAP} rows overlap a candidate feature, or the "
+        f"attribute is constant there), so a proxy path carrying "
+        f"{'it' if len(unassessed_attrs) == 1 else 'them'} would not show here."
+        if unassessed_attrs
+        else ""
+    )
 
+    # The protected attributes a proxy path runs FROM: those with a measured edge
+    # into a proxy feature, in the order given (G2-R audit, 2026-12-01). The
+    # overview joined every protected attribute, so on data where sex was
+    # constant and only race reached the outcome through zip it said "reachable
+    # from sex, race through zip" and then "Association with sex could not be
+    # measured". A source is named only when its edge was measured.
+    proxy_sources: List[str] = []
     for f, ap, ao in proxies:
         sk.nodes.append({"id": f, "kind": "proxy", "label": f})
         for p in prot:
             strength = _assoc(df[p], df[f])
             if strength is not None and strength >= _PROXY_MIN:
+                if p not in proxy_sources:
+                    proxy_sources.append(p)
                 sk.edges.append(
                     {
                         "source": p,
@@ -228,47 +307,77 @@ def build_causal_skeleton(
     if proxies:
         sk.overview = (
             f"{len(proxies)} proxy path(s) found: the outcome is reachable "
-            f"from {', '.join(p for p in prot)} through "
+            f"from {', '.join(p for p in prot if p in proxy_sources)} through "
             f"{', '.join(f for f, _, _ in proxies)}. "
             "Indirect (proxy) paths are why dropping a protected column does "
             "not make a model fair."
         )
-        if sk.unassessed:
+        if unassessed_feats:
             sk.overview += (
-                f" {len(sk.unassessed)} further candidate feature(s) could not be "
+                f" {len(unassessed_feats)} further candidate feature(s) could not be "
                 f"assessed and may carry paths this overview does not show: "
-                f"{', '.join(sk.unassessed[:_MAX_PROXIES])}"
-                f"{', ...' if len(sk.unassessed) > _MAX_PROXIES else ''}."
+                f"{', '.join(unassessed_feats[:_MAX_PROXIES])}"
+                f"{', ...' if len(unassessed_feats) > _MAX_PROXIES else ''}."
             )
-    elif sk.unassessed and not proxies and len(sk.unassessed) == len(feats):
+        sk.overview += attr_gap
+    elif n_candidates == 0:
+        # G2 audit, 2026-12-01: a plain protected + decision upload has no
+        # column a proxy path could run through, so no search happened and the
+        # "more direct effect" sentence was a conclusion over zero pairs.
+        sk.overview = (
+            "No candidate feature to assess: the data holds only the protected "
+            "attribute(s) and the outcome, so no proxy path was searched for. This "
+            "is NOT a finding that no proxy exists, and it says nothing about where "
+            "a disparity comes from."
+        )
+    elif unassessed_feats and len(unassessed_feats) == n_candidates:
         # READINESS-6, 2026-09-10. NOT the sentence below. Every candidate
         # feature was unmeasurable, so "no strong proxy mediators detected"
         # would report a search that never happened, and the clause after the
         # semicolon asserts positively where a disparity COMES FROM. That is a
         # conclusion drawn from zero measurements, on the surface a reader
         # trusts most.
+        why = (
+            f"each is constant, entirely missing, or overlaps the outcome on "
+            f"fewer than {_MIN_OVERLAP} rows"
+            if not near_unique
+            else (
+                f"each is constant, entirely missing, overlaps the outcome on "
+                f"fewer than {_MIN_OVERLAP} rows, or holds a different value on "
+                f"nearly every row"
+            )
+        )
         sk.overview = (
             f"No proxy path could be assessed: association could not be measured "
-            f"for any of the {len(sk.unassessed)} candidate feature(s) "
-            f"({', '.join(sk.unassessed[:_MAX_PROXIES])}"
-            f"{', ...' if len(sk.unassessed) > _MAX_PROXIES else ''}), because "
-            f"each is constant, entirely missing, or overlaps the outcome on "
-            f"fewer than {_MIN_OVERLAP} rows. This is NOT a finding that no "
-            f"proxy exists, and it says nothing about where a disparity comes "
-            f"from."
+            f"for any of the {len(unassessed_feats)} candidate feature(s) "
+            f"({', '.join(unassessed_feats[:_MAX_PROXIES])}"
+            f"{', ...' if len(unassessed_feats) > _MAX_PROXIES else ''}), because "
+            f"{why}. This is NOT a finding that no proxy exists, and it says "
+            f"nothing about where a disparity comes from."
+        )
+    elif unassessed_feats or unassessed_attrs:
+        # NO ABSENCE CLAIMED OVER A COLUMN NOBODY MEASURED (P2 audit,
+        # 2026-11-29). The sentence below asserts where a disparity comes from,
+        # and with candidates left unassessed that assertion covers them too.
+        # The same holds for an attribute no candidate was measured against.
+        n_assessed = n_candidates - len(unassessed_feats)
+        further = (
+            f" {len(unassessed_feats)} further candidate feature(s) could not be "
+            f"assessed ({', '.join(unassessed_feats[:_MAX_PROXIES])}"
+            f"{', ...' if len(unassessed_feats) > _MAX_PROXIES else ''})."
+            if unassessed_feats
+            else ""
+        )
+        sk.overview = (
+            f"No strong proxy mediator among the {n_assessed} assessed candidate "
+            f"feature(s).{further}{attr_gap} This is not a finding that any disparity "
+            f"is a direct effect of the protected attribute(s)."
         )
     else:
         sk.overview = (
             "No strong proxy mediators detected; any disparity is a more "
             "direct effect of the protected attribute(s)."
         )
-        if sk.unassessed:
-            sk.overview += (
-                f" {len(sk.unassessed)} of {len(feats)} candidate feature(s) could "
-                f"not be assessed at all and are excluded from that reading: "
-                f"{', '.join(sk.unassessed[:_MAX_PROXIES])}"
-                f"{', ...' if len(sk.unassessed) > _MAX_PROXIES else ''}."
-            )
 
     # GML for the formal identifier (optional enrichment).
     lines = ["graph [", "  directed 1"]
@@ -339,6 +448,11 @@ def domain_dag_template(
     Returns {available, domain, nodes, edges, legend, note}. nodes carry
     `kind` (protected|proxy|legitimate|decision); edges carry typed `kind`
     (legitimate|direct|proxy|indirect) + a plain `reading`. Never raises.
+
+    A protected -> proxy edge is drawn only where the proxy screen measured
+    that pair: the role's evidence names the attribute and the association.
+    A candidate flagged by its name alone gets its proxy path as a hypothesis
+    (``measured`` False), and no attribute is said to be encoded in it.
     """
     try:
         key = str(domain or "").strip().lower()
@@ -356,6 +470,24 @@ def domain_dag_template(
                 "available": False,
                 "reason": "Not enough classified columns to instantiate the domain template.",
             }
+        # R-06 audit (2026-11-30): every candidate got the edge
+        # "<protected[0]> is encoded in <x>.", so a zip tied to race alone read
+        # "sex is encoded in zip_code" and a postcode flagged by its name alone,
+        # associated with nothing, read the same. Only the pairs the screen
+        # measured are links now.
+        measured: Dict[str, Any] = {}
+        for r in schema_roles.get("roles") or []:
+            if not isinstance(r, dict) or r.get("role") != "proxy_candidate":
+                continue
+            ev = r.get("evidence") or {}
+            attr, assoc = ev.get("protected_attribute"), ev.get("correlation")
+            if (
+                attr in protected
+                and isinstance(assoc, (int, float))
+                and not isinstance(assoc, bool)
+                and math.isfinite(assoc)
+            ):
+                measured[str(r.get("column"))] = (attr, float(assoc))
         nodes, edges = [], []
         nodes.append({"id": decision, "kind": "decision", "label": decision})
         for p in protected:
@@ -384,26 +516,46 @@ def domain_dag_template(
             )
         for x in proxies:
             nodes.append({"id": x, "kind": "proxy", "label": x})
+            link = measured.get(x)
+            if link is None:
+                edges.append(
+                    {
+                        "source": x,
+                        "target": decision,
+                        "kind": "proxy",
+                        "measured": False,
+                        "reading": f"Possible proxy path (a hypothesis, not "
+                        f"measured): {x} is the kind of column that often "
+                        f"stands in for a protected attribute, but no "
+                        f"association with a protected attribute was "
+                        f"measured for it here.",
+                    }
+                )
+                continue
+            attr, assoc = link
             edges.append(
                 {
                     "source": x,
                     "target": decision,
                     "kind": "proxy",
-                    "reading": f"Proxy path: {x} can stand in for a "
-                    f"protected attribute, so it carries discrimination "
-                    f"indirectly even if the protected column is "
-                    f"removed.",
+                    "measured": True,
+                    "reading": f"Proxy path: {x} is associated with {attr} in "
+                    f"this data, so it can carry discrimination indirectly "
+                    f"even if {attr} is removed.",
                 }
             )
-            if protected:
-                edges.append(
-                    {
-                        "source": protected[0],
-                        "target": x,
-                        "kind": "indirect",
-                        "reading": f"{protected[0]} is encoded in {x}.",
-                    }
-                )
+            edges.append(
+                {
+                    "source": attr,
+                    "target": x,
+                    "kind": "indirect",
+                    "measured": True,
+                    "association": assoc,
+                    "reading": f"{x} is associated with {attr} in this data "
+                    f"(association {assoc:.2f}, measured by the proxy "
+                    f"screen).",
+                }
+            )
         return {
             "available": True,
             "domain": key,

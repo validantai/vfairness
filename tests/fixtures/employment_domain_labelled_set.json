@@ -1,0 +1,1340 @@
+{
+ "_about": "Labelled set for vfairness.preprocessing.bias_detection.adverse_impact.is_employment_domain (G2-R2 fix, 2026-12-01). Each row is a declared domain as a user or the platform catalogue writes it, and whether it names a decision about a person's job with the deciding organisation (hiring, recruiting staff, promotion, pay, termination, screening job candidates): true, or a decision about something else (credit, insurance, housing, a rented thing, an unpaid role, research participants, customers, a computing job): false. 'development' was labelled by hand before the rule was measured on it and holds the 81 domains of the map_domain_to_use_case labelled set (source 'use case <id>': employment exactly when the id is 'recruitment'), the earlier pins and the re-audit's neighbours. 'held_out' was labelled after the rule was written and measured once.",
+ "development": [
+  [
+   "Lending & Credit",
+   false,
+   "use case lending"
+  ],
+  [
+   "Consumer Credit Scoring",
+   false,
+   "use case lending"
+  ],
+  [
+   "Mortgage Lending/Underwriting",
+   false,
+   "use case lending"
+  ],
+  [
+   "Auto Loan Approvals",
+   false,
+   "use case lending"
+  ],
+  [
+   "Small Business Lending",
+   false,
+   "use case lending"
+  ],
+  [
+   "Credit Card Approvals/Limits",
+   false,
+   "use case lending"
+  ],
+  [
+   "loan applicant scoring",
+   false,
+   "use case lending"
+  ],
+  [
+   "mortgage applicant risk",
+   false,
+   "use case lending"
+  ],
+  [
+   "credit applicant decisioning",
+   false,
+   "use case lending"
+  ],
+  [
+   "General Insurance (Property, Casualty, Auto)",
+   false,
+   "use case insurance"
+  ],
+  [
+   "Life & Health Insurance Risk Assessment",
+   false,
+   "use case insurance"
+  ],
+  [
+   "Health Insurance Underwriting",
+   false,
+   "use case insurance"
+  ],
+  [
+   "Auto Insurance Pricing",
+   false,
+   "use case insurance"
+  ],
+  [
+   "insurance applicant underwriting",
+   false,
+   "use case insurance"
+  ],
+  [
+   "Employment & Hiring",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "Resume/CV Screening",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "Automated CV / applicant screening",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "hiring",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "hire",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "talent acquisition",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "job applicant ranking",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "job applicant screening",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "new hire onboarding risk",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "applicant tracking system",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "employee promotion decisions",
+   true,
+   "use case recruitment"
+  ],
+  [
+   "Healthcare",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "Clinical Decision Support",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "Patient Risk Stratification",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "Hospital Readmission Prediction",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "Diagnostic AI (Imaging)",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "medical diagnostics",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "mental health triage",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "public health surveillance",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "health",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "triage",
+   false,
+   "use case healthcare"
+  ],
+  [
+   "Tenant Screening",
+   false,
+   "use case housing"
+  ],
+  [
+   "Housing",
+   false,
+   "use case housing"
+  ],
+  [
+   "rental applicant screening",
+   false,
+   "use case housing"
+  ],
+  [
+   "Rental Pricing Algorithms",
+   false,
+   "use case housing"
+  ],
+  [
+   "Education",
+   false,
+   "use case education"
+  ],
+  [
+   "College Admissions Algorithms",
+   false,
+   "use case education"
+  ],
+  [
+   "university applicant ranking",
+   false,
+   "use case education"
+  ],
+  [
+   "student applicant scoring",
+   false,
+   "use case education"
+  ],
+  [
+   "school admissions",
+   false,
+   "use case education"
+  ],
+  [
+   "Criminal Justice",
+   false,
+   "use case criminal_justice"
+  ],
+  [
+   "Predictive Policing (Person-Based)",
+   false,
+   "use case criminal_justice"
+  ],
+  [
+   "recidivism risk assessment",
+   false,
+   "use case criminal_justice"
+  ],
+  [
+   "parole applicant review",
+   false,
+   "use case criminal_justice"
+  ],
+  [
+   "Benefits Eligibility",
+   false,
+   "use case welfare"
+  ],
+  [
+   "Public Benefits Determination",
+   false,
+   "use case welfare"
+  ],
+  [
+   "welfare applicant assessment",
+   false,
+   "use case welfare"
+  ],
+  [
+   "Advertising",
+   false,
+   "use case advertising"
+  ],
+  [
+   "marketing",
+   false,
+   "use case advertising"
+  ],
+  [
+   "audience targeting",
+   false,
+   "use case advertising"
+  ],
+  [
+   "targeting",
+   false,
+   "use case advertising"
+  ],
+  [
+   "ad targeting",
+   false,
+   "use case advertising"
+  ],
+  [
+   "applicant scoring",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "applicant",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "vehicle diagnostics",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "network diagnostics",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "engine diagnostics",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "fault diagnosis",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "account health score",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "fleet health",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "machine health monitoring",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "network health monitoring",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "tool hire",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "plant hire",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "scooter hire",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "car hire",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "drug targeting",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "Pollution Enforcement Targeting",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "visa applicant screening",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "grant applicant review",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "support ticket triage",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "carbon credit trading",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "Content Moderation",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "Recommendation Systems",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "Facial Recognition",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "Autonomous Vehicles",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "anthropology research",
+   false,
+   "use case unclassified"
+  ],
+  [
+   "employment",
+   true,
+   "employment"
+  ],
+  [
+   "recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "Recruitment screening",
+   true,
+   "employment"
+  ],
+  [
+   "job applicants",
+   true,
+   "employment"
+  ],
+  [
+   "applicant screening for jobs",
+   true,
+   "employment"
+  ],
+  [
+   "HR recruiting",
+   true,
+   "employment"
+  ],
+  [
+   "new hires",
+   true,
+   "employment"
+  ],
+  [
+   "staffing agency",
+   true,
+   "employment"
+  ],
+  [
+   "staff selection",
+   true,
+   "employment"
+  ],
+  [
+   "plant hiring",
+   true,
+   "employment"
+  ],
+  [
+   "self-employed hiring",
+   true,
+   "employment"
+  ],
+  [
+   "clinical staff hiring",
+   true,
+   "employment"
+  ],
+  [
+   "hiringPlatform",
+   true,
+   "employment"
+  ],
+  [
+   "lay-offs",
+   true,
+   "employment"
+  ],
+  [
+   "workforce reductions",
+   true,
+   "employment"
+  ],
+  [
+   "nurse recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "loan officer hiring",
+   true,
+   "employment"
+  ],
+  [
+   "employment screening",
+   true,
+   "employment"
+  ],
+  [
+   "graduate recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "background checks for job applicants",
+   true,
+   "employment"
+  ],
+  [
+   "candidate employment history in hiring",
+   true,
+   "employment"
+  ],
+  [
+   "staff promotion",
+   true,
+   "employment"
+  ],
+  [
+   "workforce planning",
+   true,
+   "employment"
+  ],
+  [
+   "Rehire",
+   true,
+   "employment"
+  ],
+  [
+   "employment check",
+   true,
+   "employment"
+  ],
+  [
+   "pre-employment check",
+   true,
+   "employment"
+  ],
+  [
+   "pre-employment screening for job applicants",
+   true,
+   "employment"
+  ],
+  [
+   "hiring decisions",
+   true,
+   "employment"
+  ],
+  [
+   "screening job candidates",
+   true,
+   "employment"
+  ],
+  [
+   "salary setting for employees",
+   true,
+   "employment"
+  ],
+  [
+   "employee pay review",
+   true,
+   "employment"
+  ],
+  [
+   "termination decisions for staff",
+   true,
+   "employment"
+  ],
+  [
+   "dismissal of employees",
+   true,
+   "employment"
+  ],
+  [
+   "redundancy selection for staff",
+   true,
+   "employment"
+  ],
+  [
+   "promotion of staff to management",
+   true,
+   "employment"
+  ],
+  [
+   "hiring at an insurance company",
+   true,
+   "employment"
+  ],
+  [
+   "recruiting insurance sales agents",
+   true,
+   "employment"
+  ],
+  [
+   "mortgage underwriter hiring",
+   true,
+   "employment"
+  ],
+  [
+   "bank teller recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "hiring for a car rental company",
+   true,
+   "employment"
+  ],
+  [
+   "warehouse worker scheduling and hiring",
+   true,
+   "employment"
+  ],
+  [
+   "time to hire prediction",
+   true,
+   "employment"
+  ],
+  [
+   "interview scoring for job candidates",
+   true,
+   "employment"
+  ],
+  [
+   "employee performance appraisal",
+   true,
+   "employment"
+  ],
+  [
+   "employee attrition and termination risk",
+   true,
+   "employment"
+  ],
+  [
+   "candidate sourcing for engineering roles",
+   true,
+   "employment"
+  ],
+  [
+   "driver hiring for a delivery company",
+   true,
+   "employment"
+  ],
+  [
+   "seasonal staff recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "teacher recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "police officer recruitment",
+   true,
+   "employment"
+  ],
+  [
+   "nurse staffing for hospitals",
+   true,
+   "employment"
+  ],
+  [
+   "gig worker deactivation",
+   true,
+   "employment"
+  ],
+  [
+   "headcount reduction",
+   true,
+   "employment"
+  ],
+  [
+   "gender pay gap analysis for employees",
+   true,
+   "employment"
+  ],
+  [
+   "staff hiring at a car hire firm",
+   true,
+   "employment"
+  ],
+  [
+   "verification of employment for mortgage applicants",
+   false,
+   "not employment"
+  ],
+  [
+   "employment and income verification for mortgage applicants",
+   false,
+   "not employment"
+  ],
+  [
+   "mortgage underwriting: verification of employment",
+   false,
+   "not employment"
+  ],
+  [
+   "employer verification for personal loans",
+   false,
+   "not employment"
+  ],
+  [
+   "employer details on loan applications",
+   false,
+   "not employment"
+  ],
+  [
+   "employment practices liability insurance pricing",
+   false,
+   "not employment"
+  ],
+  [
+   "skip hire pricing",
+   false,
+   "not employment"
+  ],
+  [
+   "minibus hire",
+   false,
+   "not employment"
+  ],
+  [
+   "dress hire",
+   false,
+   "not employment"
+  ],
+  [
+   "marquee hire",
+   false,
+   "not employment"
+  ],
+  [
+   "minibus hiring",
+   false,
+   "not employment"
+  ],
+  [
+   "hiring out vehicles",
+   false,
+   "not employment"
+  ],
+  [
+   "volunteer recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "survey respondent recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "user research recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "customer recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "model training job monitoring",
+   false,
+   "not employment"
+  ],
+  [
+   "patient recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "clinical trial recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "recruitment of trial participants",
+   false,
+   "not employment"
+  ],
+  [
+   "hire car",
+   false,
+   "not employment"
+  ],
+  [
+   "hired car",
+   false,
+   "not employment"
+  ],
+  [
+   "hire car insurance pricing",
+   false,
+   "not employment"
+  ],
+  [
+   "personal loans for employed applicants",
+   false,
+   "not employment"
+  ],
+  [
+   "credit for the employed",
+   false,
+   "not employment"
+  ],
+  [
+   "loans to employed borrowers",
+   false,
+   "not employment"
+  ],
+  [
+   "batch job scheduling",
+   false,
+   "not employment"
+  ],
+  [
+   "print job queue",
+   false,
+   "not employment"
+  ],
+  [
+   "staff picks",
+   false,
+   "not employment"
+  ],
+  [
+   "employee health insurance pricing",
+   false,
+   "not employment"
+  ],
+  [
+   "mortgage underwriting with employment verification",
+   false,
+   "not employment"
+  ],
+  [
+   "employment income verification for loans",
+   false,
+   "not employment"
+  ],
+  [
+   "loan applicants employment status",
+   false,
+   "not employment"
+  ],
+  [
+   "employment insurance claims",
+   false,
+   "not employment"
+  ],
+  [
+   "car hiring",
+   false,
+   "not employment"
+  ],
+  [
+   "equipment hiring",
+   false,
+   "not employment"
+  ],
+  [
+   "bike hiring scheme",
+   false,
+   "not employment"
+  ],
+  [
+   "student recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "background job processing",
+   false,
+   "not employment"
+  ],
+  [
+   "ETL job monitoring",
+   false,
+   "not employment"
+  ],
+  [
+   "tenant screening for employed renters",
+   false,
+   "not employment"
+  ],
+  [
+   "hire bikes",
+   false,
+   "not employment"
+  ],
+  [
+   "venue hire",
+   false,
+   "not employment"
+  ],
+  [
+   "hire of a van",
+   false,
+   "not employment"
+  ],
+  [
+   "hire purchase",
+   false,
+   "not employment"
+  ],
+  [
+   "self-employed lending",
+   false,
+   "not employment"
+  ],
+  [
+   "self employment income",
+   false,
+   "not employment"
+  ],
+  [
+   "unemployment benefits",
+   false,
+   "not employment"
+  ],
+  [
+   "marketing promotions",
+   false,
+   "not employment"
+  ],
+  [
+   "promotion",
+   false,
+   "not employment"
+  ],
+  [
+   "termination",
+   false,
+   "not employment"
+  ],
+  [
+   "coach hire booking",
+   false,
+   "not employment"
+  ],
+  [
+   "limo hire",
+   false,
+   "not employment"
+  ],
+  [
+   "van hire pricing",
+   false,
+   "not employment"
+  ],
+  [
+   "private hire taxi licensing",
+   false,
+   "not employment"
+  ],
+  [
+   "vehicles for hire",
+   false,
+   "not employment"
+  ],
+  [
+   "tuxedo hire",
+   false,
+   "not employment"
+  ],
+  [
+   "party equipment hire",
+   false,
+   "not employment"
+  ],
+  [
+   "boat hiring",
+   false,
+   "not employment"
+  ],
+  [
+   "volunteer shift allocation",
+   false,
+   "not employment"
+  ],
+  [
+   "unpaid volunteer screening",
+   false,
+   "not employment"
+  ],
+  [
+   "volunteer staff recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "research participant recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "panel member recruitment for market research",
+   false,
+   "not employment"
+  ],
+  [
+   "beta tester recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "donor recruitment",
+   false,
+   "not employment"
+  ],
+  [
+   "blood donor screening",
+   false,
+   "not employment"
+  ],
+  [
+   "jury selection",
+   false,
+   "not employment"
+  ],
+  [
+   "contract termination prediction",
+   false,
+   "not employment"
+  ],
+  [
+   "insurance policy termination",
+   false,
+   "not employment"
+  ],
+  [
+   "salary-based loan eligibility",
+   false,
+   "not employment"
+  ],
+  [
+   "income verification for tenants",
+   false,
+   "not employment"
+  ],
+  [
+   "employment status prediction",
+   false,
+   "not employment"
+  ],
+  [
+   "workers compensation claims triage",
+   false,
+   "not employment"
+  ],
+  [
+   "payroll loans",
+   false,
+   "not employment"
+  ],
+  [
+   "employee loan program",
+   false,
+   "not employment"
+  ],
+  [
+   "employer-sponsored health insurance enrollment",
+   false,
+   "not employment"
+  ],
+  [
+   "cron job failures",
+   false,
+   "not employment"
+  ],
+  [
+   "GPU job queue",
+   false,
+   "not employment"
+  ],
+  [
+   "render job scheduling",
+   false,
+   "not employment"
+  ],
+  [
+   "membership recruitment for a sports club",
+   false,
+   "not employment"
+  ]
+ ],
+ "held_out": [
+  [
+   "AI interview analysis for hiring managers",
+   true
+  ],
+  [
+   "video interview scoring",
+   true
+  ],
+  [
+   "shortlisting applicants for vacancies",
+   true
+  ],
+  [
+   "automated job matching for job seekers",
+   true
+  ],
+  [
+   "hiring algorithm audit",
+   true
+  ],
+  [
+   "recruitment chatbot for retail jobs",
+   true
+  ],
+  [
+   "call centre staff recruitment",
+   true
+  ],
+  [
+   "software engineer hiring pipeline",
+   true
+  ],
+  [
+   "employee engagement and promotion scoring",
+   true
+  ],
+  [
+   "warehouse workforce scheduling",
+   true
+  ],
+  [
+   "performance-based termination of employees",
+   true
+  ],
+  [
+   "internal mobility and promotions for staff",
+   true
+  ],
+  [
+   "executive hiring",
+   true
+  ],
+  [
+   "candidate assessment for job openings",
+   true
+  ],
+  [
+   "employment decisions",
+   true
+  ],
+  [
+   "CV parsing and ranking",
+   true
+  ],
+  [
+   "resume screening tool",
+   true
+  ],
+  [
+   "staff bonus allocation",
+   true
+  ],
+  [
+   "salary benchmarking for new hires",
+   true
+  ],
+  [
+   "redundancy scoring for employees",
+   true
+  ],
+  [
+   "teacher hiring in public schools",
+   true
+  ],
+  [
+   "hospital nurse recruitment",
+   true
+  ],
+  [
+   "hiring for loan officer roles",
+   true
+  ],
+  [
+   "recruitment of bank cashiers",
+   true
+  ],
+  [
+   "insurance claims adjuster hiring",
+   true
+  ],
+  [
+   "layoff selection model",
+   true
+  ],
+  [
+   "personnel selection",
+   true
+  ],
+  [
+   "job ad delivery for job seekers",
+   true
+  ],
+  [
+   "staff rostering and dismissal",
+   true
+  ],
+  [
+   "employee wellbeing survey",
+   false
+  ],
+  [
+   "customer churn prediction",
+   false
+  ],
+  [
+   "credit card fraud detection",
+   false
+  ],
+  [
+   "home insurance pricing for employed homeowners",
+   false
+  ],
+  [
+   "mortgage affordability with employment income",
+   false
+  ],
+  [
+   "proof of employment for apartment rentals",
+   false
+  ],
+  [
+   "employment verification for car finance",
+   false
+  ],
+  [
+   "van hire for removals",
+   false
+  ],
+  [
+   "wedding dress hire",
+   false
+  ],
+  [
+   "crane hire scheduling",
+   false
+  ],
+  [
+   "self-drive car hire pricing",
+   false
+  ],
+  [
+   "hiring a bouncy castle",
+   false
+  ],
+  [
+   "bike hire docking stations",
+   false
+  ],
+  [
+   "volunteer firefighter recruitment",
+   false
+  ],
+  [
+   "volunteer recruitment for charity events",
+   false
+  ],
+  [
+   "clinical study participant recruitment",
+   false
+  ],
+  [
+   "recruiting patients for vaccine trials",
+   false
+  ],
+  [
+   "student recruitment for universities",
+   false
+  ],
+  [
+   "new member recruitment for a credit union",
+   false
+  ],
+  [
+   "respondent recruitment for opinion polls",
+   false
+  ],
+  [
+   "data pipeline job monitoring",
+   false
+  ],
+  [
+   "nightly batch jobs",
+   false
+  ],
+  [
+   "spark job tuning",
+   false
+  ],
+  [
+   "job queue prioritisation",
+   false
+  ],
+  [
+   "unemployment insurance eligibility",
+   false
+  ],
+  [
+   "jobseeker benefit sanctions",
+   false
+  ],
+  [
+   "small business loans for self-employed applicants",
+   false
+  ],
+  [
+   "tenant referencing with employer checks",
+   false
+  ],
+  [
+   "payday loans",
+   false
+  ],
+  [
+   "product promotions targeting",
+   false
+  ],
+  [
+   "subscription termination prediction",
+   false
+  ],
+  [
+   "school pupil admissions",
+   false
+  ],
+  [
+   "equipment rental pricing",
+   false
+  ]
+ ]
+}

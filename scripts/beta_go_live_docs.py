@@ -31,6 +31,21 @@ SRC = ROOT / "src"
 BATCH_ORDER = ("BGL-A", "BGL-B", "BGL-C", "BGL-D")
 
 
+def _overturn_share(g: dict) -> str:
+    """The measured overturn share in tenths, from the same union the headline uses.
+
+    It read "better than one in five" as a literal while the measured share rose past
+    two in five (G2 integration, 2026-12-01): true and understated. Tenths stay
+    within five points of the figure, as the docstring status stamps do.
+    """
+    over, audited = g.get("audit_overturned_ever") or 0, g.get("audited_ever") or 0
+    if not over or not audited:
+        return "a share that could not be measured here"
+    n = min(10, max(1, round(10 * over / audited)))
+    words = "one two three four five six seven eight nine ten".split()
+    return f"about {words[n - 1]} in ten"
+
+
 def _stamp_date() -> str:
     """The date the gate checks last ran, never the clock of a --check run.
 
@@ -95,7 +110,9 @@ def summary_table() -> str:
     # 157 and two fix waves closed the rest. A stale or mis-attributed number is
     # fixed by dating it, not by hiding it.
     ev = _evidence()
-    last = _last_stage_date(ev) or on
+    # The ledger's own COUNTS_AS_OF, not the census stages alone: a later pin file
+    # (docs/census-pins-*.json) moves the A and B counts, and its date with them.
+    last = _counts_as_of() or _last_stage_date(ev) or on
     census_total = (ev.get("totals") or {}).get("reproduced_public")
     found = (
         f"The census of {on} (commit `{commit}`) reproduced **{census_total} defects** "
@@ -130,6 +147,49 @@ def _stage2_line() -> str:
         f"several since repaired by hand: an unaudited fix is a claim, and this page "
         f"counts measurements. The number understates progress on purpose."
     )
+
+
+def _counts_as_of() -> str:
+    sys.path.insert(0, str(SRC))
+    from vfairness._proof_status import COUNTS_AS_OF
+
+    return COUNTS_AS_OF
+
+
+def stage4_block() -> str:
+    """Stage 4 progress, generated: how many BGL-A pins were proven able to fail.
+
+    The exit criterion of Stage 4 is a count, so it is printed from the ledger
+    rather than written into the plan. Read from each record's
+    ``sabotage_verified``, which scripts/beta_go_live_ledger.py sets only from a
+    dated docs/census-pins-*.json row whose pin is still a test in the tree. A
+    record without the field counts as NOT verified: an older ledger that never
+    measured it must not read as one that passed.
+    """
+    proof, *_ = _load()
+    proven = sorted(k for k, r in proof.items() if r["batch"] == "BGL-A")
+    verified = [k for k in proven if proof[k].get("sabotage_verified") is True]
+    m, n = len(proven), len(verified)
+    if not m:
+        return (
+            "**No capability is in BGL-A, so Stage 4 has nothing to verify.** That is "
+            "not a pass: there is no pin whose ability to fail could be measured."
+        )
+    lines = [
+        f"**Measured: {n} of {m} BGL-A capabilities are sabotage-verified** "
+        f"({100 * n / m:.0f}%), as of {_counts_as_of()}. The other {m - n} have a pin "
+        "that exists and names them beside a refusal assertion, and nobody has yet "
+        "shown that pin going red with the defect put back, so whether it can fail "
+        "is unknown.",
+        "",
+        "A capability counts only when a dated evidence file "
+        "`docs/census-pins-<date>-<batch>.json` records a sabotage of one of its pins "
+        "that went red, says the source was restored, and names a pin that is still a "
+        "test function in the tree. `scripts/beta_go_live_ledger.py` checks each of "
+        "those every run and refuses the file otherwise, so a renamed pin takes its "
+        "capability back out of this count.",
+    ]
+    return "\n".join(lines)
 
 
 def _evidence() -> dict:
@@ -428,13 +488,16 @@ def grading_block() -> str:
         "",
         f"**{g['unaudited']} unaudited grades is the largest thing open here.** "
         f"{g['audit_overturned_ever']} grades have been overturned when somebody "
-        "independent attacked them, better than one in five of those checked, so an "
+        f"independent attacked them, {_overturn_share(g)} of those checked, so an "
         "unaudited grade is a claim with evidence behind it rather than a settled "
         "measurement. The two overturn figures answer different questions: "
         f"{g['audit_overturned']} rows carry an overturn AND still carry their "
         f"audited grade, while {g['audit_overturned_superseded']} more were "
         "re-graded by a later wave, which resets them to unaudited and used to "
-        "delete the record of the overturn with them.",
+        "delete the record of the overturn with them. Since 2026-12-03, by the "
+        "maintainer's decision, a rule that reads text through a word list meets "
+        "this by a published error rate on a sealed blind set instead of further "
+        "re-check rounds; exact code keeps the full second-examiner bar.",
     ]
     return "\n".join(rows)
 
@@ -696,6 +759,7 @@ def second_round_block() -> str:
 
 BLOCKS = {
     "summary": summary_table,
+    "stage4": stage4_block,
     "severity": severity_table,
     "packages": package_table,
     "scope": scope_block,

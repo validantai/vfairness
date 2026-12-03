@@ -373,16 +373,16 @@ class FairnessAwareBCELoss(_CoverageTrackingLoss):
     References:
         - Zafar et al. (2017): Fairness Constraints
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fairness_aware_bce. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -798,16 +798,16 @@ class DemographicParityLoss(_CoverageTrackingLoss):
         - Dwork et al. (2012): Fairness through Awareness
         - Zafar et al. (2017): Fairness Constraints
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: demographic_parity_loss. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -905,9 +905,16 @@ class EqualizedOddsLoss(_CoverageTrackingLoss):
     References:
         - Hardt et al. (2016): Equality of Opportunity in Supervised Learning
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equalized_odds_loss. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1091,9 +1098,16 @@ class EqualOpportunityLoss(_CoverageTrackingLoss):
     References:
         - Hardt et al. (2016): Equality of Opportunity in Supervised Learning
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equal_opportunity_loss. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1210,9 +1224,16 @@ class FalsePositiveRateParityLoss(_CoverageTrackingLoss):
     References:
         - Chouldechova (2017): Fair Prediction with Disparate Impact
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: false_positive_rate_parity_loss. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -1327,16 +1348,16 @@ class BoundedGroupLoss(_CoverageTrackingLoss):
         - Hashimoto et al. (2018): Fairness Without Demographics
         - Mohri et al. (2019): Agnostic Federated Learning
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: bounded_group_loss. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1451,9 +1472,16 @@ def create_fairness_loss(
         ...     lambda_fairness=0.1
         ... )
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: create_fairness_loss. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

@@ -1,0 +1,25 @@
+{
+  "_what_this_is": "Fix wave closing the second G2 overturn no batch fix wave had closed: the G2-05 examiner overturned vfairness.operations.causal.graph_tests.implied_independencies PROVEN -> DEFECT OPEN (a cyclic graph returned [] silently, the answer of a DAG that implies nothing, or raised NetworkXError, by the cycle's shape). Fixed at the G2 integration with the smallest change, because the open pull request #133 rewrites graph_tests.py: the function refuses a cyclic graph with a ValueError naming the reason, as check_graph_against_data does. audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.operations.causal.graph_tests.implied_independencies": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-05-cycle-2026-12-01",
+      "judgement": "G2-05 overturn closed: a 2-cycle, a self loop and a 3-cycle returned [] (no statement, read as a graph that claims nothing testable), and a 3-cycle with a tail or a 2-cycle beside an independent pair raised NetworkXError. Every cyclic graph now raises ValueError: 'The graph has a cycle, so its implied independencies are undefined: it is not a causal DAG. Nothing was derived.' Healthy controls: X -> M -> Y still yields X independent of Y given M, and a fully connected DAG still returns [] (a measured absence). Caller traced: check_graph_against_data refuses cycles before it calls this function, so its behaviour is unchanged; tests/test_causal_graph_tests.py and tests/test_fix_g2_05_causal.py pass.",
+      "sabotage": "cycle guard removed from implied_independencies: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_05_implied_independencies_cycle.py` -> RED: 10 failed, 2 passed (every cyclic case; both DAG controls stay green); restored byte for byte (cmp).",
+      "test_file": "tests/test_fix_g2_05_implied_independencies_cycle.py",
+      "wave": "G2-fix"
+    }
+  }
+}

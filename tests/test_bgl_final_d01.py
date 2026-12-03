@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pytest
@@ -95,11 +95,13 @@ def _quiet(fn):
         return fn()
 
 
-def _disparity(metrics: Dict[str, Any]) -> float:
-    """The disparity field, whichever of the two names this class uses."""
+def _disparity(metrics: Dict[str, Any]) -> Optional[float]:
+    """The disparity field, whichever of the two names this class uses.
+
+    None when a to_dict wrote it as unmeasured (FU-06: null at the boundary)."""
     for key in ("disparity", "mean_disparity"):
         if key in metrics:
-            return float(metrics[key])
+            return None if metrics[key] is None else float(metrics[key])
     raise AssertionError(f"no disparity field in {metrics!r}")
 
 
@@ -204,8 +206,8 @@ class TestPartialComparisonIsStillAMeasurement:
         _quiet(lambda: rw.fit(y_true=y_true, y_prob=y_prob, sensitive_attr=sens))
         published = rw.result_.to_dict()
 
-        assert math.isnan(_disparity(published["original_metrics"])), published
-        assert math.isnan(published["fairness_improvement"]["disparity_reduction"])
+        assert _disparity(published["original_metrics"]) is None, published
+        assert published["fairness_improvement"]["disparity_reduction"] is None
         assert published["groups_not_compared"] == ["B"]
 
     def test_eighty_scored_rows_are_not_thrown_away_by_one_unscored_one(self):

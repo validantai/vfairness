@@ -1,5 +1,5 @@
 {
-  "about": "Model Register fingerprint vectors, computed independently with Python hashlib on 24 Oct 2026. The Validant platform's browser code reproduces the same digests.",
+  "about": "Model Register fingerprint vectors, computed independently with Python hashlib on 24 Oct 2026 (the registered_model_meta vectors on 29 Oct 2026). The Validant platform's browser code reproduces the same digests.",
   "manifest": [
     {
       "name": "three files, unsorted, one Windows path",
@@ -32,6 +32,76 @@
         }
       ],
       "digest": "09f75048f54b67a5c81b3ca62879a78747e6040cb272ffea2ab81c059511a542"
+    },
+    {
+      "name": "MLflow model folder fetched through the registry: registered_model_meta at the root is left out",
+      "files": [
+        {
+          "path": "MLmodel",
+          "base64": "YXJ0aWZhY3RfcGF0aDogbW9kZWwKZmxhdm9yczoKICBza2xlYXJuOiB7fQo="
+        },
+        {
+          "path": "model.skops",
+          "base64": "AAECc2tvcHM="
+        },
+        {
+          "path": "registered_model_meta",
+          "base64": "bW9kZWxfbmFtZTogY3JlZGl0Cm1vZGVsX3ZlcnNpb246ICc0Jwo="
+        }
+      ],
+      "digest": "50a3a0339f992e9377ef4e3232e52a5f594fbe6b5bb73a773e68c8018068dbc5",
+      "covers": 2
+    },
+    {
+      "name": "the same MLflow model fetched through runs:/ (nulls in registered_model_meta): the same digest",
+      "files": [
+        {
+          "path": "MLmodel",
+          "base64": "YXJ0aWZhY3RfcGF0aDogbW9kZWwKZmxhdm9yczoKICBza2xlYXJuOiB7fQo="
+        },
+        {
+          "path": "model.skops",
+          "base64": "AAECc2tvcHM="
+        },
+        {
+          "path": "registered_model_meta",
+          "base64": "bW9kZWxfbmFtZTogbnVsbAptb2RlbF92ZXJzaW9uOiBudWxsCg=="
+        }
+      ],
+      "digest": "50a3a0339f992e9377ef4e3232e52a5f594fbe6b5bb73a773e68c8018068dbc5",
+      "covers": 2
+    },
+    {
+      "name": "no MLmodel at the root: registered_model_meta is kept",
+      "files": [
+        {
+          "path": "model.skops",
+          "base64": "AAECc2tvcHM="
+        },
+        {
+          "path": "registered_model_meta",
+          "base64": "bW9kZWxfbmFtZTogY3JlZGl0Cm1vZGVsX3ZlcnNpb246ICc0Jwo="
+        }
+      ],
+      "digest": "006e6ea68b1c21604b62c5d393fd53641c72a71a87927a5b58a0e67a03a76d25"
+    },
+    {
+      "name": "registered_model_meta below the root is kept",
+      "files": [
+        {
+          "path": "MLmodel",
+          "base64": "YXJ0aWZhY3RfcGF0aDogbW9kZWwKZmxhdm9yczoKICBza2xlYXJuOiB7fQo="
+        },
+        {
+          "path": "model.skops",
+          "base64": "AAECc2tvcHM="
+        },
+        {
+          "path": "sub/registered_model_meta",
+          "base64": "bW9kZWxfbmFtZTogY3JlZGl0Cm1vZGVsX3ZlcnNpb246ICc0Jwo="
+        }
+      ],
+      "digest": "597f0e8761dba3bcbb429036d476731159c57f9530874658263d5df86ec7c238"
     }
   ]
 }

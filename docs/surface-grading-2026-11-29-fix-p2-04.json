@@ -1,0 +1,97 @@
+{
+  "_what_this_is": "Fix wave for batch P2-04 (monitoring). The second examiner overturned six PROVEN grades to DEFECT OPEN; each defect was reproduced on the integration branch, fixed, its callers traced, pinned with a healthy control and sabotaged (defect put back, pin red, source restored byte for byte). One out-of-batch defect named with the audit (TemporalFairnessAnalyzer counting rows as days) was fixed to the same bar. audited is FALSE: no second examiner has argued with these fixes.",
+  "counts": {
+    "PROVEN": 7
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._statistics.power_warning": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: power_warning(200, 202) None while minimum_detectable_effect(200, 2) is 0.995; (200, 203), (950, 1000) and (300, 400) likewise None. The 'group_size >= 200: return None' shortcut sat above the MDE. Fix: the shortcut is removed, so the bands decide every pair from the floor over the complement. Callers traced: intersectional.generate_structured_findings (also published minimum_detectable_effect over total_n, counting the subgroup on both sides; now over total_n - gsize so it matches the warning beside it) and differential_prediction (consumes the string, unchanged). Two older controls pinned power_warning(250, 400) as None, which was the shortcut: its floor is 14.5%, the same as (100, 1000), which they grade 'Limited'; they now assert 'Limited' and keep a powered pair (250, 100000) as None. Pinned against bands recomputed from the two-proportion formula with scipy for twelve pairs on both sides of 200.",
+      "sabotage": "(S11) power_warning: subgroup >= 200 shortcut restored in _statistics.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestPowerWarningGradesTheDesign` -> 9 failed, 7 passed, 61 deselected (test_a_large_subgroup_beside_a_small_complement_is_not_cleared[200-202]; test_a_large_subgroup_beside_a_small_complement_is_not_cleared[200-203]; test_a_large_subgroup_beside_a_small_complement_is_not_cleared[1000-1005]); restored byte-identical (SHA-256 prefix 01653d903268d493). (S12) intersectional: MDE over total_n in intersectional.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k test_the_intersectional_finding_publishes_the_floor_over_the_complement` -> 1 failed, 76 deselected (test_the_intersectional_finding_publishes_the_floor_over_the_complement); restored byte-identical (SHA-256 prefix b6d8b06919090969)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.betting.betting_fairness_audit": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN). Reproduced 2026-11-29 on the integration branch: a stream holding only group A returned could_not_check with ebh.alarm False and family_size 0 while the zero-row refusal carried no ebh key, and group=['g','r'] with r's reference absent returned measured with the statement 'No alarm ... e-BH rejected no comparison' though r was never compared. Fix: the zero-comparison refusal drops the e-BH block (every refusal now carries none; the resume state is kept); a measured result lists the skipped families in uncompared_families and names each with its reason in the statement, which also counts the comparisons e-BH covered. The NaN-decision skip the audit found unpinned is pinned: half of group B's favourable decisions blanked, n_rows_used, n_group and rate_group recomputed over the non-NaN rows. Callers traced: no package caller; tests/planted_bias/runner.py reads ebh only on streams where every group has a reference, unchanged. Controls: a planted 0.6 vs 0.3 gap still alarms; both families present gives uncompared_families [] and no 'Not compared'.",
+      "sabotage": "(S1) betting: ebh block kept on the zero-comparison refusal in betting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestBettingRefusalsCarryNoAlarmFlag` -> 3 failed, 2 passed, 72 deselected (test_no_comparison_means_no_ebh_block[only-reference-50]; test_no_comparison_means_no_ebh_block[only-reference-7]; test_no_comparison_means_no_ebh_block[all-null-group]); restored byte-identical (SHA-256 prefix 592aa8f1f3f83b4e). (S2) betting: uncompared families dropped from the scope in betting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestBettingNamesTheFamiliesItDidNotCompare` -> 3 failed, 3 passed, 71 deselected (test_a_family_with_no_reference_row_is_in_the_scope[0]; test_a_family_with_no_reference_row_is_in_the_scope[1]; test_a_family_with_no_reference_row_is_in_the_scope[2]); restored byte-identical (SHA-256 prefix 592aa8f1f3f83b4e). (S3) betting: NaN decision read as unfavourable in betting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestBettingSkipsNanDecisions` -> 2 failed, 1 passed, 74 deselected (test_a_nan_decision_is_not_an_unfavourable_one[4]; test_a_nan_decision_is_not_an_unfavourable_one[5]); restored byte-identical (SHA-256 prefix 592aa8f1f3f83b4e)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equal_opportunity": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced: 50 rows per group, A selecting 45 and B 5, labels i % 2 stored as text: nan with 'no positive label in this window', while int labels measure 0.8. Root cause: _unlabelled_rows reads labels through pd.to_numeric and accepts '1'/'0', the arm cut compared the raw objects (grp[label] == 1, and '1' == 1 is False). Fix: new _label_reading gives the arm cut the guard's own reading (identity for numeric and bool columns), mirroring the BGL8 fix to _selected_share for predictions. Callers traced: update_and_check (a text-label breach now reaches alerts as True); no other caller in the package. Pinned over text, int, float and bool labels and three selection splits against TPR gaps recomputed from the construction, zero warnings; a non-binary label ('yes') is still refused by the unlabelled guard.",
+      "sabotage": "(S5) equal_opportunity: arm cut from the raw label column in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestTextLabelsAreRead` -> 4 failed, 10 passed, 63 deselected, 1 warning (test_every_label_dtype_measures_the_same_gap[selected0-str]; test_every_label_dtype_measures_the_same_gap[selected1-str]; test_every_label_dtype_measures_the_same_gap[selected2-str]); restored byte-identical (SHA-256 prefix 31794aba2d95d841)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equalized_odds": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced: the same text-label frame gave nan with 'the TPR arm has 0 defined rate(s) and the FPR arm 0', int or float labels 0.8. Same root cause on both arms (grp[label] == 1 and == 0 on raw strings, after a guard that read them numerically). Fix: both arms are cut from _label_reading. Callers traced: update_and_check. Pinned with the TPR and FPR gaps recomputed from the construction for four label dtypes and three selection splits, zero warnings; the non-binary label refusal holds.",
+      "sabotage": "(S4) equalized_odds: arms cut from the raw label column in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestTextLabelsAreRead` -> 4 failed, 10 passed, 63 deselected, 1 warning (test_every_label_dtype_measures_the_same_gap[selected0-str]; test_every_label_dtype_measures_the_same_gap[selected1-str]; test_every_label_dtype_measures_the_same_gap[selected2-str]); restored byte-identical (SHA-256 prefix 31794aba2d95d841)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.tracker.FairnessMonitorConfig": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: alert_threshold=nan and -inf accepted with zero warnings, and on a window with A selected 90% and B 10% every alert was False, any_alert False and get_alert_summary {}. vacuous_bound_reason returns None for a non-measured bound by design and this caller added no refusal. Fix: __post_init__ warns when alert_threshold is not a finite number (is_measured) and skips the range checks that cannot read it; update_and_check compares nothing against such a bound (also when it is changed after construction), warns, and leaves every metric uncompared, so any_alert is None and n_compared 0 while the metric values are still reported. +inf, which used to alert on every window, is refused the same way. Controls: 0.8, 0.9 and 0.5 still alert True on the unfair window with no config warning; -1.0 keeps its vacuous-bound warning.",
+      "sabotage": "(S6) config: no warning for a non-finite threshold in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestThresholdThatIsNotANumber` -> 4 failed, 5 passed, 68 deselected (test_it_warns_and_compares_nothing[nan0]; test_it_warns_and_compares_nothing[-inf]; test_it_warns_and_compares_nothing[inf]); restored byte-identical (SHA-256 prefix 31794aba2d95d841). (S7) update_and_check: compares against a non-finite threshold in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestThresholdThatIsNotANumber` -> 5 failed, 4 passed, 68 deselected (test_it_warns_and_compares_nothing[nan0]; test_it_warns_and_compares_nothing[-inf]; test_it_warns_and_compares_nothing[inf]); restored byte-identical (SHA-256 prefix 31794aba2d95d841)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.tracker.TemporalFairnessAnalyzer.update_daily_metrics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Out-of-batch defect named with the P2-04 audit, fixed to the same bar. Reproduced: rows per date were stored silently and every reader counted rows as days: detect_trend gave 'increasing' from 2 calendar days (3 rows on 03-01, 2 on 03-02), detect_weekly_degradation (True, 0.1) from 2 days of 14 rows, and pruning keyed on the incoming row's date kept 2025-01-01 beside 2025-03-10 at lookback_days=5. Decision per reader, following the module's own day counts (the class stores one row per day and detect_trend already told callers to aggregate same-day rows): detect_trend, detect_weekly_degradation, detect_seasonal_pattern and forecast_metric aggregate per calendar day (mean, NaT kept as its own row) through _daily_values and count calendar days for their floors, warning when they merged rows; get_metric_summary keeps its statistics over every reading, counts n_days as distinct dates and adds n_rows. Ingest warns on a repeated date; the lookback is measured from the newest stored date and a row older than the window is dropped with a warning. Disclosed in the CHANGELOG. Two older g004 pins asserted the row-count behaviour (n_days 14 for one date; the zero-variance message for 14 rows on one date) and now assert the day count. Controls: one row per day for 5, 14 and 30 days measures the exact slope in silence; a trend over repeated days equals np.polyfit over the daily means; forward-order pruning is unchanged.",
+      "sabotage": "(S13) temporal: readers see raw rows, not calendar days in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestRowsAreNotDays` -> 3 failed, 5 passed, 69 deselected (test_two_calendar_days_do_not_make_a_trend; test_two_calendar_days_do_not_make_a_weekday_comparison; test_a_trend_over_repeated_days_is_fitted_to_daily_means); restored byte-identical (SHA-256 prefix 31794aba2d95d841). (S14) temporal: lookback keyed on the incoming row in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestLookbackIsMeasuredFromTheNewestDate` -> 1 failed, 2 passed, 74 deselected (test_a_backfill_outside_the_window_is_not_kept); restored byte-identical (SHA-256 prefix 31794aba2d95d841). (S15) temporal: no ingest warning on a repeated date in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k test_a_repeated_date_is_announced_at_ingest` -> 1 failed, 76 deselected (test_a_repeated_date_is_announced_at_ingest); restored byte-identical (SHA-256 prefix 31794aba2d95d841). (S16) temporal: n_days counts rows in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k test_the_summary_counts_days_and_rows_apart` -> 1 failed, 76 deselected (test_the_summary_counts_days_and_rows_apart); restored byte-identical (SHA-256 prefix 31794aba2d95d841)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.monitoring.tracker.WindowMetrics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-04-2026-11-29",
+      "judgement": "Fix of the P2-04 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: WindowMetrics(..., {'a': nan}, ..., {'a': nan}).to_dict() gave any_alert True, n_compared 1, uncompared_metrics []. _comparisons tested 'is not None', and a None alert becomes NaN after any DataFrame or CSV round trip. Fix: _alert_recorded treats None, NaN, pd.NA and NaT as no comparison, used by _comparisons and so by any_alert, n_compared and uncompared_metrics. Callers traced: monitoring_dashboard_to_svg and alert_timeline_to_svg tested 'alerts[name] is not None' and counted truthy entries as alerts, so a NaN drew a red ALERT; both now use the same predicate. MetricsStore.ingest_window_metrics stored the NaN as the record's alert (bool(nan) True downstream); it now stores None. Pinned: each missing spelling, a mixed window, real True/False/np.bool_ controls, the realistic get_metric_history to CSV to rebuilt-window path (stays clean, custom metric uncompared), the renderer's n_checked and the store record.",
+      "sabotage": "(S8) WindowMetrics: NaN alert counted as a comparison in tracker.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k TestMissingAlertIsNotAComparison` -> 9 failed, 4 passed, 64 deselected (test_each_missing_spelling_is_uncompared[nan0]; test_each_missing_spelling_is_uncompared[nan1]; test_each_missing_spelling_is_uncompared[nan2]); restored byte-identical (SHA-256 prefix 31794aba2d95d841). (S9) renderer: back to `is not None` in adapters_monitoring.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k test_the_dashboard_renderer_reads_it_the_same_way` -> 1 failed, 76 deselected (test_the_dashboard_renderer_reads_it_the_same_way); restored byte-identical (SHA-256 prefix 00d0008e509c2c38). (S10) store: NaN alert stored as a determination in store.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_04_monitoring.py -k test_the_store_records_no_determination_for_it` -> 1 failed, 76 deselected (test_the_store_records_no_determination_for_it); restored byte-identical (SHA-256 prefix e2f2874c3201bb67)",
+      "test_file": "tests/test_fix_p2_04_monitoring.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

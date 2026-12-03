@@ -1,0 +1,25 @@
+{
+  "_what_this_is": "Grade for the one public unit the G2R-07 fix (carried by G2-R fix wave B) added without a grade, vfairness.validity.groundedness.passage_text, made at the G2 integration so the public surface stays fully graded (release gate B1 and G1 read 1782 of 1783 without it). One examiner: audited is FALSE.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.validity.groundedness.passage_text": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r-b-passage-text-2026-12-01",
+      "judgement": "Executed on 22 passages that carry no text (None, NaN, inf, pd.NA, NaT, numbers, a bool, bytes, a list, blank strings, an empty mapping, mappings without a text field or with a blank, None, numeric or list value there, objects without a text attribute or with a blank one) and 14 that do (plain strings, including the words 'None' and 'nan', each of the seven declared fields of a mapping, the first field winning, and LangChain-style objects): every passage without text gives None, every passage with text gives exactly that text, expected values written out by hand. Callers: the groundedness rungs and the validity task handler; test_fix_g2r_b7_units.py passes.",
+      "sabotage": "Three guards, one at a time, each run as `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r_b_passage_text.py`: a blank string returned as text -> RED 3 failed, 34 passed; a mapping's non-text or blank field returned -> RED 4 failed, 33 passed; the repr of an unreadable passage returned -> RED 6 failed, 31 passed; source restored byte for byte (cmp, git diff clean).",
+      "test_file": "tests/test_fix_g2r_b_passage_text.py, tests/test_fix_g2r_b7_units.py::test_a_passage_that_carries_no_text_is_no_retrieved_context",
+      "wave": "G2-fix"
+    }
+  }
+}

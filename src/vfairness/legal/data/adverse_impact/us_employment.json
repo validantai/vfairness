@@ -1,0 +1,17 @@
+{
+  "name": "us_employment",
+  "title": "US employment selection: the four-fifths rule of thumb",
+  "jurisdictions": ["us"],
+  "domains": ["employment"],
+  "pass_mark": 0.8,
+  "severe_ratio": 0.5,
+  "pass_mark_qualified_by_significance": true,
+  "report_standard_deviations": true,
+  "tone_mode": "ratio_drives_severity",
+  "reading": "A selection rate for any group below four-fifths of the rate of the group with the highest rate is generally regarded as evidence of adverse impact. Greater differences may not constitute adverse impact where they rest on small numbers and are not statistically significant, and smaller differences may constitute adverse impact where they are significant in both statistical and practical terms. A screen, not a finding of discrimination.",
+  "citations": [
+    "29 CFR 1607.4(D) (Uniform Guidelines on Employee Selection Procedures)",
+    "Castaneda v. Partida, 430 U.S. 482, 496 n.17 (1977): a difference of more than two or three standard deviations",
+    "Hazelwood School District v. United States, 433 U.S. 299, 308 n.14 (1977)"
+  ]
+}

@@ -202,13 +202,32 @@ def _baseline_state(baseline: Dict[str, Any]) -> Dict[str, Any]:
     accuracy_flag = _disclosure(baseline, "accuracy_measured")
     accuracy_measured = _may_print(accuracy_flag, accuracy)
     violation_measured = violation is not None
+    # THE BASELINE'S OWN DEGENERACY FLAG (leftovers wave, 2026-11-30). A baseline
+    # that predicts one label for everybody satisfies every rate-based constraint
+    # by construction, and the producer now says so in
+    # baseline_metrics['degenerate_constant_predictions'], as each method row
+    # already does. This panel drew a green SATISFIED chip from it and the
+    # description read "constraint satisfied" at severity LOW. The verdict is
+    # withheld from `baseline_satisfied`, as `_method_state` withholds a vacuous
+    # row's, and drawn as VACUOUS; `constraint_evaluated` stays True because a
+    # verdict WAS reported, it just measures nothing.
+    vacuous = satisfied is not None and (
+        _disclosure(baseline, "degenerate_constant_predictions") is True
+    )
     return {
         # Withheld at the boundary as well as gated in the template: a cell the
         # producer disowned must not be reachable by a template that forgets its
         # gate, and `|f4` prints a NaN straight through as the string "nan".
         "baseline_accuracy": accuracy if accuracy_measured else None,
         "baseline_violation": violation if violation_measured else None,
-        "baseline_satisfied": satisfied,
+        "baseline_satisfied": None if vacuous else satisfied,
+        "baseline_vacuous": vacuous,
+        "baseline_vacuous_reason": (
+            "the baseline predicts one label for everybody, so it satisfies every "
+            "rate-based constraint by construction: the verdict is vacuous, not measured"
+        )
+        if vacuous
+        else "",
         "baseline_accuracy_measured": accuracy_measured,
         "baseline_violation_measured": violation_measured,
         "baseline_accuracy_reason": _withheld_reason(

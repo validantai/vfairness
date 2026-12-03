@@ -7,8 +7,8 @@ them over the whole array at once. This lets a caller process a very large or
 out-of-core dataset in pieces instead of materialising and scanning it all at
 once, without changing any number.
 
-Predictions must be binary (0/1). Rows with a NaN prediction OR a missing
-sensitive value are excluded per chunk, matching the standard API's default
+Predictions must be binary (0/1). Rows with a missing prediction (NaN, None,
+``pd.NA``) OR a missing sensitive value are excluded per chunk, matching the standard API's default
 ``missing_strategy='exclude'`` so the streamed and whole-array results agree.
 Non-binary predictions raise, as they do in the validated core.
 
@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Set, Tuple
 import numpy as np
 import pandas as pd
 
+from ._triage import is_measured
 from .exceptions import InvalidDataError
 
 __all__ = [
@@ -91,10 +92,12 @@ def _accumulate_group_counts(
         # numerator and the denominator, not counted. Without excluding missing
         # sensitive values, np.unique over a mix of None/NaN and strings would
         # also raise, and the streamed result would diverge from the core.
-        if np.issubdtype(yp_arr.dtype, np.floating):
-            valid = ~np.isnan(yp_arr)
-        else:
-            valid = np.ones(yp_arr.shape[0], dtype=bool)
+        # pd.isna, not np.isnan on float dtypes only (P2-09, 2026-11-29): a None
+        # in a list or object array (a JSON null, say) is a missing prediction
+        # too, and the float-only check let it reach np.unique, which raised
+        # "'<' not supported between instances of 'int' and 'NoneType'" where
+        # the whole-array metric excludes the row and says so.
+        valid = ~np.asarray(pd.isna(yp_arr), dtype=bool)
         present_labels = ~pd.isna(sa_arr)
         valid = valid & present_labels
         # Every group the DATA holds, whether or not any of its rows qualified.
@@ -298,6 +301,22 @@ def streaming_selection_rates(
         "streaming_selection_rates", counts, n_seen, n_qualified, groups_lost, stacklevel=3
     )
     rates = {g: (pos / tot if tot else float("nan")) for g, (pos, tot) in counts.items()}
+    if not is_measured(min_group_size):
+        # P2-09 (2026-11-29). `tot < nan` is False for every group, so a NaN
+        # floor silently switched the disclosure below off and a one-row group's
+        # rate of 1.0 came back with no warning (None raised a bare TypeError).
+        # Same refusal GroupManager makes: the floor is not usable, so no
+        # denominator was checked against it, and every one is named instead.
+        named = ", ".join(f"{g!r} (n={tot})" for g, (_pos, tot) in counts.items())
+        warnings.warn(
+            f"streaming_selection_rates: min_group_size is {min_group_size!r}, which "
+            f"is not a usable size floor, so no group's size was checked against it. "
+            f"Every rate is exact over the rows its group holds: {named}. Read each "
+            f"as describing that many observations, not as an estimate of the group.",
+            UserWarning,
+            stacklevel=3,
+        )
+        return rates
     undersized = {g: tot for g, (_pos, tot) in counts.items() if tot < min_group_size}
     if undersized:
         named = ", ".join(f"{g!r} (n={tot})" for g, tot in undersized.items())

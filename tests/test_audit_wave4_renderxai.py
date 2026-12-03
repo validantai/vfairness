@@ -299,14 +299,36 @@ def test_bias_audit_finding_number_stays_in_badge_band():
 
 
 def test_effect_sizes_finding_number_stays_in_interpretation_band():
+    """Since the G2-13 audit (2026-12-01) the chart bands each gap against its own
+    threshold, so the sentence prints the gap, its threshold and the multiple, and
+    its severity follows whether any gap exceeds."""
     from vfairness.rendering.explain import _fr_effect_sizes
 
     finding, severity = _fr_effect_sizes(
-        {"max_effect": 0.1999, "max_effect_interpretation": "Negligible", "avg_effect": 0.1}
+        {
+            "max_effect": 0.999,
+            "max_effect_interpretation": "Within threshold",
+            "avg_effect": 0.5,
+            "max_gap": 0.0999,
+            "max_gap_metric": "Dem. Parity",
+            "max_gap_threshold": 0.1,
+            "n_graded": 2,
+            "n_exceeding": 0,
+        }
     )
-    assert "0.20 " not in finding
-    assert "0.1999" in finding
+    # Rounded naively, 0.0999 and 0.999 print as 0.100 and 1.00x beside "Within".
+    assert "0.0999, " in finding and "0.999x its threshold 0.100" in finding
+    assert "(Within threshold)" in finding and "0 of 2" in finding
     assert severity == "info"
+    _, severity = _fr_effect_sizes(
+        {
+            "max_effect": 1.9,
+            "max_effect_interpretation": "Exceeds threshold",
+            "n_exceeding": 1,
+            "n_graded": 1,
+        }
+    )
+    assert severity == "high"
 
 
 # 7. shap_fairness multi-group warning ───────────────────────────────────────

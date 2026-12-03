@@ -115,6 +115,11 @@
 <text x="56" y="{{ group_y + 22 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.8" font-weight="600">GROUP</text>
 <text x="200" y="{{ group_y + 22 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.8" font-weight="600">EXPOSURE</text>
 <line x1="56" y1="{{ group_y + 30 }}" x2="660" y2="{{ group_y + 30 }}" stroke="#475569" stroke-width="0.75"/>
+{# No group was supplied: the panel says NOT ASSESSED rather than drawing an #}
+{# empty table that reads as zero groups (G2-16, 2026-12-01). #}
+{% if not groups %}
+<text x="660" y="{{ group_y + 22 }}" text-anchor="end" font-size="7.5" font-weight="600" fill="#64748b">NOT ASSESSED: no group metrics supplied</text>
+{% endif %}
 
 {% for g in groups %}
 {% set ry = group_y + group_header_h + loop.index0 * group_row_h %}
@@ -155,6 +160,9 @@
 <text x="440" y="{{ pos_y + 22 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.8" font-weight="600">MAX</text>
 <text x="510" y="{{ pos_y + 22 }}" font-size="7.5" fill="#94a3b8" letter-spacing="0.8" font-weight="600">COUNT</text>
 <line x1="56" y1="{{ pos_y + 30 }}" x2="660" y2="{{ pos_y + 30 }}" stroke="#475569" stroke-width="0.75"/>
+{% if not groups %}
+<text x="660" y="{{ pos_y + 22 }}" text-anchor="end" font-size="7.5" font-weight="600" fill="#64748b">NOT ASSESSED</text>
+{% endif %}
 
 {% for g in groups %}
 {% set ry = pos_y + pos_header_h + loop.index0 * pos_row_h %}

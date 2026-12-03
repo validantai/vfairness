@@ -257,10 +257,12 @@ class TestOverallSignificanceThreeState:
 
 
 def test_producer_and_report_surface_agree_on_a_real_experiment():
-    """Not a hand-built result. A REAL FairnessExperiment whose intersections
-    are constant within each arm, so every bootstrap standard error is 0,
-    Cochran's Q has nothing to weight, and the producer withholds the verdict
-    while the effects (1.0 and 4.0) plainly differ."""
+    """Not a hand-built result. A REAL FairnessExperiment whose heterogeneity
+    test cannot run while the effects (1.0 and 4.0) plainly differ. The route
+    used to be constant arms (every bootstrap standard error 0); since the P2-21
+    fix wave a zero standard error is an exactly known effect and is measured,
+    so the route is now too few bootstrap draws for an interval (20, below the
+    39 a 95% percentile interval needs), which withholds the verdict."""
     n = 60
     control = pd.DataFrame({"g": ["A"] * n + ["B"] * n, "y": [10.0] * n + [20.0] * n})
     treatment = pd.DataFrame({"g": ["A"] * n + ["B"] * n, "y": [11.0] * n + [24.0] * n})
@@ -269,7 +271,7 @@ def test_producer_and_report_surface_agree_on_a_real_experiment():
         treatment_data=treatment,
         protected_attributes=["g"],
         outcome_column="y",
-        config=ExperimentConfig(n_bootstrap=200, min_group_size=10, random_state=7),
+        config=ExperimentConfig(n_bootstrap=20, min_group_size=10, random_state=7),
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")

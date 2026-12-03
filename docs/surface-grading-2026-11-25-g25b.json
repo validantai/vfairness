@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 25 Nov 2026 for bias detection G-25b: the proxy program of Yeom, Datta and Fredrikson for linear and logistic models (linear_proxy_use). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.linear_proxy.linear_proxy_use": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-linear-proxy-2026-11-25",
+      "judgement": "Run 2026-11-25. Healthy input: Problem 2 (the convex bound) agrees with an independent conic solver (cvxpy) to 1e-5 relative on random instances of 2 to 6 inputs, both signs, two epsilons; a planted proxy x1 (true association 0.138) in a model x1 + 0.5 x2 is used_by_model and confirmed on held-out rows with one-sided lower bounds below the held-out estimates; a proxy made of two inputs whose single associations are under 0.05 is found as their mix; an exempt input that is the only proxy reads used_declared_legitimate with the stated basis, while a second, non-exempt proxy beside it is still used_by_model; a fitted scikit-learn logistic model is read on its log-odds; three attribute values are read one against the rest with the held-out bound at alpha / 3; BiasDetector(model_coefficients=) carries the program under report.proxy_use['linear_program'] and is unchanged without it; the reading is the same with the coefficients scaled by 0.01 and 100. Degenerate input: an associated column the model does not take is ruled out by the Theorem 2 bound (not_used); a proxy whose true association (0.038) is under epsilon is used in at most 2 of 20 seeds; the attribute itself among the inputs, inputs that are not columns, all-zero coefficients, an object without coef_, a text input, too few rows and a one-valued attribute are could_not_check with the reason; bad settings raise. The planted-bias case linear_proxy publishes the false rate with unrelated inputs and just under epsilon, the rate of clearing, power and the exemption at n 500 and 2000, 100 seeds per setting.",
+      "sabotage": "(1) the upper bootstrap quantile read as the lower bound: 1 test failed; (2) no association ladder, witness left on the epsilon boundary: 1 test failed; (3) Theorem 2 threshold without Var(Y_hat): 1 test failed; (4) exemption ignored: 1 test failed; (5) no Bonferroni over attribute values: 1 test failed; (6) program not attached by full_audit: 1 test failed; each restored byte-identical (SHA-256 prefix linear_proxy c7461cca8033e516, detector 2d3197c7d34ad7bb), 21 of 21 pass",
+      "test_file": "tests/test_bias_stage5_linear_proxy.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-25",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

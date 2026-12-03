@@ -66,6 +66,7 @@ from ... import _group_codes
 from ..._triage import is_measured
 from ._metric_direction import ThresholdOutcome, check_threshold
 from ._validation import ArrayLike
+from .report_types import _withheld_headline
 
 
 def _is_measured(value: Any) -> bool:
@@ -137,6 +138,29 @@ def _size_gate_exclusions(analyzer: Any) -> _SizeGateExclusions:
     )
 
 
+def _score_status(report: Dict[str, Any], score_is_assessed: bool) -> str:
+    """The ``fairness_score_status`` tag, in three states.
+
+    A None score has two causes. "not_assessable" was written for both, so a
+    run whose measured groups passed three metrics and failed two, with one
+    group withheld by the size floor, was tagged as if nothing had been checked.
+    """
+    if score_is_assessed:
+        return "assessed"
+    if _withheld_headline(report) is not None:
+        return "partial_groups_withheld"
+    return "not_assessable"
+
+
+def _measured_partial(assessment: Any) -> Optional[float]:
+    """``fairness_score_partial`` as a float when it is a measurement, else None.
+
+    Logged under its own key so a dashboard never reads it as the headline.
+    """
+    value = assessment.get("fairness_score_partial") if isinstance(assessment, dict) else None
+    return float(value) if value is not None and is_measured(value) else None
+
+
 def _excluded_levels_note(data_info: Dict[str, Any]) -> Dict[str, Any]:
     """What a tracker must record about levels the size gate removed.
 
@@ -197,6 +221,34 @@ def _logged_as_metric(value: Any) -> bool:
     if not isinstance(value, (int, float, np.integer, np.floating)):
         return False
     return not np.isnan(value)
+
+
+def _report_json(obj: Any) -> Any:
+    """The report as the uploaded ``fairness_report.json`` carries it: strict JSON.
+
+    P2 audit, 2026-11-29. The artifact of a could-not-check run held the bare
+    tokens ``NaN`` (json.dump's default), which RFC 8259 forbids and strict
+    parsers refuse. A non-finite number is written as null, the key kept, which
+    is how this library writes "not measured" at a JSON boundary; numpy scalars
+    and arrays are unwrapped, an enum is written as its value, a finite number is
+    never altered.
+    """
+    if isinstance(obj, np.ndarray):
+        return [_report_json(v) for v in obj.tolist()]
+    if isinstance(obj, dict):
+        return {k: _report_json(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_report_json(v) for v in obj]
+    if isinstance(obj, (bool, np.bool_)):
+        return bool(obj)
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        number = float(obj)
+        return number if np.isfinite(number) else None
+    if hasattr(obj, "value") and not isinstance(obj, (str, bytes)):  # Enum
+        return obj.value
+    return obj
 
 
 # The interval fields the trackers write, paired with the key suffix each one is
@@ -612,7 +664,10 @@ def log_fairness_to_mlflow(
         Dict with all logged metric names and values. ``<prefix>.fairness_score``
         is present only when the run produced a score; on a not-assessable run it
         is absent and ``<prefix>.fairness_score_status`` reads
-        ``"not_assessable"`` instead of a fabricated number. An unmeasurable
+        ``"not_assessable"`` instead of a fabricated number. When the size floor
+        withheld a group the score is absent too, the status reads
+        ``"partial_groups_withheld"``, and the measured groups' fraction is
+        logged as ``<prefix>.fairness_score_partial``. An unmeasurable
         metric, per-group statistic, confidence interval or effect size is
         likewise logged as nothing, and named in
         ``<prefix>.metrics_not_measured`` / ``<prefix>.group_stats_not_measured``
@@ -794,14 +849,22 @@ def log_fairness_to_mlflow(
     if "fairness_score" in assessment:
         score = assessment["fairness_score"]
         key = f"{prefix}.fairness_score"
-        score_is_assessed = isinstance(score, (int, float)) and not np.isnan(float(score))
+        # The module's one predicate (P2 audit, 2026-11-29): the isinstance test
+        # withheld a measured np.float32 score as not_assessable and logged True
+        # as an assessed 1.0.
+        score_is_assessed = _logged_as_metric(score)
         if score_is_assessed:
             mlflow.log_metric(key, float(score))
             logged_metrics[key] = score
         status_key = f"{prefix}.fairness_score_status"
-        status = "assessed" if score_is_assessed else "not_assessable"
+        status = _score_status(report, score_is_assessed)
         mlflow.set_tag(status_key, status)
         logged_metrics[status_key] = status
+    partial = _measured_partial(assessment)
+    if partial is not None:
+        partial_key = f"{prefix}.fairness_score_partial"
+        mlflow.log_metric(partial_key, partial)
+        logged_metrics[partial_key] = partial
 
     # Log parameters
     mlflow.log_param(f"{prefix}.task_type", report.get("task_type", "unknown"))
@@ -837,31 +900,17 @@ def log_fairness_to_mlflow(
         import os
         import tempfile
 
-        # Convert report to JSON-serializable format
-        def make_serializable(obj):
-            if isinstance(obj, np.ndarray):
-                return obj.tolist()
-            elif isinstance(obj, (np.integer, np.floating)):
-                return float(obj)
-            elif isinstance(obj, dict):
-                return {k: make_serializable(v) for k, v in obj.items()}
-            elif isinstance(obj, (list, tuple)):
-                return [make_serializable(v) for v in obj]
-            elif hasattr(obj, "value"):  # Enum
-                return obj.value
-            return obj
-
         # In coded mode ``report`` IS the coded copy: the raw report, with its
         # sentences naming groups, is never uploaded. The artifact says so itself,
         # for a reader who downloads it without the run's tags.
-        serializable_report = make_serializable(report)
+        serializable_report = _report_json(report)
         if mode == "coded":
             serializable_report["group_label_coding"] = _artifact_coding_note(
                 label_secret, left_out
             )
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-            json.dump(serializable_report, f, indent=2)
+            json.dump(serializable_report, f, indent=2, allow_nan=False)
             temp_path = f.name
 
         mlflow.log_artifact(temp_path, f"{prefix}_report")
@@ -918,7 +967,10 @@ def log_fairness_to_wandb(
         Dict with all logged metric names and values. ``<prefix>/fairness_score``
         is present only when the run produced a score; on a not-assessable run it
         is absent and ``<prefix>/fairness_score_status`` reads
-        ``"not_assessable"`` instead of a fabricated number. An unmeasurable
+        ``"not_assessable"`` instead of a fabricated number. When the size floor
+        withheld a group the score is absent too, the status reads
+        ``"partial_groups_withheld"``, and the measured groups' fraction is
+        logged as ``<prefix>/fairness_score_partial``. An unmeasurable
         metric, per-group statistic, confidence interval or effect size is
         likewise logged as nothing, and named in
         ``<prefix>/metrics_not_measured`` / ``<prefix>/group_stats_not_measured``
@@ -1083,14 +1135,21 @@ def log_fairness_to_wandb(
     if "fairness_score" in assessment:
         score = assessment["fairness_score"]
         key = f"{prefix}/fairness_score"
-        score_is_assessed = isinstance(score, (int, float)) and not np.isnan(float(score))
+        # The module's one predicate (P2 audit, 2026-11-29): the isinstance test
+        # withheld a measured np.float32 score as not_assessable and logged True
+        # as an assessed 1.0.
+        score_is_assessed = _logged_as_metric(score)
         if score_is_assessed:
             log_data[key] = float(score)
             logged_metrics[key] = score
         status_key = f"{prefix}/fairness_score_status"
-        score_status = "assessed" if score_is_assessed else "not_assessable"
+        score_status = _score_status(report, score_is_assessed)
         log_data[status_key] = score_status
         logged_metrics[status_key] = score_status
+    partial = _measured_partial(assessment)
+    if partial is not None:
+        log_data[f"{prefix}/fairness_score_partial"] = partial
+        logged_metrics[f"{prefix}/fairness_score_partial"] = partial
 
     # Batch log all metrics
     wandb.log(log_data)
@@ -1126,21 +1185,8 @@ def log_fairness_to_wandb(
         import os
         import tempfile
 
-        def make_serializable(obj):
-            if isinstance(obj, np.ndarray):
-                return obj.tolist()
-            elif isinstance(obj, (np.integer, np.floating)):
-                return float(obj)
-            elif isinstance(obj, dict):
-                return {k: make_serializable(v) for k, v in obj.items()}
-            elif isinstance(obj, (list, tuple)):
-                return [make_serializable(v) for v in obj]
-            elif hasattr(obj, "value"):
-                return obj.value
-            return obj
-
         # The coded copy in coded mode, never the raw report. See the MLflow path.
-        serializable_report = make_serializable(report)
+        serializable_report = _report_json(report)
         if mode == "coded":
             serializable_report["group_label_coding"] = _artifact_coding_note(
                 label_secret, left_out
@@ -1148,7 +1194,7 @@ def log_fairness_to_wandb(
 
         artifact = wandb.Artifact(f"{prefix}_report", type="fairness_report")
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-            json.dump(serializable_report, f, indent=2)
+            json.dump(serializable_report, f, indent=2, allow_nan=False)
             temp_path = f.name
 
         artifact.add_file(temp_path, name="fairness_report.json")

@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._not_assessed import NOT_ASSESSED
 from vfairness._triage import is_measured, measured_values, unmeasurable_reason
 
@@ -132,12 +133,16 @@ class ProxyScreenFindings(ProxyScreenResult):
         ``feature_columns=[]``: 0 results, ``complete`` True, while
         ``identify_proxy_variables`` underneath had already recorded that it
         screened zero pairs.
+
+        G2-08 (2026-12-01): the same drift again. R-04 gave the base class a
+        ``headlines_not_measured`` term and this override did not carry it, so
+        ``ProxyScreenFindings([row with correlation nan]).complete`` was True
+        where ``ProxyScreenResult`` of the same row is False. The analyzer
+        partitions such rows out before building this, so only a direct
+        construction reached it. The base predicate is now CALLED rather than
+        copied, so a term added to it later cannot be dropped here a third time.
         """
-        return (
-            not self.screens_not_run
-            and not self.ungraded_screens
-            and self.not_screened_reason is None
-        )
+        return super().complete and not self.ungraded_screens
 
 
 @dataclass
@@ -201,6 +206,7 @@ class FeatureAnalysisReport:
     #: screen that looked at zero pairs, on the surface full_analysis publishes.
     not_screened_reason: Optional[str] = None
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -253,13 +259,39 @@ class FeatureAnalysisReport:
         The ``not_assessed`` key is the third state and is ALWAYS present, so a
         caller reading the dict cannot miss it by looking only at the bands it
         expected. It counts screens that did not run plus screens that ran and
-        produced no measurable correlation; neither is graded into a band.
+        produced no measurable correlation; neither is graded into a band. A
+        screen that examined no pair at all (``not_screened_reason``) and is
+        recorded on neither list counts as one (see :func:`_n_not_assessed`).
+
+        G2-08 (2026-12-01): that third record was not read here. Measured with
+        ``feature_columns=[]``: every band 0 AND ``not_assessed`` 0, the same
+        dict a clean complete screen gives, while ``proxy_screen_complete`` was
+        False.
         """
         counts = {level.value: 0 for level in ProxyRiskLevel}
         for proxy in self.proxy_variables:
             counts[proxy.risk_level.value] += 1
-        counts[NOT_ASSESSED] = len(self.screens_not_run) + len(self.ungraded_proxy_screens)
+        counts[NOT_ASSESSED] = _n_not_assessed(
+            self.screens_not_run, self.ungraded_proxy_screens, self.not_screened_reason
+        )
         return counts
+
+
+def _n_not_assessed(screens_not_run: Any, ungraded: Any, not_screened_reason: Any) -> int:
+    """How many proxy screens produced no measurement: ONE count for every surface.
+
+    The two lists are counted entry by entry. A screen of zero pairs
+    (``not_screened_reason``) leaves both empty when nothing else records it
+    (``feature_columns=[]``), and then it is one screen not assessed, as a whole
+    skipped attribute is one ``screens_not_run`` entry. When the lists already
+    name the pairs (columns dropped as non-numeric at construction, which is
+    also what leaves zero pairs), adding one more would count the same absence
+    twice.
+    """
+    n = len(screens_not_run or []) + len(ungraded or [])
+    if n == 0 and not_screened_reason is not None:
+        return 1
+    return n
 
 
 #: Severity for an explanation whose aggregate nothing graded. A THIRD state,
@@ -301,10 +333,20 @@ def _qualify_feature_explanation(explanation, report):
     """
     not_run = list(getattr(report, "screens_not_run", None) or [])
     ungraded = list(getattr(report, "ungraded_proxy_screens", None) or [])
-    if not not_run and not ungraded:
+    # P2 audit (2026-11-29): the THIRD record of a screen that did not run. A
+    # request holding no feature/attribute pair (feature_columns=[], or only the
+    # protected attribute itself) leaves both lists above empty, because no
+    # per-pair screen was ever attempted, and the report says so only in
+    # not_screened_reason. Reading the two lists alone handed back "0 proxy
+    # variable(s)" at severity 'info' over an analysis that screened zero pairs
+    # while its own report said proxy_screen_complete=False.
+    nothing_screened = getattr(report, "not_screened_reason", None)
+    if not not_run and not ungraded and nothing_screened is None:
         return explanation
 
     parts = []
+    if nothing_screened is not None:
+        parts.append("no feature/attribute pair was screened at all")
     if not_run:
         parts.append(f"{len(not_run)} screen(s) did not run")
     if ungraded:
@@ -312,7 +354,9 @@ def _qualify_feature_explanation(explanation, report):
     statement = (
         "COULD NOT CHECK: " + " and ".join(parts) + ", so a count of 0 proxy variables "
         "or 0 high-risk features from this analysis is an absence rather than a finding "
-        "that none exist. Read `screens_not_run` for what was skipped and why."
+        "that none exist. Read `screens_not_run` for what was skipped and why"
+        + (f" and `not_screened_reason` ({nothing_screened})" if nothing_screened else "")
+        + "."
     )
 
     summary = str(getattr(explanation, "summary", "") or "")
@@ -362,16 +406,14 @@ class FeatureEngineeringAnalyzer:
         >>> # Transform features to reduce correlation
         >>> X_fair = analyzer.transform(method='correlation_reduction')
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: feature_engineering_analysis. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -554,12 +596,18 @@ class FeatureEngineeringAnalyzer:
             if p.risk_level in [ProxyRiskLevel.CRITICAL, ProxyRiskLevel.HIGH]
         ]
 
+        # G2-08 (2026-12-01): the third coverage record reaches the text too.
+        # Handed only the two lists, a screen of zero pairs printed "No
+        # significant proxy variables detected." and no NOT_ASSESSED
+        # recommendation while proxy_screen_complete was False.
+        not_screened_reason = getattr(screened, "not_screened_reason", None)
         recommendations = self._generate_recommendations(
             graded,
             corr_matrix,
             proxy_chains,
             screens_not_run=screens_not_run,
             ungraded=ungraded,
+            not_screened_reason=not_screened_reason,
         )
 
         summary = self._generate_summary(
@@ -568,6 +616,7 @@ class FeatureEngineeringAnalyzer:
             corr_matrix,
             screens_not_run=screens_not_run,
             ungraded=ungraded,
+            not_screened_reason=not_screened_reason,
         )
 
         self._warn_screens_not_run(screens_not_run, ungraded)
@@ -576,7 +625,17 @@ class FeatureEngineeringAnalyzer:
             n_features=len(self.feature_columns),
             n_protected_attributes=len(self.protected_attributes),
             n_samples=len(self.df),
-            proxy_variables=graded,
+            # Still a list of the graded rows, but one that CARRIES the coverage
+            # (R-04 audit, 2026-11-30): create_analysis_dashboard's docstring
+            # example passes report.proxy_variables, and as a plain list it read
+            # "none found" while screens_not_run named a string column that
+            # encodes the attribute.
+            proxy_variables=ProxyScreenFindings(
+                graded,
+                screens_not_run=screens_not_run,
+                ungraded_screens=ungraded,
+                not_screened_reason=not_screened_reason,
+            ),
             correlation_matrix=corr_matrix,
             high_risk_features=high_risk,
             recommendations=recommendations,
@@ -585,7 +644,7 @@ class FeatureEngineeringAnalyzer:
             summary=summary,
             screens_not_run=screens_not_run,
             ungraded_proxy_screens=ungraded,
-            not_screened_reason=getattr(screened, "not_screened_reason", None),
+            not_screened_reason=not_screened_reason,
         )
 
         return self.analysis_report
@@ -617,6 +676,21 @@ class FeatureEngineeringAnalyzer:
                 }
             )
             return entries
+        # P2 audit (2026-11-29): a chain search that compared nothing (a NaN
+        # threshold, or no column besides the attribute) carries that in
+        # not_compared_reason; dropped here, report.proxy_screen_complete read
+        # True over it.
+        not_compared = getattr(chains, "not_compared_reason", None)
+        if not_compared:
+            entries.append(
+                {
+                    "protected_attribute": attr,
+                    "feature": None,
+                    "reason": f"proxy-chain search: {not_compared}",
+                    "n_usable": None,
+                    "min_sample_size": None,
+                }
+            )
         for pair in getattr(chains, "pairs_not_computed", ()) or ():
             try:
                 col_a, col_b, reason = pair
@@ -1283,6 +1357,7 @@ class FeatureEngineeringAnalyzer:
         *,
         screens_not_run: Optional[List[Dict[str, Any]]] = None,
         ungraded: Optional[List[ProxyVariableResult]] = None,
+        not_screened_reason: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Generate prioritized recommendations.
 
@@ -1297,14 +1372,22 @@ class FeatureEngineeringAnalyzer:
         ungraded = ungraded or []
         recommendations: List[Dict[str, Any]] = []
 
-        n_unchecked = len(screens_not_run) + len(ungraded)
+        # A screen that examined no pair counts, as in risk_summary.
+        n_unchecked = _n_not_assessed(screens_not_run, ungraded, not_screened_reason)
         if n_unchecked:
-            reasons = [str(e.get("reason", "")) for e in screens_not_run[:3]]
+            reasons = [not_screened_reason] if not_screened_reason is not None else []
+            reasons += [str(e.get("reason", "")) for e in screens_not_run[:3]]
             reasons += [
                 f"{p.feature} vs {p.protected_attribute}: correlation is "
                 f"{p.evidence.get('correlation_status', 'not a measurement')}"
                 for p in ungraded[:3]
             ]
+            remedy = (
+                "Read not_screened_reason, correct the request so at least one "
+                "feature/attribute pair is screened, then re-run."
+                if not_screened_reason is not None
+                else "Raise the sample size or supply a varying protected attribute, then re-run."
+            )
             recommendations.append(
                 {
                     "priority": NOT_ASSESSED.upper(),
@@ -1314,8 +1397,7 @@ class FeatureEngineeringAnalyzer:
                     "action": (
                         f"COULD NOT CHECK: {n_unchecked} proxy screen(s) produced no "
                         f"measurement. Nothing below is an all-clear for the pairs "
-                        f"they cover. Raise the sample size or supply a varying "
-                        f"protected attribute, then re-run."
+                        f"they cover. {remedy}"
                     ),
                     "rationale": "; ".join(r for r in reasons if r),
                 }
@@ -1400,6 +1482,7 @@ class FeatureEngineeringAnalyzer:
         *,
         screens_not_run: Optional[List[Dict[str, Any]]] = None,
         ungraded: Optional[List[ProxyVariableResult]] = None,
+        not_screened_reason: Optional[str] = None,
     ) -> str:
         """Generate human-readable summary.
 
@@ -1433,13 +1516,18 @@ class FeatureEngineeringAnalyzer:
                     lines.append(f"  - {risk.upper()}: {risk_counts[risk]} feature(s)")
             lines.append("")
 
-        n_unchecked = len(screens_not_run) + len(ungraded)
+        # A screen that examined no pair counts, as in risk_summary
+        # (G2-08, 2026-12-01: without it a zero-pair screen ended "No
+        # significant proxy variables detected.").
+        n_unchecked = _n_not_assessed(screens_not_run, ungraded, not_screened_reason)
         if n_unchecked:
             lines.append(f"COULD NOT CHECK: {n_unchecked} proxy screen(s) produced no measurement.")
             lines.append(
                 "  An empty or short proxy list below means 'not looked at', "
                 "NOT 'no proxies present'."
             )
+            if not_screened_reason is not None:
+                lines.append(f"  - NOTHING SCREENED: {not_screened_reason}")
             for entry in screens_not_run[:5]:
                 target = entry["protected_attribute"]
                 if entry.get("feature"):
@@ -1471,7 +1559,13 @@ class FeatureEngineeringAnalyzer:
 
         lines.append("KEY RECOMMENDATIONS:")
         if not proxy_vars:
-            if n_unchecked:
+            if not_screened_reason is not None:
+                lines.append(
+                    "  No all-clear can be given: the proxy screen examined no "
+                    "feature/attribute pair. Read not_screened_reason, correct the "
+                    "request, then re-run."
+                )
+            elif n_unchecked:
                 lines.append(
                     f"  No all-clear can be given: {n_unchecked} screen(s) did not produce "
                     "a measurement. Raise the sample size or supply a varying protected "

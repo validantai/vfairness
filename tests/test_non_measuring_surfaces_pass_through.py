@@ -71,8 +71,13 @@ def test_control_a_drift_event_from_real_numbers_keeps_them():
 def test_an_optimisation_result_does_not_launder_a_nan_into_a_number():
     result = OptimizationResult(converged=False, n_iterations=0, final_violation=NAN, best_gap=NAN)
     as_dict = result.to_dict()
-    assert math.isnan(as_dict["final_violation"]) and math.isnan(as_dict["best_gap"])
-    assert as_dict["converged"] is False
+    # None (JSON null) since 2026-11-29: the third state, never a number and
+    # never a bare NaN a strict JSON encoder refuses.
+    assert as_dict["final_violation"] is None and as_dict["best_gap"] is None
+    # converged is decided from that unmeasured verdict, so it is null too (G2
+    # audit, 2026-12-01); the object keeps its False.
+    assert as_dict["converged"] is None
+    assert result.converged is False
 
 
 def test_control_an_optimisation_result_reports_what_it_was_given():
@@ -123,7 +128,10 @@ def test_an_infeasible_threshold_summary_shows_the_nan_rather_than_a_number():
         optimization_details={},
     )
     text = result.summary()
-    assert "nan" in text.lower(), "an unset global threshold was summarised as a number"
+    # Since G2-R2 (2026-12-01) the unset threshold is said in words, not as "nan".
+    assert "Global Threshold: NOT MEASURED" in text, (
+        "an unset global threshold was summarised as a number"
+    )
     assert "False" in text
 
 

@@ -166,6 +166,12 @@ def test_a_window_with_a_few_holes_is_not_refused_for_that():
     holed.loc[holed.index[: int(0.05 * len(holed))], "Y"] = np.nan
     result = attribute_distribution_change(ABY_GML, base, holed, "Y")
     assert not any("ceiling" in r for r in result.not_assessable)
+    # P2 audit, 2026-11-29: the line above held while the whole attribution was
+    # refused for another reason ("Data contains NaN values!"), so the control
+    # proved nothing. A control that measures asserts the measurement.
+    assert result.not_assessable == []
+    assert result.contributions and result.contributions[0].node == "A"
+    assert any("7 of 150 row(s)" in w and "left out" in w for w in result.warnings)
 
 
 @pytest.mark.slow
@@ -632,14 +638,39 @@ def test_a_mediation_request_naming_nothing_is_a_refusal_not_an_empty_success(mi
     assert missing in out["error"]
 
 
-def test_a_non_finite_field_is_nulled_and_named_so_the_envelope_stays_json():
-    out = th.handle_mediate(_mediate_payload(INF_CSV))
+def test_a_non_finite_field_is_nulled_and_named_so_the_envelope_stays_json(monkeypatch):
+    # The op no longer returns a NaN for an infinite cell (G2-05: the row is left out
+    # and counted), so the op is made to return one to pin the envelope's sanitiser.
+    from vfairness.operations.causal import mediate
+
+    def nan_total(*_args, **_kwargs):
+        return mediate.MediationResult(
+            [
+                mediate.MediationDecomposition(
+                    "race", "hired", "education", total_effect=float("nan")
+                )
+            ]
+        )
+
+    monkeypatch.setattr(th, "decompose_mediation", nan_total)
+    out = th.handle_mediate(_mediate_payload(CLEAN_CSV))
     assert out["success"] is True
     assert out["unmeasured_fields"] == ["decompositions[0].total_effect"]
     assert out["data"]["decompositions"][0]["total_effect"] is None
     # The defect: json.dumps wrote the bare token NaN, which JSON.parse rejects.
     text = json.dumps(out, default=str, allow_nan=False)
     assert json.loads(text)["unmeasured_fields"]
+
+
+def test_an_infinite_cell_leaves_its_row_and_the_rest_is_measured():
+    """G2-05: one inf outcome cell refused the decomposition; it is left out, counted."""
+    out = th.handle_mediate(_mediate_payload(INF_CSV))
+    assert out["success"] is True
+    assert "unmeasured_fields" not in out
+    dec = out["data"]["decompositions"][0]
+    assert isinstance(dec["total_effect"], float)
+    assert any("hired (1 of 24)" in n for n in dec["notes"])
+    json.dumps(out, allow_nan=False)
 
 
 def test_a_clean_mediation_envelope_reports_its_real_numbers():
@@ -653,7 +684,9 @@ def test_a_clean_mediation_envelope_reports_its_real_numbers():
     json.dumps(out, allow_nan=False)
 
 
-@pytest.mark.parametrize("csv, expect_named", [(INF_CSV, True), (CLEAN_CSV, False)])
+# G2-05: the infinite cell's row is left out and counted, so neither envelope names
+# an unmeasured field; both must still be strict JSON.
+@pytest.mark.parametrize("csv, expect_named", [(INF_CSV, False), (CLEAN_CSV, False)])
 def test_the_cli_prints_valid_json_for_both(csv, expect_named):
     proc = subprocess.run(
         [
@@ -680,3 +713,46 @@ def test_the_cli_refuses_an_unknown_task_type():
     )
     assert proc.returncode == 2
     assert json.loads(proc.stdout)["success"] is False
+
+
+# ------------------------------------------- identify through the task handler
+# A calling platform sends the measured labels of its causal model as
+# serialized.observed; the handler must pass them on as dataset_columns.
+
+
+def _identify_payload(gml, observed=None):
+    serialized = {"gml": gml, "treatments": ["X"], "outcomes": ["Y"]}
+    if observed is not None:
+        serialized["observed"] = observed
+    return {"serialized": serialized}
+
+
+def test_the_handler_keeps_an_unobserved_confounder_unobserved():
+    from vfairness.operations.causal.task_handlers import handle_identify
+
+    out = handle_identify(_identify_payload(LATENT_GML, observed=["X", "Y"]))
+    assert out["success"] is True
+    (path,) = out["data"]["paths"]
+    assert path["is_identifiable"] is False
+    assert path["assumes_all_graph_nodes_observed"] is False
+    assert "U" not in path["backdoor_adjustment_set"]
+
+
+def test_the_handler_still_finds_a_measured_adjustment_set():
+    """CONTROL: told that C is measured, the real adjustment set comes back."""
+    from vfairness.operations.causal.task_handlers import handle_identify
+
+    out = handle_identify(_identify_payload(HEALTHY_GML, observed=["X", "Y", "C"]))
+    (path,) = out["data"]["paths"]
+    assert path["is_identifiable"] is True
+    assert path["backdoor_adjustment_set"] == ["C"]
+    assert path["assumes_all_graph_nodes_observed"] is False
+
+
+@pytest.mark.parametrize("observed", [None, "X,Y", ["X", None], ["X", ""]])
+def test_a_missing_or_malformed_observed_list_keeps_the_named_assumption(observed):
+    from vfairness.operations.causal.task_handlers import handle_identify
+
+    out = handle_identify(_identify_payload(LATENT_GML, observed=observed))
+    (path,) = out["data"]["paths"]
+    assert path["assumes_all_graph_nodes_observed"] is True

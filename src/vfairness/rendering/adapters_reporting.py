@@ -430,6 +430,13 @@ def _from_report(report, *, title, explanation, save_path):
     status = hs.get("status")
     trend = hs.get("trend")
     trend_slope = _as_number(hs.get("trend_slope"))
+    # A slope belongs to a FITTED trend. HealthScore reports trend "unknown"
+    # with trend_slope 0.0 when there is no comparable previous window, and the
+    # canvas printed "slope: +0.0000/day" under it: a measured-looking flat line
+    # for a trend that was never computed. The slope is withheld unless the
+    # trend is one of the three fitted words.
+    if str(trend).strip().lower() not in ("improving", "degrading", "stable"):
+        trend_slope = None
     components = hs.get("components") or {}
     if not isinstance(components, dict):
         components = {}
@@ -596,6 +603,19 @@ def _from_report(report, *, title, explanation, save_path):
                     "time_ago": a.get("time_ago", ""),
                 }
             )
+
+    if _as_number(d.get("n_active_alerts")) is not None:
+        n_active_alerts = int(_as_number(d.get("n_active_alerts")) or 0)
+    elif isinstance(d.get("alerts"), list):
+        n_active_alerts = len(d["alerts"])
+    else:
+        n_active_alerts = None
+    if _as_number(d.get("n_critical_alerts")) is not None:
+        n_critical_alerts = int(_as_number(d.get("n_critical_alerts")) or 0)
+    elif isinstance(d.get("alerts"), list):
+        n_critical_alerts = sum(1 for a in alerts_data if a.get("severity") == "CRITICAL")
+    else:
+        n_critical_alerts = None
 
     # Build recommendations list
     recs_data = []
@@ -774,10 +794,15 @@ def _from_report(report, *, title, explanation, save_path):
         # ``_as_number`` also stops a non-numeric component taking the whole
         # render down inside ``int()``.
         **kpi_fields,
-        "n_active_alerts": d.get("n_active_alerts", len(alerts_data)),
-        "n_critical_alerts": d.get(
-            "n_critical_alerts", sum(1 for a in alerts_data if a.get("severity") == "CRITICAL")
-        ),
+        # COUNTS OF A RECORD THE REPORT MAY NOT CARRY. `len(alerts_data)` was
+        # the default, so a GeneratedReport, whose to_dict has no `alerts` key at
+        # all, drew ACTIVE ALERTS 0 in green and the <desc> said "no active
+        # alert" for a window whose two metrics alerted (the report's own
+        # recommendations name them) and whose alert channel was never measured.
+        # A count is taken only from a record that exists; otherwise it is None
+        # and the card says "not reported".
+        "n_active_alerts": n_active_alerts,
+        "n_critical_alerts": n_critical_alerts,
         # The slope line is `{% if trend_slope is defined %}slope: {{ … }}/day`,
         # so the ONLY way to withhold it is to leave the key out of this dict:
         # None is "defined" and printed the literal word None beside /day, and

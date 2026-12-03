@@ -481,4 +481,13 @@ class TestTheExplanationRunsThroughTheUnit:
         assert explanation.severity == "info"
         block = explanation.explanations[0]
         assert block.value == "3 constraint(s) analysed, 3 feasible region(s)"
-        assert block.evaluation == "3 fairness constraint(s) have a feasible threshold region."
+        # These three regions are each (0.01, 0.99) over 15, 18 and 59 of 100
+        # satisfying thresholds, not one run: since the G2 consolidation
+        # (2026-12-01) the explanation says so rather than reading the endpoints
+        # as a range.
+        assert block.evaluation == (
+            "3 fairness constraint(s) have a feasible threshold region. NOT ONE RANGE for "
+            "demographic_parity, equal_opportunity, equalized_odds: the thresholds that "
+            "satisfy the constraint do not form one unbroken run, so thresholds between the "
+            "region's endpoints were measured as violating it."
+        )

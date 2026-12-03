@@ -55,13 +55,16 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_flag, is_measured, unmeasurable_reason
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     BoundRole,
     MetricDirection,
+    MetricInterval,
     ThresholdOutcome,
-    check_threshold,
+    check_interval_threshold,
     metric_direction,
+    metric_value_range,
     relax_threshold,
     vacuous_bound_reason,
 )
@@ -74,6 +77,7 @@ from .gate import (
     HierarchicalGateConfig,
     IntersectionalGateDecision,
     MetricEvaluation,
+    _intersection_cells,
     _metric_value_cell,
     _undersized_groups,
     _undersized_rate_denominators,
@@ -120,6 +124,9 @@ class MeasuredOutcome(Enum):
     PASS = "pass"
     FAIL = "fail"
     NOT_MEASURED = "not_measured"
+    #: Measured and compared, and the interval cannot settle it against the policy
+    #: bound (2026-11-16). Never counts toward a permission.
+    INCONCLUSIVE = "inconclusive"
 
     @property
     def label(self) -> str:
@@ -162,6 +169,23 @@ def _bound_problem(metric: str, bound: Any) -> Optional[str]:
         return f"a required minimum of {bound} is met by every value, so it grades nothing"
     if direction is MetricDirection.LOWER_IS_BETTER and bound < 0.0:
         return f"a maximum of {bound} can be met by no value"
+    # THE MIRROR, which was missing (G2 audit, 2026-12-01): a required minimum above
+    # the top of the metric's declared range is met by no value either. A
+    # disparate_impact_ratio lives in [0, 1], so a minimum of 1.2 (or 1.25, the
+    # four-fifths rule written the other way up) was accepted, and assess_coverage
+    # graded a model at perfect parity, ratio 1.0, as a "measured breach". A metric
+    # with no declared range gets no such claim, the over-correction rule
+    # vacuous_bound_reason follows.
+    value_range = metric_value_range(metric)
+    if (
+        direction is MetricDirection.HIGHER_IS_BETTER
+        and value_range is not None
+        and bound > value_range[1]
+    ):
+        return (
+            f"a required minimum of {bound} on a metric whose values lie in "
+            f"[{value_range[0]}, {value_range[1]}] can be met by no value"
+        )
     vacuous = vacuous_bound_reason(metric, bound, BoundRole.THRESHOLD)
     if vacuous:
         return vacuous
@@ -194,8 +218,9 @@ class CoveragePolicy:
     Raises:
         ConfigurationError: for a policy that could not be enforced as written: no
             attributes or metrics, an intersection of fewer than two attributes or
-            of an attribute that is not required, a bound that grades nothing or
-            whose metric direction is unknown, or a minimum below 2.
+            of an attribute that is not required, a bound that grades nothing, that
+            no value in the metric's range can meet, or whose metric direction is
+            unknown, or a minimum below 2.
     """
 
     policy_id: str
@@ -340,7 +365,11 @@ class CoverageItem:
         """Assessed AND passed: the only combination that counts toward a permission."""
         return self.state is CoverageState.ASSESSED and self.outcome is MeasuredOutcome.PASS
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
+        # The value the gate could not measure (NaN, infinity) is None here, as on
+        # MetricEvaluation.to_dict: state, outcome and reason already say why, and
+        # a bare NaN made the policy decision refuse json.dumps(allow_nan=False).
         return {
             "attributes": list(self.attributes),
             "metric": self.metric,
@@ -349,12 +378,17 @@ class CoverageItem:
             "satisfied": self.satisfied,
             "reason": self.reason,
             "level": self.level,
-            "value": self.value,
-            "threshold_used": self.threshold_used,
+            "value": _measured_or_none(self.value),
+            "threshold_used": _measured_or_none(self.threshold_used),
             "policy_bound": self.policy_bound,
             "undersized": [[name, rows] for name, rows in self.undersized],
             "note": self.note,
         }
+
+
+def _measured_or_none(number: Any) -> Optional[float]:
+    """A number for JSON, or None when it is not a measurement."""
+    return float(number) if is_measured(number) else None
 
 
 @dataclass
@@ -405,6 +439,7 @@ class PolicyDecision:
             f"{satisfied} of {len(self.items)} required item(s) assessed and passing"
         )
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "policy": self.policy.to_dict(),
@@ -464,9 +499,12 @@ def _effective_configuration(
             f"{getattr(compute_metrics_fn, '__module__', '?')}."
             f"{getattr(compute_metrics_fn, '__qualname__', type(compute_metrics_fn).__name__)}"
         )
+    # The raw dicts, NaN kept: _jsonable fingerprints a non-finite bound as its
+    # own token, and to_dict (the JSON boundary) would write it as None, the
+    # value that means "switched off" (FU-06).
     return {
-        "gate": gate_config.to_dict(),
-        "hierarchy": hconfig.to_dict(),
+        "gate": gate_config._raw_dict(),
+        "hierarchy": hconfig._raw_dict(),
         "compute_metrics_fn": fn,
     }
 
@@ -481,15 +519,17 @@ def _fmt(number: Any) -> str:
 
 
 def _group_values(protected_attrs: Mapping[str, Any], ordered: Tuple[str, ...]) -> np.ndarray:
-    """The group labels of one group set, built exactly as evaluate_hierarchical builds them."""
+    """The group labels of one group set, from the builder evaluate_hierarchical uses.
+
+    The cells come from ``gate._intersection_cells`` itself rather than a copy of
+    it: the copy that stood here joined the values with a bare ``"_"`` exactly as
+    the gate did, so two cells whose values hold an underscore merged and the
+    policy floor counted the merged group (G2 audit, 2026-12-01). See that
+    function for the measured rows.
+    """
     if len(ordered) == 1:
         return np.asarray(protected_attrs[ordered[0]])
-    combo: Optional[np.ndarray] = None
-    for name in ordered:
-        vals = np.array([str(v) for v in protected_attrs[name]])
-        combo = vals if combo is None else np.array([f"{a}_{b}" for a, b in zip(combo, vals)])
-    assert combo is not None
-    return combo
+    return _intersection_cells(protected_attrs, ordered)
 
 
 def _find_level(
@@ -570,14 +610,26 @@ def _evaluation(
     return None
 
 
-def _outcome(metric: str, value: Any, bound: float) -> MeasuredOutcome:
+def _outcome(
+    metric: str, value: Any, bound: float, interval: Optional[MetricInterval] = None
+) -> MeasuredOutcome:
+    """The value against the POLICY bound, read off the measurement's own intervals.
+
+    The same three-state rule the gate applies to its own threshold (2026-11-16):
+    PASS only when the 90% interval lies within the policy bound, FAIL when the 95%
+    interval lies wholly beyond it, INCONCLUSIVE otherwise, and a point estimate
+    with no interval is never a PASS. A point comparison here would grant a
+    permission at a policy bound the evidence does not reach.
+    """
     if value is None or not is_measured(value):
         return MeasuredOutcome.NOT_MEASURED
-    verdict, _ = check_threshold(metric, value, bound)
+    verdict, _ = check_interval_threshold(metric, value, bound, interval)
     if verdict is ThresholdOutcome.PASS:
         return MeasuredOutcome.PASS
     if verdict is ThresholdOutcome.FAIL:
         return MeasuredOutcome.FAIL
+    if verdict is ThresholdOutcome.INCONCLUSIVE:
+        return MeasuredOutcome.INCONCLUSIVE
     return MeasuredOutcome.NOT_MEASURED
 
 
@@ -705,7 +757,18 @@ def assess_coverage(
                 if not is_measured(value):
                     thin.append(f"{metric} could not be measured ({unmeasurable_reason(value)})")
 
-            outcome = _outcome(metric, value, bound)
+            outcome = _outcome(
+                metric, value, bound, evaluation.interval if evaluation is not None else None
+            )
+            if outcome is MeasuredOutcome.INCONCLUSIVE:
+                thin.append(
+                    f"{metric} could not be verified against the policy bound {_fmt(bound)}: "
+                    + (
+                        "its interval reaches across the bound"
+                        if evaluation is not None and evaluation.interval is not None
+                        else "no interval was measured, and a point estimate alone is not evidence"
+                    )
+                )
             if omitted:
                 state, reason = CoverageState.OMITTED_BY_CONFIGURATION, "; ".join(omitted)
             elif thin:

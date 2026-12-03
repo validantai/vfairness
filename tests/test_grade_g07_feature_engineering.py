@@ -538,7 +538,7 @@ def test_correlation_result_keeps_an_unmeasured_correlation_unmeasured():
         correlation_type=CorrelationType.PEARSON,
     )
     d = r.to_dict()
-    assert math.isnan(d["correlation"]), "a NaN correlation was coerced on the way out"
+    assert d["correlation"] is None, "a NaN correlation was coerced on the way out"
     # The optional statistics default to None, NOT to 0.0 / 1.0, which are the
     # readings "no association" and "not significant".
     assert d["pvalue"] is None and d["mutual_information"] is None and d["cramers_v"] is None
@@ -549,7 +549,7 @@ def test_correlation_result_keeps_an_unmeasured_correlation_unmeasured():
 def test_proxy_variable_result_to_dict_is_json_safe_and_mints_nothing():
     row = _proxy("zipcode", float("nan"), ProxyRiskLevel.NEGLIGIBLE)
     d = row.to_dict()
-    assert math.isnan(d["correlation"])
+    assert d["correlation"] is None
     assert d["risk_level"] == "negligible" and d["proxy_type"] == "unclassified"
     assert d["affected_groups"] == [] and d["recommendations"] == [] and d["evidence"] == {}
     assert d["pvalue"] is None and d["cramers_v"] is None
@@ -646,7 +646,7 @@ def test_feature_correlation_matrix_to_dict_keeps_an_unmeasured_cell_unmeasured(
     m = _matrix([[0.8, np.nan]], ["income"], ["race", "gender"])
     d = m.to_dict()
     assert d["correlations"]["race"]["income"] == pytest.approx(0.8)
-    assert math.isnan(d["correlations"]["gender"]["income"]), (
+    assert d["correlations"]["gender"]["income"] is None, (
         "an unmeasured cell was coerced to a number by to_dict"
     )
     assert d["feature_names"] == ["income"]
@@ -664,7 +664,9 @@ def test_feature_correlation_matrix_to_dict_keeps_an_unmeasured_cell_unmeasured(
             False,
             1,
         ),
-        ({"not_screened_reason": "no pair requested"}, False, 0),
+        # G2-08 (2026-12-01): this row pinned the defect, not_assessed 0 beside
+        # complete False. A screen of zero pairs is one screen not assessed.
+        ({"not_screened_reason": "no pair requested"}, False, 1),
     ],
 )
 def test_the_report_publishes_its_coverage_and_a_third_risk_state(kwargs, complete, not_assessed):
@@ -699,7 +701,7 @@ def test_feature_importance_result_defaults_nothing_and_round_trips():
         rationale="",
     )
     d = r.to_dict()
-    assert math.isnan(d["predictive_importance"]) and math.isnan(d["fairness_impact"])
+    assert d["predictive_importance"] is None and d["fairness_impact"] is None
     assert d["correlation_with_protected"] == {}
     assert set(d) == {
         "feature",

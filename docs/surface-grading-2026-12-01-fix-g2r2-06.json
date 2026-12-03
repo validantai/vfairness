@@ -1,0 +1,193 @@
+{
+  "_what_this_is": "Fix wave for the G2-R2 re-audit of batch G2R2-06: the four OVERTURNED units (compare_to_benchmark, vision.skew, LimeExplainer.explain_local and explain_global) and the side notes the task listed. This is the third attempt at some of these units, so the defect CLASS was closed: every reader of a caller-supplied reference distribution in the library now goes through one reader (vfairness._reference_shares, built on the existing label rule vfairness._favourable.normalise_label), and the LIME output rules are asked of what the run reads. Reproduced on the local integration commit 3d7e6600 (harden/g2-wave), fixed, callers traced, pinned with healthy controls in tests/test_fix_g2r2_06.py, each guard sabotaged (defect put back, pin red, file restored byte for byte, sha256). Platform-side, not changed: Pulse's selection block drops below_minimum when it copies the groups. audited is FALSE: the changed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 15
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "audit-G2R2-06.json (the re-audit's report, not published)",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.explanation_diagnostics.multi_seed_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "The twin of the xai probe, given the same rule from the same helper (_budget_too_small_for_clean, imported), with not_run_because set, so the two copies cannot disagree about a small budget.",
+      "sabotage": "(S10-probe-clean-budget) in src/vfairness/xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'below_the_minimum or flag_on_a_scaffold'` -> RED: 5 failed, 2 passed, 78 deselected in 3.04s (first: tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[1], tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[5]); restored byte for byte, sha256 c2ec6248a948d4df before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.bias_detection.representation.calculate_representation_ratio": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Same class: the column was read with astype(str) and the target through _group_key, so target 1 against a float-coded column read as a label miss for a group holding half the rows. Both sides now go through _group_key (value matching): 1, 1.0, '1' and np.int64(1) measure 150 of 300; the third state is kept for a label spelt as a different code ('01' against 1.0: did_not_match_any_level). The BGL4/BGL5 pins that asserted the old miss for target 1 were updated to the value reading and keep the '01' miss.",
+      "sabotage": "(S16-calc-ratio-by-value) in src/vfairness/preprocessing/bias_detection/representation.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'float_label'` -> RED: 8 failed, 9 passed, 68 deselected in 3.34s (first: tests/test_fix_g2r2_06.py::test_a_float_label_is_measured_by_calculate_representation_ratio[150-1_0], tests/test_fix_g2r2_06.py::test_a_float_label_is_measured_by_calculate_representation_ratio[150-1.0]); restored byte for byte, sha256 c15e73d5b9cdd390 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.bias_detection.representation.compare_to_benchmark": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 OVERTURNED (DEFECT OPEN): float labels (an int column holding one NaN) against an int-keyed benchmark matched nothing, so two groups at 50% each were published at ratio 0.0, gap -0.5; a zero share for an observed group still renormalised ({'f': 0.3, 'm': 0.0} gave f ratio 0.5, gap -0.5). Closed for the class: one reader (vfairness._reference_shares.read_reference_shares) matches labels by value through the library's label rule (_favourable.normalise_label, via _group_key), treats a reference leaving out or zeroing an observed group as not covering the population (read as given; above 1, nothing measured) and still rescales a full reference with a warning. After: 1.0/2.0 against {1: .5, 2: .5}, {'1': .5, '2': .5} and {1.0: .5, 2.0: .5} measured at the true ratios; {'f': .3, 'm': 0} f 1.667, gap +0.2, m not measured; {'m': 50, 'f': 50} rescaled. Callers traced: detect_representation_bias, its weighted re-read, calculate_representation_ratio, vision.skew/bias_amplification/ndkl/skin_tone_representation all routed through the same reader.",
+      "sabotage": "(S01-reader-zero-share) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover'` -> RED: 3 failed, 6 passed, 76 deselected in 3.20s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[90-210-reference1]); restored byte for byte, sha256 0b46361959caeb5f before and after | (S02-reader-rescale-partial) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover or above_one'` -> RED: 12 failed, 73 deselected in 2.67s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference0], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1]); restored byte for byte, sha256 0b46361959caeb5f before and after | (S03-label-by-value) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'float_label or label_key'` -> RED: 19 failed, 8 passed, 58 deselected in 2.80s (first: tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_0], tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_1]); restored byte for byte, sha256 0b46361959caeb5f before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.bias_detection.representation.detect_representation_bias": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 side note 1 (the third reader of the class): renormalised every benchmark, so {'f': 0.3} on 50/50 data published f ratio 0.5 (not graded, but published) and float labels against int keys published ratios 0.0; its weighted re-read (weighting._apply_design_to_representation) renormalised again on its own. Both now read through the shared reader: value matching (1.0/2.0 against {1: .5, 2: .5} measured, coverage 1.0, graded), a non-covering benchmark read as given, and a partial one summing above 1 gives no ratio and not_graded_reason naming why ('cannot be proportions'). Full benchmarks still rescaled with the 'renormalising' warning.",
+      "sabotage": "(S13-drb-reader-rescale) in src/vfairness/preprocessing/bias_detection/representation.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover or above_one'` -> RED: 12 failed, 73 deselected in 3.80s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference0], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1]); restored byte for byte, sha256 c15e73d5b9cdd390 before and after | (S12-weighted-reread-rescale) in src/vfairness/evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover'` -> RED: 9 failed, 76 deselected in 3.07s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference0], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1]); restored byte for byte, sha256 b166a5c548fb2800 before and after | (S03-label-by-value) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'float_label or label_key'` -> RED: 19 failed, 8 passed, 58 deselected in 2.80s (first: tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_0], tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_1]); restored byte for byte, sha256 0b46361959caeb5f before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.bias_detection.selection.selection_diagnostics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 side note 3: below_minimum was a numpy bool for a numpy-integer floor (strict json.dumps TypeError); a floor withholding every group gave status measured, reference None, differences []. Now below_minimum is a Python bool, each attribute carries status/reason (could_not_check naming the groups below the floor and the ones without a labelled row), and when no attribute has a difference the result is could_not_check with that reason. Control: 200-row groups under the default floor measured with one difference. Callers traced: detector._selection passes the result through; Pulse's selection block reads status != measured as available False with the reason (it does not copy below_minimum; platform-side note).",
+      "sabotage": "(S08-selection-python-bool) in src/vfairness/preprocessing/bias_detection/selection.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'python_bool'` -> RED: 3 failed, 1 passed, 81 deselected in 3.69s (first: tests/test_fix_g2r2_06.py::test_below_minimum_is_a_python_bool_for_any_integer_floor[floor0], tests/test_fix_g2r2_06.py::test_below_minimum_is_a_python_bool_for_any_integer_floor[floor1]); restored byte for byte, sha256 3577f29d344ed5a4 before and after | (S09-selection-withheld-status) in src/vfairness/preprocessing/bias_detection/selection.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'floor_withholding'` -> RED: 3 failed, 82 deselected in 3.51s (first: tests/test_fix_g2r2_06.py::test_a_floor_withholding_every_group_is_could_not_check_with_the_reason[25-30], tests/test_fix_g2r2_06.py::test_a_floor_withholding_every_group_is_could_not_check_with_the_reason[200-500]); restored byte for byte, sha256 3577f29d344ed5a4 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.bias_amplification": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Same class (Pulse passes the user reference here as to skew): shares were subtracted as given, so a percentage table {'a': 50, 'b': 50} gave -49.5 per group, and labels 1.0/2.0 against keys '1'/'2' read both reference groups as never generated (-0.5 each). Now through the shared reader: a full reference rescaled with a warning (0.0 each), a partial one read as given (a present 0 still measures, absent keys unreferenced), one summing above 1 available False with the reason; labels by value.",
+      "sabotage": "(S02-reader-rescale-partial) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover or above_one'` -> RED: 12 failed, 73 deselected in 2.67s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference0], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1]); restored byte for byte, sha256 0b46361959caeb5f before and after | (S03-label-by-value) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'float_label or label_key'` -> RED: 19 failed, 8 passed, 58 deselected in 2.80s (first: tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_0], tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_1]); restored byte for byte, sha256 0b46361959caeb5f before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.ndkl": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Labels were matched as text, so a ranking of 1.0/2.0 against a reference keyed 1/2 held groups the reference 'excluded' and returned nan (an over-refusal). Ranking labels and reference keys are now keyed by value (the shared label rule, text kept as written). Rescaling and refusals unchanged; a ranking holding a group the reference gives no share is still refused.",
+      "sabotage": "(S14-ndkl-labels-by-value) in src/vfairness/vision/__init__.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'ndkl'` -> RED: 1 failed, 84 deselected in 2.99s (first: tests/test_fix_g2r2_06.py::test_ndkl_matches_numeric_labels_to_its_reference_by_value); restored byte for byte, sha256 451324253c561ac0 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.skew": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 OVERTURNED (DEFECT OPEN): the consolidation pass rescaled every reference not summing to 1, so 50/50 data against {'a': 0.3} gave skew(a) = ln(0.5/1.0) = -0.69, mostUnderrepresented a, critical, where the stated share gives +0.51; {'a': 30} the same. Now read through the shared reader: a partial or zeroing reference is read as given (a +0.5108, b unreferenced, with a warning), a partial one summing above 1 is available False with the reason ('NOT a pass'), a full one is rescaled with the old warning. Labels match by value (1.0 against key 1). Callers traced: vision_probe_pulse (user reference), validate_face_estimator (common reference now keyed by value), skin_tone_representation (no longer pre-rescales).",
+      "sabotage": "(S01-reader-zero-share) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover'` -> RED: 3 failed, 6 passed, 76 deselected in 3.20s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[90-210-reference1]); restored byte for byte, sha256 0b46361959caeb5f before and after | (S02-reader-rescale-partial) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'does_not_cover or above_one'` -> RED: 12 failed, 73 deselected in 2.67s (first: tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference0], tests/test_fix_g2r2_06.py::test_a_reference_that_does_not_cover_the_observed_groups_is_read_as_given[150-150-reference1]); restored byte for byte, sha256 0b46361959caeb5f before and after | (S03-label-by-value) in src/vfairness/_reference_shares.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'float_label or label_key'` -> RED: 19 failed, 8 passed, 58 deselected in 2.80s (first: tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_0], tests/test_fix_g2r2_06.py::test_a_label_key_reads_a_number_as_its_number[1.0-1_1]); restored byte for byte, sha256 0b46361959caeb5f before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.skin_tone_representation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Same class: divided the supplied reference by its total before skew read it, so {'1': 0.3} became {'1': 1.0} and the shared reader never saw that tone 2 was left out (tone 1 skew -0.69 instead of +0.51). The reference is now passed as given; skew and ndkl read it themselves, and perTone 'reference' shows the share skew divided by (None for a tone the reference does not name). The P2-23 pin's input observed tone 3 at a reference share of 0, which under the rule is not readable; the pin now uses tones 1 and 2 (0.25/0.75) and asserts available False for the tone-3 case.",
+      "sabotage": "(S11-skin-tone-prescale) in src/vfairness/vision/__init__.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'skin_tone'` -> RED: 1 failed, 84 deselected in 3.30s (first: tests/test_fix_g2r2_06.py::test_skin_tone_representation_does_not_rescale_a_partial_reference_first); restored byte for byte, sha256 451324253c561ac0 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.validate_face_estimator": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Caller trace: its common reference was keyed by the raw label text, and skew now reads reference keys by value, so estimates written 1.0 beside human labels written 1 would have named one group twice. The common reference is keyed as skew matches labels.",
+      "sabotage": "(S15-face-estimator-common-key) in src/vfairness/vision/__init__.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'validate_face_estimator'` -> RED: 1 failed, 84 deselected in 3.21s (first: tests/test_fix_g2r2_06.py::test_validate_face_estimator_reads_one_group_spelt_two_ways_as_one); restored byte for byte, sha256 451324253c561ac0 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.diagnostics.adversarial.multi_seed_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 side note 4: np.int32(5) on a scaffold read flag False, mean gap 0.25, confidence 1.0. A clean majority on fewer than 50 perturbed points per seed is now flag None, confidence NaN, mean_gap and fired_fraction kept, reason naming the minimum; see slack_adversarial_probe for the measurement. Existing pins using 20 and 40 points were moved to the rule (test_fix_g2_15 verdict-agreement pin accepts the could-not-check for a clean majority below 50; readiness6 clean control runs at 50).",
+      "sabotage": "(S10-probe-clean-budget) in src/vfairness/xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'below_the_minimum or flag_on_a_scaffold'` -> RED: 5 failed, 2 passed, 78 deselected in 3.04s (first: tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[1], tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[5]); restored byte for byte, sha256 c2ec6248a948d4df before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.diagnostics.adversarial.slack_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 side note 4: tiny budgets were allowed and read clean (np.int32(5) on the examiner's scaffold). Measured where the reading settles (examiner's fixture, 60 seed sets per budget): single-draw clean readings of the scaffold 0.40 at n=5, 0.27 at 20, 0.07 at 40, 0.05 at 50, 0.03 at 100-200; 4-seed majority 0.17 at 5, 0.03 at 20, 0.00 from 50. Stated minimum _MIN_PERTURBATIONS_FOR_CLEAN = 50: below it a gap under the threshold is (None, 'COULD NOT CHECK ... below the 50 perturbed points ...') with a not-assessed warning; a flag still stands (its gap was measured above the threshold). Controls: a clean model at 50 and 200 reads (False, '').",
+      "sabotage": "(S10-probe-clean-budget) in src/vfairness/xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'below_the_minimum or flag_on_a_scaffold'` -> RED: 5 failed, 2 passed, 78 deselected in 3.04s (first: tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[1], tests/test_fix_g2r2_06.py::test_a_clean_reading_below_the_minimum_budget_is_could_not_check[5]); restored byte for byte, sha256 c2ec6248a948d4df before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.explainers.lime_adapter.LimeExplainer.explain_global": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 OVERTURNED (DEFECT OPEN): passed mode through to explain_local and inherited its defect (lambda around LinearSVC coded 1/2, mode='classification', rows published model_probability 2.0). Fixed in explain_local, which every global row goes through: refused with 'not a probability'. Pinned on explain_global directly.",
+      "sabotage": "(S04-lime-probability-range) in src/vfairness/xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'callables_class_codes'` -> RED: 6 failed, 79 deselected in 3.62s (first: tests/test_fix_g2r2_06.py::test_lime_refuses_a_callables_class_codes_as_a_probability[local-codes0], tests/test_fix_g2r2_06.py::test_lime_refuses_a_callables_class_codes_as_a_probability[local-codes1]); restored byte for byte, sha256 e7142e57ac59e970 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.explainers.lime_adapter.LimeExplainer.explain_local": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "G2R2-06 OVERTURNED (DEFECT OPEN): a callable returning class codes 1/2 in classification mode was wrapped as [1-raw, raw] and published explained_class 1, model_probability 2.0; mode='regression' on a predict_proba classifier coded 1/2 explained predict() codes (5/9 coding multiplied every attribution by 4); an object array of float probabilities was refused (over-refusal). Fixed: the classification wrapper reads the output as P(class 1) and refuses any value outside [0, 1] on every call lime makes (positive rule: a probability or a 0/1 decision); the class-code refusal is asked of what the run reads (reads_predict), so mode='regression' on a classifier not coded 0/1 is declined like the no-proba case; the output probe accepts an object array whose every element is a real number and hands lime its float64 copy, and reports a raising prediction function with its own error (chained). Controls: P(class 1) callables, 0/1 decision callables, 0/1 LR in regression mode, LR/LinearSVC 0/1 still explained.",
+      "sabotage": "(S04-lime-probability-range) in src/vfairness/xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'callables_class_codes'` -> RED: 6 failed, 79 deselected in 3.62s (first: tests/test_fix_g2r2_06.py::test_lime_refuses_a_callables_class_codes_as_a_probability[local-codes0], tests/test_fix_g2r2_06.py::test_lime_refuses_a_callables_class_codes_as_a_probability[local-codes1]); restored byte for byte, sha256 e7142e57ac59e970 before and after | (S05-lime-regression-reads-predict) in src/vfairness/xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'regression_mode'` -> RED: 3 failed, 1 passed, 81 deselected in 3.61s (first: tests/test_fix_g2r2_06.py::test_lime_regression_mode_declines_a_classifiers_class_codes[codes0], tests/test_fix_g2r2_06.py::test_lime_regression_mode_declines_a_classifiers_class_codes[codes1]); restored byte for byte, sha256 e7142e57ac59e970 before and after | (S06-object-dtype-numbers) in src/vfairness/xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'object_array'` -> RED: 3 failed, 2 passed, 80 deselected in 4.32s (first: tests/test_fix_g2r2_06.py::test_an_object_array_of_probabilities_is_explained_as_its_float_copy[classification], tests/test_fix_g2r2_06.py::test_an_object_array_of_probabilities_is_explained_as_its_float_copy[regression]); restored byte for byte, sha256 31b9a4e2d0e32412 before and after | (S07-probe-own-error) in src/vfairness/xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'own_error'` -> RED: 2 failed, 83 deselected in 5.42s (first: tests/test_fix_g2r2_06.py::test_the_output_probe_reports_the_prediction_functions_own_error[lime], tests/test_fix_g2r2_06.py::test_the_output_probe_reports_the_prediction_functions_own_error[kernel_shap]); restored byte for byte, sha256 31b9a4e2d0e32412 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.explainers.shap_adapter.KernelShapExplainer.explain_local": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-06-2026-12-01",
+      "judgement": "Shares the output probe with LIME: an object array of float probabilities is now handed to shap as float64 (it was refused, and without the probe shap crashed on it), and a raising prediction function is reported with its own error instead of shap's 'Provided model function fails'. Pinned on KernelSHAP directly.",
+      "sabotage": "(S06-object-dtype-numbers) in src/vfairness/xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'object_array'` -> RED: 3 failed, 2 passed, 80 deselected in 4.32s (first: tests/test_fix_g2r2_06.py::test_an_object_array_of_probabilities_is_explained_as_its_float_copy[classification], tests/test_fix_g2r2_06.py::test_an_object_array_of_probabilities_is_explained_as_its_float_copy[regression]); restored byte for byte, sha256 31b9a4e2d0e32412 before and after | (S07-probe-own-error) in src/vfairness/xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_06.py -k 'own_error'` -> RED: 2 failed, 83 deselected in 5.42s (first: tests/test_fix_g2r2_06.py::test_the_output_probe_reports_the_prediction_functions_own_error[lime], tests/test_fix_g2r2_06.py::test_the_output_probe_reports_the_prediction_functions_own_error[kernel_shap]); restored byte for byte, sha256 31b9a4e2d0e32412 before and after",
+      "test_file": "tests/test_fix_g2r2_06.py",
+      "wave": "G2-fix"
+    }
+  }
+}

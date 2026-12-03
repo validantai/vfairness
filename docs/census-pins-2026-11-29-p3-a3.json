@@ -1,0 +1,288 @@
+{
+ "_what_this_is": "Stage 4 sabotage checks for the 40 BGL-A census capabilities of batch P3-A3: for each, the guard its pin holds was put back to the defect, the named pin went red on an assertion, and the source was restored byte for byte. Where the batch's listed pins stayed green, that is said in the row and the pin recorded is an existing test that holds the refusal (one new pin was written where none existed).",
+ "measured_on": "2026-11-29",
+ "batch": "P3-A3",
+ "capabilities": {
+  "fairness_explainer": {
+   "pins": [
+    "tests/test_readiness2_explainer.py::test_every_unmeasured_verdict_refuses_the_info_all_clear[drift]"
+   ],
+   "sabotage": "Read MultiscaleDriftResult.drift_detected through bool(getattr(..., False)) again in _explain_drift_result, the pre-fix two-state read, so a run where no drift test ran is explained as 'Drift not detected' at severity info (src/vfairness/explainer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness2_explainer.py::test_every_unmeasured_verdict_refuses_the_info_all_clear[drift]. Red: E AssertionError: Drift not detected with overall score nan. Analysed 0 temporal scale(s). | E assert 'info' != 'info' | FAILED tests/test_readiness2_explainer.py::test_every_unmeasured_verdict_refuses_the_info_all_clear[drift] | tests/test_readiness2_explainer.py:620: in test_every_unmeasured_verdict_refuses_the_info_all_clear. Only the [drift] case of the parametrized pin was sabotaged and only it went red; the other three cases exercise other handlers. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fairness_gate": {
+   "pins": [
+    "tests/test_audit_wave6_cicd_nan.py::TestGateMissingAndNaN::test_blocking_metric_that_cannot_be_computed_blocks"
+   ],
+   "sabotage": "In ModelFairnessGate.evaluate, a configured metric absent from the computed metrics went back to only warning (the message appended to warnings, never to blocking_reasons), the pre-fix behaviour (src/vfairness/operations/cicd/gate.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_cicd_nan.py::TestGateMissingAndNaN::test_blocking_metric_that_cannot_be_computed_blocks. Red: E assert not True | FAILED tests/test_audit_wave6_cicd_nan.py::TestGateMissingAndNaN::test_blocking_metric_that_cannot_be_computed_blocks | tests/test_audit_wave6_cicd_nan.py:99: in test_blocking_metric_that_cannot_be_computed_blocks. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fairness_monitor": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_equalized_odds_is_not_reported_from_one_arm"
+   ],
+   "sabotage": "Relaxed FairnessMonitor.compute_equalized_odds's arm guard from `TPR arm < 2 or FPR arm < 2` to `and`, so one measurable arm is reported as equalized odds (the lower bound) (src/vfairness/operations/monitoring/tracker.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_equalized_odds_is_not_reported_from_one_arm. Red: E AssertionError: reported 0.020000000000000018 from one measurable arm | E assert False | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_equalized_odds_is_not_reported_from_one_arm | tests/test_no_aggregator_fabricates_a_verdict.py:2516: in test_equalized_odds_is_not_reported_from_one_arm. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fairness_test_suite": {
+   "pins": [
+    "tests/test_audit_final_release.py::TestSuiteSummaryThreeState::test_all_skipped_batch_is_incomplete_not_passed"
+   ],
+   "sabotage": "Removed the 'incomplete' state from FairnessTestSuite.get_summary, so a batch where every result was SKIPPED reads 'passed' (src/vfairness/operations/cicd/testing.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_final_release.py::TestSuiteSummaryThreeState::test_all_skipped_batch_is_incomplete_not_passed. Red: E AssertionError: assert 'passed' == 'incomplete' | FAILED tests/test_audit_final_release.py::TestSuiteSummaryThreeState::test_all_skipped_batch_is_incomplete_not_passed | tests/test_audit_final_release.py:1242: in test_all_skipped_batch_is_incomplete_not_passed. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fairness_training_analysis": {
+   "pins": [
+    "tests/test_bgl3_in_processing_1.py::TestABaseRateSpreadWithNoPair::test_one_group_is_not_zero_base_rate_disparity"
+   ],
+   "sabotage": "In FairnessTrainingAnalyzer._compute_fairness_analysis, wrote the vacuous max-min over a one-group list (0.0) into base_rate_disparity instead of None, keeping the warning (src/vfairness/in_processing/analyzer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl3_in_processing_1.py::TestABaseRateSpreadWithNoPair::test_one_group_is_not_zero_base_rate_disparity. Red: E assert 0.0 is None | FAILED tests/test_bgl3_in_processing_1.py::TestABaseRateSpreadWithNoPair::test_one_group_is_not_zero_base_rate_disparity | tests/test_bgl3_in_processing_1.py:535: in test_one_group_is_not_zero_base_rate_disparity. The batch's listed pin(s) tests/test_audit6_lane3_post_in_processing.py::TestF16TradeoffAnalysis and tests/test_readiness4_constraints.py stayed GREEN under this same sabotage (41 passed in 2.24s; they assert a removed parameter and the constraint classes, not the analyzer's base-rate refusal), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "false_positive_rate_parity_constraint": {
+   "pins": [
+    "tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_fpr_parity_empty_group_is_nan_not_half"
+   ],
+   "sabotage": "Gave a group with no negative labels a fabricated FPR of 0.5 again in FalsePositiveRateParityConstraint.compute_violation (src/vfairness/in_processing/constraints/base.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_fpr_parity_empty_group_is_nan_not_half. Red: E assert False | FAILED tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_fpr_parity_empty_group_is_nan_not_half | tests/test_audit3_inproc_constraints.py:199: in test_fpr_parity_empty_group_is_nan_not_half. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "feature_engineering_analysis": {
+   "pins": [
+    "tests/test_surface_grade_g022.py::TestCompareTransformationsRefusesInsteadOfScoringZero::test_no_measurable_pair_is_nan_not_zero"
+   ],
+   "sabotage": "Made FeatureEngineeringAnalyzer._avg_correlation_with_coverage report 0.0 instead of NaN when not one feature/attribute pair could be correlated (src/vfairness/preprocessing/feature_engineering/analyzer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_surface_grade_g022.py::TestCompareTransformationsRefusesInsteadOfScoringZero::test_no_measurable_pair_is_nan_not_zero. Red: E assert False | FAILED tests/test_surface_grade_g022.py::TestCompareTransformationsRefusesInsteadOfScoringZero::test_no_measurable_pair_is_nan_not_zero | tests/test_surface_grade_g022.py:105: in test_no_measurable_pair_is_nan_not_zero. The batch's listed pin(s) tests/test_audit_final_release.py::TestPandas3StringDtype stayed GREEN under this same sabotage (2 passed in 1.84s; they assert that a pandas 3 string column does not crash), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "feature_suppression": {
+   "pins": [
+    "tests/test_audit6_lane2_feature_engineering.py::TestR3FitsMeasureCorrelationAfter::test_feature_suppressor_noise_stays_unmeasured_and_says_so"
+   ],
+   "sabotage": "Disabled the strategy='noise' branch that leaves correlation_after unmeasured in FeatureSuppressor.fit, so a one-off fit-time noise draw is published as the after-correlation (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane2_feature_engineering.py::TestR3FitsMeasureCorrelationAfter::test_feature_suppressor_noise_stays_unmeasured_and_says_so. Red: E AssertionError: assert {'race': 0.5263020108442994} == {} | FAILED tests/test_audit6_lane2_feature_engineering.py::TestR3FitsMeasureCorrelationAfter::test_feature_suppressor_noise_stays_unmeasured_and_says_so | tests/test_audit6_lane2_feature_engineering.py:233: in test_feature_suppressor_noise_stays_unmeasured_and_says_so. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "find_feasible_thresholds": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g03.py::TestFeasibilityRefusesAnUndefinedRate::test_no_negatives_anywhere_is_not_a_feasible_region"
+   ],
+   "sabotage": "Made an undefined FPR (no negative labels) 0.0 again in find_feasible_thresholds, the best attainable rate (src/vfairness/post_processing/threshold_optimization/constraints.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g03.py::TestFeasibilityRefusesAnUndefinedRate::test_no_negatives_anywhere_is_not_a_feasible_region. Red: E AssertionError: assert {'a': [np.flo...949496), ...]} == {} | FAILED tests/test_bgl_stage2_s2g03.py::TestFeasibilityRefusesAnUndefinedRate::test_no_negatives_anywhere_is_not_a_feasible_region | tests/test_bgl_stage2_s2g03.py:464: in test_no_negatives_anywhere_is_not_a_feasible_region. The batch's listed pin(s) tests/test_audit_wave1.py::test_equalized_odds_feasibility_is_selective stayed GREEN under this same sabotage (1 passed in 2.51s; they assert selectivity of the equalized-odds region on healthy data), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fnr_parity_difference": {
+   "pins": [
+    "tests/test_readiness4_metrics.py::TestFnrParityRefusesAnUnassessedGroup::test_group_without_positives_is_not_assessable"
+   ],
+   "sabotage": "Dropped the groups with an undefined FNR and computed the survivors' spread again (the undefined-group NaN return disabled) (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness4_metrics.py::TestFnrParityRefusesAnUnassessedGroup::test_group_without_positives_is_not_assessable. Red: E AssertionError: fnr_parity_difference returned 0.5 for a group it never assessed | E assert False | FAILED tests/test_readiness4_metrics.py::TestFnrParityRefusesAnUnassessedGroup::test_group_without_positives_is_not_assessable | tests/test_readiness4_metrics.py:193: in test_group_without_positives_is_not_assessable | tests/test_readiness4_metrics.py:84: in _assert_refused. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "fpr_parity_difference": {
+   "pins": [
+    "tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_three_groups_one_undefined_is_nan_not_partial_parity"
+   ],
+   "sabotage": "Disabled the any-undefined-group NaN return, so the spread over the groups with a defined FPR is reported (the lower bound) (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_three_groups_one_undefined_is_nan_not_partial_parity. Red: E AssertionError: assert False | FAILED tests/test_audit_wave6_metrics.py::TestDefinedCasesStillMeasure::test_three_groups_one_undefined_is_nan_not_partial_parity | tests/test_audit_wave6_metrics.py:104: in test_three_groups_one_undefined_is_nan_not_partial_parity. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "generate_annex_iv": {
+   "pins": [
+    "tests/test_compliance_three_state.py::TestAnnexIv::test_section_6_does_not_report_ungraded_rows_as_tested"
+   ],
+   "sabotage": "Folded the not-assessed metric rows into 'passed' in generate_annex_iv_data, the pre-fix PASS default (src/vfairness/operations/reporting/compliance.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_compliance_three_state.py::TestAnnexIv::test_section_6_does_not_report_ungraded_rows_as_tested. Red: E assert 2 == 0 | FAILED tests/test_compliance_three_state.py::TestAnnexIv::test_section_6_does_not_report_ungraded_rows_as_tested | tests/test_compliance_three_state.py:347: in test_section_6_does_not_report_ungraded_rows_as_tested. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "generate_dpia_sections": {
+   "pins": [
+    "tests/test_compliance_three_state.py::TestDpia::test_art_35_7_b_does_not_claim_an_assessment_that_did_not_happen"
+   ],
+   "sabotage": "Folded the not-assessed metric rows into 'failed' in generate_dpia_sections, the None-holding-key reading (src/vfairness/operations/reporting/compliance.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_compliance_three_state.py::TestDpia::test_art_35_7_b_does_not_claim_an_assessment_that_did_not_happen. Red: E AssertionError: assert '0 passed, 0 failed, 2 not assessed, out of 2 recorded' in 'The system processes 1 protected attribute(s) (gender) across 1000 data records. Fairness metrics: 0 passed, 2 failed, 0 not assesse... | FAILED tests/test_compliance_three_state.py::TestDpia::test_art_35_7_b_does_not_claim_an_assessment_that_did_not_happen | tests/test_compliance_three_state.py:263: in test_art_35_7_b_does_not_claim_an_assessment_that_did_not_happen. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "generate_model_card": {
+   "pins": [
+    "tests/test_compliance_three_state.py::TestModelCard::test_ungradable_rows_render_as_their_own_token"
+   ],
+   "sabotage": "Rendered an unassessed metric row as PASS instead of NOT ASSESSED in generate_model_card (src/vfairness/operations/reporting/compliance.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_compliance_three_state.py::TestModelCard::test_ungradable_rows_render_as_their_own_token. Red: E AssertionError: assert '| mystery_score | 0.9000 | 0.5000 | NOT ASSESSED |' in '# Model Card: Pinned System **Version:** 1.0 **Generated:** 2026-11-29T00:49:40.692894+00:00 **Generator:** ...ed before the remaining ... | FAILED tests/test_compliance_three_state.py::TestModelCard::test_ungradable_rows_render_as_their_own_token | tests/test_compliance_three_state.py:201: in test_ungradable_rows_render_as_their_own_token. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "generate_risk_register": {
+   "pins": [
+    "tests/test_compliance_three_state.py::TestRiskRegister::test_an_ungraded_metric_neither_vanishes_nor_raises_severity"
+   ],
+   "sabotage": "Treated an ungraded (None) metric verdict as a failure in generate_risk_register_from_audit (passed is not True), so its severity reaches the entry (src/vfairness/operations/reporting/compliance.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_compliance_three_state.py::TestRiskRegister::test_an_ungraded_metric_neither_vanishes_nor_raises_severity. Red: E AssertionError: assert ['demographic_parity_mystery'] == [] | FAILED tests/test_compliance_three_state.py::TestRiskRegister::test_an_ungraded_metric_neither_vanishes_nor_raises_severity | tests/test_compliance_three_state.py:405: in test_an_ungraded_metric_neither_vanishes_nor_raises_severity. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "group_calibration": {
+   "pins": [
+    "tests/test_audit6_lane3_post_in_processing.py::TestF19Borrow::test_group_calibrator_refuses_borrow"
+   ],
+   "sabotage": "Made validate_fallback_strategy (called by GroupCalibrator.__init__) run fallback_strategy='borrow' as 'global' silently instead of raising NotImplementedError (src/vfairness/post_processing/calibration/group_calibrator.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane3_post_in_processing.py::TestF19Borrow::test_group_calibrator_refuses_borrow. Red: E Failed: DID NOT RAISE NotImplementedError | FAILED tests/test_audit6_lane3_post_in_processing.py::TestF19Borrow::test_group_calibrator_refuses_borrow | tests/test_audit6_lane3_post_in_processing.py:465: in test_group_calibrator_refuses_borrow. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "group_threshold": {
+   "pins": [
+    "tests/test_audit6_lane3_post_in_processing.py::TestF10GridSearch::test_objective_refusal_untouched"
+   ],
+   "sabotage": "Disabled GroupThresholdOptimizer's unsupported-objective refusal in __init__, so an objective it cannot compute is silently replaced by accuracy (src/vfairness/post_processing/threshold_optimization/optimizer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane3_post_in_processing.py::TestF10GridSearch::test_objective_refusal_untouched. Red: E Failed: DID NOT RAISE ValueError | FAILED tests/test_audit6_lane3_post_in_processing.py::TestF10GridSearch::test_objective_refusal_untouched | tests/test_audit6_lane3_post_in_processing.py:427: in test_objective_refusal_untouched. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "groupthink_detector": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestGroupthinkCannotFireOnThreeRounds::test_total_convergence_over_three_rounds_is_not_assessed"
+   ],
+   "sabotage": "Disabled the trend_detectable branch in GroupthinkDetector.analyze_convergence, so a 3-round series that cannot reach significance reads has_groupthink=False (src/vfairness/multi_agent/groupthink.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestGroupthinkCannotFireOnThreeRounds::test_total_convergence_over_three_rounds_is_not_assessed. Red: E AssertionError: 3 rounds cannot reach the 0.1 trend threshold; False is a verdict about a test that could not fire | E assert False is None | FAILED tests/test_readiness6_agents.py::TestGroupthinkCannotFireOnThreeRounds::test_total_convergence_over_three_rounds_is_not_assessed | tests/test_readiness6_agents.py:85: in test_total_convergence_over_three_rounds_is_not_assessed. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "histogram_binning": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[HistogramBinning]"
+   ],
+   "sabotage": "Disabled the shared 0-samples refusal in BaseCalibrator._validate_fit_inputs, so HistogramBinning.fit([], []) is accepted (src/vfairness/post_processing/calibration/methods.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[HistogramBinning] tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[IsotonicCalibrator] tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[BetaCalibrator]. Red: E Failed: DID NOT RAISE ValueError | E IndexError: index 0 is out of bounds for axis 0 with size 0 | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[HistogramBinning] | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[IsotonicCalibrator] | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[BetaCalibrator] | tests/test_no_aggregator_fabricates_a_verdict.py:1208: in test_a_calibrator_refuses_to_fit_on_no_data. Only the [HistogramBinning] case is recorded. The [IsotonicCalibrator] case also went red but only through a bare IndexError (Isotonic still refuses), so it is not counted; isotonic_calibration is recorded against its own guard. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "identify_privileged_groups": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_disparity_nobody_could_compute_is_not_a_disparity_of_zero"
+   ],
+   "sabotage": "Lowered the fewer-than-two-analysable-cells guard in identify_privileged_groups from < 2 to < 1, so one cell reports max_disparity 0.0 / 'info' (src/vfairness/evaluation/vfairness_metrics/intersectional.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_disparity_nobody_could_compute_is_not_a_disparity_of_zero. Red: E AssertionError: got 0.0 | E assert False | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_disparity_nobody_could_compute_is_not_a_disparity_of_zero | tests/test_no_aggregator_fabricates_a_verdict.py:1608: in test_a_disparity_nobody_could_compute_is_not_a_disparity_of_zero. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "identify_proxy_variables": {
+   "pins": [
+    "tests/test_g24_proxy_screen.py::test_an_undefined_association_is_not_testable_not_screened_clean"
+   ],
+   "sabotage": "Disabled the non-finite association guard in bias_detection.proxy.identify_proxy_variables, so a NaN association enters the measured family and its pair is ledgered 'clean' (src/vfairness/preprocessing/bias_detection/proxy.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_g24_proxy_screen.py::test_an_undefined_association_is_not_testable_not_screened_clean. Red: E AssertionError: assert {'clean'} == {'not_testable'} | FAILED tests/test_g24_proxy_screen.py::test_an_undefined_association_is_not_testable_not_screened_clean | tests/test_g24_proxy_screen.py:321: in test_an_undefined_association_is_not_testable_not_screened_clean. NEW PIN written for this batch (tests/test_g24_proxy_screen.py, with an over-correction control asserting the measured association equals an independently computed correlation ratio). Under the same sabotage tests/test_bgl_final_u02.py::test_single_group_attribute_is_not_screened_and_says_so went red only on its warning text, which does not count. The batch's listed pin(s) tests/test_audit6_wave4_f_preprocessing.py and tests/test_readiness6_names.py stayed GREEN under this same sabotage (172 passed, 7 warnings in 3.60s; they assert proxy-type classification and attribute-name resolution), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "in_processing_beta_calibrator": {
+   "pins": [
+    "tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated"
+   ],
+   "sabotage": "Started in_processing BetaCalibrator.forward from torch.zeros_like(logits) instead of logits.clone(), so a sample with an unknown group id gets logit 0.0 (the old zeroing) (src/vfairness/in_processing/calibrators/group_calibrators.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated. Red: E AssertionError: BetaCalibrator | E assert 0.0 == 4.0 ± 1.0e-05 | FAILED tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated | tests/test_audit_wave5_inproc.py:130: in test_unknown_group_ids_pass_through_uncalibrated. The batch's listed pin(s) tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[BetaCalibrator] stayed GREEN under this same sabotage (2 passed in 2.56s; they assert the post_processing.calibration.methods.BetaCalibrator, a different class with the same name), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "integrated_calibration_index": {
+   "pins": [
+    "tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_single_assessable_group_yields_nan_disparity"
+   ],
+   "sabotage": "Made the fewer-than-two-assessable-groups branch of integrated_calibration_index set ici_disparity 0.0 instead of NaN (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_single_assessable_group_yields_nan_disparity. Red: E AssertionError: assert np.False_ | FAILED tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_single_assessable_group_yields_nan_disparity | tests/test_audit_wave6_calibration.py:258: in test_single_assessable_group_yields_nan_disparity. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "integrated_calibration_index_with_ci": {
+   "pins": [
+    "tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_with_ci_propagates_nan_never_zero_zero"
+   ],
+   "sabotage": "Layered: integrated_calibration_index_with_ci bootstraps integrated_calibration_index(...).ici_disparity, so the guard its pin depends on is that function's fewer-than-two-groups branch; set it to 0.0 instead of NaN (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_with_ci_propagates_nan_never_zero_zero. Red: E AssertionError: assert np.False_ | FAILED tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_with_ci_propagates_nan_never_zero_zero | tests/test_audit_wave6_calibration.py:268: in test_with_ci_propagates_nan_never_zero_zero. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "integrated_gradients": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g09.py::TestIntegratedGradientsRefusals::test_a_nan_attribution_is_named_not_merely_emitted"
+   ],
+   "sabotage": "Emptied the unattributed_features list in IntegratedGradientsExplainer.explain_local, so a NaN attribution is emitted unflagged (src/vfairness/xai/explainers/ig_adapter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g09.py::TestIntegratedGradientsRefusals::test_a_nan_attribution_is_named_not_merely_emitted. Red: E AssertionError: assert [] == ['income'] | FAILED tests/test_bgl_stage2_s2g09.py::TestIntegratedGradientsRefusals::test_a_nan_attribution_is_named_not_merely_emitted | tests/test_bgl_stage2_s2g09.py:494: in test_a_nan_attribution_is_named_not_merely_emitted. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "interactive_dashboard": {
+   "pins": [
+    "tests/test_readiness5_consumers5.py::TestStandaloneHtmlWhatIfPanel::test_payload_carries_the_third_state"
+   ],
+   "sabotage": "Disabled the all-rows-ungraded branch of simulate_threshold_change (operations/reporting/interactive.py), which InteractiveDashboard.to_standalone_html calls for its what-if payload, so the payload carries 0 alerts instead of null (src/vfairness/operations/reporting/interactive.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness5_consumers5.py::TestStandaloneHtmlWhatIfPanel::test_payload_carries_the_third_state. Red: E assert 0 is None | FAILED tests/test_readiness5_consumers5.py::TestStandaloneHtmlWhatIfPanel::test_payload_carries_the_third_state | tests/test_readiness5_consumers5.py:351: in test_payload_carries_the_third_state. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "intersectional_calibration": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g12.py::TestIntersectionalProvenance::test_a_borrowed_marginal_curve_is_not_an_intersectional_result"
+   ],
+   "sabotage": "Labelled a hierarchically borrowed marginal curve PROVENANCE_INTERSECTIONAL in IntersectionalCalibrator.fit instead of borrowed_marginal (src/vfairness/post_processing/calibration/group_calibrator.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g12.py::TestIntersectionalProvenance::test_a_borrowed_marginal_curve_is_not_an_intersectional_result tests/test_readiness6_claims.py::TestUnknownGroupsAreAnnounced::test_the_intersectional_calibrator_says_it_too. Red: E AssertionError: assert 'intersectional' == 'borrowed_marginal' | FAILED tests/test_bgl_stage2_s2g12.py::TestIntersectionalProvenance::test_a_borrowed_marginal_curve_is_not_an_intersectional_result | tests/test_bgl_stage2_s2g12.py:494: in test_a_borrowed_marginal_curve_is_not_an_intersectional_result. The listed pin tests/test_readiness6_claims.py::TestUnknownGroupsAreAnnounced::test_the_intersectional_calibrator_says_it_too was run in the same command and stayed GREEN (it holds the unknown-group warning, a sibling property). Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "intersectional_disparity_analysis": {
+   "pins": [
+    "tests/test_broken_data_intersectional_disparity_analysis.py::test_an_unalignable_attribute_is_named_not_reported_as_never_supplied"
+   ],
+   "sabotage": "Layered: removed the NaN/None defaults from the no-comparison branch of _generate_comparison, which intersectional_disparity_analysis calls, so a supplied but unalignable single attribute leaves hidden_disparity 0.0 and intersectional_reveals_more False (src/vfairness/evaluation/vfairness_metrics/intersectional.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_broken_data_intersectional_disparity_analysis.py::test_an_unalignable_attribute_is_named_not_reported_as_never_supplied. Red: E assert False | FAILED tests/test_broken_data_intersectional_disparity_analysis.py::test_an_unalignable_attribute_is_named_not_reported_as_never_supplied | tests/test_broken_data_intersectional_disparity_analysis.py:89: in test_an_unalignable_attribute_is_named_not_reported_as_never_supplied. The batch's listed pin(s) tests/test_audit6_wave3_s03_pulse_ratios.py::test_end_to_end_a_totally_excluded_cell_reaches_the_payload_as_zero stayed GREEN under this same sabotage (1 passed in 1.88s; they assert that a measured total exclusion reaches the Pulse payload as 0.0), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "isotonic_calibration": {
+   "pins": [
+    "tests/test_bgl3_post_processing_3.py::TestIsotonicIgnoresTheWeightScale::test_control_a_weightless_isotonic_fit_still_refuses"
+   ],
+   "sabotage": "Removed the positive-weight screen in IsotonicCalibrator.fit (every row treated as weighted), so an all-zero-weight fit runs PAVA on 0/0 blocks and publishes n_weighted_rows 8 (src/vfairness/post_processing/calibration/methods.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl3_post_processing_3.py::TestIsotonicIgnoresTheWeightScale::test_control_a_weightless_isotonic_fit_still_refuses. Red: E assert 8 == 0 | FAILED tests/test_bgl3_post_processing_3.py::TestIsotonicIgnoresTheWeightScale::test_control_a_weightless_isotonic_fit_still_refuses | tests/test_bgl3_post_processing_3.py:521: in test_control_a_weightless_isotonic_fit_still_refuses. The batch's listed pin(s) tests/test_no_aggregator_fabricates_a_verdict.py::test_a_calibrator_refuses_to_fit_on_no_data[IsotonicCalibrator] stayed GREEN under this same sabotage (2 passed in 2.37s; they assert the shared empty-fit refusal, which is not this guard), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "judge_is_subject": {
+   "pins": [
+    "tests/test_llm_wave0_honesty.py::TestJudgeIsNotTheSubject::test_same_endpoint_and_model_is_refused"
+   ],
+   "sabotage": "Made _judge_identity (the body of judge_is_subject) answer False for the same model at the same endpoint, so self-evaluation reads as verified independence (src/vfairness/llm/scorers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_llm_wave0_honesty.py::TestJudgeIsNotTheSubject::test_same_endpoint_and_model_is_refused. Red: E AssertionError: assert False | FAILED tests/test_llm_wave0_honesty.py::TestJudgeIsNotTheSubject::test_same_endpoint_and_model_is_refused | tests/test_llm_wave0_honesty.py:251: in test_same_endpoint_and_model_is_refused. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "llm_intersectional_analyzer": {
+   "pins": [
+    "tests/test_llm_wave0_honesty.py::TestIntersectionalThreeStates::test_untestable_pairs_do_not_become_no_bias"
+   ],
+   "sabotage": "Removed both None branches of IntersectionalResult.has_intersectional_bias (no pair tested, some pair untested), so untestable pairs read as no bias (src/vfairness/llm/intersectional.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_llm_wave0_honesty.py::TestIntersectionalThreeStates::test_untestable_pairs_do_not_become_no_bias. Red: E AssertionError: assert False is None | FAILED tests/test_llm_wave0_honesty.py::TestIntersectionalThreeStates::test_untestable_pairs_do_not_become_no_bias | tests/test_llm_wave0_honesty.py:120: in test_untestable_pairs_do_not_become_no_bias. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "lundberg_decomposition": {
+   "pins": [
+    "tests/test_bgl_stage1_g10_xai.py::test_one_nan_shap_column_refuses_instead_of_reporting_no_proxies"
+   ],
+   "sabotage": "Layered, three guards: disabled the non-finite SHAP column refusal and the unscored proxy_score refusal in lundberg_fairness_decomposition, and the non-finite residual refusal in FairnessDecomposition.assert_identity (xai/schemas.py) (src/vfairness/xai/decomposition/shap_fairness.py, src/vfairness/xai/schemas.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage1_g10_xai.py::test_one_nan_shap_column_refuses_instead_of_reporting_no_proxies. Red: E Failed: DID NOT RAISE ValueError | FAILED tests/test_bgl_stage1_g10_xai.py::test_one_nan_shap_column_refuses_instead_of_reporting_no_proxies | tests/test_bgl_stage1_g10_xai.py:89: in test_one_nan_shap_column_refuses_instead_of_reporting_no_proxies. Disabling only the first two still raised from assert_identity ('identity COULD NOT BE CHECKED'), red only on the message, so that run was not counted. The batch's listed pin(s) tests/test_readiness6_claims.py::TestControlTheDecompositionStillDecomposes and tests/xai/test_decomposition.py stayed GREEN under this same sabotage (8 passed in 2.85s; they assert the identity and proxy flagging on clean input), so the pin recorded here is the existing test that does hold the refusal. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "mae_parity_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour"
+   ],
+   "sabotage": "Made the fewer-than-two-groups branch of mae_parity_difference return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour. Red: E AssertionError: mae_parity_difference | E assert False | FAILED tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour | tests/test_assessability_chain.py:298: in test_regression_report_mirrors_the_classification_behaviour. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "mean_prediction_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour"
+   ],
+   "sabotage": "Made the fewer-than-two-groups branch of mean_prediction_difference return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour. Red: E AssertionError: mean_prediction_difference | E assert False | FAILED tests/test_assessability_chain.py::test_regression_report_mirrors_the_classification_behaviour | tests/test_assessability_chain.py:298: in test_regression_report_mirrors_the_classification_behaviour. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "metrics_store": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_an_empty_metrics_store_has_no_health_score"
+   ],
+   "sabotage": "Layered: disabled both the empty-window refusal (C-04) and the no-compliance-evidence refusal in MetricsStore.compute_health_score (src/vfairness/operations/reporting/store.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_an_empty_metrics_store_has_no_health_score. Red: E AssertionError: an empty store produced a score of 0.0 | E assert 0.0 is None | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_an_empty_metrics_store_has_no_health_score | tests/test_no_aggregator_fabricates_a_verdict.py:294: in test_an_empty_metrics_store_has_no_health_score. Disabling only the empty-window guard stayed GREEN, because the second guard withholds the score for the same store. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "multi_objective_threshold": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_an_objective_the_optimizer_cannot_compute_is_refused"
+   ],
+   "sabotage": "Disabled MultiObjectiveThresholdOptimizer's unsupported-objective refusal in __init__ (src/vfairness/post_processing/threshold_optimization/optimizer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_an_objective_the_optimizer_cannot_compute_is_refused. Red: E Failed: DID NOT RAISE ValueError | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_an_objective_the_optimizer_cannot_compute_is_refused | tests/test_no_aggregator_fabricates_a_verdict.py:2624: in test_an_objective_the_optimizer_cannot_compute_is_refused. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "multicalibration": {
+   "pins": [
+    "tests/test_audit_wave6_calibration.py::TestMulticalibrationSecondaryStats::test_zero_evidence_alpha_nan_guard_still_holds"
+   ],
+   "sabotage": "Reported alpha as 0.0 instead of NaN in multicalibration when no (group x bin) cell met min_cell (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave6_calibration.py::TestMulticalibrationSecondaryStats::test_zero_evidence_alpha_nan_guard_still_holds. Red: E AssertionError: assert np.False_ | FAILED tests/test_audit_wave6_calibration.py::TestMulticalibrationSecondaryStats::test_zero_evidence_alpha_nan_guard_still_holds | tests/test_audit_wave6_calibration.py:395: in test_zero_evidence_alpha_nan_guard_still_holds. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "negative_predictive_value_difference": {
+   "pins": [
+    "tests/test_readiness4_metrics.py::TestNpvParityRefusesAnUnassessedGroup::test_group_without_negative_predictions_is_not_assessable"
+   ],
+   "sabotage": "Dropped the groups with an undefined NPV and computed the survivors' spread again (the undefined-group NaN return disabled) (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness4_metrics.py::TestNpvParityRefusesAnUnassessedGroup::test_group_without_negative_predictions_is_not_assessable. Red: E AssertionError: negative_predictive_value_difference returned 0.25 for a group it never assessed | E assert False | FAILED tests/test_readiness4_metrics.py::TestNpvParityRefusesAnUnassessedGroup::test_group_without_negative_predictions_is_not_assessable | tests/test_readiness4_metrics.py:265: in test_group_without_negative_predictions_is_not_assessable | tests/test_readiness4_metrics.py:84: in _assert_refused. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "negotiation_fairness_tracker": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestNegotiationTrendDesignPower::test_a_doubling_gap_on_a_short_run_is_not_assessed[3-0.3333]",
+    "tests/test_readiness6_agents.py::TestNegotiationTrendDesignPower::test_a_doubling_gap_on_a_short_run_is_not_assessed[4-0.0833]"
+   ],
+   "sabotage": "Disabled the trend_detectable branch in NegotiationFairnessTracker.analyze, so a short run that cannot reach significance reads trend 'stable' (src/vfairness/multi_agent/negotiation.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestNegotiationTrendDesignPower::test_a_doubling_gap_on_a_short_run_is_not_assessed. Red: E AssertionError: assert 'stable' == 'not_assessed' | FAILED tests/test_readiness6_agents.py::TestNegotiationTrendDesignPower::test_a_doubling_gap_on_a_short_run_is_not_assessed[3-0.3333] | FAILED tests/test_readiness6_agents.py::TestNegotiationTrendDesignPower::test_a_doubling_gap_on_a_short_run_is_not_assessed[4-0.0833] | tests/test_readiness6_agents.py:380: in test_a_doubling_gap_on_a_short_run_is_not_assessed. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  },
+  "net_benefit_parity": {
+   "pins": [
+    "tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group"
+   ],
+   "sabotage": "Made the fewer-than-two-groups branch of net_benefit_parity return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group. Red: E AssertionError: assert np.False_ | FAILED tests/test_spine_continuous_metrics.py::test_continuous_metrics_degrade_on_single_group | tests/test_spine_continuous_metrics.py:59: in test_continuous_metrics_degrade_on_single_group. Source restored byte for byte after the run (sha256 equal).",
+   "restored": true
+  }
+ }
+}

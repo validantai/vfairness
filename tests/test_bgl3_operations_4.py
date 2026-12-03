@@ -359,9 +359,8 @@ class TestTheAlertRefusesToGradeWhatNobodyMeasured:
         assert "Drift score: NOT MEASURED" in payload.message
         assert "COULD NOT be computed" in payload.message
         assert any("could not be measured" in w for w in warned), warned
-        assert round(payload.to_dict()["drift_score"], 6) != 0.0 or math.isnan(
-            payload.to_dict()["drift_score"]
-        )
+        # Null at the JSON boundary (FU-06), never a 0.0.
+        assert payload.to_dict()["drift_score"] is None
 
     def test_a_measured_drift_score_is_not_thrown_away_for_its_dtype(self):
         """The refusal defect running backwards: np.float32 is not a float
@@ -795,7 +794,9 @@ class TestTheHealthScoreCarriesNoConstantForAnUnmeasuredComponent:
         health, _ = _catch(_clean_store(previous=0).compute_health_score)
 
         assert health.trend == "unknown", health.trend
-        assert health.trend_slope == 0.0
+        # P2-02, 2026-11-29: no slope was measured, so there is none (it was
+        # 0.0 and printed as "+0.0000/day" beside the word unknown).
+        assert health.trend_slope is None
         assert "not a stable trend" in health.explanation
 
     def test_control_a_real_previous_window_still_produces_a_trend(self):

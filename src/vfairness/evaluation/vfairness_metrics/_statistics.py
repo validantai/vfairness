@@ -6,11 +6,15 @@ This module provides tools for uncertainty quantification and statistical rigor:
 - Bayesian credible intervals for a single PROPORTION (:func:`bayesian_proportion_ci`),
   a two-group PROPORTION GAP (:func:`bayesian_difference_ci`) and a MEAN
   (:func:`bayesian_mean_ci`). The per-group rates take the same route through
-  ``get_group_metrics_with_ci(method='bayesian')``, which is the one place a
-  ``method='bayesian'`` request is honoured. There is NO Bayesian estimator for a
-  disparity (group-gap) metric: :func:`compute_metric_with_ci` runs the stratified bootstrap
-  for ``method='auto'``, ``'bootstrap'`` AND ``'bayesian'`` alike, warning on the
-  last that it is not implemented (F18, 2026-09-09).
+  ``get_group_metrics_with_ci(method='bayesian')``. For a RATE disparity (a
+  selection, true-positive, false-positive or predictive-value rate compared across
+  groups) :func:`compute_metric_with_ci` honours ``method='bayesian'`` with the
+  Jeffreys posterior of each group's rate (2026-11-16); for any other metric it
+  refuses that method rather than running a bootstrap under its name.
+- Intervals chosen by metric type: Wilson for a single rate
+  (:func:`wilson_score_interval`), Newcombe for a difference of two rates
+  (:func:`newcombe_difference_ci`), Katz for a ratio (:func:`katz_ratio_ci`), the
+  stratified bootstrap for metrics without a closed form.
 - Multiple comparison corrections (Bonferroni, Benjamini-Hochberg)
 - Effect size calculations (Cohen's d, risk ratios, odds ratios)
 - Sample-size-based method RECOMMENDATION (:func:`select_method`), which is a
@@ -26,14 +30,18 @@ References:
 
 import logging
 import math
+import sys
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Dict, Literal, Optional, Tuple
+from typing import Any, Callable, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
+from ..._coverage_limitations import _bootstrap_ci_limitation, _stratified_limitation
 from ..._triage import is_measured
 from ...exceptions import ConfigurationError, InvalidDataError
 
@@ -102,7 +110,7 @@ class StatisticalResult:
         return self.upper_bound - self.lower_bound
 
     @property
-    def is_significant(self) -> bool:
+    def is_significant(self) -> Optional[bool]:
         """Check if the interval excludes this metric's parity null.
 
         The null is ``null_value``: 0 for a difference or spread statistic, 1
@@ -122,14 +130,21 @@ class StatisticalResult:
         An uncomputable interval (NaN bounds) is NOT significant: NaN
         comparisons are all False, so the original ``not (lo <= 0 <= hi)``
         returned True for exactly the intervals that carry no information.
+
+        Nor is it NOT significant (leftovers wave, 2026-11-30): it is None,
+        could not check. False said "the interval was estimated and contains
+        the null", which an interval nobody estimated cannot say; ``to_dict``
+        serialised that False beside NaN bounds. A NaN null is None for the
+        same reason. Truthiness readers see no change.
         """
         if np.isnan(self.lower_bound) or np.isnan(self.upper_bound):
-            return False
+            return None
         null = self.null_value
         if null != null:  # a NaN null cannot be excluded or contained
-            return False
+            return None
         return not (self.lower_bound <= null <= self.upper_bound)
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -183,12 +198,25 @@ class MultipleTestingResult:
     tested_mask: Optional[np.ndarray] = None
     n_not_tested: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        A hypothesis that was never tested writes null in ``rejection_mask``
+        (G2 audit, 2026-12-01). The payload wrote False there, which reads as
+        "tested, not significant", the passing direction, to a consumer that
+        reads the verdict without ``tested_mask`` beside it. The object keeps
+        its bool array; only the JSON shape says could not check.
+        """
+        rejection = self.rejection_mask.tolist()
+        if self.tested_mask is not None:
+            rejection = [
+                r if bool(t) else None for r, t in zip(rejection, self.tested_mask.tolist())
+            ]
         return {
             "original_p_values": self.original_p_values.tolist(),
             "adjusted_p_values": self.adjusted_p_values.tolist(),
-            "rejection_mask": self.rejection_mask.tolist(),
+            "rejection_mask": rejection,
             "tested_mask": (None if self.tested_mask is None else self.tested_mask.tolist()),
             "n_not_tested": self.n_not_tested,
             "method": self.method,
@@ -261,6 +289,77 @@ def validate_confidence_level(confidence_level: Any, name: str = "confidence_lev
     return value
 
 
+def validate_parameter(
+    value: Any,
+    name: str,
+    *,
+    low: float = 0.0,
+    high: Optional[float] = 1.0,
+    low_inclusive: bool = False,
+    high_inclusive: bool = False,
+    fn: Optional[str] = None,
+) -> float:
+    """Refuse a numeric setting that is not a finite number inside its range.
+
+    A NAN LEVEL TURNS A FINDING INTO A CLEAN VERDICT (P2 audit, 2026-11-29). Every
+    comparison against NaN is False, so ``adjusted_p < alpha`` with ``alpha`` NaN
+    reads "not significant" for every test, however small the p-value. Measured on
+    six public functions, each returning status ``measured``: ``xauc_difference``
+    published a disadvantage with adjusted p 1.3e-24 as ``no_difference_shown``,
+    ``distribution_distance`` a difference at p 0.005, ``multiclass_selection_rates``
+    three significant classes, ``survival_disparity`` a gap at p 4.9e-12,
+    ``outcome_test`` a planted higher bar as "No different bar was shown at equal
+    score" and ``legitimate_factor_gap`` a red limit breach at p 8e-33 as
+    ``not_flagged``. A NaN tolerance emptied ``alternative_model_probe``'s
+    near-optimal set and a NaN ``data_multiple`` made every part of
+    ``disparity_root_cause`` NaN, both published as a search or a decomposition
+    that found nothing.
+
+    One check for every such setting, as :func:`validate_confidence_level` is for
+    the interval level: a bool, a string or anything that is not a real number is
+    refused rather than coerced, then NaN and infinity, then the range. The range
+    is open at both ends unless ``low_inclusive`` / ``high_inclusive`` say
+    otherwise; ``high=None`` leaves it unbounded above.
+
+    Returns:
+        The value as a float.
+
+    Raises:
+        ConfigurationError: Naming the parameter (and ``fn`` when given).
+    """
+    where = f"{fn}: " if fn else ""
+    if high is None:
+        span = f"{'at least' if low_inclusive else 'greater than'} {low:g}"
+    else:
+        span = (
+            f"in {'[' if low_inclusive else '('}{low:g}, {high:g}{']' if high_inclusive else ')'}"
+        )
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ConfigurationError(
+            f"{where}{name} must be a number {span}, got {value!r} ({type(value).__name__})"
+        )
+    # float() of an int beyond the float range raises OverflowError, which a
+    # caller catching ConfigurationError does not expect; it is out of range.
+    huge = isinstance(value, int) and abs(value) > sys.float_info.max
+    v = float("inf") if huge else float(value)
+    in_range = (
+        np.isfinite(v)
+        and (v >= low if low_inclusive else v > low)
+        and (high is None or (v <= high if high_inclusive else v < high))
+    )
+    if not in_range:
+        raise ConfigurationError(f"{where}{name} must be a finite number {span}, got {value!r}")
+    return v
+
+
+def validate_alpha(alpha: Any, name: str = "alpha", fn: Optional[str] = None) -> float:
+    """Refuse a significance level that is not a probability strictly inside (0, 1).
+
+    See :func:`validate_parameter` for what an unchecked NaN level did.
+    """
+    return validate_parameter(alpha, name, fn=fn)
+
+
 # GROUP-SIZE RELIABILITY TIERS
 #
 # A single n>=30 cut-off (the old behaviour) hides the difference between a
@@ -272,8 +371,9 @@ def validate_confidence_level(confidence_level: Any, name: str = "confidence_lev
 #   caution       30..99     report, note wider CI
 #   underpowered  10..29     report greyed, "small sample"
 #   invalid       n < 10     DO NOT interpret the rate (shown, never ranked)
-# Thresholds follow the Fairlearn small-group convention and the Turing M3
-# minimum-reporting guidance.
+# The thresholds are library defaults, not a published standard: 30 is the
+# common n >= 30 rule of thumb for a normal-approximation interval, with a
+# band either side of it.
 
 RELIABLE_THRESHOLD = 100
 CAUTION_THRESHOLD = 30
@@ -281,7 +381,16 @@ UNDERPOWERED_THRESHOLD = 10
 
 
 def reliability_tier(n: int) -> str:
-    """Map a group size to its reliability tier."""
+    """Map a group size to its reliability tier.
+
+    A size that is not a finite count is 'invalid', +inf as well as NaN and
+    -inf (G2 audit, 2026-12-01): ``inf >= 100`` is True, so an infinite size
+    nobody counted was called 'reliable', the interpretable tier. Compared
+    rather than ``math.isfinite``, which raises OverflowError on an int past
+    the float range.
+    """
+    if n != n or n == math.inf or n == -math.inf:
+        return "invalid"
     if n >= RELIABLE_THRESHOLD:
         return "reliable"
     if n >= CAUTION_THRESHOLD:
@@ -449,6 +558,227 @@ def _interval_from_bootstrap(
     return lower, upper, meta
 
 
+def _degenerate_bootstrap_result(
+    caller: str,
+    point_estimate: float,
+    method: str,
+    confidence_level: float,
+    sample_size: int,
+    n_bootstrap: int,
+    null_value: float = 0.0,
+    metadata: Optional[Dict] = None,
+) -> StatisticalResult:
+    """NaN bounds for a bootstrap whose every replicate is the same number.
+
+    EVERY RESAMPLE GAVE THE SAME STATISTIC, SO NO SAMPLING VARIATION WAS
+    OBSERVED (P4, CB-02, 2026-11-29). The percentile, basic and BCa intervals are
+    then all the zero-width point ``[t, t]``, which asserts the statistic is
+    known exactly. It is not: thirty rows that are all 0 are what a rate of 0.05
+    produces one time in five, and they resample to 0 every time. Measured with
+    ``bootstrap_ci(x, np.mean)`` on 0/1 data at a true rate of 0.05 and n = 30
+    (1,000 replicates, nominal 95%): coverage 0.806, every miss one of those
+    all-zero samples, whose ``[0.0, 0.0]`` cannot contain 0.05. The stratified
+    path already refused the special case of strata of one row; this is the
+    general case. The point estimate is kept: it WAS measured, which is why the
+    flag is ``metadata['interval_not_estimated']`` and not the whole-result
+    ``could_not_check``.
+    """
+    warnings.warn(
+        f"{caller}: all {n_bootstrap} bootstrap replicates are the identical value "
+        f"{float(point_estimate):.6g}, so the resample observed no sampling variation "
+        f"and no interval was estimated (lower_bound and upper_bound are nan, which "
+        f"means could not check). A zero-width interval would claim the statistic is "
+        f"known exactly; a sample with no variation (every row the same outcome) cannot "
+        f"show how much it would vary. Use a closed-form interval where one exists "
+        f"(wilson_score_interval for a rate, newcombe_difference_ci for a rate gap).",
+        UserWarning,
+        stacklevel=3,
+    )
+    return StatisticalResult(
+        point_estimate=point_estimate,
+        lower_bound=np.nan,
+        upper_bound=np.nan,
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method=method,
+        sample_size=sample_size,
+        n_bootstrap=n_bootstrap,
+        null_value=null_value,
+        metadata={
+            **(metadata or {}),
+            "warning": "Every bootstrap replicate is identical; no sampling variation observed",
+            # The INTERVAL was not estimated; the point estimate was measured, so
+            # this is not the whole-result could_not_check flag.
+            "interval_not_estimated": True,
+            "interval_not_estimated_reason": (
+                "every bootstrap replicate gave the same statistic, so no sampling "
+                "variation was observed"
+            ),
+        },
+    )
+
+
+def _point_is_nan(point_estimate: Any) -> bool:
+    """True when the statistic on the full data is NaN, None or infinite: no interval.
+
+    An INFINITE statistic is included (G2-R re-audit, 2026-12-01): one infinite row
+    made the mean infinite, the replicates mixed finite and infinite values, and the
+    result carried a finite lower bound, a null upper bound and no state marker at
+    all. Its spread cannot be described, so it takes the same could-not-check path
+    as a NaN, with its own reason (see _nan_point_result).
+    """
+    if point_estimate is None:
+        return True
+    arr = np.asarray(point_estimate)
+    return bool(arr.ndim == 0 and arr.dtype.kind in "fc" and not np.isfinite(arr))
+
+
+def _point_is_infinite(point_estimate: Any) -> bool:
+    if point_estimate is None:
+        return False
+    arr = np.asarray(point_estimate)
+    return bool(arr.ndim == 0 and arr.dtype.kind in "fc" and np.isinf(arr))
+
+
+def _nan_point_result(
+    caller: str,
+    method: str,
+    confidence_level: float,
+    sample_size: int,
+    null_value: float = 0.0,
+    metadata: Optional[Dict] = None,
+    point_estimate: Any = None,
+) -> StatisticalResult:
+    """Could not check, for a bootstrap whose statistic is NaN (or infinite) on the full data.
+
+    A NAN ESTIMATE HAS NO INTERVAL (G2 audit, 2026-12-01). The resamplers drop
+    NaN replicates, so when the statistic is undefined on the data (a missing
+    value in the column it averages) the replicates that happened to miss the
+    offending rows still built an interval. Measured: ``bootstrap_ci`` on 1..19
+    plus one NaN gave point NaN with [7.72, 12.13] and is_significant True,
+    from the 338 of 1,000 replicates that missed the NaN row, disclosed only
+    by a warning; ``pricing_disparity_with_ci`` with one missing price the
+    same. The interval described a different sample from the one the point
+    estimate was asked of. Nothing is resampled now.
+    """
+    infinite = _point_is_infinite(point_estimate)
+    if infinite:
+        reason = (
+            "the statistic is infinite on the full data (an infinite observation, or a "
+            "ratio over an empty denominator), so it has no finite sampling spread for an "
+            "interval to describe; percentiles of replicates that mix finite and infinite "
+            "values are not an interval"
+        )
+    else:
+        reason = (
+            "the statistic is NaN on the full data, so there is no estimate for an interval "
+            "to describe; resamples that miss the rows making it undefined would give a "
+            "finite interval around a number nobody measured"
+        )
+    warnings.warn(
+        f"{caller}: {reason}. No interval was estimated (could not check). Remove or "
+        f"impute the rows that make the statistic {'infinite' if infinite else 'undefined'} "
+        f"(a missing or infinite value, an empty group) and say which, then ask again.",
+        UserWarning,
+        stacklevel=3,
+    )
+    result = _unavailable_interval(
+        method, confidence_level, sample_size, reason, null_value=null_value
+    )
+    if infinite:
+        # The object keeps the infinite estimate (a ratio's inf is a reading);
+        # to_dict writes it as null, and the could_not_check marker says why.
+        result.point_estimate = float(point_estimate)
+    result.metadata = {
+        **(metadata or {}),
+        **result.metadata,
+        # Worded without "NaN": the CI chart prints this reason beside the bar, and a
+        # reader is never shown the raw token (test_documented_plots_are_honest).
+        "warning": (
+            "The point estimate is infinite on the full data; no interval was estimated"
+            if infinite
+            else "The point estimate is undefined on the full data; no interval was estimated"
+        ),
+    }
+    return result
+
+
+#: Fewer replicates than this are not a distribution to take percentiles of.
+_MIN_BOOTSTRAP_REPLICATES = 10
+
+
+def _bootstrap_replicates_refusal(
+    caller: str,
+    point_estimate: Any,
+    bootstrap_stats: np.ndarray,
+    method: str,
+    confidence_level: float,
+    sample_size: int,
+    null_value: float = 0.0,
+    metadata: Optional[Dict] = None,
+) -> Optional[StatisticalResult]:
+    """Could not check, when a bootstrap replicate is not finite or there are too few. Else None.
+
+    THE ONE RULE FOR THE WHOLE BOOTSTRAP FAMILY (G2-R2 re-audit, 2026-12-01), the
+    replicate half of :func:`_point_is_nan`. ``bootstrap_ci``,
+    ``stratified_bootstrap_ci`` and ``compute_metric_with_ci`` each dropped NaN
+    replicates and kept infinite ones, so a ratio that is finite on the data and
+    infinite on the resamples where a group's denominator came up empty published a
+    finite lower bound and a null upper one (``bootstrap_ci`` on 18 zeros, 1 and 2
+    with ``1 / mean``: point 6.667, [2.5, null], no state marker), and an interval
+    built from the replicates where the statistic happened to be defined described
+    a different population from the one the point was asked of. The bootstrap
+    distribution exists only when the statistic exists on every resample; a
+    replicate that is NaN or infinite means it does not, so no interval is
+    published. The point estimate was measured and is kept.
+    """
+    stats = np.asarray(bootstrap_stats, dtype=float)
+    bad = ~np.isfinite(stats)
+    n_bad = int(bad.sum())
+    n_nan = int(np.isnan(stats).sum())
+    n_inf = n_bad - n_nan
+    if n_bad:
+        reason = (
+            f"{n_bad} of {stats.size} bootstrap resamples gave a statistic that is not a finite "
+            f"number ({n_nan} undefined, {n_inf} infinite), so the statistic has no sampling "
+            "distribution for an interval to describe: percentiles of the finite rest would "
+            "describe only the resamples where it happened to exist, and a mix of finite and "
+            "infinite replicates gives a half-open interval"
+        )
+    elif stats.size < _MIN_BOOTSTRAP_REPLICATES:
+        # Not a percentile of anything: n_bootstrap=0 left no replicate at all.
+        reason = (
+            f"only {stats.size} bootstrap resample(s) were drawn, below the "
+            f"{_MIN_BOOTSTRAP_REPLICATES} a percentile interval needs"
+        )
+    else:
+        return None
+    warnings.warn(
+        f"{caller}: {reason}. No interval was estimated (could not check); the point "
+        "estimate is kept. The usual cause is a group or a denominator that some resamples "
+        "leave empty (a rare outcome in a small group); use a closed-form interval for a rate "
+        "(wilson_score_interval, newcombe_difference_ci, katz_ratio_ci) or collect more rows.",
+        UserWarning,
+        stacklevel=3,
+    )
+    result = _unavailable_interval(method, confidence_level, sample_size, reason, null_value)
+    result.point_estimate = float(np.asarray(point_estimate, dtype=float))
+    result.n_bootstrap = int(stats.size)
+    result.metadata = {
+        **(metadata or {}),
+        **result.metadata,
+        "n_nonfinite_replicates": n_bad,
+        "n_undefined_replicates": n_nan,
+        "n_infinite_replicates": n_inf,
+        "warning": (
+            "Some bootstrap replicates are not finite numbers; no interval was estimated"
+            if n_bad
+            else "Too few bootstrap replicates; no interval was estimated"
+        ),
+    }
+    return result
+
+
 def bootstrap_ci(
     data: np.ndarray,
     statistic: Callable[[np.ndarray], float],
@@ -474,6 +804,48 @@ def bootstrap_ci(
     Returns:
         StatisticalResult with confidence interval
 
+    Coverage, measured (P4, CB-02, 2026-11-29; 1,000 replicates, 999 resamples,
+    nominal 95%, the mean as the statistic): 0.938 / 0.936 / 0.936
+    (percentile / basic / BCa) for 30 normal draws; 0.914 / 0.893 / 0.918 for 30
+    exponential draws, rising to 0.939 / 0.933 / 0.936 at 100; for 0/1 data at a
+    rate of 0.05 and 100 rows the basic interval reaches only 0.887 while
+    percentile and BCa reach 0.954 and 0.953. A small sample from a skewed
+    distribution under-covers whatever the construction, and the basic interval
+    is the worst choice for a statistic near a bound; for a rate use the
+    closed forms (:func:`wilson_score_interval`, :func:`newcombe_difference_ci`).
+    A bootstrap whose every replicate is identical returns NaN bounds rather
+    than a zero-width interval (see ``_degenerate_bootstrap_result``).
+
+    Re-examined (B2c round 2, 2026-11-30) on the same 1,000 samples of 30
+    exponential draws: basic 0.893, percentile 0.914, BCa 0.917, and
+    Hesterberg's (2015) expanded percentile and expanded BCa 0.930 (Monte Carlo
+    95% interval 0.913 to 0.944, still short of 0.95). Two constructions reach
+    the level and are not offered here: the studentized interval (0.942) needs a
+    standard error on every resample, which a black-box statistic has only
+    through n more evaluations per resample, is not consistent for a non-smooth
+    statistic such as a median, and leaves an infinite bound in 23% of 0/1
+    samples at a rate of 0.05 and 100 rows; the double bootstrap (Hall & Martin
+    1988, 100 inner resamples) reaches 0.952 and 0.982 at a hundred times the
+    cost. Read the interval of a skewed sample of a few dozen rows as about a
+    92% one. ``method='basic'`` is the textbook reflection and stays that; it
+    is the wrong choice for a skewed statistic (0.892 at a rate of 0.05 and 100
+    rows, where percentile and BCa reach 0.959 and 0.958).
+
+    SAID WHERE THE INTERVAL IS USED (B2c, 2026-11-30). When the data look like one
+    of these regimes the function warns (UserWarning) and writes the measured
+    coverage into ``metadata['coverage_limitation']``, which survives ``to_dict``
+    and strict JSON (``coverage_at_requested_level`` is null at any level other
+    than the 0.95 it was measured at). A small skewed sample is one of at most 50
+    finite values, more than two distinct ones, and a sample skewness of 1.0 or
+    more in size: percentile 0.914, basic 0.893, BCa 0.917. A rare 0/1 outcome
+    under ``method='basic'`` is one whose rarer value is at most 0.15 of the rows:
+    0.892. The detection reads the one-dimensional data it receives, so it cannot
+    see the regime through row indices (``bootstrap_over_index``) or 2-D rows, and
+    a skewed sample whose tail was not drawn looks symmetric and is not flagged
+    (0.860 coverage among those, 0.931 among the flagged, percentile). The release
+    gate counts these as disclosed limitations rather than open defects only while
+    the pinning xfail, the warning tests and these figures agree.
+
     Example:
         >>> result = bootstrap_ci(data, np.mean, n_bootstrap=5000)
         >>> print(f"Mean: {result.point_estimate:.3f} "
@@ -482,16 +854,16 @@ def bootstrap_ci(
     Raises:
         ConfigurationError: If confidence_level is not strictly inside (0, 1).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: bootstrap_ci. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -517,6 +889,14 @@ def bootstrap_ci(
 
     # Point estimate
     point_estimate = statistic(data)
+    if _point_is_nan(point_estimate):
+        return _nan_point_result(
+            "bootstrap_ci",
+            f"bootstrap_{method}",
+            confidence_level,
+            n,
+            point_estimate=point_estimate,
+        )
 
     # Bootstrap resampling
     bootstrap_stats = np.empty(n_bootstrap)
@@ -525,22 +905,26 @@ def bootstrap_ci(
         resample = data[resample_idx]
         bootstrap_stats[i] = statistic(resample)
 
-    # Remove any NaN values from bootstrap results
-    bootstrap_stats = bootstrap_stats[~np.isnan(bootstrap_stats)]
-    if len(bootstrap_stats) < n_bootstrap * 0.9:
-        warnings.warn("More than 10% of bootstrap samples resulted in NaN")
+    # A replicate that is NaN or infinite means no interval (the family's one rule).
+    refused = _bootstrap_replicates_refusal(
+        "bootstrap_ci",
+        point_estimate,
+        bootstrap_stats,
+        f"bootstrap_{method}",
+        confidence_level,
+        n,
+    )
+    if refused is not None:
+        return refused
 
-    if len(bootstrap_stats) < 10:
-        return StatisticalResult(
-            point_estimate=point_estimate,
-            lower_bound=np.nan,
-            upper_bound=np.nan,
-            interval_type=IntervalType.CONFIDENCE,
-            confidence_level=confidence_level,
-            method=f"bootstrap_{method}",
-            sample_size=n,
-            n_bootstrap=n_bootstrap,
-            metadata={"warning": "Too many NaN bootstrap samples"},
+    if float(np.ptp(bootstrap_stats)) == 0.0:
+        return _degenerate_bootstrap_result(
+            "bootstrap_ci",
+            point_estimate,
+            f"bootstrap_{method}",
+            confidence_level,
+            n,
+            len(bootstrap_stats),
         )
 
     alpha = 1 - confidence_level
@@ -562,23 +946,68 @@ def bootstrap_ci(
         prop_less = float(np.mean(bootstrap_stats < point_estimate))
         z0 = _norm_ppf(prop_less) if 0 < prop_less < 1 else 0
 
-        # Acceleration factor (jackknife)
+        # Acceleration factor (jackknife). The jackknife deletes the unit the
+        # bootstrap resamples, which is a ROW of ``data`` (``data[resample_idx]``
+        # above). ``np.delete`` without an axis flattens a 2-D array and deletes
+        # one CELL: measured on 40 rows of (x, y) with the statistic
+        # mean(x) - mean(y), BCa raised IndexError, and a statistic tolerant of
+        # 1-D input got an acceleration from a flattened array (interval
+        # [-0.126, 1.139] where the same data as x - y gives [-0.174, 1.071]).
         jackknife_stats = np.empty(n)
         for i in range(n):
-            jack_sample = np.delete(data, i)
+            jack_sample = np.delete(data, i, axis=0)
             jackknife_stats[i] = statistic(jack_sample)
 
-        jack_mean = np.mean(jackknife_stats)
-        numer = np.sum((jack_mean - jackknife_stats) ** 3)
-        denom = 6 * (np.sum((jack_mean - jackknife_stats) ** 2) ** 1.5)
-        a = numer / denom if denom != 0 else 0
+        # AN UNDEFINED JACKKNIFE IS NO ACCELERATION (G2-R3 re-audit, 2026-12-01). A
+        # statistic defined on the n rows but NaN or infinite on n - 1 of them made
+        # the acceleration NaN, and numpy raised "Percentiles must be in the range
+        # [0, 100]" from the adjusted levels below; jackknife values that do not
+        # vary made it 0/0, which was set to 0 as if measured (scipy's BCa refuses
+        # both). Each is now a could-not-check with its reason, never an exception
+        # and never a guessed acceleration.
+        bca_reason: Optional[str] = None
+        n_bad_jack = int((~np.isfinite(jackknife_stats)).sum())
+        if n_bad_jack:
+            bca_reason = (
+                f"the statistic is not a finite number on {n_bad_jack} of the {n} leave-one-out "
+                "(jackknife) samples, so the BCa acceleration is undefined"
+            )
+        else:
+            jack_mean = np.mean(jackknife_stats)
+            numer = np.sum((jack_mean - jackknife_stats) ** 3)
+            denom = 6 * (np.sum((jack_mean - jackknife_stats) ** 2) ** 1.5)
+            if not denom > 0:
+                bca_reason = (
+                    "the statistic takes the same value on every leave-one-out (jackknife) "
+                    "sample, so the BCa acceleration is 0/0 and undefined"
+                )
+        if bca_reason is None:
+            a = numer / denom
 
-        # Adjusted percentiles
-        z_lower = _norm_ppf(alpha / 2)
-        z_upper = _norm_ppf(1 - alpha / 2)
+            # Adjusted percentiles
+            z_lower = _norm_ppf(alpha / 2)
+            z_upper = _norm_ppf(1 - alpha / 2)
 
-        alpha1 = _norm_cdf(z0 + (z0 + z_lower) / (1 - a * (z0 + z_lower)))
-        alpha2 = _norm_cdf(z0 + (z0 + z_upper) / (1 - a * (z0 + z_upper)))
+            alpha1 = _norm_cdf(z0 + (z0 + z_lower) / (1 - a * (z0 + z_lower)))
+            alpha2 = _norm_cdf(z0 + (z0 + z_upper) / (1 - a * (z0 + z_upper)))
+            if not (0.0 <= alpha1 <= 1.0 and 0.0 <= alpha2 <= 1.0):
+                bca_reason = (
+                    f"the BCa-adjusted percentile levels ({alpha1}, {alpha2}) are not probabilities"
+                )
+        if bca_reason is not None:
+            warnings.warn(
+                f"bootstrap_ci: {bca_reason}. No BCa interval was estimated (could not "
+                "check); the point estimate is kept. method='percentile' does not need the "
+                "jackknife.",
+                UserWarning,
+                stacklevel=2,
+            )
+            refused_bca = _unavailable_interval(
+                f"bootstrap_{method}", confidence_level, n, bca_reason
+            )
+            refused_bca.point_estimate = float(np.asarray(point_estimate, dtype=float))
+            refused_bca.n_bootstrap = int(len(bootstrap_stats))
+            return refused_bca
 
         lower = np.percentile(bootstrap_stats, 100 * alpha1)
         upper = np.percentile(bootstrap_stats, 100 * alpha2)
@@ -587,6 +1016,16 @@ def bootstrap_ci(
 
     # Standard error from bootstrap distribution
     se = float(np.std(bootstrap_stats, ddof=1))
+
+    # A MEASURED SHORTFALL IS SAID WHERE THE INTERVAL IS USED (B2c, 2026-11-30). The
+    # regimes this interval under-covers in, whatever the construction, were in the
+    # docstring only. Now the data are read for them and the measured coverage goes
+    # into the warning AND the result, because most callers suppress warnings.
+    metadata: Dict = {}
+    limitation = _bootstrap_ci_limitation(data, method, confidence_level)
+    if limitation is not None:
+        warnings.warn(limitation["note"], UserWarning, stacklevel=2)
+        metadata["coverage_limitation"] = limitation
 
     return StatisticalResult(
         point_estimate=point_estimate,
@@ -598,6 +1037,7 @@ def bootstrap_ci(
         sample_size=n,
         n_bootstrap=len(bootstrap_stats),
         standard_error=se,
+        metadata=metadata,
     )
 
 
@@ -761,6 +1201,29 @@ def stratified_bootstrap_ci(
             (audit 2026-08-22).
         random_state: Random seed
 
+    A stratum whose rows barely vary contributes almost no resampling variance,
+    so a rare outcome in a small group narrows the interval: measured (P4,
+    2026-11-29) on the difference of two 0/1 group means at a rate of 0.1 in
+    groups of 100 and 30, coverage 0.915 (percentile) and 0.902 (basic) at a
+    nominal 95% (600 replicates). For a rate gap use
+    :func:`newcombe_difference_ci`. When EVERY replicate is identical the
+    bounds are NaN (could not check), never a zero-width interval.
+    Re-examined (B2c round 2, 2026-11-30) on 800 such samples: percentile
+    0.919, basic 0.901, a stratified BCa 0.918, the studentized interval 0.920,
+    the expanded percentile 0.926, and resampling each stratum with one success
+    and one failure added 0.925; no construction over an arbitrary statistic
+    reaches the level. The score intervals that know the statistic is a rate
+    gap do: Newcombe's (MOVER with Wilson limits, Zou & Donner 2008) 0.966 and
+    Agresti-Caffo 0.968 on the same samples.
+
+    Said where the interval is used (B2c, 2026-11-30): a stratum of at most 40
+    rows, at most half the size of the largest stratum, whose values are all 0 or
+    1 with at most 4 of the rarer value, gets a UserWarning and
+    ``metadata['coverage_limitation']`` with the measured coverage above. Two
+    strata of 30 at the same rate cover 0.956 and stay silent, as do 100 and 50
+    (0.948). The detection reads one-dimensional data only; through row indices
+    (``bootstrap_over_index``) it cannot see the outcome.
+
     Returns:
         StatisticalResult with confidence interval
 
@@ -861,8 +1324,19 @@ def stratified_bootstrap_ci(
             },
         )
 
-    # Point estimate
+    # Point estimate. A NaN one has no interval (see _nan_point_result); this is
+    # also the path bootstrap_over_index and conditional_demographic_disparity_with_ci
+    # (percentile, basic) take.
     point_estimate = statistic(data, groups)
+    if _point_is_nan(point_estimate):
+        return _nan_point_result(
+            "stratified_bootstrap_ci",
+            f"stratified_bootstrap_{method}",
+            confidence_level,
+            len(data),
+            metadata={"n_groups": len(unique_groups)},
+            point_estimate=point_estimate,
+        )
 
     # Group indices for stratified sampling
     group_indices = {g: np.where(groups == g)[0] for g in unique_groups}
@@ -882,30 +1356,43 @@ def stratified_bootstrap_ci(
         resample_groups = groups[resample_idx]
         bootstrap_stats[i] = statistic(resample_data, resample_groups)
 
-    # Remove NaN values
-    bootstrap_stats = bootstrap_stats[~np.isnan(bootstrap_stats)]
-    if len(bootstrap_stats) < n_bootstrap * 0.9:
-        # Dropping NaN resamples silently can narrow a sealed CI (for a MAX statistic like
-        # multicalibration alpha, the NaN resamples are the low-support ones), so flag it.
-        warnings.warn("More than 10% of bootstrap samples resulted in NaN")
+    # The family's one rule (see _bootstrap_replicates_refusal). Dropping NaN
+    # resamples also narrowed a sealed CI: for a MAX statistic like multicalibration
+    # alpha, the NaN resamples are the low-support ones.
+    refused = _bootstrap_replicates_refusal(
+        "stratified_bootstrap_ci",
+        point_estimate,
+        bootstrap_stats,
+        f"stratified_bootstrap_{method}",
+        confidence_level,
+        len(data),
+        metadata={"n_groups": len(unique_groups)},
+    )
+    if refused is not None:
+        return refused
 
-    if len(bootstrap_stats) < 10:
-        return StatisticalResult(
-            point_estimate=point_estimate,
-            lower_bound=np.nan,
-            upper_bound=np.nan,
-            interval_type=IntervalType.CONFIDENCE,
-            confidence_level=confidence_level,
-            method=f"stratified_bootstrap_{method}",
-            sample_size=len(data),
-            n_bootstrap=n_bootstrap,
-            metadata={"warning": "Too many NaN bootstrap samples"},
+    if float(np.ptp(bootstrap_stats)) == 0.0:
+        return _degenerate_bootstrap_result(
+            "stratified_bootstrap_ci",
+            point_estimate,
+            f"stratified_bootstrap_{method}",
+            confidence_level,
+            len(data),
+            len(bootstrap_stats),
+            metadata={"n_groups": len(unique_groups)},
         )
 
     lower, upper, interval_meta = _interval_from_bootstrap(
         point_estimate, bootstrap_stats, confidence_level, method
     )
     se = float(np.std(bootstrap_stats, ddof=1))
+
+    # The rare-outcome-in-a-small-stratum shortfall, said in the warning AND the
+    # result (B2c, 2026-11-30); see bootstrap_ci for why both.
+    limitation = _stratified_limitation(data, groups, method, confidence_level)
+    if limitation is not None:
+        warnings.warn(limitation["note"], UserWarning, stacklevel=2)
+        interval_meta["coverage_limitation"] = limitation
 
     return StatisticalResult(
         point_estimate=point_estimate,
@@ -946,8 +1433,15 @@ def bootstrap_over_index(
             entries (the strata would describe different rows than the ones this
             function indexes), or via the stratified path if every stratum holds
             a single row, in which case nan bounds are returned instead.
-        ConfigurationError: If ``method='bca'`` is combined with ``groups``.
+        ConfigurationError: If ``method='bca'`` is combined with ``groups``, or
+            ``n`` is not a whole count of rows.
     """
+    # A ROW COUNT IS A WHOLE NUMBER (G2 audit, 2026-12-01): int(2.5) resampled 2
+    # rows and int(True) one, each reported as that sample size.
+    if not _is_whole(n) or n < 0:
+        raise ConfigurationError(
+            f"bootstrap_over_index: n must be a whole, non-negative number of rows, got {n!r}"
+        )
     idx = np.arange(int(n))
     if groups is None:
         return bootstrap_ci(
@@ -1034,16 +1528,16 @@ def bayesian_proportion_ci(
     Raises:
         ConfigurationError: If confidence_level is not strictly inside (0, 1).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: bayesian_proportion_ci. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1324,8 +1818,15 @@ def wilson_score_interval(
             method="wilson_score",
             sample_size=0,
         )
+    from statistics import NormalDist
+
     p_hat = successes / trials
-    z = _norm_ppf(1 - (1 - confidence_level) / 2)
+    # The exact normal quantile (2026-11-16), as the Newcombe interval in this file
+    # already used. _norm_ppf was then the Abramowitz-Stegun rational approximation
+    # (error up to about 4.5e-4 in z), which moved these bounds by about 7e-6 from
+    # the published Wilson interval: 15 of 148 at 95% gave a lower bound of
+    # 0.0623798 against statsmodels' 0.0623864. It is exact since 2026-12-01.
+    z = NormalDist().inv_cdf(1 - (1 - confidence_level) / 2)
     z2 = z * z
     denom = 1 + z2 / trials
     center = (p_hat + z2 / (2 * trials)) / denom
@@ -1472,6 +1973,587 @@ def _newcombe_hybrid_score_difference(
     return diff, lower, upper, p_value
 
 
+# ---------------------------------------------------------------------------
+# Intervals chosen by METRIC TYPE (2026-11-16).
+# ---------------------------------------------------------------------------
+#
+# Until this date every disparity interval in compute_metric_with_ci was a
+# stratified bootstrap, for two groups of 5,000 as for two groups of 12, and
+# method='bayesian' warned and ran that same bootstrap. The bootstrap cannot
+# resample what was not observed: a group with no events contributes no variance
+# at all, so its interval collapses onto the other group's. The closed forms
+# below are the ones the statistical literature recommends for rates:
+#
+#   single rate              Wilson (1927) score interval (wilson_score_interval)
+#   difference of two rates  Newcombe (1998) hybrid score interval, method 10
+#   ratio of two rates       Katz et al. (1978) logarithmic interval
+#
+# A SUMMARY OVER MORE THAN TWO GROUPS (highest minus lowest rate, or lowest over
+# highest) has no closed form of its own. It is built from the pairwise intervals:
+# every pair gets its Newcombe (or Katz) interval at the Bonferroni level
+# 1 - alpha / K, K the number of pairs, so with probability at least 1 - alpha ALL
+# pairwise intervals hold at once, and the summary statistic, which is the largest
+# pairwise gap (or the smallest pairwise ratio), then lies between the bounds
+# computed from them. Conservative when there are many groups, valid at any group
+# size, and deterministic. The bootstrap of the max-min statistic was the
+# alternative considered; it inherits the zero-count collapse described above.
+_ORIENTATION_NOTE = (
+    "each pair takes its higher observed rate as the reference; the signed interval "
+    "is of the group minus the reference (negative when the group's rate is lower), "
+    "the ratio of the group over the reference"
+)
+
+
+def _validated_count_pair(caller: str, label: str, successes: Any, trials: Any) -> Tuple[int, int]:
+    successes_i, trials_i = int(successes), int(trials)
+    if trials_i < 0 or successes_i < 0 or successes_i > trials_i:
+        raise ConfigurationError(
+            f"{caller}: group {label} has successes={successes_i}, trials={trials_i}, "
+            f"which is not a valid count pair (need 0 <= successes <= trials)"
+        )
+    return successes_i, trials_i
+
+
+def _unavailable_interval(
+    method: str,
+    confidence_level: float,
+    sample_size: int,
+    reason: str,
+    null_value: float = 0.0,
+    interval_type: IntervalType = IntervalType.CONFIDENCE,
+) -> StatisticalResult:
+    """A result that says no interval exists, and why. Never a zero-width interval."""
+    return StatisticalResult(
+        point_estimate=float("nan"),
+        lower_bound=float("nan"),
+        upper_bound=float("nan"),
+        interval_type=interval_type,
+        confidence_level=confidence_level,
+        method=method,
+        sample_size=sample_size,
+        null_value=null_value,
+        metadata={
+            "interval_method": method,
+            "could_not_check": True,
+            "could_not_check_reason": reason,
+        },
+    )
+
+
+def newcombe_difference_ci(
+    successes1: int,
+    trials1: int,
+    successes2: int,
+    trials2: int,
+    confidence_level: float = 0.95,
+) -> StatisticalResult:
+    """Newcombe hybrid score interval for the difference ``p1 - p2`` of two rates.
+
+    Method 10 of Newcombe (1998): the two groups' Wilson score limits are combined,
+
+        L = d - sqrt((p1 - l1)^2 + (u2 - p2)^2)
+        U = d + sqrt((u1 - p1)^2 + (p2 - l2)^2)
+
+    with ``d = p1 - p2`` and ``(l_i, u_i)`` the Wilson limits of group i, so each
+    group's own uncertainty enters the interval. It stays inside [-1, 1] and is
+    valid at zero counts and small groups, where a bootstrap collapses.
+
+    The result is SIGNED (``p1 - p2``) and carries ``null_value=0.0``. The
+    two-sided p-value of the test of ``p1 == p2`` that this interval inverts is in
+    ``metadata['p_value']``.
+
+    References:
+        Newcombe RG (1998). Interval estimation for the difference between
+        independent proportions: comparison of eleven methods. Statistics in
+        Medicine 17(8):873-890.
+
+    Raises:
+        ConfigurationError: on an impossible count pair or a confidence level
+            outside (0, 1).
+    """
+    confidence_level = validate_confidence_level(confidence_level)
+    x1, n1 = _validated_count_pair("newcombe_difference_ci", "1", successes1, trials1)
+    x2, n2 = _validated_count_pair("newcombe_difference_ci", "2", successes2, trials2)
+    if n1 == 0 or n2 == 0:
+        return _unavailable_interval(
+            "newcombe_hybrid_score",
+            confidence_level,
+            n1 + n2,
+            f"group {'1' if n1 == 0 else '2'} has 0 trials, so it has no observed rate",
+        )
+    diff, lower, upper, p_value = _newcombe_hybrid_score_difference(
+        x1, n1, x2, n2, confidence_level
+    )
+    return StatisticalResult(
+        point_estimate=float(diff),
+        lower_bound=float(lower),
+        upper_bound=float(upper),
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method="newcombe_hybrid_score",
+        sample_size=n1 + n2,
+        null_value=0.0,
+        metadata={
+            "interval_method": "newcombe_hybrid_score",
+            "p_value": p_value,
+            "group1": [x1, n1],
+            "group2": [x2, n2],
+            "reference": "Newcombe (1998), method 10",
+        },
+    )
+
+
+_KATZ_ZERO_CELL_NOTE = (
+    "a cell of the two-by-two table was zero, so 0.5 was added to each of its four "
+    "cells (Haldane-Anscombe) before the logarithmic interval was computed; the point "
+    "estimate is the uncorrected ratio"
+)
+
+
+def katz_ratio_ci(
+    successes1: int,
+    trials1: int,
+    successes2: int,
+    trials2: int,
+    confidence_level: float = 0.95,
+) -> StatisticalResult:
+    """Katz logarithmic interval for the ratio ``p1 / p2`` of two rates.
+
+    ``log(p1 / p2) +/- z * sqrt(1/x1 - 1/n1 + 1/x2 - 1/n2)`` (Katz, Baptista, Azen
+    and Pike 1978), exponentiated back to the ratio scale, so the interval is
+    asymmetric around the ratio and never reaches zero.
+
+    ZERO CELLS. The log-scale standard error is undefined when a group has no
+    events or nothing but events. Only then, 0.5 is added to each of the four cells
+    of the table (Haldane-Anscombe correction) and the interval is computed from the
+    corrected counts; ``metadata['zero_cell_correction']`` is True and
+    ``metadata['zero_cell_correction_note']`` says so in words. With no zero cell
+    nothing is added. The point estimate is always the uncorrected ratio: ``inf``
+    when only ``p2`` is zero, and NaN (no interval) when both rates are zero.
+
+    The result carries ``null_value=1.0``, the ratio's parity value.
+
+    References:
+        Katz D, Baptista J, Azen SP, Pike MC (1978). Obtaining confidence intervals
+        for the risk ratio in cohort studies. Biometrics 34(3):469-474.
+
+    Raises:
+        ConfigurationError: on an impossible count pair or a confidence level
+            outside (0, 1).
+    """
+    from statistics import NormalDist
+
+    confidence_level = validate_confidence_level(confidence_level)
+    x1, n1 = _validated_count_pair("katz_ratio_ci", "1", successes1, trials1)
+    x2, n2 = _validated_count_pair("katz_ratio_ci", "2", successes2, trials2)
+    if n1 == 0 or n2 == 0:
+        return _unavailable_interval(
+            "katz_log",
+            confidence_level,
+            n1 + n2,
+            f"group {'1' if n1 == 0 else '2'} has 0 trials, so it has no observed rate",
+            null_value=1.0,
+        )
+    if x1 == 0 and x2 == 0:
+        return _unavailable_interval(
+            "katz_log",
+            confidence_level,
+            n1 + n2,
+            "both rates are 0, so the ratio is 0/0 and has no value",
+            null_value=1.0,
+        )
+    p1, p2 = x1 / n1, x2 / n2
+    point = p1 / p2 if p2 > 0 else float("inf")
+    corrected = 0 in (x1, n1 - x1, x2, n2 - x2)
+    if corrected:
+        a, m1, b, m2 = x1 + 0.5, n1 + 1.0, x2 + 0.5, n2 + 1.0
+    else:
+        a, m1, b, m2 = float(x1), float(n1), float(x2), float(n2)
+    log_ratio = math.log((a / m1) / (b / m2))
+    # Strictly positive: 1/a - 1/m1 is zero only when a == m1, a group of nothing
+    # but events, and that is a zero cell, which the correction above has moved.
+    se_log = math.sqrt(1.0 / a - 1.0 / m1 + 1.0 / b - 1.0 / m2)
+    z = NormalDist().inv_cdf(1.0 - (1.0 - confidence_level) / 2.0)
+    metadata: Dict[str, Any] = {
+        "interval_method": "katz_log",
+        "log_standard_error": se_log,
+        "zero_cell_correction": corrected,
+        "group1": [x1, n1],
+        "group2": [x2, n2],
+        "reference": "Katz, Baptista, Azen and Pike (1978)",
+    }
+    if corrected:
+        metadata["zero_cell_correction_note"] = _KATZ_ZERO_CELL_NOTE
+    return StatisticalResult(
+        point_estimate=float(point),
+        lower_bound=float(math.exp(log_ratio - z * se_log)),
+        upper_bound=float(math.exp(log_ratio + z * se_log)),
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method="katz_log",
+        sample_size=n1 + n2,
+        standard_error=None,
+        null_value=1.0,
+        metadata=metadata,
+    )
+
+
+def _fold_difference(lower: float, upper: float) -> Tuple[float, float]:
+    """Bounds on ``|d|`` for every ``d`` in ``[lower, upper]``."""
+    smallest = 0.0 if lower <= 0.0 <= upper else min(abs(lower), abs(upper))
+    return smallest, max(abs(lower), abs(upper))
+
+
+def _fold_ratio(lower: float, upper: float) -> Tuple[float, float]:
+    """Bounds on ``min(r, 1/r)`` for every ``r`` in ``[lower, upper]``, ``r > 0``."""
+
+    def fold(r: float) -> float:
+        if not r > 0.0:
+            return 0.0
+        if math.isinf(r):
+            return 0.0
+        return min(r, 1.0 / r)
+
+    smallest = min(fold(lower), fold(upper))
+    largest = 1.0 if lower <= 1.0 <= upper else max(fold(lower), fold(upper))
+    return smallest, largest
+
+
+_DISPARITY_STATISTICS = ("difference", "ratio")
+
+
+def _checked_group_counts(
+    caller: str, group_counts: Dict[Any, Tuple[int, int]], statistic: str
+) -> List[Tuple[Any, int, int]]:
+    if statistic not in _DISPARITY_STATISTICS:
+        raise ConfigurationError(
+            f"{caller}: statistic must be 'difference' or 'ratio', got {statistic!r}"
+        )
+    return [
+        (label, *_validated_count_pair(caller, str(label), x, n))
+        for label, (x, n) in group_counts.items()
+    ]
+
+
+def _plug_in_disparity(items: List[Tuple[Any, int, int]], statistic: str) -> float:
+    rates = [x / n for _, x, n in items]
+    if statistic == "difference":
+        return float(max(rates) - min(rates))
+    if max(rates) <= 0.0:
+        return float("nan")
+    return float(min(rates) / max(rates))
+
+
+def _oriented_pairs(
+    items: List[Tuple[Any, int, int]],
+) -> List[Tuple[Tuple[Any, int, int], Tuple[Any, int, int]]]:
+    """Every pair as ``(lower-rate group, higher-rate group)``."""
+    from itertools import combinations
+
+    pairs = []
+    for first, second in combinations(items, 2):
+        if first[1] / first[2] > second[1] / second[2]:
+            first, second = second, first
+        pairs.append((first, second))
+    return pairs
+
+
+def _aggregate_pairs(pair_bounds: List[Tuple[float, float]], statistic: str) -> Tuple[float, float]:
+    """Bounds on the summary statistic from the pairwise (signed) bounds.
+
+    The highest-minus-lowest gap is the LARGEST pairwise ``|d|``, so its bounds are
+    the largest pairwise lower and upper magnitude. The lowest-over-highest ratio is
+    the SMALLEST pairwise ``min(r, 1/r)``, so its bounds are the smallest pairwise
+    folded lower and upper.
+    """
+    if statistic == "difference":
+        folded = [_fold_difference(lo, hi) for lo, hi in pair_bounds]
+        return max(f[0] for f in folded), max(f[1] for f in folded)
+    folded = [_fold_ratio(lo, hi) for lo, hi in pair_bounds]
+    return min(f[0] for f in folded), min(f[1] for f in folded)
+
+
+def _rate_disparity_interval(
+    group_counts: Dict[Any, Tuple[int, int]],
+    statistic: str,
+    confidence_level: float = 0.95,
+    *,
+    simultaneous: bool = True,
+    family_size: Optional[int] = None,
+) -> StatisticalResult:
+    """Closed-form interval for the spread of a RATE across groups.
+
+    ``statistic='difference'`` is the highest minus the lowest rate (never
+    negative, the convention of ``demographic_parity_difference``);
+    ``statistic='ratio'`` is the lowest over the highest (at most 1, the convention
+    of ``disparate_impact_ratio``). ``group_counts`` maps each group to
+    ``(successes, trials)`` of the rate.
+
+    Two groups: the Newcombe (difference) or Katz (ratio) interval of the one pair,
+    folded onto the statistic's scale (the lower bound of the gap is 0 when the
+    signed interval spans 0). More than two groups: every pair at the Bonferroni
+    level ``1 - alpha / family_size`` (``family_size`` defaults to the number of
+    pairs), then aggregated, so the bounds hold simultaneously. ``simultaneous=False``
+    leaves every pair at the nominal level; the gate's within-tolerance test uses
+    that, because an intersection-union test needs no multiplicity adjustment
+    (Berger 1982).
+
+    The interval is widened, if needed, to contain the observed statistic. That can
+    only happen under Katz's zero-cell correction, whose interval is centred on the
+    corrected counts.
+    """
+    confidence_level = validate_confidence_level(confidence_level)
+    items = _checked_group_counts("_rate_disparity_interval", group_counts, statistic)
+    two = len(items) == 2
+    base = "newcombe_hybrid_score" if statistic == "difference" else "katz_log"
+    method = base if two else f"{base}_pairwise{'_bonferroni' if simultaneous else ''}"
+    null_value = 0.0 if statistic == "difference" else 1.0
+    total = sum(n for _, _, n in items)
+    if len(items) < 2 or any(n == 0 for _, _, n in items):
+        return _unavailable_interval(
+            method,
+            confidence_level,
+            total,
+            "fewer than two groups with at least one trial, so there is no pair to compare",
+            null_value=null_value,
+        )
+    point = _plug_in_disparity(items, statistic)
+    if not is_measured(point):
+        return _unavailable_interval(
+            method,
+            confidence_level,
+            total,
+            "every group's rate is 0, so the ratio is 0/0 and has no value",
+            null_value=null_value,
+        )
+    pairs = _oriented_pairs(items)
+    k = int(family_size) if family_size else len(pairs)
+    pair_level = 1.0 - (1.0 - confidence_level) / k if simultaneous and k > 1 else confidence_level
+    pair_bounds: List[Tuple[float, float]] = []
+    corrected_pairs: List[List[str]] = []
+    for (low_label, low_x, low_n), (high_label, high_x, high_n) in pairs:
+        if statistic == "difference":
+            res = newcombe_difference_ci(high_x, high_n, low_x, low_n, pair_level)
+        else:
+            if high_x == 0:
+                # Both rates are 0: the pair has no ratio and says nothing about
+                # the lowest-over-highest statistic, whose highest rate is above 0.
+                continue
+            res = katz_ratio_ci(low_x, low_n, high_x, high_n, pair_level)
+            if res.metadata.get("zero_cell_correction"):
+                corrected_pairs.append([str(low_label), str(high_label)])
+        pair_bounds.append((res.lower_bound, res.upper_bound))
+    lower, upper = _aggregate_pairs(pair_bounds, statistic)
+    lower, upper = min(lower, point), max(upper, point)
+    metadata: Dict[str, Any] = {
+        "interval_method": method,
+        "statistic": "max_minus_min" if statistic == "difference" else "min_over_max",
+        "n_groups": len(items),
+        "n_pairs": len(pairs),
+        "family_size": k,
+        "per_pair_confidence_level": pair_level,
+        "simultaneous": bool(simultaneous and k > 1),
+        "orientation": _ORIENTATION_NOTE,
+        "group_counts": {str(label): [x, n] for label, x, n in items},
+    }
+    if two:
+        (low_label, _, _), (high_label, _, _) = pairs[0]
+        metadata["group"] = str(low_label)
+        metadata["reference_group"] = str(high_label)
+        if pair_bounds:
+            lo, hi = pair_bounds[0]
+            # The agreed sign convention: group minus reference, reference the
+            # higher-rate group, so a lower rate reads negative (AIF360's
+            # statistical_parity_difference). The ratio is already group over
+            # reference.
+            metadata["signed_interval"] = [-hi, -lo] if statistic == "difference" else [lo, hi]
+    if statistic == "ratio":
+        metadata["zero_cell_correction"] = bool(corrected_pairs)
+        if corrected_pairs:
+            metadata["zero_cell_correction_pairs"] = corrected_pairs
+            metadata["zero_cell_correction_note"] = _KATZ_ZERO_CELL_NOTE
+    return StatisticalResult(
+        point_estimate=point,
+        lower_bound=float(lower),
+        upper_bound=float(upper),
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method=method,
+        sample_size=total,
+        null_value=null_value,
+        metadata=metadata,
+    )
+
+
+#: The seed a Jeffreys Monte Carlo interval uses when the caller gives none, so a
+#: Bayesian interval is reproducible by default. It is recorded on every result.
+JEFFREYS_DEFAULT_SEED = 0
+
+
+def _jeffreys_rate_disparity_interval(
+    group_counts: Dict[Any, Tuple[int, int]],
+    statistic: str,
+    confidence_level: float = 0.95,
+    *,
+    n_draws: int = 10000,
+    random_state: Optional[int] = None,
+) -> StatisticalResult:
+    """Bayesian credible interval for the spread of a rate across groups.
+
+    Each group's rate gets the Jeffreys posterior ``Beta(x + 0.5, n - x + 0.5)``
+    (prior ``Beta(0.5, 0.5)``). ``n_draws`` Monte Carlo draws are taken per group
+    with the seed ``random_state`` (``JEFFREYS_DEFAULT_SEED`` when None; the seed
+    that ran is in ``metadata['random_seed']``). Every pair gets the equal-tailed
+    credible interval of its signed difference (higher minus lower observed rate)
+    or its ratio (lower over higher), and the pairs are aggregated exactly as
+    :func:`_rate_disparity_interval` aggregates them, at the Bonferroni level when
+    there are more than two groups.
+
+    WHY PAIRWISE AND SIGNED, NOT THE POSTERIOR OF max - min. The posterior of the
+    largest gap is strictly positive whatever the data, so its credible interval
+    excludes 0 even for groups with identical counts: the fold pathology of the
+    percentile bootstrap in Bayesian form. Folding the signed pairwise interval
+    keeps 0 inside the interval whenever the data cannot tell the rates apart.
+
+    The point estimate is the observed (plug-in) statistic, the value the metric
+    itself reports; the interval is the posterior's.
+    """
+    confidence_level = validate_confidence_level(confidence_level)
+    items = _checked_group_counts("_jeffreys_rate_disparity_interval", group_counts, statistic)
+    two = len(items) == 2
+    method = "jeffreys_beta_monte_carlo" + ("" if two else "_pairwise_bonferroni")
+    null_value = 0.0 if statistic == "difference" else 1.0
+    total = sum(n for _, _, n in items)
+    if len(items) < 2 or any(n == 0 for _, _, n in items):
+        return _unavailable_interval(
+            method,
+            confidence_level,
+            total,
+            "fewer than two groups with at least one trial, so there is no pair to compare",
+            null_value=null_value,
+            interval_type=IntervalType.CREDIBLE,
+        )
+    point = _plug_in_disparity(items, statistic)
+    if not is_measured(point):
+        return _unavailable_interval(
+            method,
+            confidence_level,
+            total,
+            "every group's rate is 0, so the ratio is 0/0 and has no value",
+            null_value=null_value,
+            interval_type=IntervalType.CREDIBLE,
+        )
+    n_draws = int(n_draws)
+    if n_draws < 100:
+        raise ConfigurationError(
+            f"_jeffreys_rate_disparity_interval: n_draws={n_draws} is too few posterior "
+            f"draws for a {confidence_level:.0%} credible interval (need at least 100)"
+        )
+    seed = JEFFREYS_DEFAULT_SEED if random_state is None else int(random_state)
+    rng = np.random.default_rng(seed)
+    draws = {label: rng.beta(x + 0.5, n - x + 0.5, size=n_draws) for label, x, n in items}
+    pairs = _oriented_pairs(items)
+    k = len(pairs)
+    alpha = (1.0 - confidence_level) / k if k > 1 else 1.0 - confidence_level
+    pair_bounds: List[Tuple[float, float]] = []
+    for (low_label, _, _), (high_label, _, _) in pairs:
+        if statistic == "difference":
+            samples = draws[high_label] - draws[low_label]
+        else:
+            samples = draws[low_label] / draws[high_label]
+        lo, hi = np.quantile(samples, [alpha / 2.0, 1.0 - alpha / 2.0])
+        pair_bounds.append((float(lo), float(hi)))
+    lower, upper = _aggregate_pairs(pair_bounds, statistic)
+    lower, upper = min(lower, point), max(upper, point)
+    metadata: Dict[str, Any] = {
+        "interval_method": method,
+        "statistic": "max_minus_min" if statistic == "difference" else "min_over_max",
+        "prior": "Beta(0.5, 0.5) (Jeffreys)",
+        "n_draws": n_draws,
+        "random_seed": seed,
+        "n_groups": len(items),
+        "n_pairs": k,
+        "per_pair_credible_level": 1.0 - alpha,
+        "orientation": _ORIENTATION_NOTE,
+        "group_counts": {str(label): [x, n] for label, x, n in items},
+    }
+    if two:
+        (low_label, _, _), (high_label, _, _) = pairs[0]
+        metadata["group"] = str(low_label)
+        metadata["reference_group"] = str(high_label)
+        lo, hi = pair_bounds[0]
+        metadata["signed_interval"] = [-hi, -lo] if statistic == "difference" else [lo, hi]
+    return StatisticalResult(
+        point_estimate=point,
+        lower_bound=float(lower),
+        upper_bound=float(upper),
+        interval_type=IntervalType.CREDIBLE,
+        confidence_level=confidence_level,
+        method=method,
+        sample_size=total,
+        null_value=null_value,
+        metadata=metadata,
+    )
+
+
+# Metric FUNCTION -> (which rate it compares, which summary statistic). Filled in by
+# classification.py for the rate metrics it defines, keyed by the function object, so
+# compute_metric_with_ci knows a closed form applies without guessing from a name.
+_RATE_DISPARITY_METRICS: Dict[Any, Tuple[str, str]] = {}
+
+# (numerator, denominator) masks of each rate; a denominator of None is every row.
+_RATE_MASKS: Dict[str, Callable[[np.ndarray, np.ndarray], Tuple[Any, Any]]] = {
+    "selection": lambda yt, yp: (yp == 1, None),
+    "tpr": lambda yt, yp: ((yp == 1) & (yt == 1), yt == 1),
+    "fpr": lambda yt, yp: ((yp == 1) & (yt == 0), yt == 0),
+    "fnr": lambda yt, yp: ((yp == 0) & (yt == 1), yt == 1),
+    "ppv": lambda yt, yp: ((yp == 1) & (yt == 1), yp == 1),
+    "npv": lambda yt, yp: ((yp == 0) & (yt == 0), yp == 0),
+}
+
+
+def _register_rate_disparity_metric(func: Callable, rate: str, statistic: str) -> None:
+    if rate not in _RATE_MASKS or statistic not in _DISPARITY_STATISTICS:
+        raise ConfigurationError(f"unknown rate {rate!r} or statistic {statistic!r}")
+    _RATE_DISPARITY_METRICS[func] = (rate, statistic)
+
+
+def _rate_disparity_counts(
+    rate: str,
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    sensitive_attr: Any,
+    min_group_size: int,
+) -> Dict[str, Tuple[int, int]]:
+    """``(successes, trials)`` of ``rate`` for every group the metric compares.
+
+    The groups are the ones meeting ``min_group_size`` (the metric's own size gate);
+    a group whose denominator is empty has no rate and is left out. The caller
+    checks that these counts reproduce the metric's own point estimate before it
+    uses them, so a metric whose group handling differs is never given an interval
+    for a different statistic.
+    """
+    from ._grouping import GroupManager
+
+    with warnings.catch_warnings():
+        # The metric call that produced the point estimate has already warned
+        # about dropped or missing groups; do not say it twice.
+        warnings.simplefilter("ignore")
+        gm = GroupManager(sensitive_attr, min_group_size=min_group_size)
+        valid = gm.get_valid_groups(warn_if_empty=False)
+    yt, yp = np.asarray(y_true), np.asarray(y_pred)
+    numerator, denominator = _RATE_MASKS[rate](yt, yp)
+    counts: Dict[str, Tuple[int, int]] = {}
+    for name in valid:
+        mask = gm.get_mask(name)
+        rows = mask if denominator is None else mask & denominator
+        trials = int(np.sum(rows))
+        if trials == 0:
+            continue
+        counts[name] = (int(np.sum(rows & numerator)), trials)
+    return counts
+
+
 def bayesian_mean_ci(
     data: np.ndarray,
     confidence_level: float = 0.95,
@@ -1483,7 +2565,14 @@ def bayesian_mean_ci(
     """
     Compute Bayesian credible interval for a mean.
 
-    Uses Normal-Normal conjugate prior with known variance approximation.
+    A normal prior ``N(prior_mean, prior_std^2)`` on the mean and the reference
+    prior ``1/sigma^2`` on the unknown variance. The posterior of the mean is
+    drawn as a Student-t with ``n - 1`` degrees of freedom around the conjugate
+    normal posterior mean, with the conjugate posterior standard deviation at
+    the sample variance as its scale (``standard_error`` reports that scale).
+    Until 2026-11-29 the sample variance was treated as known and the posterior
+    was normal, which under-covered small samples (0.876 at n = 5 for a nominal
+    95%); see tests/test_statistical_validity_coverage.py.
 
     Args:
         data: Data array
@@ -1593,14 +2682,26 @@ def bayesian_mean_ci(
             },
         )
 
-    # Posterior parameters (assuming known variance)
+    # Posterior centre and scale of the conjugate normal model at the sample
+    # variance.
     prior_var = prior_std**2
     post_var = 1 / (1 / prior_var + n / data_var)
     post_mean = post_var * (prior_mean / prior_var + n * data_mean / data_var)
     post_std = np.sqrt(post_var)
 
-    # Sample from posterior
-    samples = rng.normal(post_mean, post_std, size=n_samples)
+    # THE VARIANCE IS ESTIMATED, SO THE POSTERIOR OF THE MEAN HAS STUDENT-T TAILS
+    # (P4, CB-02, 2026-11-29). This drew from a NORMAL posterior with the sample
+    # variance plugged in as if it were known, which ignores the uncertainty of
+    # that variance and is too narrow for a small sample. Measured as calibration
+    # under the stated prior (true mean drawn from N(0, 10^2), observations
+    # N(mean, 1), 2,000 replicates, nominal 95%): coverage 0.876 at n = 5, 0.912
+    # at n = 10, 0.937 at n = 30. With the reference prior 1/sigma^2 on the
+    # variance the marginal posterior of the mean is Student-t with n - 1 degrees
+    # of freedom; it is exact as prior_std grows and errs on the wide side as the
+    # normal prior sharpens, never the narrow side. Centre and scale are
+    # unchanged, so a large sample gets the same interval as before.
+    dof = n - 1
+    samples = post_mean + post_std * rng.standard_t(dof, size=n_samples)
 
     # Credible interval
     alpha = 1 - confidence_level
@@ -1617,7 +2718,12 @@ def bayesian_mean_ci(
         sample_size=n,
         n_bootstrap=n_samples,
         standard_error=post_std,
-        metadata={"prior_mean": prior_mean, "prior_std": prior_std},
+        metadata={
+            "prior_mean": prior_mean,
+            "prior_std": prior_std,
+            "posterior": f"Student-t(df={dof}, loc={float(post_mean):.6g}, scale={float(post_std):.6g})",
+            "variance_prior": "reference prior 1/sigma^2 (the variance is estimated, not known)",
+        },
     )
 
 
@@ -1665,21 +2771,22 @@ def bonferroni_correction(p_values: np.ndarray, alpha: float = 0.05) -> Multiple
         Adjusted p-value = min(p * n, 1) where n is number of tests
         Very conservative - may have low power with many tests
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: bonferroni_correction. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
     (end Beta Go-Live proof status)
     """
+    alpha = validate_alpha(alpha, fn="bonferroni_correction")
     p_values = np.asarray(p_values)
     p_values = np.asarray(p_values, dtype=float)
     tested, n_not_tested = _testable(p_values, "bonferroni_correction")
@@ -1725,21 +2832,22 @@ def benjamini_hochberg_correction(
     Reference:
         Benjamini & Hochberg (1995). "Controlling the False Discovery Rate"
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: benjamini_hochberg_correction. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    alpha = validate_alpha(alpha, fn="benjamini_hochberg_correction")
     p_values = np.asarray(p_values, dtype=float)
     tested, n_not_tested = _testable(p_values, "benjamini_hochberg_correction")
     # The family is the tests that RAN. np.argsort also puts NaN last, so an
@@ -1792,6 +2900,64 @@ def benjamini_hochberg_correction(
     )
 
 
+def benjamini_yekutieli_correction(
+    p_values: np.ndarray, alpha: float = 0.05
+) -> MultipleTestingResult:
+    """Benjamini-Yekutieli false discovery rate control under any dependence.
+
+    The Benjamini-Hochberg step-up procedure controls the false discovery rate
+    when the tests are independent or positively dependent. Rules found by one
+    search and tested on the same held-out rows overlap (two rules can share
+    most of their rows) and can depend on each other in either direction, so
+    the step-up thresholds are divided by ``c(m) = 1 + 1/2 + ... + 1/m``, which
+    keeps the false discovery rate at ``alpha`` under arbitrary dependence
+    (Benjamini and Yekutieli 2001, Theorem 1.3). Adjusted p-values are
+    ``min(1, min_{k >= i} m c(m) p_(k) / k)``.
+
+    A non-finite p-value is a test that did not run: it is left out of the
+    family, its adjusted value is NaN and ``tested_mask`` says so, exactly as in
+    :func:`benjamini_hochberg_correction`.
+
+    Reference:
+        Benjamini, Y., & Yekutieli, D. (2001). The control of the false
+        discovery rate in multiple testing under dependency. Annals of
+        Statistics 29(4):1165-1188.
+    """
+    alpha = validate_alpha(alpha, fn="benjamini_yekutieli_correction")
+    p_values = np.asarray(p_values, dtype=float)
+    tested, n_not_tested = _testable(p_values, "benjamini_yekutieli_correction")
+    tested_idx = np.flatnonzero(tested)
+    p_tested = p_values[tested_idx]
+    if np.any((p_tested < 0.0) | (p_tested > 1.0)):
+        raise ConfigurationError(
+            "benjamini_yekutieli_correction: every finite p-value must lie in [0, 1]"
+        )
+    n = len(p_tested)
+    full_adjusted = np.full(len(p_values), np.nan)
+    rejected = np.zeros(len(p_values), dtype=bool)
+    if n:
+        c_m = float(np.sum(1.0 / np.arange(1, n + 1)))
+        order = np.argsort(p_tested, kind="mergesort")
+        ranks = np.arange(1, n + 1, dtype=float)
+        stepped = p_tested[order] * n * c_m / ranks
+        # Running minimum from the largest p-value down: the step-up rule.
+        stepped = np.minimum.accumulate(stepped[::-1])[::-1]
+        adjusted = np.empty(n)
+        adjusted[order] = np.minimum(stepped, 1.0)
+        full_adjusted[tested_idx] = adjusted
+        rejected[tested_idx] = adjusted < alpha
+    return MultipleTestingResult(
+        original_p_values=p_values,
+        adjusted_p_values=full_adjusted,
+        rejection_mask=rejected,
+        method="benjamini_yekutieli",
+        significance_level=alpha,
+        n_rejected=int(np.sum(rejected)),
+        tested_mask=tested,
+        n_not_tested=n_not_tested,
+    )
+
+
 def apply_multiple_testing_correction(
     p_values: np.ndarray,
     method: Literal["bonferroni", "fdr", "benjamini_hochberg", "none"] = "fdr",
@@ -1811,6 +2977,7 @@ def apply_multiple_testing_correction(
     Returns:
         MultipleTestingResult
     """
+    alpha = validate_alpha(alpha, fn="apply_multiple_testing_correction")
     if method == "bonferroni":
         return bonferroni_correction(p_values, alpha)
     elif method in ("fdr", "benjamini_hochberg"):
@@ -2334,32 +3501,22 @@ def interpret_effect_size(d: float, effect_type: str = "cohens_d") -> str:
 
 def _norm_ppf(p: float) -> float:
     """
-    Inverse CDF of standard normal distribution.
+    Inverse CDF of standard normal distribution (scipy's ``ndtri``, exact to
+    double precision). Below 0 and above 1 it is minus and plus infinity.
 
-    Simple approximation to avoid scipy dependency.
-    Uses Abramowitz and Stegun approximation.
+    It was the Abramowitz and Stegun 26.2.23 rational approximation, kept "to
+    avoid scipy dependency", with an error up to about 4.5e-4: the 95% critical
+    value came out 1.96039 against 1.95996, and every BCa, empirical-likelihood
+    and power figure built on it carried that error. scipy has been a hard
+    dependency since 0.0.9 (G2 consolidation, 2026-12-01).
     """
     if p <= 0:
         return -np.inf
     if p >= 1:
         return np.inf
-    if p == 0.5:
-        return 0.0
+    from scipy.special import ndtri
 
-    # Use symmetry
-    if p > 0.5:
-        return -_norm_ppf(1 - p)
-
-    # Rational approximation for lower tail
-    t = np.sqrt(-2 * np.log(p))
-    c0 = 2.515517
-    c1 = 0.802853
-    c2 = 0.010328
-    d1 = 1.432788
-    d2 = 0.189269
-    d3 = 0.001308
-
-    return -(t - (c0 + c1 * t + c2 * t * t) / (1 + d1 * t + d2 * t * t + d3 * t * t * t))
+    return float(ndtri(p))
 
 
 def _norm_cdf(x: float) -> float:
@@ -2591,16 +3748,40 @@ def compute_metric_with_ci(
     """
     Compute a fairness metric with a confidence interval.
 
-    Method selection (F18, documented 2026-09-09). Only a stratified bootstrap
-    is implemented. ``method='auto'`` runs it with ``n_bootstrap`` resamples
-    when every group has at least ``SMALL_SAMPLE_THRESHOLD`` rows and with
-    twice that many when any group is smaller (and warns that the sample is
-    small). ``method='bayesian'`` is accepted for API compatibility but is
-    NOT implemented: it warns and runs the same doubled-resample bootstrap.
-    In every case ``result.method`` names the bootstrap that actually ran
-    (for example ``'stratified_bootstrap_fold_debiased'``); it never reports
-    'bayesian'. A genuine Bayesian interval for a two-group proportion gap is
-    available separately from :func:`bayesian_difference_ci`.
+    Method selection, by METRIC TYPE (2026-11-16). ``result.method`` (and
+    ``metadata['interval_method']``) always names the interval that was built.
+
+    * ``method='auto'`` on a RATE metric (``demographic_parity_difference``,
+      ``demographic_parity_ratio`` / ``disparate_impact_ratio``,
+      ``equal_opportunity_difference``, ``fpr_parity_difference``,
+      ``fnr_parity_difference``, ``predictive_parity_difference``,
+      ``negative_predictive_value_difference``): a closed form, at any group
+      size. Two groups: the Newcombe hybrid score interval for a difference
+      (``'newcombe_hybrid_score'``) or the Katz logarithmic interval for a ratio
+      (``'katz_log'``, with 0.5 added to the cells only when a cell is zero,
+      recorded in ``metadata['zero_cell_correction']``). More than two groups:
+      the pairwise intervals at the Bonferroni level, aggregated so the bounds
+      hold for the highest-minus-lowest gap (or the lowest-over-highest ratio)
+      simultaneously (``'newcombe_hybrid_score_pairwise_bonferroni'``,
+      ``'katz_log_pairwise_bonferroni'``). The per-group counts must reproduce
+      the metric's own point estimate; when they do not, the stratified bootstrap
+      runs instead and ``metadata['closed_form_unavailable']`` says why.
+      ``n_bootstrap`` and ``random_state`` are not used by a closed form.
+    * ``method='auto'`` on any other metric: the stratified bootstrap with
+      ``n_bootstrap`` resamples, twice that many when a group is below
+      ``SMALL_SAMPLE_THRESHOLD`` rows (with a warning).
+    * ``method='bootstrap'``: the stratified bootstrap, for every metric.
+    * ``method='bayesian'``: a genuine Bayesian credible interval, on a rate
+      metric only. Each group's rate gets the Jeffreys posterior
+      ``Beta(x + 0.5, n - x + 0.5)``; ``n_bootstrap`` posterior draws per group
+      (at least 100) with the seed ``random_state``, or
+      ``JEFFREYS_DEFAULT_SEED`` when None, recorded in
+      ``metadata['random_seed']`` (``'jeffreys_beta_monte_carlo'``). On any
+      other metric it raises ConfigurationError. Until 2026-11-16 it warned and
+      ran the bootstrap, so a caller who asked for a Bayesian interval received
+      a resampling interval.
+
+    The bootstrap construction below applies only to the bootstrap paths.
 
     Interval construction (changed 2026-08-22): for a FOLDED, nonnegative
     statistic anchored at zero (max-min spreads; detected when the point
@@ -2627,9 +3808,9 @@ def compute_metric_with_ci(
         sensitive_attr: Protected attribute
         n_bootstrap: Number of bootstrap samples
         confidence_level: Confidence level
-        method: 'auto' (bootstrap; doubled resamples when a group is small),
-            'bootstrap', or 'bayesian' (NOT implemented: warns and falls back
-            to the doubled-resample bootstrap). Any other value raises
+        method: 'auto' (a closed form for a rate metric, else the bootstrap),
+            'bootstrap', or 'bayesian' (Jeffreys posterior, rate metrics only).
+            See "Method selection" above. Any other value raises
             ConfigurationError rather than silently running a bootstrap.
         random_state: Random seed
         null_value: The value *metric_func* takes under the parity null, carried
@@ -2655,13 +3836,23 @@ def compute_metric_with_ci(
 
     Raises:
         ConfigurationError: If confidence_level is not strictly inside (0, 1),
-            or if method is not one of 'auto', 'bootstrap', 'bayesian'.
+            if method is not one of 'auto', 'bootstrap', 'bayesian', or if
+            method is 'bayesian' and ``metric_func`` is not a rate metric.
     """
     confidence_level = validate_confidence_level(confidence_level)
     if method not in ("auto", "bootstrap", "bayesian"):
         raise ConfigurationError(
-            f"method must be 'auto', 'bootstrap' or 'bayesian', got {method!r} "
-            f"('bayesian' is not implemented and falls back to bootstrap)."
+            f"method must be 'auto', 'bootstrap' or 'bayesian', got {method!r}."
+        )
+    rate_spec = _RATE_DISPARITY_METRICS.get(metric_func)
+    if method == "bayesian" and rate_spec is None:
+        name = getattr(metric_func, "__name__", repr(metric_func))
+        raise ConfigurationError(
+            f"method='bayesian' is available for rate metrics only (a selection, "
+            f"true-positive, false-positive, false-negative or predictive-value rate "
+            f"compared across groups), and {name} is not one. Use method='bootstrap' "
+            f"or 'auto'. It used to warn and run the bootstrap, which is not a "
+            f"Bayesian interval."
         )
 
     from ._grouping import GroupManager
@@ -2698,6 +3889,57 @@ def compute_metric_with_ci(
 
     min_size = min(group_sizes.values())
 
+    closed_form_note: Optional[str] = None
+    if rate_spec is not None and method in ("auto", "bayesian"):
+        rate, statistic = rate_spec
+        point_estimate = metric_func(y_true, y_pred, sensitive_attr, **metric_kwargs)
+        counts = _rate_disparity_counts(
+            rate, y_true, y_pred, sensitive_attr, int(metric_kwargs.get("min_group_size", 30))
+        )
+        reproduced = (
+            _plug_in_disparity(
+                _checked_group_counts("compute_metric_with_ci", counts, statistic), statistic
+            )
+            if len(counts) >= 2
+            else float("nan")
+        )
+        consistent = (
+            is_measured(point_estimate)
+            and is_measured(reproduced)
+            and abs(float(point_estimate) - reproduced) <= 1e-9 * max(1.0, abs(reproduced))
+        )
+        if consistent:
+            if method == "bayesian":
+                closed = _jeffreys_rate_disparity_interval(
+                    counts,
+                    statistic,
+                    confidence_level,
+                    n_draws=n_bootstrap,
+                    random_state=random_state,
+                )
+            else:
+                closed = _rate_disparity_interval(counts, statistic, confidence_level)
+            closed.point_estimate = float(point_estimate)
+            closed.null_value = null_value
+            closed.metadata["group_sizes"] = group_sizes
+            return closed
+        closed_form_note = (
+            "the metric's point estimate is not a measurement on this data"
+            if not is_measured(point_estimate)
+            else "the per-group counts do not reproduce the metric's point estimate"
+        )
+        if method == "bayesian":
+            unavailable = _unavailable_interval(
+                "jeffreys_beta_monte_carlo",
+                confidence_level,
+                int(sum(group_sizes.values())),
+                f"no Bayesian interval: {closed_form_note}",
+                null_value=null_value,
+                interval_type=IntervalType.CREDIBLE,
+            )
+            unavailable.point_estimate = point_estimate
+            return unavailable
+
     # Select method. F18 (audit 6, 2026-09-09): 'auto' used to select a
     # 'bayesian' branch that has no estimator behind it, so a small-sample
     # 'auto' run warned "Bayesian method requested" for a request nobody made.
@@ -2715,26 +3957,35 @@ def compute_metric_with_ci(
         if min_size < SMALL_SAMPLE_THRESHOLD:
             warnings.warn(
                 f"Small sample (min group: {min_size} < {SMALL_SAMPLE_THRESHOLD}): running "
-                f"the stratified bootstrap with {2 * n_bootstrap} resamples. A Bayesian "
-                f"interval is not implemented. Results should be interpreted with caution.",
+                f"the stratified bootstrap with {2 * n_bootstrap} resamples. This metric has "
+                f"no closed-form or Bayesian interval here (those exist for rate metrics). "
+                f"Results should be interpreted with caution.",
                 UserWarning,
             )
             resolved = "bootstrap_enhanced"
         else:
             resolved = "bootstrap"
-    elif method == "bayesian":
-        warnings.warn(
-            f"Bayesian method requested but using bootstrap with enhanced sampling: "
-            f"a Bayesian estimator is not implemented (min group: {min_size}). "
-            f"Results should be interpreted with caution.",
-            UserWarning,
-        )
-        resolved = "bootstrap_enhanced"
     else:
         resolved = "bootstrap"
 
     # Point estimate
     point_estimate = metric_func(y_true, y_pred, sensitive_attr, **metric_kwargs)
+    if _point_is_nan(point_estimate):
+        # This loop is its own copy of the resampler and dropped NaN replicates
+        # the same way, so it needs the primitives' refusal too: a caller's
+        # metric NaN on the full data got a finite, significant interval.
+        return _nan_point_result(
+            "compute_metric_with_ci",
+            "stratified_bootstrap",
+            confidence_level,
+            len(y_true),
+            null_value=null_value,
+            metadata={
+                "group_sizes": group_sizes,
+                **({"closed_form_unavailable": closed_form_note} if closed_form_note else {}),
+            },
+            point_estimate=point_estimate,
+        )
 
     if resolved == "bootstrap":
         # Stratified bootstrap
@@ -2768,22 +4019,40 @@ def compute_metric_with_ci(
             except Exception:
                 bootstrap_stats[i] = np.nan
 
-        bootstrap_stats = bootstrap_stats[~np.isnan(bootstrap_stats)]
-        if len(bootstrap_stats) < n_bootstrap * 0.9:
-            warnings.warn("More than 10% of bootstrap samples resulted in NaN")
+        # This loop is its own copy of the resampler, so it takes the family's one
+        # rule from the same place (see _bootstrap_replicates_refusal). A resample on
+        # which the metric raised is recorded as NaN above and counted as undefined.
+        refused = _bootstrap_replicates_refusal(
+            "compute_metric_with_ci",
+            point_estimate,
+            bootstrap_stats,
+            "stratified_bootstrap",
+            confidence_level,
+            n,
+            null_value=null_value,
+            metadata={
+                "group_sizes": group_sizes,
+                **({"closed_form_unavailable": closed_form_note} if closed_form_note else {}),
+            },
+        )
+        if refused is not None:
+            return refused
 
-        if len(bootstrap_stats) < 10:
-            return StatisticalResult(
-                point_estimate=point_estimate,
-                lower_bound=np.nan,
-                upper_bound=np.nan,
-                interval_type=IntervalType.CONFIDENCE,
-                confidence_level=confidence_level,
-                method="stratified_bootstrap",
-                sample_size=n,
-                n_bootstrap=n_bootstrap,
+        if float(np.ptp(bootstrap_stats)) == 0.0:
+            # The same zero-width point the primitives above now refuse; this
+            # loop is its own copy of the resampler, so it needs its own guard.
+            return _degenerate_bootstrap_result(
+                "compute_metric_with_ci",
+                point_estimate,
+                "stratified_bootstrap",
+                confidence_level,
+                n,
+                len(bootstrap_stats),
                 null_value=null_value,
-                metadata={"warning": "Bootstrap failed"},
+                metadata={
+                    "group_sizes": group_sizes,
+                    **({"closed_form_unavailable": closed_form_note} if closed_form_note else {}),
+                },
             )
 
         alpha = 1 - confidence_level
@@ -2949,13 +4218,18 @@ def compute_metric_with_ci(
             n_bootstrap=len(bootstrap_stats),
             standard_error=se,
             null_value=null_value,
-            metadata={"group_sizes": group_sizes, **interval_meta},
+            metadata={
+                "group_sizes": group_sizes,
+                "interval_method": method_name,
+                **interval_meta,
+                **({"closed_form_unavailable": closed_form_note} if closed_form_note else {}),
+            },
         )
 
-    else:  # 'bootstrap_enhanced': small groups, or an explicit 'bayesian' request (F18)
-        # No Bayesian estimator exists here; the warning for reaching this
-        # branch was raised at method selection above, where the reason is
-        # known. Use more bootstrap samples for small data.
+    else:  # 'bootstrap_enhanced': small groups on a metric with no closed form
+        # The warning for reaching this branch was raised at method selection
+        # above, where the reason is known. Use more bootstrap samples for small
+        # data.
         enhanced_n_bootstrap = n_bootstrap * 2
         return compute_metric_with_ci(
             metric_func,
@@ -2980,12 +4254,19 @@ def compute_metric_with_ci(
 # No duplicates needed.
 
 
+#: The floor of a reported p-value: the smallest positive normal double. A
+#: tail smaller than this underflows; the floor keeps such a p positive (so a
+#: log or a ratio of it stays defined) without inventing a digit.
+_SMALLEST_REPORTABLE_P = 2.2250738585072014e-308
+
+
 def proportion_z_test(p1: float, n1: int, p2: float, n2: int) -> float:
     """
     Two-proportion z-test. Returns two-sided p-value.
 
     Tests H0: p1 = p2 using a pooled proportion estimate.
-    No scipy dependency (uses error function approximation).
+    No scipy dependency: the two-sided tail is ``math.erfc(z / sqrt(2))``,
+    exact to double precision down to p of about 2e-308.
 
     Args:
         p1: Proportion in group 1
@@ -3071,8 +4352,17 @@ def proportion_z_test(p1: float, n1: int, p2: float, n2: int) -> float:
         )
         return 1.0
     z = abs(p1 - p2) / se
-    p_value = 2 * (1 - _norm_cdf(z))
-    return float(max(p_value, 1e-300))
+    # The exact two-sided normal tail, 2 * (1 - Phi(z)) = erfc(z / sqrt(2)),
+    # read off the complementary error function directly. It used to be
+    # 2 * (1 - _norm_cdf(z)) on an erf approximation (absolute error about
+    # 1.5e-7): subtracting it from 1 left the third significant digit wrong at
+    # p of 1e-5, and every z above about 8 came out as exactly 0 and was then
+    # floored to 1e-300, so p-values a hundred orders of magnitude apart were
+    # reported as one number. erfc keeps full relative precision down to the
+    # smallest normal double (z of about 37.5); only below that is the floor
+    # used, and it then stands for "smaller than the double type can hold".
+    p_value = math.erfc(z / math.sqrt(2.0))
+    return float(max(p_value, _SMALLEST_REPORTABLE_P))
 
 
 def fisher_exact_test(a: int, b: int, c: int, d: int) -> float:
@@ -3229,7 +4519,19 @@ def fisher_exact_test(a: int, b: int, c: int, d: int) -> float:
         )
         observed = np.array([[a, b], [c, d]])
         if np.any(expected < 1):
-            return 1.0
+            # CB-04 (2026-11-30). This returned 1.0, the n > 200 defect the
+            # docstring above records as fixed, still alive in this fallback:
+            # [[1, 0], [100, 149]] (exact p about 0.40) read as the largest
+            # p-value there is. The approximation cannot be used here and nothing
+            # else is computed, so the test did not run.
+            warnings.warn(
+                "fisher_exact_test: an expected cell is below 1, so the chi-square "
+                f"approximation cannot be used for the table [[{a}, {b}], [{c}, {d}]]; "
+                "returning nan, which means could not check, not 'no association found'",
+                UserWarning,
+                stacklevel=2,
+            )
+            return float("nan")
         chi2 = np.sum((observed - expected) ** 2 / expected)
         # Chi-squared with 1 df: p = 1 - CDF = erfc(sqrt(chi2/2))
         p_value = 1 - _erf(np.sqrt(chi2 / 2))
@@ -3595,9 +4897,17 @@ def power_warning(
             f"adequate, and a 'not significant' reading carries no information."
         )
 
-    if group_size >= 200:
-        return None  # Adequate power for most practical effects
-
+    # NO ADEQUATE-POWER SHORTCUT ON THE SUBGROUP ALONE (P2-04 audit, 2026-11-29).
+    # A `group_size >= 200: return None` line still sat here, above the MDE, after
+    # the wave above moved only complements under 2 out of its way. Power belongs
+    # to the design, both arms, so a large subgroup beside a small complement was
+    # cleared as adequately powered. Measured with that line in place:
+    #   power_warning(200, 202) -> None   while minimum_detectable_effect(200, 2) = 0.995
+    #   power_warning(950, 1000) -> None  while the floor over the complement is 0.203
+    #   power_warning(300, 400) -> None   while the floor is 0.162
+    # and power_warning(199, 201) said "Very low", so the verdict jumped at 200.
+    # The bands below now decide every pair; a well-powered design still clears
+    # (power_warning(250, 100000) -> None, floor 0.089).
     with warnings.catch_warnings():
         # The producer warns when no floor exists; this function turns that into
         # the could-not-check SENTENCE below, which is the caller-visible half.
@@ -3670,8 +4980,27 @@ def power_warning(
 # SIMULTANEOUS statement over ALL subgroups (multiple-hypothesis; Cherian &
 # Candes JMLR 2024 framing, Bonferroni-exact here), and (c) an anytime-valid
 # stopping rule (Wald SPRT, the same method FairnessPowerAnalyzer uses,
-# decoupled for two plain arrays). No scipy: chi2_{1,1-a} = z**2 with the
+# decoupled for two plain arrays). chi2_{1,1-a} = z**2 with the
 # existing _norm_ppf.
+
+
+def _whole_count(caller: str, name: str, value: Any) -> int:
+    """A count as an int, refusing a fraction or a bool rather than truncating it.
+
+    ``int(2.5)`` is 2, so a fractional count was read as a smaller whole one and
+    the answer reported for data nobody had (G2 audit, 2026-12-01).
+    """
+    if not _is_whole(value):
+        raise ConfigurationError(f"{caller}: {name} must be a whole number, got {value!r}")
+    return int(value)
+
+
+def _is_whole(value: Any) -> bool:
+    """A whole number of any numeric type, never a bool, NaN or infinity."""
+    return not isinstance(value, (bool, np.bool_)) and (
+        isinstance(value, (int, np.integer))
+        or (isinstance(value, (float, np.floating)) and float(value).is_integer())
+    )
 
 
 def _chi2_1_quantile(confidence_level: float) -> float:
@@ -3695,7 +5024,8 @@ def empirical_likelihood_ci(
         ConfigurationError: If confidence_level is not strictly inside (0, 1).
     """
     confidence_level = validate_confidence_level(confidence_level)
-    n = int(n)
+    n = _whole_count("empirical_likelihood_ci", "n", n)
+    successes = _whole_count("empirical_likelihood_ci", "successes", successes)
     # BGL-G001 (2026-09-17). `s = max(0, min(successes, n))` SILENTLY CLAMPED an
     # impossible count pair into a plausible one and then reported it as a
     # measurement: empirical_likelihood_ci(60, 50) answered rate 1.0 with the
@@ -3745,12 +5075,27 @@ def empirical_likelihood_ci(
             t += (n - s) * (np.log((1 - phat) / (1 - p)) if phat < 1 else 0.0)
         return 2.0 * t
 
-    grid = np.linspace(1e-6, 1 - 1e-6, 4000)
-    inside = [p for p in grid if neg2logR(float(p)) <= crit]
-    if inside:
-        lo, hi = float(min(inside)), float(max(inside))
-    else:  # degenerate (s=0 or s=n): one-sided
-        lo, hi = (0.0, phat) if phat == 0 else (phat, 1.0)
+    # THE ENDS OF THE SET, SOLVED, NOT SAMPLED (P4, 2026-11-29). A scan of a grid
+    # running from 1e-6 to 1 - 1e-6 reported the first and last grid point inside
+    # the set, so with no success at all the lower bound was 1e-6, never 0: a
+    # group whose true rate IS 0 (never selected) was outside its own 95%
+    # interval every time (coverage 0.000 over 2,000 samples of 50 rows, and the
+    # same at a rate of 1). The likelihood ratio falls monotonically from each
+    # end to phat, so each bound is one root, found by bisection; at s = 0 the
+    # ratio is 0 at p = 0, which is then inside the set, and likewise 1 at s = n.
+    def _root(inside_end: float, outside_end: float) -> float:
+        for _ in range(100):
+            mid = 0.5 * (inside_end + outside_end)
+            if neg2logR(mid) <= crit:
+                inside_end = mid
+            else:
+                outside_end = mid
+            if abs(outside_end - inside_end) < 1e-12:
+                break
+        return float(inside_end)
+
+    lo = 0.0 if s == 0 else _root(phat, 0.0)
+    hi = 1.0 if s == n else _root(phat, 1.0)
     return StatisticalResult(
         point_estimate=phat,
         lower_bound=lo,
@@ -3874,14 +5219,50 @@ def sequential_fairness_test(
     power: float = 0.8,
     effect_size: float = 0.2,
 ) -> Dict[str, Any]:
-    """Anytime-valid Wald SPRT for "do groups A and B differ?", the same
-    boundaries/LLR FairnessPowerAnalyzer uses, decoupled for two arrays.
-    Lets an audit stop as soon as there is (or is not) enough evidence,
-    without alpha-spending penalties for repeated looks."""
+    """Wald SPRT for "do groups A and B differ?", the same boundaries/LLR
+    FairnessPowerAnalyzer uses, decoupled for two arrays.
+
+    Its error rates hold only under the specified alternative: a normal
+    likelihood with standardised difference ``effect_size`` against no
+    difference. When the real difference has another size, or the data are
+    not normal (rates, scores), the stated alpha is not guaranteed under
+    repeated looks. For monitoring that stays valid whatever the alternative
+    and whenever it stops, use
+    :func:`vfairness.operations.monitoring.betting_fairness_audit` (G-07).
+
+    Raises:
+        ConfigurationError: If alpha is not in (0, 1), power is not in
+            (alpha, 1), or effect_size is not a finite number above 0.
+    """
+    fn = "sequential_fairness_test"
+    alpha = validate_alpha(alpha, fn=fn)
+    # POWER AND EFFECT SIZE ARE VALIDATED LIKE ALPHA (G2 audit, 2026-12-01). Each
+    # produced available True with a decision: effect_size NaN gave a NaN
+    # likelihood ratio published as "collect more data", effect_size 0 a ratio
+    # of 0 that no amount of data can move, and power 0.05 (at alpha 0.05)
+    # collapsed both Wald boundaries to 0, so any data at all was "reject". The
+    # SPRT needs lower < 0 < upper, which is power > alpha.
+    power = validate_parameter(power, "power", low=alpha, fn=fn)
+    effect_size = validate_parameter(effect_size, "effect_size", high=None, fn=fn)
     a = np.asarray(outcomes_a, dtype=float).ravel()
     b = np.asarray(outcomes_b, dtype=float).ravel()
     a = a[~np.isnan(a)]
     b = b[~np.isnan(b)]
+    n_infinite = int(np.isinf(a).sum() + np.isinf(b).sum())
+    if n_infinite:
+        # An infinite observation makes every mean and variance below inf or
+        # NaN; it was published as "continue_insufficient_evidence".
+        return {
+            "available": False,
+            "decision": "could_not_check",
+            "reason": (
+                f"{n_infinite} observation(s) are infinite, so no mean difference or "
+                "variance can be computed; remove or correct them first"
+            ),
+            "logLikelihoodRatio": None,
+            "standardisedDifference": None,
+            "stoppedEarly": False,
+        }
     if len(a) < 2 or len(b) < 2:
         return {"available": False, "reason": "Need >=2 observations per group."}
     beta = 1.0 - power
@@ -4007,7 +5388,31 @@ def sequential_fairness_test(
     # evidence, so the boundaries were crossed with half the required data, type I
     # error ran ~2.5x alpha under monitoring and the affirmative fairness verdict
     # fired ~30% of the time at the designed detectable effect (audit 2026-08-22).
-    _t = effect_size * obs / var_obs
+    #
+    # THE NOISE IS MEASURED, NOT KNOWN (P4, 2026-11-29). The LLR above is the
+    # known-variance one, and two plug-ins broke its type I error under the
+    # repeated looks it exists for, measured under a true null with a look after
+    # every batch and a rejection at any look counted (alpha 0.05):
+    #   * a pooled SD with unequal arms and unequal spreads (3:1 allocation, the
+    #     small arm three times as noisy): 0.23, the Behrens-Fisher failure of a
+    #     pooled variance;
+    #   * a variance from a handful of rows read as exact (effect_size 0.8,
+    #     a look after every row from 2 per arm): 0.13.
+    # The difference is now standardised by its own (Welch) standard error and
+    # the resulting t is mapped to the normal score with the same tail
+    # probability (Welch-Satterthwaite df) before it enters the normal LLR.
+    # With equal spreads and many rows both reduce to the form above. The
+    # reported standardisedDifference keeps the pooled unit effect_size is in.
+    var_a, var_b = float(a.var(ddof=1)), float(b.var(ddof=1))
+    se2 = var_a / len(a) + var_b / len(b)
+    df = se2**2 / ((var_a / len(a)) ** 2 / (len(a) - 1) + (var_b / len(b)) ** 2 / (len(b) - 1))
+    t_stat = float(b.mean() - a.mean()) / math.sqrt(se2)
+    from scipy import stats as _st
+
+    tail = float(_st.t.sf(abs(t_stat), df))
+    z = math.copysign(float(_st.norm.isf(tail)) if tail > 0.0 else abs(t_stat), t_stat)
+    var_obs = se2 / pooled**2
+    _t = effect_size * z / math.sqrt(var_obs)
     _c = effect_size**2 / (2.0 * var_obs)
     llr = float(np.logaddexp(_t, -_t) - np.log(2.0) - _c)
     decision = (
@@ -4107,7 +5512,15 @@ def min_attainable_p_mannwhitney(n_a: int, n_b: int) -> Optional[float]:
     every method scipy might resolve to, and taking the SMALLEST. See the
     fail-safe note above: the tie-corrected asymptotic floor is lower than the
     exact one, and assuming the exact one would call detectable designs dead.
+
+    A size that is not a whole number (2.5, a bool, NaN, infinity) is unusable
+    and returns None like a size of 0 (G2 audit, 2026-12-01): ``int(2.5)``
+    answered the floor of a design of 2.
     """
+    if not (_is_whole(n_a) and _is_whole(n_b)):
+        logger.debug("min_attainable_p_mannwhitney: unusable sizes %r, %r", n_a, n_b)
+        return None
+    n_a, n_b = int(n_a), int(n_b)
     if n_a <= 0 or n_b <= 0:
         return None
     try:
@@ -4344,6 +5757,9 @@ def detectability(
     ``False``. ``note`` is empty when the design has power, and otherwise says
     in words what a "not significant" reading there does NOT mean.
     """
+    # alpha=NaN made "min_p <= nan / m" False and returned False, "NOT
+    # DETECTABLE", a claim that no data could have made the test significant.
+    alpha = validate_alpha(alpha, fn="detectability")
     if min_p is None or not np.isfinite(min_p):
         return None, (
             "COULD NOT CHECK: the smallest p-value this test's design could "
@@ -4369,3 +5785,176 @@ def detectability(
         "evidence that nothing is wrong. Raise the sample size, the number of "
         "resamples, or reduce the family.".format(min_p, bar, alpha, m)
     )
+
+
+# ---------------------------------------------------------------------------
+# Selection-testing helpers for the bias detection module (G-03, G-05)
+# ---------------------------------------------------------------------------
+
+
+def fisher_mid_p(a: int, b: int, c: int, d: int) -> float:
+    """Lancaster mid-p version of Fisher's exact test on a 2x2 table.
+
+    Two-sided, ordered by table probability like :func:`fisher_exact_test`:
+    the tables less probable than the observed one count in full and the
+    tables exactly as probable (the observed one among them) count half.
+    Lancaster (1961); Agresti (2001) recommends it over the conservative
+    exact p-value for sparse tables, because Fisher's test conditions on both
+    margins and its attainable p-values are coarse.
+
+    Table layout ``[[a, b], [c, d]]``. A table with an empty margin returns
+    ``nan`` with a warning (could not check), never ``1.0``.
+
+    References:
+        Lancaster HO (1961). Significance tests in discrete distributions.
+        Journal of the American Statistical Association 56:223-234.
+        Agresti A (2001). Exact inference for categorical data: recent
+        advances and continuing controversies. Statistics in Medicine
+        20:2709-2722.
+    """
+    a, b, c, d = (int(v) for v in (a, b, c, d))
+    if min(a, b, c, d) < 0:
+        raise ConfigurationError(f"fisher_mid_p: negative cell in [[{a}, {b}], [{c}, {d}]]")
+    if min(a + b, c + d, a + c, b + d) == 0:
+        warnings.warn(
+            f"fisher_mid_p: a margin of the table [[{a}, {b}], [{c}, {d}]] is empty, so "
+            "no association is estimable; returning nan (could not check), not 1.0.",
+            UserWarning,
+            stacklevel=2,
+        )
+        return float("nan")
+    from scipy.stats import hypergeom
+
+    n_total = a + b + c + d
+    row1 = a + b
+    col1 = a + c
+    lo = max(0, row1 + col1 - n_total)
+    hi = min(row1, col1)
+    support = np.arange(lo, hi + 1)
+    pmf = hypergeom.pmf(support, n_total, col1, row1)
+    p_obs = float(hypergeom.pmf(a, n_total, col1, row1))
+    # The same relative tolerance scipy uses to call two table probabilities
+    # equal, so rounding cannot move a tie into or out of the tail.
+    tol = 1.0 + 1e-7
+    less = pmf[pmf * tol < p_obs].sum()
+    equal = pmf[(pmf <= p_obs * tol) & (pmf * tol >= p_obs)].sum()
+    return float(min(1.0, less + 0.5 * equal))
+
+
+def _chi2_statistic(table: np.ndarray) -> np.ndarray:
+    """Pearson chi-square of one table or a stack of tables (last two axes)."""
+    table = np.asarray(table, dtype=float)
+    n = table.sum(axis=(-2, -1), keepdims=True)
+    expected = table.sum(axis=-1, keepdims=True) * table.sum(axis=-2, keepdims=True) / n
+    with np.errstate(divide="ignore", invalid="ignore"):
+        terms = np.where(expected > 0, (table - expected) ** 2 / expected, 0.0)
+    return np.asarray(terms.sum(axis=(-2, -1)))
+
+
+def monte_carlo_chi2_pvalue(
+    table: Any,
+    n_permutations: int = 1999,
+    random_state: Optional[int] = 0,
+) -> Tuple[float, float]:
+    """Permutation p-value of the Pearson chi-square, margins held fixed.
+
+    For a sparse table larger than 2x2, where the chi-square reference
+    distribution is not valid (an expected count below 5) and Fisher's exact
+    test has no cheap general form. The outcome labels are permuted across the
+    rows, which draws tables with both margins of the observed one, and the
+    p-value is ``(1 + #{chi2* >= chi2_obs}) / (B + 1)`` (Davison and Hinkley
+    1997, eq. 4.11), so it is never zero.
+
+    Returns ``(chi2_observed, p_value)``. NaN p-value when a margin is empty.
+    """
+    t = np.asarray(table, dtype=np.int64)
+    if t.ndim != 2 or min(t.shape) < 2:
+        return float("nan"), float("nan")
+    row_tot = t.sum(axis=1)
+    col_tot = t.sum(axis=0)
+    if (row_tot == 0).any() or (col_tot == 0).any():
+        return float(_chi2_statistic(t)), float("nan")
+    r, k = t.shape
+    chi2_obs = float(_chi2_statistic(t))
+    rng = np.random.default_rng(random_state)
+    row_ids = np.repeat(np.arange(r), row_tot)
+    col_ids = np.repeat(np.arange(k), col_tot)
+    exceed = 0
+    tol = 1e-9 * max(1.0, abs(chi2_obs))
+    batch = 200
+    done = 0
+    while done < n_permutations:
+        m = min(batch, n_permutations - done)
+        perms = np.stack([rng.permutation(col_ids) for _ in range(m)])
+        codes = row_ids[None, :] * k + perms
+        offs = (np.arange(m) * (r * k))[:, None]
+        counts = np.bincount((codes + offs).ravel(), minlength=m * r * k).reshape(m, r, k)
+        exceed += int((_chi2_statistic(counts) >= chi2_obs - tol).sum())
+        done += m
+    return chi2_obs, float((1 + exceed) / (n_permutations + 1))
+
+
+def welch_mean_difference_ci(
+    group: np.ndarray,
+    reference: np.ndarray,
+    confidence_level: float = 0.95,
+) -> Tuple[float, float, float]:
+    """Welch interval for ``mean(group) - mean(reference)``.
+
+    Unequal variances, Welch-Satterthwaite degrees of freedom. Returns
+    ``(difference, lower, upper)``; the bounds are NaN when either group has
+    fewer than two values or both variances are zero.
+    """
+    from scipy import stats as _st
+
+    g = np.asarray(group, dtype=float)
+    r = np.asarray(reference, dtype=float)
+    n1, n2 = len(g), len(r)
+    if n1 == 0 or n2 == 0:
+        return float("nan"), float("nan"), float("nan")
+    diff = float(np.mean(g) - np.mean(r))
+    if n1 < 2 or n2 < 2:
+        return diff, float("nan"), float("nan")
+    v1 = float(np.var(g, ddof=1)) / n1
+    v2 = float(np.var(r, ddof=1)) / n2
+    se2 = v1 + v2
+    if not np.isfinite(se2) or se2 <= 0:
+        return diff, float("nan"), float("nan")
+    dof = se2**2 / (v1**2 / (n1 - 1) + v2**2 / (n2 - 1))
+    t_crit = float(_st.t.ppf(1 - (1 - confidence_level) / 2, dof))
+    half = t_crit * math.sqrt(se2)
+    return diff, diff - half, diff + half
+
+
+def debiased_between_group_spread(rates: Any, sizes: Any) -> Dict[str, Any]:
+    """Spread of group rates with the sampling noise taken out.
+
+    The largest minus the smallest ESTIMATED rate grows with the number of
+    groups and shrinks with their size even when every true rate is equal, so
+    it over-states disparity across many small groups. Lum, Zhang and Bower
+    (FAccT 2022) subtract the expected sampling variance from the observed
+    variance of the rates:
+
+        var_debiased = max(0, var(p_hat, ddof=1) - mean(p_hat (1 - p_hat) / (n - 1)))
+
+    Returns ``max_minus_min`` beside ``between_group_sd_debiased`` (NaN with
+    fewer than two groups or a group of fewer than two rows).
+
+    Reference:
+        Lum K, Zhang Y, Bower A (2022). De-biasing "bias" measurement. FAccT.
+    """
+    p = np.asarray(rates, dtype=float)
+    n = np.asarray(sizes, dtype=float)
+    out: Dict[str, Any] = {
+        "max_minus_min": float(np.max(p) - np.min(p)) if len(p) else float("nan"),
+        "n_groups": int(len(p)),
+        "method": "Lum, Zhang and Bower (2022) debiased between-group variance",
+    }
+    if len(p) < 2 or (n < 2).any():
+        out["between_group_sd_debiased"] = float("nan")
+        return out
+    sampling = float(np.mean(p * (1 - p) / (n - 1)))
+    var_obs = float(np.var(p, ddof=1))
+    out["between_group_sd_debiased"] = float(math.sqrt(max(0.0, var_obs - sampling)))
+    out["between_group_sd_observed"] = float(math.sqrt(var_obs))
+    return out

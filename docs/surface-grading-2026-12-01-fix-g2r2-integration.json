@@ -1,0 +1,49 @@
+{
+  "_what_this_is": "Fix wave made at the G2 integration (2026-12-01) so the two domain rules do not disagree: legal.admissibility.map_domain_to_use_case reads 'recruitment' exactly when adverse_impact.is_employment_domain is True, and the employment rule reads the map's former recruitment keywords it missed. audited is FALSE: one examiner. It also grades vfairness.operations.cicd._labels.row_count, a public unit G2R2-04 added without a grade.",
+  "counts": {
+    "PROVEN": 3
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.legal.admissibility.map_domain_to_use_case": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-integration-2026-12-01",
+      "judgement": "Two rules decided whether a domain is employment: this map's recruitment keywords (which field's law applies) and is_employment_domain (whether the four-fifths rule applies), so 'patient recruitment' and 'car hiring' got employment law and 'staff selection', 'lay-offs' and 'Automated CV / applicant screening' none. The recruitment branch is now is_employment_domain, checked before the other fields, and the recruitment keywords are no longer read. Measured before, on tests/fixtures/employment_domain_labelled_set.json: the map's recruitment reading and is_employment_domain disagreed on 52 of 217 development and 20 of 62 held-out domains, and the map was wrong against the labels on 53 and 23; on tests/fixtures/legal_place_and_domain_labelled_set.json the map placed 80 of 81 ('Automated CV / applicant screening' unclassified). After: 0 and 0 disagreements, the map wrong on 1 and 3 (the employment rule's own errors), 81 of 81 placed. Healthy controls: lending, housing and generic domains are placed as before; the legal and employment suites pass. Two earlier pins changed with it: test_fix_g2r_b7_units (the CV miss is now placed) and test_followups_3 ('candidate screening' names the EEOC rule, still not Section 1557).",
+      "sabotage": "`python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_integration_domain_map.py`: the is_employment_domain branch removed -> RED 110 failed, 261 passed; the map's own recruitment keywords read again -> RED 50 failed, 321 passed; restored byte for byte (cmp).",
+      "test_file": "tests/test_fix_g2r2_integration_domain_map.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd._labels.row_count": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-integration-2026-12-01",
+      "judgement": "Added by G2R2-04 without a grade (the release gate read B1 and G1 1783 of 1784). Executed on lists, tuples, arrays, a Series and a DataFrame, 2-D arrays and nested lists, and empty columns: each gives its first axis as an int, 0 for an empty column; None, scalars, a string and a 0-d array have no axis and give None, never 0. Expected values written by hand. Callers: ModelFairnessGate (_read_gate_labels, evaluate), BiasMonitor and FairnessTestSuite pass it to read_binary_columns; the G2R2-04 pins pass.",
+      "sabotage": "`python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_04_row_count.py`: a column with no axis counted as 0 -> RED 6 failed, 10 passed; the number of cells read instead of the first axis -> RED 3 failed, 13 passed; restored byte for byte (cmp).",
+      "test_file": "tests/test_fix_g2r2_04_row_count.py, tests/test_fix_g2r2_04.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.preprocessing.bias_detection.adverse_impact.is_employment_domain": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-integration-2026-12-01",
+      "judgement": "Now the single employment rule, it read three of the legal map's recruitment keywords as no employment ('talent_management', 'talent_sourcing', 'candidate_screening', ids Pulse sends) and bare 'talent'. Added as staffing phrases, and 'talent' as the WHOLE domain, the line G2-14 drew ('talent show voting' and 'talent agency for musicians' stay no employment). Its labelled-set figures are unchanged (wrong on 1 of 217 development and 3 of 62 held-out domains) and the G2R2-05 pins pass.",
+      "sabotage": "the three phrases and the whole-domain 'talent' line removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_integration_domain_map.py` -> RED 4 failed, 373 passed; restored byte for byte (cmp).",
+      "test_file": "tests/test_fix_g2r2_integration_domain_map.py, tests/test_fix_g2r2_05.py",
+      "wave": "G2-fix"
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "_what_this_is": "First examination of ten public units that capability_status.build() reported NOT CHECKED on harden/p2-wave2 (af7267de). Three are helpers of the private module vfairness._favourable (favourable_value_for, normalise_label, resolve_favourable_label): no wave or census row ever graded them. They joined the public surface on adaa52c7 (P2-22 fix wave), when vfairness/mcp/tools.py imported them by name at module level, and library_kpis._walk_public_surface counts every non-underscore name a public module holds whose __module__ is inside vfairness. Seven came with the P2-23 egress fix (f6f55fe3) and ea8a7096: GuardedSession.rebuild_auth, rebuild_method, resolve_redirects; PinnedIPAdapter.build_connection_pool_key_attributes, get_connection; RedirectRefusedError; ResponseTooLargeError. Each was run on healthy and degenerate input with warnings on, network tests on loopback behind a fake resolver with a trap that refuses any other connection. Six defects were reproduced, fixed with their callers traced, pinned with healthy controls in tests/test_grade_new_units_p2_wave2.py, and sabotaged: 14 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "NOT A MEASUREMENT": 2,
+    "PROVEN": 8
+  },
+  "items": {
+    "vfairness._favourable.favourable_value_for": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination (on the surface since adaa52c7 through vfairness.mcp.tools, never graded). Run on None, nan, numpy nan, pd.NA, NaT, 0, False, '', 'nan', non-mappings and a Series. Defect reproduced: nan, pd.NA and NaT came back declared=True although the docstring says no value is no declaration. Through declared_favourable_value, Pulse's code_decision_column coded the rows whose text is 'nan' as the favourable outcome (declared True, approved and denied both 0); analyze_statistical_disparities(higher_is_favourable={'score': nan}) returned direction_basis 'declared' with the higher-mean group privileged (bool(nan) is True) and crashed on pd.NA; model_error_by_group refused with a reason claiming nan had been declared. Fixed: a scalar absence is no declaration; text, 'nan' included, still is. Caller traced and fixed in this wave: statistical._continuous_direction took bool() of any declaration, so the text 'False' declared higher-is-favourable and named the higher-mean group privileged; it now accepts only a truth value (bool, numpy bool, 0 or 1) and otherwise names no group, with a reason (S5). Other callers: declared_favourable_value (Pulse, which now refuses with 'declare it'), the text-outcome coding in statistical, mcp.tools._declared_for, resolve_favourable_label. A non-mapping still returns (False, None) here; resolve_favourable_label refuses it by name. Controls: 0, False, '', 'nan' and 'approved' are declarations, a real declaration still codes the column, True/False/1/0 still name the group from the means.",
+      "sabotage": "(S3) favourable_value_for: NaN / pd.NA / NaT read as a declaration: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 5 failed, 60 passed in 3.06s (test_no_value_is_not_a_declaration[nan0]; test_no_value_is_not_a_declaration[nan1]; test_no_value_is_not_a_declaration[np.float64(nan)]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 6a12647b1fa1fb83); (S5) statistical._continuous_direction: bool() of any declaration: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 4 failed, 61 passed in 3.13s (test_higher_is_favourable_needs_a_truth_value['False']; test_higher_is_favourable_needs_a_truth_value['True']; test_higher_is_favourable_needs_a_truth_value['no']; ...); restored byte-identical (SHA-256 prefix src/vfairness/preprocessing/bias_detection/statistical.py 3102a93426a56abe); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness._favourable.normalise_label": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination. The unit reached the public surface without a grade on adaa52c7 (P2-22 fix wave), when vfairness.mcp.tools began importing it by name from the private module; no wave ever graded it. Run on 1, 1.0, '1', ' 1 ', '01', True, numpy int/float/bool scalars, nan, pd.NA, None, NaT, inf, words, 1.5, '1e3', 2**53 and 2**53 + 1. Two defects reproduced: (1) booleans became 'true'/'false', so True never agreed with 1 although the docstring promised '1, 1.0, \"1\" and True agree'. rank_intervals with a boolean outcome and favourable_value=1 (or an int outcome and True) read every row as unfavourable and returned both findings not_rankable with 'the same outcome in every row' for groups selected at about 30% and 60%; resolve_favourable_label refused a declaration of True on a 0/1 column. (2) integers went through float, so 9007199254740992 and 9007199254740993 (int or text) normalised alike and a declaration of a label the column does not hold matched its neighbour. Fixed: True/False and the text true/false read as 1/0, integers and integer text exactly. Absence (nan, <NA>, None, NaT) never normalises to a code. Callers traced: resolve_favourable_label and through it model_error, adverse_impact, the detector, statistical, weighting, betting; mcp.tools _present_labels and _code_outcomes (its two self-describing sets still cover both spellings); feedback_loop._holds (already numeric through matches_value, result unchanged); rank_intervals._codes; statistical reference matching and code messages. Every test in the 137 related test files passes after the last change (tests that start a subprocess need src on PYTHONPATH in this environment). Controls: words are stripped and lower-cased, 1.5 equals '1.5', '1e3' reads 1000.",
+      "sabotage": "(S1) normalise_label: booleans back to 'true'/'false', text true/false not read as 1/0: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 13 failed, 52 passed in 3.15s (test_every_spelling_of_one_and_true_normalises_alike[True]; test_every_spelling_of_one_and_true_normalises_alike[value8]; test_every_spelling_of_one_and_true_normalises_alike[true]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 6a12647b1fa1fb83); (S2) normalise_label: integers through float again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 1 failed, 64 passed in 3.05s (test_integers_are_read_exactly_and_absence_never_reads_as_a_code); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 6a12647b1fa1fb83); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness._favourable.resolve_favourable_label": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination (on the surface since adaa52c7 through vfairness.mcp.tools, never graded; the P2-08 file pins its 1/2-code rule). Run on 0/1 both orders, words, booleans, 1/2, -1/1, 0/1/2, three words, one label, no label, labels that normalise alike, NaN labels, matching and contradicting declarations and non-mapping declarations. Two defects reproduced: (1) a favourable_values that is not a mapping read as no declaration: model_error_by_group(favourable_values='denied') returned status measured with 'approved' favourable under an 'assumed' basis, the caller's statement inverted. It is now refused by name and the callers report could_not_check. (2) a column holding only 1 (or true) read 'assumed: 1 is favourable', because all() over no other label is True, against the rule the function documents (1 means favourable only against 0); betting_fairness_audit published selection rates of 1.0 against 1.0 as measured for such a stream, which on a 1/2 code is a stream nobody was selected in. It is now refused unless declared. Callers traced: model_error._coded_outcome (model_error_by_group, absent_attributes, subgroups, the detector), adverse_impact, the detector's selection-rate factors, statistical (categorical test, unknown-group bounds), weighting (poststratified_disparity now asks whether the outcome has one value before it resolves the direction, so a one-outcome column keeps its own reason, which the P2-07 pin reads), betting, mcp.tools, _code_numeric_pair (always a dict). Observations, not fixed: labels that normalise alike ([1, 1.0, 0]) are refused with the reason 'neither label is recognisable' (a refusal with imprecise wording); the refusal sentence says favourable_values where betting and weighting call the parameter favourable_value. Controls: 0/1 assumes 1, words assume the favourable word, a declaration decides, 1/2 is still refused, 'approved' alone still reads, a declared lone 1 measures.",
+      "sabotage": "(S4) resolve_favourable_label: a non-mapping favourable_values read as no declaration: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 5 failed, 60 passed in 3.26s (test_a_favourable_values_that_is_not_a_mapping_is_refused_not_ignored[denied]; test_a_favourable_values_that_is_not_a_mapping_is_refused_not_ignored[bad1]; test_a_favourable_values_that_is_not_a_mapping_is_refused_not_ignored[bad2]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 6a12647b1fa1fb83); (S14) resolve_favourable_label reads a lone 1 as favourable again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 7 failed, 58 passed in 3.36s (test_a_code_with_no_opposite_is_not_read_as_favourable[[1]]; test_a_code_with_no_opposite_is_not_read_as_favourable[['1']]; test_a_code_with_no_opposite_is_not_read_as_favourable[[1.0]]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 6a12647b1fa1fb83); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.GuardedSession.rebuild_auth": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 unit, run through guarded_post against a loopback stub behind a fake resolver and called directly. A 302 to another host dropped Authorization, x-api-key, api-key, Cookie and a declared secret header while a non-credential header survived; a same-origin 302 or 307 (absolute, relative, upper-case host) kept them; a port change and an http to https change counted as another origin. Observation: a caller-set Cookie header is lost even on a same-origin hop, by requests itself (it rebuilds cookies from the jar). It produces no fairness number; graded on the credential guarantee the scorers, the judge and the sidecar rely on.",
+      "sabotage": "(S8) rebuild_auth keeps every credential header on a cross-origin redirect: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 214 passed, 3 warnings in 10.53s (test_a_cross_origin_redirect_drops_every_credential_header); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.GuardedSession.rebuild_method": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 unit, on the loopback stub and by direct call. A cross-origin 307 or 308 carrying a body raised RedirectRefusedError before the second hop, for a host, a port and a scheme change; a same-origin 307 kept method and body; a 307 without a body and a 302 or 303 (POST turned GET, body dropped) were followed. No fairness number; graded on the guarantee that a body is never resent to an origin the caller did not name.",
+      "sabotage": "(S9) rebuild_method follows a cross-origin 307/308 with the body: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py tests/test_fix_p2_23_net_legal_vision.py` -> RED: 2 failed, 213 passed, 3 warnings in 10.50s (test_a_cross_origin_307_or_308_is_refused_before_the_body_is_resent[307]; test_a_cross_origin_307_or_308_is_refused_before_the_body_is_resent[308]); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_p2_23_net_legal_vision.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.GuardedSession.resolve_redirects": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a unit from ea8a7096. A refused hop (the metadata address, an unresolvable host, a bad port) raised RedirectRefusedError chained from the SSRFError, after the first hop and before any dial to the refused target; TooManyRedirects and allow_redirects=False passed through unchanged. Defect reproduced and fixed: on a chain front -> other -> metadata the refusal said 'a redirect from http://front.example:<port> was not followed', although front's redirect had been followed and other's was refused; it now names the response whose Location was refused. Callers: LLMJudgeScorer reads the type (unchanged, its pin still green), api_proxy and the validity judge catch broadly. Pins: test_a_refused_hop_in_a_chain_names_the_origin_that_issued_it (this wave) and, for the wrapper itself, test_a_refusal_on_a_redirect_hop_says_the_first_hop_was_sent and the judge test in tests/test_fix_p2_23_net_legal_vision.py.",
+      "sabotage": "(S6) resolve_redirects names the first origin again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py tests/test_fix_p2_23_net_legal_vision.py` -> RED: 1 failed, 214 passed, 3 warnings in 11.38s (test_a_refused_hop_in_a_chain_names_the_origin_that_issued_it); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); (S7) resolve_redirects wrapper off: a refused hop is a plain SSRFError: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py tests/test_fix_p2_23_net_legal_vision.py` -> RED: 3 failed, 212 passed, 2 warnings in 10.60s (test_a_refused_hop_in_a_chain_names_the_origin_that_issued_it; test_a_refusal_on_a_redirect_hop_says_the_first_hop_was_sent; test_the_judge_does_not_claim_its_key_stayed_home_after_a_refused_redirect); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter.build_connection_pool_key_attributes": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 unit. Called directly: the pool key's host is the vetted IP (IPv4 and IPv6), scheme and an explicit port are kept, hostname case is ignored, and another host raises SSRFError. Through guarded_post every hop was dialled at the vetted IP. Observation, out of scope and not fixed (it concerns GuardedSession and send, not this method): behind a forward proxy (proxies=, or HTTP_PROXY from the environment since trust_env stays True) a plain-http request line carries the hostname and the proxy resolves it itself, so the pin does not hold there (seen on a loopback proxy stub); for https the CONNECT targets the vetted IP but the proxy pool gets no server_hostname, so TLS would be verified against the IP (read from the requests and urllib3 source, not run). Pins: test_the_pool_key_dials_the_vetted_ip_and_refuses_another_host (this wave); test_every_https_hop_keeps_the_hostname_for_sni_and_certificate and the dial assertions in tests/test_fix_p2_23_net_legal_vision.py also go red under S10.",
+      "sabotage": "(S10) build_connection_pool_key_attributes keys the pool on the hostname: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py tests/test_fix_p2_23_net_legal_vision.py` -> RED: 8 failed, 207 passed, 3 warnings in 10.67s (test_a_refused_hop_in_a_chain_names_the_origin_that_issued_it; test_the_pool_key_dials_the_vetted_ip_and_refuses_another_host; test_a_redirect_from_a_lan_judge_to_scoped_metadata_is_refused_at_the_hop[http://[fd00:ec2::254%25eth0]/latest/meta-data/]; ...); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); (S11) build_connection_pool_key_attributes no longer refuses another host: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 1 failed, 64 passed in 3.27s (test_the_pool_key_dials_the_vetted_ip_and_refuses_another_host); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter.get_connection": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 unit. requests 2.34 in this environment never calls it (deprecated since 2.32.2; calling it raises a DeprecationWarning), so it was exercised directly, the way requests before 2.32 used it: adapter.get_connection(url), then pool.urlopen(path) with the Host header send() sets. The pool returned is keyed on the vetted IP; the request reached the vetted IP (recorded at the dial, then routed to loopback) with Host on the hostname; the HTTPS pool carries server_hostname and assert_hostname set to the hostname; an IPv6 pin is a valid pool host with and without a port; another host raises SSRFError before a pool exists. Not proven: an end-to-end request through the send() of a requests release before 2.32, which is not installed here; the pin covers the method's own contract on that path.",
+      "sabotage": "(S12) get_connection no longer rewrites the pool host to the vetted IP: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 1 failed, 64 passed in 3.35s (test_get_connection_dials_the_vetted_ip_on_the_pre_2_32_path); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); (S13) get_connection no longer refuses another host: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_grade_new_units_p2_wave2.py` -> RED: 1 failed, 64 passed in 3.20s (test_get_connection_dials_the_vetted_ip_on_the_pre_2_32_path); restored byte-identical (SHA-256 prefix src/vfairness/net/egress.py c9ece9c2313cebaf); the full `git diff` hash was unchanged after all 14 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.RedirectRefusedError": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "NOT A MEASUREMENT",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 exception class: raised for real on the loopback stub (a 302 to the metadata address, a cross-origin 307 and 308) and constructed directly. It carries only its message (args[0]): which origin's redirect was refused and why, and __cause__, the SSRFError of the refused hop when that hop failed validation (none for the 307/308 refusal). No response or request attribute. It subclasses SSRFError and not requests.RequestException, so a caller catching SSRFError must test for it first or it will claim nothing was sent; the one caller that makes that claim, LLMJudgeScorer._call_judge, does (pinned in tests/test_fix_p2_23_net_legal_vision.py). It mints no number and no verdict.",
+      "sabotage": "None applicable: an exception class has no branch to invert. What it carries is asserted in test_the_two_exception_types_say_what_happened, and the conditions that raise it are pinned by the rebuild_method, resolve_redirects and size-cap sabotages.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    },
+    "vfairness.net.egress.ResponseTooLargeError": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "NOT A MEASUREMENT",
+      "grade_batch": "new-units-p2-wave2-2026-11-29",
+      "judgement": "First examination of a P2-23 exception class: raised for real on the loopback stub (a 5000-byte body without Content-Length under a 1000-byte cap) and constructed directly. It carries the message (the cap, and whether the size was declared or found by reading), .response (the refused reply, closed, body not consumed, with its status code and url) and .request. It is a requests.RequestException and not an SSRFError, so no caller reads it as 'nothing was sent'; api_proxy, the scorers and the sidecar handle it as a failed request. It mints no number and no verdict.",
+      "sabotage": "None applicable: an exception class has no branch to invert. What it carries is asserted in test_the_two_exception_types_say_what_happened, and the conditions that raise it are pinned by the rebuild_method, resolve_redirects and size-cap sabotages.",
+      "test_file": "tests/test_grade_new_units_p2_wave2.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

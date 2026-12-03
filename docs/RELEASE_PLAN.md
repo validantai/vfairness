@@ -5,8 +5,8 @@ that costs. It is published because a readiness claim without a plan behind it
 is an opinion, and this project has already shipped one of those.
 
 
-**Why the denominator moved on 2026-09-18.** It reads 1,558 here and 1,546 in
-earlier versions. The public surface did not grow. The measuring environment
+**Why the denominator moved on 2026-09-18.** It read 1,558 from that day and
+1,546 before it. The public surface did not grow. The measuring environment
 changed: the optional `mcp` extra was installed, so the scan could import
 `vfairness.mcp.server` and count the twelve public functions it ships. Before
 that, the published surface silently omitted a shipped feature, which is a
@@ -16,7 +16,7 @@ the count, because a surface figure with no record of its environment cannot
 be reproduced.
 
 **Correction, 2026-09-18: "examined" was overstated, and this is the third time.**
-B1 read 1,217 of 1,558. It now reads 890. Nothing regressed; the definition was
+B1 read 1,217 of 1,558. That day it was corrected to 890. Nothing regressed; the definition was
 wrong. A code unit counted as examined if the probe managed to CALL it, and 287
 units raised on every input world including the healthy one, with errors like
 `'numpy.ndarray' object has no attribute 'keys'` and `could not convert string
@@ -40,16 +40,26 @@ when the fix is removed, and no script can write one.
 
 ## Where it stands today
 
-**Measured 2026-10-01: BETA READY.** All eight beta conditions are met: every one
-of the 1,580 public code units executed and recorded, no open defect anywhere, the
-capability census clear, the 34 capabilities with an outside reference giving the
-same answer as it (B6), and no capability that measures inventing a number on
-broken data (B7). The full 1.0 gate is NOT READY on one condition only, G2: about
-600 examined code units still await a second, independent examiner. That moved out
-of the beta bar on 2026-10-01 by the maintainer's decision, because B6 and B7
-re-check every capability that returns a number by running it. What remains before
-the 0.1.0 publish is release operations, listed in RELEASE_PIPELINE.md, not quality
-work. Re-run `scripts/release_gate.py` rather than trusting the figures here.
+The gate's current verdict, criterion by criterion, is generated from its last
+run into [BETA.md](BETA.md) (under "The gate") and into the quality page, and the
+ungraded remainder is generated further down this page. Neither is typed here,
+because every typed verdict on this page went stale within days. Re-run
+`scripts/release_gate.py` rather than trusting any figure in prose.
+
+It read **BETA READY** before each release: on 2026-10-01 for 0.1.0, with every
+one of the 1,580 public code units then on the surface executed and recorded and no
+open defect anywhere, again before the 0.2.0 tag on 2026-10-26, and before the
+0.3.0 tag on 2026-12-04. Second-examiner
+confirmation (G2) moved out of the beta bar on 2026-10-01 by the maintainer's
+decision, because B6 and B7 re-check every capability that returns a number by
+running it; it stays a condition of 1.0. Since 2026-12-03, by the maintainer's
+decision, a rule that reads text through a word list (language detection, spellings
+of absence, domain and place names, profession words) meets G2 by measurement: its
+error rates on a sealed blind set written by a separate examiner and never used to
+tune it are published, with a ceiling of about 2% on foreign or wrong-field text
+read as valid. The second re-check round on 2026-12-01 overturned 67 of 107 grades,
+27 of them such rules, so more rounds would not have converged. Exact code keeps the
+full second-examiner bar.
 
 The measurements below are the record of how it got there, kept as they were taken.
 
@@ -159,14 +169,14 @@ self-contained check and the expensive part is the agent's start-up context.
 That single change is the difference between this plan being affordable and not.
 
 <!-- BGL:remaining:start -->
-_Generated 2026-10-02 from `scripts/release_gate.py`._
+_Generated 2026-12-03 from `scripts/release_gate.py`._
 
-**0** of the **1599** public code units carry no grade.
-1599 do: 222 from the capability census and 1393 from the wider-surface waves.
+**0** of the **1788** public code units carry no grade.
+1788 do: 222 from the capability census and 1618 from the wider-surface waves.
 
-Executed is a separate and weaker measurement, and the two are never added: criterion B1 reads `1599 of 1599 executed and recorded`. Running a unit is not judging whether it refuses honestly.
+Executed is a separate and weaker measurement, and the two are never added: criterion B1 reads `1788 of 1788 executed and recorded`. Running a unit is not judging whether it refuses honestly.
 
-**637** of the grades that do exist have had no independent check, and 291 of 872 grades were overturned when one was made. That queue, not the ungraded remainder, is the nearest thing to a blocker.
+**146** of the grades that do exist have had no independent check, and 672 of 1612 grades were overturned when one was made. That queue, not the ungraded remainder, is the nearest thing to a blocker.
 <!-- BGL:remaining:end -->
 
 That figure is generated because it was typed here and rotted four times: 887 on

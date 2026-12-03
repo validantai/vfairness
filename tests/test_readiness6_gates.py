@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.evaluation.vfairness_metrics.integrations import (
     FairnessAssertionError as MetricsFairnessAssertionError,
 )
@@ -89,7 +90,9 @@ def _grossly_unfair():
 
 
 def _genuinely_fair():
-    return _rate_data([("a", 0.80, 0.20), ("b", 0.80, 0.20)])
+    # Every row repeated 60 times (2026-11-16): the gate reads its verdict off the
+    # interval, and 50 positives a group cannot show a zero gap is within 0.1.
+    return tuple(np.repeat(a, 60) for a in _rate_data([("a", 0.80, 0.20), ("b", 0.80, 0.20)]))
 
 
 # Defect 1: a metric with no threshold was never compared, and `passed = True`
@@ -144,7 +147,7 @@ class TestGateUnconfiguredThreshold:
         """The second entry point had the identical hole; a fix at one call site
         only is how this class of defect has survived three audits."""
         gate = ModelFairnessGate(metrics=["equalized_odds_difference"], thresholds={})
-        decision = gate.evaluate_from_metrics({"equalized_odds_difference": 0.9})
+        decision = gate.evaluate_from_metrics(**exact_evidence({"equalized_odds_difference": 0.9}))
         assert not decision.approved
         assert decision.status is GateStatus.BLOCKED
         assert gate.create_github_check(decision)["conclusion"] != "success"
@@ -159,7 +162,9 @@ class TestGateUnconfiguredThreshold:
             blocking_metrics=["demographic_parity_difference"],
         )
         decision = gate.evaluate_from_metrics(
-            {"demographic_parity_difference": 0.01, "equalized_odds_difference": 0.9}
+            **exact_evidence(
+                {"demographic_parity_difference": 0.01, "equalized_odds_difference": 0.9}
+            )
         )
         assert decision.approved
         assert decision.status is GateStatus.CONDITIONAL
@@ -175,13 +180,15 @@ class TestGateUnconfiguredThreshold:
         through this constructor."""
         gate = ModelFairnessGate(metrics=["demographic_parity_difference"], thresholds={})
         assert gate.config.thresholds == {}
-        decision = gate.evaluate_from_metrics({"demographic_parity_difference": 0.05})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({"demographic_parity_difference": 0.05})
+        )
         assert not decision.approved
         assert decision.metric_evaluations[0].threshold is None
 
         empty = ModelFairnessGate(metrics=[], thresholds={"demographic_parity_difference": 0.1})
         assert empty.config.metrics == []
-        assert not empty.evaluate_from_metrics({}).approved
+        assert not empty.evaluate_from_metrics(**exact_evidence({})).approved
 
     def test_the_hierarchical_path_reports_rather_than_crashes(self):
         """A None threshold reached `relax_threshold` and raised TypeError
@@ -209,7 +216,9 @@ class TestGateUnconfiguredThreshold:
 
     def test_the_hierarchical_path_still_approves_a_fair_model(self):
         rng = np.random.default_rng(5)
-        n = 600
+        # 40,000 rows (2026-11-16), so every intersection cell is large enough for
+        # its interval to verify a gap within 0.1; at 600 they were inconclusive.
+        n = 40000
         gender = np.array(rng.choice(["F", "M"], n), dtype=object)
         race = np.array(rng.choice(["B", "W"], n), dtype=object)
         y_true = rng.integers(0, 2, n)
@@ -234,7 +243,9 @@ class TestGateUnconfiguredThreshold:
         gate = ModelFairnessGate()
         assert gate.config.metrics == ["demographic_parity_difference"]
         assert gate.config.thresholds == {"demographic_parity_difference": 0.1}
-        assert gate.evaluate_from_metrics({"demographic_parity_difference": 0.01}).approved
+        assert gate.evaluate_from_metrics(
+            **exact_evidence({"demographic_parity_difference": 0.01})
+        ).approved
 
     def test_fair_model_with_every_threshold_configured_is_still_approved(self):
         y_true, y_pred, protected = _genuinely_fair()
@@ -260,13 +271,15 @@ class TestGateUnconfiguredThreshold:
             thresholds={"demographic_parity_difference": 0.0},
         )
 
-        breached = gate.evaluate_from_metrics({"demographic_parity_difference": 0.02})
+        breached = gate.evaluate_from_metrics(
+            **exact_evidence({"demographic_parity_difference": 0.02})
+        )
         assert not breached.approved
         # It failed the COMPARISON, not the could-not-check branch.
         assert "exceeds threshold" in breached.blocking_reasons[0]
         assert breached.metric_evaluations[0].threshold == 0.0
 
-        met = gate.evaluate_from_metrics({"demographic_parity_difference": 0.0})
+        met = gate.evaluate_from_metrics(**exact_evidence({"demographic_parity_difference": 0.0}))
         assert met.approved
         assert met.status is GateStatus.APPROVED
 
@@ -283,7 +296,7 @@ def _degradation_decision(margin, value, baseline):
     )
     gate = ModelFairnessGate(config=config)
     return gate.evaluate_from_metrics(
-        {"demographic_parity_difference": value},
+        **exact_evidence({"demographic_parity_difference": value}),
         baseline_metrics={"demographic_parity_difference": baseline},
     )
 

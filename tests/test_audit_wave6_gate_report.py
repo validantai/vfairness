@@ -30,6 +30,7 @@ import warnings
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.evaluation.vfairness_metrics.classification import (
     auroc_parity,
     calibration_difference,
@@ -62,7 +63,9 @@ class TestGateNaNFailsClosed:
     def test_evaluate_from_metrics_nan_is_blocked(self):
         # The recorded reproduction: a pre-computed NaN metric used to return
         # GateStatus.APPROVED with zero warnings and zero blocking reasons.
-        decision = _dp_gate().evaluate_from_metrics({"demographic_parity_difference": float("nan")})
+        decision = _dp_gate().evaluate_from_metrics(
+            **exact_evidence({"demographic_parity_difference": float("nan")})
+        )
         assert decision.approved is False
         assert decision.status is GateStatus.BLOCKED
         assert any("insufficient evidence" in r for r in decision.blocking_reasons)
@@ -92,7 +95,7 @@ class TestGateNaNFailsClosed:
 
     def test_numpy_float32_nan_also_fails_closed(self):
         decision = _dp_gate().evaluate_from_metrics(
-            {"demographic_parity_difference": np.float32("nan")}
+            **exact_evidence({"demographic_parity_difference": np.float32("nan")})
         )
         assert decision.approved is False
 
@@ -105,7 +108,9 @@ class TestGateNaNFailsClosed:
             thresholds={"demographic_parity_difference": 0.1},
             blocking_metrics=[],
         )
-        decision = gate.evaluate_from_metrics({"demographic_parity_difference": float("nan")})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({"demographic_parity_difference": float("nan")})
+        )
         assert decision.status is GateStatus.CONDITIONAL
         assert any("could not be measured" in w for w in decision.warnings)
 
@@ -229,7 +234,9 @@ class TestCalibrationDifferenceUnmeasurable:
 
 class TestNoOvercorrection:
     def test_gate_still_approves_fair_model(self):
-        y, prot = _balanced_two_groups()
+        # 5,000 a group (2026-11-16): at 50 a group the interval of a zero gap
+        # reaches past 0.1 and the verdict is inconclusive, not approved.
+        y, prot = _balanced_two_groups(n=5000)
         decision = _dp_gate().evaluate(y, y, prot)  # identical rates: gap 0.0
         assert decision.approved is True
         assert decision.status is GateStatus.APPROVED

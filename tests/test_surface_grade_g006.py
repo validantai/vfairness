@@ -421,7 +421,7 @@ class TestCalibrationStateClaimsNothingItDidNotMeasure:
         cal = gc.TrainableGroupCalibrator(n_groups=2)
         state = cal.get_calibration_state()
         d = state.to_dict()
-        assert np.isnan(d["global_ece"]), d
+        assert d["global_ece"] is None, d
         # Empty, not populated with zeros: no entry claims nothing.
         assert d["group_ece"] == {}
         assert d["group_ece_post"] == {}

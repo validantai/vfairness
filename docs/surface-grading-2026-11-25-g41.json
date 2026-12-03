@@ -1,0 +1,33 @@
+{
+ "_what_this_is": "First examination of the two public units added on 25 Nov 2026 for bias detection G-41: the speech-recognition error disparity on transcripts and the FLEURS reference loader. Neither had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "items": {
+  "vfairness.audio.asr.asr_error_disparity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-audio-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: planted transcripts (30 speakers a group, speaker spread SD 0.3) with B's word errors twice A's are gap_shown, B higher, with a rate-ratio interval holding 2.0; per-group counts add up to the aligned edits and the speaker-bootstrap intervals hold their rates; the Poisson model with a random intercept per speaker recovers a planted ratio of 1.5 and a speaker SD of 0.5 with B speaking in longer utterances; jiwer's edit counts equal a test-side edit distance. On the planted grid (G-54, 2,400 runs) matched groups with speakers spread show a gap in 0.045 (0.029 to 0.070) where the word-level two-proportion test on raw WER rejects in 0.480 (0.431 to 0.529), and the 95% interval holds the planted ratio in 0.963 (0.955 to 0.970). Degenerate input: missing extras return available False with the install hint; groups below the speaker minimum are described, not compared; a group or reference group without errors, utterances without group, transcript, reference or speaker, unequal lengths, a reference group not present and out-of-range alpha are refused or counted with the reason; without speaker identifiers the result says speaker heterogeneity is not modelled.",
+   "sabotage": "(1) every utterance made its own cluster though speakers were given: 3 tests failed; (2) the reference-length offset replaced by its mean in the model: 1 test failed; (3) the size minimum switched off: 1 test failed; (4) insertions counted from the reference span: 1 test failed (with jiwer installed); (5) the standard error read from the unscaled model variance alone: 1 test failed; each restored byte-identical (SHA-256 prefixes asr.py ede163cc2b31d9be, _glmm.py 8395d35352f48f17), 28 of 28 pass with jiwer, 26 pass and 2 skip without",
+   "test_file": "tests/test_audio_asr_disparity.py",
+   "wave": "grade-1"
+  },
+  "vfairness.audio.fleurs.fleurs_references": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-audio-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a table in FLEURS's seven-column layout (as read from the dataset's de_de test file on 25 Nov 2026) is fetched once from the dataset's own URL, cached, and returned with reference, normalised reference, duration from the 16 kHz sample count, gender and the CC BY 4.0 attribution; a malformed line is skipped and counted. Degenerate input: without accept_licence=True nothing is fetched; a split or language code outside FLEURS's pattern is refused; a non-HTTPS URL raises.",
+   "sabotage": "(1) the licence acceptance check removed: 1 test failed; (2) the sample count returned as seconds: 1 test failed; each restored byte-identical (SHA-256 prefix fleurs.py cbcce534a0e724ed), 28 of 28 pass",
+   "test_file": "tests/test_audio_asr_disparity.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

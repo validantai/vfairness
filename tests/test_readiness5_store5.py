@@ -177,7 +177,8 @@ class TestRefusedDriftIsNotZeroStability:
         health, _ = _catch(store.compute_health_score, time_window=window)
 
         assert health.trend == "unknown", health.trend
-        assert health.trend_slope == pytest.approx(0.0)
+        # P2-02, 2026-11-29: an unknown trend carries no slope, not a flat one.
+        assert health.trend_slope is None
         assert health.score == pytest.approx(100.0)
 
     @pytest.mark.parametrize(

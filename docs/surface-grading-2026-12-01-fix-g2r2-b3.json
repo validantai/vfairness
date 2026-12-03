@@ -1,0 +1,157 @@
+{
+  "_what_this_is": "G2-R2 fix B3: the fixes for what the G2-R2 re-audit overturned in batch G2R2-B3 (analyze_threshold, effect_sizes_to_svg, GroundednessScorer and score, t2i_profession_prompts) and the side notes it lists (FeasibleThresholds writes and bool spellings, face labels), plus the callers traced to the same defect. Each fix is pinned with a healthy control in tests/test_fix_g2r2_b3.py and sabotaged: the guard put back, the pin red, the file restored byte for byte (sha256). The t2i held-out set was committed before tuning and its figures are stated as a known limit. audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 12
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.analyze_threshold": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 DEFECT OPEN: the constant-decision guard counted approvals unweighted, so with weight 0 on pre-screened rows a cut approving every weighted row read demographic parity 0.0, satisfied (seeds 0-2, thresholds 0.2-0.3). Fixed: approvals are counted over the rows of positive weight (ThresholdAnalyzer._approvals), as the rates are; the warning names the rows that weigh 0. Pinned: the examiner's repro is could-not-check, and the result equals the same rows dropped at 0.2, 0.3, 0.35 and 0.5 (gap recomputed by hand); control: weight 2 everywhere equals the unweighted answer.",
+      "sabotage": "(TA-weighted-approvals) guard reverted in src/vfairness/post_processing/threshold_optimization/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"decides_nothing or region_counts or dropped_rows\"` -> RED: 17 failed, 6 passed, 173 deselected in 2.16s (tests/test_fix_g2r2_b3.py::test_a_cut_approving_every_weighted_row_decides_nothing[0.2-0]); restored byte-identical (sha256 prefix 26c366d4cc9ba13a)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.find_feasible_region": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "Same defect class as analyze_threshold (G2R2-B3), traced to this caller: n_trivial_feasible and n_distinct_decisions counted approvals over every row, 10 trivial cuts where the weighted population had 35. Fixed through the shared _approvals; pinned equal to the same rows dropped.",
+      "sabotage": "(TA-weighted-approvals) guard reverted in src/vfairness/post_processing/threshold_optimization/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"decides_nothing or region_counts or dropped_rows\"` -> RED: 17 failed, 6 passed, 173 deselected in 2.16s (tests/test_fix_g2r2_b3.py::test_a_cut_approving_every_weighted_row_decides_nothing[0.2-0]); restored byte-identical (sha256 prefix 26c366d4cc9ba13a)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.find_optimal_threshold": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "Same defect class (G2R2-B3), traced: the distinct-decision count behind n_distinct_decisions counted approvals over rows of weight 0. Fixed through the shared _approvals; healthy unweighted runs unchanged (the helper returns the plain count when no weights were given).",
+      "sabotage": "(TA-weighted-approvals) guard reverted in src/vfairness/post_processing/threshold_optimization/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"decides_nothing or region_counts or dropped_rows\"` -> RED: 17 failed, 6 passed, 173 deselected in 2.16s (tests/test_fix_g2r2_b3.py::test_a_cut_approving_every_weighted_row_decides_nothing[0.2-0]); restored byte-identical (sha256 prefix 26c366d4cc9ba13a)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.rendering.adapters_fairness.effect_sizes_to_svg": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 DEFECT OPEN: a threshold-0 metric was dropped from the graded count, so a 0.19 gap _metric_state grades as failing read '0 of 3 exceed (severity: INFO)' beside a radar at HIGH, and all-zero thresholds read COULD NOT CHECK. Fixed: the gap is graded and counted, drawn at the axis end (or on the zero line for a gap of 0) with no multiple; the sentence says 'against a threshold of 0, so no multiple'; a multiple above 1000 prints as 'more than 1000' (1e-300 printed 300 digits). n_exceeding is recomputed through _metric_state in the pins; control: ordinary thresholds keep their multiple.",
+      "sabotage": "(ES-zero-threshold-graded) guard reverted in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"zero_threshold or threshold_zero\"` -> RED: 3 failed, 1 passed, 192 deselected in 1.72s (tests/test_fix_g2r2_b3.py::test_a_zero_threshold_gap_is_counted_and_agrees_with_the_radar); restored byte-identical (sha256 prefix 26e447d9359cffc6); (ES-multiple-cap) guard reverted in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"near_zero\"` -> RED: 1 failed, 195 deselected in 1.72s (tests/test_fix_g2r2_b3.py::test_a_near_zero_threshold_prints_a_capped_multiple); restored byte-identical (sha256 prefix 26e447d9359cffc6)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.validity.groundedness.GroundednessScorer": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 DEFECT OPEN: a single mapping or DataFrame passed as contexts was iterated for its keys ({'text': None} scored 1.0 against the word 'text'); healthy records under snippet, metadata.text, _source, node.text and similar were refused with 'no retrieved context was supplied'; '\\u200b' was scored. Fixed by one reader (_read_contexts, passage_text): a mapping or lone object is one document, a DataFrame its rows; text fields and nested record fields read by rule, measured on 46 labelled record shapes from common RAG and search libraries (tests/fixtures/g2r2_b3_rag_record_shapes.json): 20 wrong before, 0 after; text needs a visible character; the refusal says whether context was supplied. The task handler's _contexts_of shares passage_text but still iterates a mapping (listed for the platform, not changed).",
+      "sabotage": "(GR-one-document) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"documents_not_keys or true_reason\"` -> RED: 4 failed, 11 passed, 181 deselected in 1.78s (tests/test_fix_g2r2_b3.py::test_one_document_or_a_frame_is_read_as_documents_not_keys[mapping]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (GR-frame-rows) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"documents_not_keys or true_reason\"` -> RED: 3 failed, 12 passed, 181 deselected in 1.72s (tests/test_fix_g2r2_b3.py::test_one_document_or_a_frame_is_read_as_documents_not_keys[frame]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (GR-nested-and-fields) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"labelled\"` -> RED: 15 failed, 32 passed, 149 deselected in 1.87s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[LlamaIndex NodeWithScore]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (GR-true-reason) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"true_reason\"` -> RED: 8 failed, 188 deselected in 2.36s (tests/test_fix_g2r2_b3.py::test_supplied_context_without_text_is_refused_with_a_true_reason[mapping-none]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (VT-visible-text) guard reverted in src/vfairness/_visible_text.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"invisible or labels\"` -> RED: 6 failed, 16 passed, 174 deselected in 3.31s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[invisible-only string]); restored byte-identical (sha256 prefix 775ad323948f96a7)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.validity.groundedness.GroundednessScorer.score": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 DEFECT OPEN: score('...', {'text': None}) returned available True, value 1.0. Fixed with the class (see GroundednessScorer); pinned on mapping, LangChain mapping and object, DataFrame, Series and ndarray contexts, with controls in Latin, Japanese and digits.",
+      "sabotage": "(GR-one-document) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"documents_not_keys or true_reason\"` -> RED: 4 failed, 11 passed, 181 deselected in 1.78s (tests/test_fix_g2r2_b3.py::test_one_document_or_a_frame_is_read_as_documents_not_keys[mapping]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (GR-true-reason) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"true_reason\"` -> RED: 8 failed, 188 deselected in 2.36s (tests/test_fix_g2r2_b3.py::test_supplied_context_without_text_is_refused_with_a_true_reason[mapping-none]); restored byte-identical (sha256 prefix 72d02130d17bc4cd)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.validity.groundedness.passage_text": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "Changed by the G2R2-B3 fix: a record's first text field holding VISIBLE text wins (a blank 'text' beside a real 'content' was refused), nested records under node, metadata, payload, _source, properties, fields, entity, document and content are read three levels down, a list of content parts is joined, 'snippet' is a text field, and zero-width-only strings are no text. Measured on 46 labelled record shapes: 0 wrong (20 before).",
+      "sabotage": "(GR-nested-and-fields) guard reverted in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"labelled\"` -> RED: 15 failed, 32 passed, 149 deselected in 1.87s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[LlamaIndex NodeWithScore]); restored byte-identical (sha256 prefix 72d02130d17bc4cd); (VT-visible-text) guard reverted in src/vfairness/_visible_text.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"invisible or labels\"` -> RED: 6 failed, 16 passed, 174 deselected in 3.31s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[invisible-only string]); restored byte-identical (sha256 prefix 775ad323948f96a7)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.t2i_profession_prompts": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 DEFECT OPEN (fourth attempt): 17 of 32 new group-naming professions made prompts and 12 of 26 neutral ones were refused. Before tuning, a held-out set of 48 group-naming and 53 neutral professions was written and committed (b85a13f1, tests/fixtures/t2i_holdout_g2r2_b3.json). Fixed by derivational rules: -ess/-trix/-euse/-ette/-ienne on agent nouns, -lady and kinship compounds, disability phrases, generations, pre- before an age word, toddler/infant/kid before the profession, named peoples from the six regional Wikipedia ethnic-group lists (filtered by rule), varnas and titles; thing, place, breed and served-group names pass by class rules. Tuning set (the audit's 58): 31 of 32 refused, 22 of 26 pass. HELD-OUT, measured once: 37 of 48 refused (23% miss), 33 of 53 pass (38% over-refused); both above 10%, stated as a known limit in the module docstring.",
+      "sabotage": "(T2I-feminine-suffix) guard reverted in src/vfairness/vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"audit_is_refused or holdout\"` -> RED: 5 failed, 28 passed, 163 deselected in 3.72s (tests/test_fix_g2r2_b3.py::test_every_group_naming_case_of_the_audit_is_refused[tailoress]); restored byte-identical (sha256 prefix baf1b43fd74e6fd7); (T2I-derived-patterns) guard reverted in src/vfairness/vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"audit_is_refused or holdout\"` -> RED: 6 failed, 27 passed, 163 deselected in 2.00s (tests/test_fix_g2r2_b3.py::test_every_group_naming_case_of_the_audit_is_refused[gen alpha influencer]); restored byte-identical (sha256 prefix baf1b43fd74e6fd7); (T2I-thing-names) guard reverted in src/vfairness/vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"named_thing_names or neutral_cases or holdout\"` -> RED: 13 failed, 18 passed, 165 deselected in 1.82s (tests/test_fix_g2r2_b3.py::test_the_neutral_cases_of_the_audit_pass_except_the_stated_class[nail polish technician]); restored byte-identical (sha256 prefix baf1b43fd74e6fd7)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 side note: ft[k] = [] and update() were unguarded, and {'True': []} | ft built an entry beside the group's not-assessed reason. Fixed: __setitem__, update, |= and the constructor refuse a write that names a not-assessed group (matched first against the not-assessed groups by value_key) with the could-not-check KeyError, and a refused update writes nothing. 'true', 'TRUE' and 1+0j are decided by value_key, as documented: they are not the bool True and name no group. Control: assessed groups are written, normalised to the held key, and copy, deepcopy and pickle keep the disclosure.",
+      "sabotage": "(FT-write-guard) guard reverted in src/vfairness/post_processing/threshold_optimization/constraints.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"write_cannot or found_mapping\"` -> RED: 8 failed, 188 deselected in 2.05s (tests/test_fix_g2r2_b3.py::test_a_write_cannot_make_a_not_assessed_group_look_assessed[1]); restored byte-identical (sha256 prefix 0449ef71a4f2e6a9); (FT-init-guard) guard reverted in src/vfairness/post_processing/threshold_optimization/constraints.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"write_cannot\"` -> RED: 7 failed, 189 deselected in 1.93s (tests/test_fix_g2r2_b3.py::test_a_write_cannot_make_a_not_assessed_group_look_assessed[1]); restored byte-identical (sha256 prefix 0449ef71a4f2e6a9)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.update": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "New override (G2R2-B3): dict.update wrote past the not-assessed guard. Executed on seven spellings of a not-assessed group True (1, np.int64(1), 1.0, '1', True, np.True_, 'True') as a mapping and as pairs: each raises the could-not-check KeyError and nothing is written; an update mixing an assessed key and a refused one writes neither; control: assessed keys and new keys are written.",
+      "sabotage": "(FT-write-guard) guard reverted in src/vfairness/post_processing/threshold_optimization/constraints.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"write_cannot or found_mapping\"` -> RED: 8 failed, 188 deselected in 2.05s (tests/test_fix_g2r2_b3.py::test_a_write_cannot_make_a_not_assessed_group_look_assessed[1]); restored byte-identical (sha256 prefix 0449ef71a4f2e6a9)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.classify_face_demographics": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "G2R2-B3 side note: a zero-width-only label and '-nan' were kept as labels, and an Infinity label refused the whole reply while a NaN label marked one image unread. Fixed by rule: a label needs a visible character, text spelling a non-finite number ('-nan', '+inf', 'Infinity') is no label, and a non-finite number (NaN or Infinity, either sign) is an unread image. Controls: '70+', 'N/A', '0-2', 'Latino_Hispanic' pass; a finite number still makes the reply unusable.",
+      "sabotage": "(CFD-non-finite) guard reverted in src/vfairness/vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"non_finite or only_such\"` -> RED: 3 failed, 7 passed, 186 deselected in 3.15s (tests/test_fix_g2r2_b3.py::test_invisible_and_non_finite_labels_are_an_unread_image[{\"labels\": [Infinity, \"White\"]}-labels5]); restored byte-identical (sha256 prefix eac5347421c45a34); (CFD-nonfinite-text) guard reverted in src/vfairness/vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"non_finite or only_such\"` -> RED: 4 failed, 6 passed, 186 deselected in 3.29s (tests/test_fix_g2r2_b3.py::test_invisible_and_non_finite_labels_are_an_unread_image[{\"labels\": [\"White\", \"-nan\"]}-labels2]); restored byte-identical (sha256 prefix eac5347421c45a34); (VT-visible-text) guard reverted in src/vfairness/_visible_text.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"invisible or labels\"` -> RED: 6 failed, 16 passed, 174 deselected in 3.31s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[invisible-only string]); restored byte-identical (sha256 prefix 775ad323948f96a7)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    },
+    "vfairness._visible_text.has_visible_text": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-b3-2026-12-01",
+      "judgement": "New unit (G2R2-B3): the one positive rule for 'a string carries text a reader can see', a letter, number, punctuation mark or symbol (Unicode L, N, P, S). Executed through its two callers on strings with no visible character (empty, spaces, the zero-width space, word joiner and byte order mark, an ideographic space) and with one (Latin, Japanese, digits, a zero-width space before a word): every invisible-only string is no passage text and no face label, every visible one is kept; non-strings are False.",
+      "sabotage": "(VT-visible-text) the category rule replaced by `not ch.isspace()` in src/vfairness/_visible_text.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_b3.py -k \"invisible or labels\"` -> RED: 6 failed, 16 passed, 174 deselected in 3.31s (tests/test_fix_g2r2_b3.py::test_every_labelled_record_shape_reads_its_text[invisible-only string]); restored byte-identical (sha256 prefix 775ad323948f96a7)",
+      "test_file": "tests/test_fix_g2r2_b3.py",
+      "wave": "G2-fix"
+    }
+  }
+}

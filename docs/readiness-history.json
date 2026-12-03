@@ -27,6 +27,48 @@
    "title": "The two-check gate",
    "text": "The gate became two programs anyone can re-run: compare with established libraries, and feed every measuring capability broken data. They found 6 more defects, all fixed the same day.",
    "evidence": "tests/test_reference_parity_registry.py, tests/test_honest_on_broken_data.py"
+  },
+  {
+   "date": "2026-10-02",
+   "title": "First release on PyPI",
+   "text": "0.1.0 was published to PyPI from its tag on the public repository, through the gated release pipeline, with the wheel, the source archive and their provenance attestations.",
+   "evidence": "CHANGELOG.md section [0.1.0] - 2026-10-02; https://pypi.org/project/vfairness/0.1.0/"
+  },
+  {
+   "date": "2026-10-26",
+   "title": "Second release",
+   "text": "0.2.0 was published to PyPI the same way. Every hardening step after this date is unreleased until the next version is tagged.",
+   "evidence": "CHANGELOG.md section [0.2.0] - 2026-10-26; https://pypi.org/project/vfairness/0.2.0/"
+  },
+  {
+   "date": "2026-11-29",
+   "title": "A second examiner, batch by batch",
+   "text": "An examiner told to prove each grade wrong went through ten batches of graded code units and returned 348 verdicts. 168 grades were overturned, and the defects behind them were fixed, each with a test that was broken on purpose to prove it can fail. 147 confirmations were withdrawn because the code had changed since the audit, so those units count as unaudited again. All 215 capabilities now carry a test that was seen to fail with its fix removed.",
+   "evidence": "docs/surface-grading-2026-11-29-audit-p2.json, docs/census-pins-*.json, pull request #209"
+  },
+  {
+   "date": "2026-11-29",
+   "title": "Thirteen more batches, statistics and security, in review",
+   "text": "Thirteen more audit reports returned 428 verdicts and overturned 180 grades. Their fixes were in review on 30 Nov 2026 and are not in a release yet, together with three further pieces of work. Interval coverage and false-positive rates were measured by simulation against a known truth; the shortfalls found were fixed, and 8 that remain are recorded as open defects. 22 more capabilities were compared with an established library, 56 in all, and every one matches. The MCP tools now read only a plain local file, and the outbound address guard refuses the cloud metadata address in every spelling and drops credentials on a redirect to another origin.",
+   "evidence": "docs/surface-grading-2026-11-29-audit-p2b.json, docs/gate-checks.json, CHANGELOG.md Unreleased, pull request #211"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "The 1.0 condition: a second examiner for every grade",
+   "text": "The 1.0 release needs every grade confirmed by a second examiner (G2). The 872 grades nobody had argued with went out in 16 batches: the examiners returned 577 verdicts and overturned 226 (39%). Two re-check rounds followed on the fixed code. The first overturned 78 of 271 (29%), the second 67 of 107 (63%). 27 of those 67 were rules that read text through word lists (language detection, spellings of absence, domain and place names, profession words), which each examiner's new cases broke again. Each overturn went to a fix wave, with a test seen to fail when its fix is removed.",
+   "evidence": "docs/surface-grading-2026-12-01-audit-g2-*.json (16 batches), the G2-R and G2-R2 rows in docs/surface-grading-2026-12-01-fix-*.json, counted per round and unit on 2026-12-03"
+  },
+  {
+   "date": "2026-12-03",
+   "title": "Word-list rules get a measured grade",
+   "text": "By the maintainer's decision, a rule that reads text through a word list is graded by measurement rather than by more re-check rounds: its error rates on a sealed blind set, written by a separate examiner and never used to tune the rule, are published, and it may read at most about 2% of foreign or wrong-field text as valid. Exact code (statistics, shapes, JSON) keeps the full second-examiner bar. Until a word-list rule is measured it counts as unconfirmed under G2.",
+   "evidence": "maintainer decision of 2026-12-03 (option A); docs/RELEASE_PLAN.md"
+  },
+  {
+   "date": "2026-12-04",
+   "title": "Third release",
+   "text": "0.3.0 was published to PyPI the same way, the first release of the hardening work. Every hardening step after this date is unreleased until the next version is tagged.",
+   "evidence": "CHANGELOG.md section [0.3.0] - 2026-12-04; https://pypi.org/project/vfairness/0.3.0/"
   }
  ]
 }

@@ -1,0 +1,735 @@
+{
+ "zero_one_with_modifier": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.395535024928074,
+      "natural_direct_effect": -0.5062083575216265,
+      "natural_indirect_effect": -0.8893266674064475,
+      "proportion_mediated": 0.6372657450516396,
+      "notes": [
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.395535024928074,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -0.030188340301867456,
+      "p_value": 0.40874805009935355,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -1.3838565718228808,
+      "p_value": 0.17004258688423796,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -1.3227883197675259,
+      "p_value": 0.21047060992579397,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": 0.05942426333180787,
+      "p_value": 0.30718188677165015,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.89670769789091,
+     "risk_ratio": 0.5712625044545553,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "zero_one_backdoor_only": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.2388851175125628,
+      "natural_direct_effect": -0.18363326832926985,
+      "natural_indirect_effect": -1.055251849183293,
+      "proportion_mediated": 0.851775386003531,
+      "notes": [
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.2388851175125628,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.2388851175125628,
+      "refuted_effect": -0.013099572749439537,
+      "p_value": 0.4715516686909167,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.2388851175125628,
+      "refuted_effect": -1.2293245781915911,
+      "p_value": 0.30115368352648597,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.2388851175125628,
+      "refuted_effect": -1.1488997565684254,
+      "p_value": 0.25199422870138816,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.2388851175125628,
+      "refuted_effect": 0.055118678724411375,
+      "p_value": 0.323744738311325,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.6726858582876027,
+     "risk_ratio": 0.6083186085942207,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "continuous": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -0.30329157469206214,
+      "natural_direct_effect": -0.04357825758021194,
+      "natural_indirect_effect": -0.2597133171118502,
+      "proportion_mediated": 0.8563156341403225,
+      "notes": [
+       "Each effect of 'race' is the change in the outcome for one step up in 'race', averaged over the rows; the fits take it to change along a straight line in 'race'.",
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at the value each row holds.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -0.30329157469206214,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -0.30329157469206214,
+      "refuted_effect": -0.007084542993670428,
+      "p_value": 0.4564456543710046,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -0.30329157469206214,
+      "refuted_effect": -0.2992802521974956,
+      "p_value": 0.3125785286627196,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -0.30329157469206214,
+      "refuted_effect": -0.2684832155695577,
+      "p_value": 0.13763144398877825,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -0.30329157469206214,
+      "refuted_effect": 0.0287736106253224,
+      "p_value": 0.2389792026426522,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "Each effect of 'race' is the change in the outcome for one step up in 'race', averaged over the rows; the fits take it to change along a straight line in 'race'.",
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 1.5103463869951206,
+     "risk_ratio": 0.8858234366019219,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "yes_no": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.395535024928074,
+      "natural_direct_effect": -0.5062083575216265,
+      "natural_indirect_effect": -0.8893266674064475,
+      "proportion_mediated": 0.6372657450516396,
+      "notes": [
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.395535024928074,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -0.030188340301867456,
+      "p_value": 0.40874805009935355,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -1.3838565718228808,
+      "p_value": 0.17004258688423796,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": -1.3227883197675259,
+      "p_value": 0.21047060992579397,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.395535024928074,
+      "refuted_effect": 0.05942426333180787,
+      "p_value": 0.30718188677165015,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.89670769789091,
+     "risk_ratio": 0.5712625044545553,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "zero_one_with_31_unknown_markers": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.3996409812508164,
+      "natural_direct_effect": -0.46843791318922623,
+      "natural_indirect_effect": -0.9312030680615901,
+      "proportion_mediated": 0.6653156634706441,
+      "notes": [
+       "Unreadable values were DROPPED, not imputed: race (31 of 300). 31 of 300 row(s) left the NDE regression; it rests on the 269 row(s) that carry a value for every variable.",
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.3996409812508164,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.3996409812508164,
+      "refuted_effect": -0.04113537425653999,
+      "p_value": 0.431042890614306,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.3996409812508164,
+      "refuted_effect": -1.3992192256791411,
+      "p_value": 0.4656215511217877,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.3996409812508164,
+      "refuted_effect": -1.4262461164373152,
+      "p_value": 0.4042688288393531,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.3996409812508164,
+      "refuted_effect": 0.0063954353256477315,
+      "p_value": 0.48188057427145853,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "Unreadable values were DROPPED, not imputed: race (31 of 300). 31 of 300 row(s) left the stress tests; 269 row(s) carry a value for every variable they use.",
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.901510208714133,
+     "risk_ratio": 0.5705138959462769,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "zero_one_with_a_text_confounder": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.2917386322191924,
+      "natural_direct_effect": -0.4113873693294203,
+      "natural_indirect_effect": -0.8803512628897721,
+      "proportion_mediated": 0.681524296735895,
+      "notes": [
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.2917386322191924,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.2917386322191924,
+      "refuted_effect": -0.008377380741488815,
+      "p_value": 0.47398751677421613,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.2917386322191924,
+      "refuted_effect": -1.2823282765900064,
+      "p_value": 0.21959025554635575,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.2917386322191924,
+      "refuted_effect": -1.2268909448613463,
+      "p_value": 0.22422897890485488,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.2917386322191924,
+      "refuted_effect": 0.04683000106515316,
+      "p_value": 0.35025766572392275,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.7469518447545447,
+     "risk_ratio": 0.5955547165413007,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "zero_one_with_40_missing_mediator_cells": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": -1.3588621857349803,
+      "natural_direct_effect": -0.4476525865803511,
+      "natural_indirect_effect": -0.9112095991546292,
+      "proportion_mediated": 0.6705680743200422,
+      "notes": [
+       "Unreadable values were DROPPED, not imputed: M (40 of 300). 40 of 300 row(s) left the NDE regression; it rests on the 260 row(s) that carry a value for every variable.",
+       "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+       "The direct effect holds 'M' at its value where 'race' is 0; held at its value in another group, it can differ.",
+       "NDE adjusted for backdoor set: C",
+       "NDE also adjusted for causes of the mediator or the outcome that 'race' does not cause: E"
+      ]
+     }
+    ],
+    "warnings": [],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": -1.3588621857349803,
+    "outcomes": [
+     {
+      "test_name": "Placebo treatment",
+      "passed": true,
+      "observed_effect": -1.3588621857349803,
+      "refuted_effect": -0.005540652537823631,
+      "p_value": 0.4903920281842751,
+      "notes": []
+     },
+     {
+      "test_name": "Random common cause",
+      "passed": true,
+      "observed_effect": -1.3588621857349803,
+      "refuted_effect": -1.359472793328488,
+      "p_value": 0.47442372517843545,
+      "notes": []
+     },
+     {
+      "test_name": "Data subset",
+      "passed": true,
+      "observed_effect": -1.3588621857349803,
+      "refuted_effect": -1.4112922739005307,
+      "p_value": 0.2031818925323503,
+      "notes": []
+     },
+     {
+      "test_name": "Dummy outcome",
+      "passed": true,
+      "observed_effect": -1.3588621857349803,
+      "refuted_effect": 0.03731693915744534,
+      "p_value": 0.37772979338043977,
+      "notes": []
+     }
+    ],
+    "robustness_score": 1.0,
+    "warnings": [
+     "Unreadable values were DROPPED, not imputed: M (40 of 300). 40 of 300 row(s) left the stress tests; 260 row(s) carry a value for every variable they use.",
+     "The fits take 'Y' to change along a straight line in each variable held equal."
+    ],
+    "e_value": {
+     "e_value": 2.826831377171753,
+     "risk_ratio": 0.582364778336006,
+     "method": "standardised_difference_exp_0.91d",
+     "reason": ""
+    }
+   }
+  }
+ },
+ "text_with_one_group": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": null,
+      "natural_direct_effect": null,
+      "natural_indirect_effect": null,
+      "proportion_mediated": null,
+      "notes": [
+       "Refused: treatment 'race' takes a single value in every row, so there is no contrast to decompose. A constant treatment makes the design rank deficient and the fitted coefficient is the minimum-norm 0.0, which would be reported as 'no direct effect' and as proportion_mediated 1.0. Nothing was measured here."
+      ]
+     }
+    ],
+    "warnings": [
+     "race -> M -> Y: Refused: treatment 'race' takes a single value in every row, so there is no contrast to decompose. A constant treatment makes the design rank deficient and the fitted coefficient is the minimum-norm 0.0, which would be reported as 'no direct effect' and as proportion_mediated 1.0. Nothing was measured here."
+    ],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": null,
+    "outcomes": [],
+    "robustness_score": null,
+    "warnings": [
+     "Refused: the treatment 'race' takes a single value in every row, so the data holds no contrast and the fitted coefficient is the minimum-norm solution of a rank-deficient design rather than an effect. No base estimate is reported, and nothing was refuted: every refuter compares a perturbed estimate against this one. robustness_score is unavailable."
+    ],
+    "e_value": {
+     "e_value": null,
+     "risk_ratio": null,
+     "method": null,
+     "reason": "There is no estimate to compute an E-value for."
+    }
+   }
+  }
+ },
+ "zero_one_51_percent_empty": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": null,
+      "natural_direct_effect": null,
+      "natural_indirect_effect": null,
+      "proportion_mediated": null,
+      "notes": [
+       "Unreadable values were DROPPED, not imputed: race (153 of 300). 153 of 300 row(s) left the NDE regression; it rests on the 147 row(s) that carry a value for every variable.",
+       "Refused: 153 of 300 row(s) (51.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+      ]
+     }
+    ],
+    "warnings": [
+     "race -> M -> Y: Refused: 153 of 300 row(s) (51.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+    ],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": null,
+    "outcomes": [],
+    "robustness_score": null,
+    "warnings": [
+     "Unreadable values were DROPPED, not imputed: race (153 of 300). 153 of 300 row(s) left the stress tests; 147 row(s) carry a value for every variable they use.",
+     "Refused: 153 of 300 row(s) (51.0%) have a value that cannot be read in race, above the 20% ceiling. The stress tests are NOT run on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. No base estimate is reported, and robustness_score is unavailable."
+    ],
+    "e_value": {
+     "e_value": null,
+     "risk_ratio": null,
+     "method": null,
+     "reason": "There is no estimate to compute an E-value for."
+    }
+   }
+  }
+ },
+ "zero_one_55_percent_empty": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": null,
+      "natural_direct_effect": null,
+      "natural_indirect_effect": null,
+      "proportion_mediated": null,
+      "notes": [
+       "Unreadable values were DROPPED, not imputed: race (165 of 300). 165 of 300 row(s) left the NDE regression; it rests on the 135 row(s) that carry a value for every variable.",
+       "Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+      ]
+     }
+    ],
+    "warnings": [
+     "race -> M -> Y: Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+    ],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": null,
+    "outcomes": [],
+    "robustness_score": null,
+    "warnings": [
+     "Unreadable values were DROPPED, not imputed: race (165 of 300). 165 of 300 row(s) left the stress tests; 135 row(s) carry a value for every variable they use.",
+     "Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The stress tests are NOT run on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. No base estimate is reported, and robustness_score is unavailable."
+    ],
+    "e_value": {
+     "e_value": null,
+     "risk_ratio": null,
+     "method": null,
+     "reason": "There is no estimate to compute an E-value for."
+    }
+   }
+  }
+ },
+ "continuous_55_percent_empty": {
+  "mediate": {
+   "success": true,
+   "data": {
+    "decompositions": [
+     {
+      "treatment": "race",
+      "outcome": "Y",
+      "mediator": "M",
+      "total_effect": null,
+      "natural_direct_effect": null,
+      "natural_indirect_effect": null,
+      "proportion_mediated": null,
+      "notes": [
+       "Unreadable values were DROPPED, not imputed: race (165 of 300). 165 of 300 row(s) left the NDE regression; it rests on the 135 row(s) that carry a value for every variable.",
+       "Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+      ]
+     }
+    ],
+    "warnings": [
+     "race -> M -> Y: Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The decomposition is NOT reported on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. Nothing was measured for the direct and indirect split."
+    ],
+    "direct_effect_method": "per_group_fits_with_mediator_interaction"
+   }
+  },
+  "refute": {
+   "success": true,
+   "data": {
+    "treatment": "race",
+    "outcome": "Y",
+    "base_estimate": null,
+    "outcomes": [],
+    "robustness_score": null,
+    "warnings": [
+     "Unreadable values were DROPPED, not imputed: race (165 of 300). 165 of 300 row(s) left the stress tests; 135 row(s) carry a value for every variable they use.",
+     "Refused: 165 of 300 row(s) (55.0%) have a value that cannot be read in race, above the 20% ceiling. The stress tests are NOT run on the remainder: whether the unreadable rows differ from the readable ones cannot be established from the readable ones. No base estimate is reported, and robustness_score is unavailable."
+    ],
+    "e_value": {
+     "e_value": null,
+     "risk_ratio": null,
+     "method": null,
+     "reason": "There is no estimate to compute an E-value for."
+    }
+   }
+  }
+ }
+}

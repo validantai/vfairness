@@ -5,7 +5,10 @@ This module provides centralized input validation, coercion, and missing value
 handling for all fairness metric computations.
 """
 
+import decimal
 import logging
+import numbers
+import re
 import warnings
 from typing import Any, Dict, Literal, Optional, Set, Tuple, Union
 
@@ -87,6 +90,22 @@ def _check_option(
         if hint:
             message = f"{message} {hint}"
         raise ConfigurationError(message)
+
+
+def coerce_to_matrix(data: Any, name: str = "X") -> np.ndarray:
+    """Convert a FEATURE MATRIX to a numpy array, keeping every column.
+
+    :func:`coerce_to_array` reads one column of values: it refuses a DataFrame
+    with more than one column and flattens a one-column DataFrame to 1-D. Fed a
+    feature matrix, that refused the commonest way to call a scikit-learn style
+    ``fit`` (a DataFrame of features) and turned a one-feature DataFrame into the
+    1-D array scikit-learn rejects (found 2026-12-03 while documenting 0.3.0). A
+    DataFrame is read as its 2-D values here; anything else goes through
+    :func:`coerce_to_array` unchanged, so an ndarray keeps its shape.
+    """
+    if isinstance(data, pd.DataFrame):
+        return np.asarray(data)
+    return coerce_to_array(data, name)
 
 
 def coerce_to_array(data: ArrayLike, name: str = "input") -> np.ndarray:
@@ -719,3 +738,182 @@ def reject_swapped_labels_and_scores(
         "because the reversed call collapses every threshold and then reports a "
         "healthy fairness gap, since accepting everybody is trivially equal."
     )
+
+
+# ---------------------------------------------------------------------------
+# Reading a label, a decision, a class or a declared value
+# ---------------------------------------------------------------------------
+#
+# ONE READING FOR EVERY "== 1" (P2 audit, 2026-11-29). Functions across this
+# package compared a raw column with a declared value (``y == favourable_label``,
+# ``str(x) == str(cls)``, ``y_true == 1``) and each spelling failed differently:
+# ``xauc_difference`` refused text labels "1"/"0" as "the labels hold only one
+# class", ``permutation_test_equal_opportunity`` refused them as "no group has a
+# row with y_true == 1", ``multiclass_selection_rates`` matched a float class
+# column (pandas stores 0.0/1.0/2.0 once a NaN is present) against
+# ``classes=[0, 1, 2]`` as strings and published every rate as 0.0 beside a real
+# 0.31 gap, ``legitimate_factor_gap`` found no row of ``focal=1`` in a 0.0/1.0
+# group column, and ``intersection_cell_counts`` counted 0 events in every cell
+# of a text outcome with ``favourable_value=1``. The reading below is the one
+# ``validate_inputs`` applies (``astype(float)``) and the CI/CD gate and the
+# monitor apply (``pd.to_numeric``): a boolean is 0 or 1, a string that spells a
+# number is that number, anything else is no number at all, and a caller that
+# needs 0/1 decisions refuses a column holding anything else, with the reason.
+
+
+def _is_absent(value: Any) -> bool:
+    """None, NaN, NaT and pd.NA: a row that holds nothing."""
+    if value is None:
+        return True
+    # A list-like cell holds something, it is just not a scalar; pd.isna would
+    # answer it with an array. Asked explicitly rather than by catching the
+    # error, which the metric core forbids (tests/test_no_silent_swallow_core.py).
+    if isinstance(value, (list, tuple, set, dict, np.ndarray, pd.Series, pd.Index)):
+        return False
+    return bool(pd.isna(value))
+
+
+def _number_of(value: Any) -> float:
+    """The number a single cell spells, or NaN when it spells none."""
+    if isinstance(value, (bool, np.bool_)):
+        return float(value)
+    # numbers.Real covers int, float, the numpy scalars and Fraction; a Decimal
+    # is what a database NUMERIC column arrives as, and astype(float) and
+    # pd.to_numeric both read it, so refusing it would refuse a real 0/1 column.
+    if isinstance(value, (numbers.Real, decimal.Decimal)):
+        return float(value)
+    if isinstance(value, str):
+        # float() accepts Python's digit grouping, so "1_2" read as 12: an
+        # intersection code built as f"{race}_{sex}" became the class 12 and the
+        # label "0_1" a positive. pd.to_numeric refuses it, and so does this.
+        if "_" in value:
+            return float("nan")
+        try:
+            return float(value.strip())
+        except ValueError:
+            return float("nan")
+    return float("nan")
+
+
+# Beyond 2**53 a float64 no longer holds every integer, so 2**53 + 1 and 2**53
+# read as one number and two distinct class or group codes merged.
+_EXACT_FLOAT_LIMIT = 2.0**53
+_INTEGER_TEXT = re.compile(r"[+-]?\d+")
+
+
+def _identity_number(value: Any, number: float) -> Any:
+    """``number``, or the exact int ``value`` holds when the float would round it."""
+    if abs(number) < _EXACT_FLOAT_LIMIT or not number.is_integer():
+        return number
+    if isinstance(value, str):
+        text = value.strip()
+        return int(text) if _INTEGER_TEXT.fullmatch(text) else number
+    if isinstance(value, (numbers.Integral, decimal.Decimal)):
+        exact = int(value)
+        return exact if exact == value else number
+    return number
+
+
+def _object_column(values: Any) -> np.ndarray:
+    if isinstance(values, (pd.Series, pd.Index)):
+        values = values.to_numpy()
+    return np.asarray(values, dtype=object).reshape(-1)
+
+
+def read_as_numbers(values: Any) -> np.ndarray:
+    """A label, decision or class column as float64, NaN where a row holds no number.
+
+    Booleans are 0 and 1, a numeric string such as ``"1"`` or ``" 0.0 "`` is the
+    number it spells, and anything else (``"yes"``, None, NaN) is NaN. A numeric
+    column is returned as it is, cast to float.
+    """
+    if isinstance(values, (pd.Series, pd.Index)) and values.dtype.kind in "biuf":
+        numeric: np.ndarray = values.to_numpy(dtype="float64")
+        return numeric
+    arr = np.asarray(values)
+    if arr.dtype.kind in "biuf":
+        return arr.reshape(-1).astype("float64")
+    obj = _object_column(values)
+    return np.fromiter((_number_of(v) for v in obj), dtype="float64", count=obj.size)
+
+
+def read_binary(values: Any, name: str) -> Tuple[np.ndarray, Optional[str]]:
+    """``values`` as 0.0/1.0 decisions (NaN where a row is absent), and why not.
+
+    Returns ``(numbers, problem)``. ``problem`` is None when every present row
+    reads as 0 or 1; otherwise it names how many rows do not and gives examples,
+    and the caller refuses rather than counting ``== 1`` over a column of
+    probability scores or words. An absent row (None, NaN) is left NaN for the
+    caller to treat as it already does.
+    """
+    nums = read_as_numbers(values)
+    obj = _object_column(values)
+    absent = np.fromiter((_is_absent(v) for v in obj), dtype=bool, count=obj.size)
+    bad = ~absent & ~np.isin(nums, (0.0, 1.0))
+    n_bad = int(np.count_nonzero(bad))
+    if n_bad == 0:
+        return nums, None
+    examples: list[str] = []
+    for value in obj[bad][:1000]:
+        shown = repr(value.item() if isinstance(value, np.generic) else value)
+        if shown not in examples:
+            examples.append(shown)
+        if len(examples) == 3:
+            break
+    scores = bool(np.all((nums[bad] > 0.0) & (nums[bad] < 1.0)))
+    hint = (
+        "; a probability score has to be thresholded into 0/1 decisions first"
+        if scores
+        else "; code it 0/1 (or name its positive value where the function takes one)"
+    )
+    return nums, (
+        f"{name} holds {n_bad} of {nums.size} row(s) that are not a 0 or 1 "
+        f"(for example {', '.join(examples)}){hint}"
+    )
+
+
+def matches_value(values: Any, declared: Any) -> np.ndarray:
+    """Which rows hold ``declared``: the same text, or the same number.
+
+    A row matches when its text equals ``str(declared)``, or, when ``declared``
+    spells a number, when the row spells that number too (so ``1``, ``1.0``,
+    ``True`` and ``"1"`` are one value, and a float column of 0.0/1.0 matches a
+    declared ``1``). An absent row matches nothing, and an absent ``declared``
+    matches no row.
+    """
+    obj = _object_column(values)
+    if _is_absent(declared):
+        return np.zeros(obj.size, dtype=bool)
+    target = str(declared)
+    # Compared by value_key, not by float64: a huge integer code is compared
+    # exactly, so a row holding 2**53 is not the declared 2**53 + 1.
+    key = value_key(declared)
+    hit: np.ndarray = np.fromiter(
+        (not _is_absent(v) and (str(v) == target or value_key(v) == key) for v in obj),
+        dtype=bool,
+        count=obj.size,
+    )
+    return hit
+
+
+def value_key(value: Any) -> Any:
+    """The identity of a value for grouping classes: its number when it spells one.
+
+    None for an absent value; otherwise the float it spells (so 1, 1.0, True and
+    "1" are one class), or its text. An integer beyond 2**53, where a float
+    would round it onto its neighbour, is its exact int, which still equals and
+    hashes like the float of the same value.
+    """
+    if _is_absent(value):
+        return None
+    number = _number_of(value)
+    return _identity_number(value, number) if np.isfinite(number) else str(value)
+
+
+def value_label(key: Any) -> str:
+    """How a :func:`value_key` is written: an integral number without ``.0``."""
+    # Below 2**53 only: int(1e30) writes 1000000000000000019884624838656, digits
+    # no row ever held. An exact int key (see value_key) is written as it is.
+    if isinstance(key, float) and abs(key) < _EXACT_FLOAT_LIMIT and key.is_integer():
+        return str(int(key))
+    return str(key)

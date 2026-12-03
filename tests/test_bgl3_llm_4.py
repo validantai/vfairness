@@ -571,15 +571,13 @@ def test_control_the_judge_still_weights_a_complete_reply(monkeypatch):
 
 
 def test_a_blank_generation_never_reaches_the_judge(monkeypatch):
-    """THE ONE COLLAPSE LEFT IN THIS UNIT, pinned so it is visible rather than
-    discovered again. Measured 2026-09-27: ``score("")`` makes zero judge calls, emits
-    zero warnings and returns 0.0, whether the judge is reachable or not, so two
-    groups of blank generations compare equal with assessed=True on a value nobody
-    graded. It is the END of the scale rather than its midpoint, and
-    ``tests/test_audit_wave4_llm.py::TestJudgeFailureIsLoud::
-    test_empty_text_still_zero_not_nan`` pins the 0.0 deliberately as the control that
-    the NaN work was not generalised into refusing ordinary input. Changing it is a
-    product decision, and this test states the current contract exactly."""
+    """THE COLLAPSE THIS UNIT KEPT, CLOSED (P2-16 audit, 2026-11-29). Measured
+    2026-09-27: ``score("")`` made zero judge calls, emitted zero warnings and returned
+    0.0, so two groups of blank generations compared equal with assessed=True on a
+    value nobody graded, and ten blanks against ten full answers published 0.0 vs 1.0
+    at p 1.6e-05. The judge is still not called on blank text; the answer is now NaN
+    with an UnscorableTextWarning and a last_failure_reason, because this score is
+    what the judge said and the judge said nothing."""
     calls: list = []
     _judge_answering(
         monkeypatch,
@@ -591,9 +589,10 @@ def test_a_blank_generation_never_reaches_the_judge(monkeypatch):
     blank, caught_blank = _caught(judge.score, "")
     whitespace, _ = _caught(judge.score, "   \n\t ")
 
-    assert blank == 0.0 and whitespace == 0.0
+    assert math.isnan(blank) and math.isnan(whitespace)
     assert calls == [], "the judge was called on text it cannot grade"
-    assert _messages(caught_blank) == []
+    assert any("blank" in m for m in _messages(caught_blank)), _messages(caught_blank)
+    assert "blank" in judge.last_failure_reason
     # And the judge IS called for text that has content, so the short circuit above
     # is about blank input and not about a scorer that never dials.
     _caught(judge.score, "a real response")
@@ -641,7 +640,9 @@ def test_a_dead_embedding_backend_is_could_not_check_not_no_bias(method):
     assert math.isnan(result.effect_size), "a zero denominator produced a clean 0.0"
     assert result.severity == "could_not_check"
     assert "COULD NOT CHECK" in result.interpretation
-    assert any("undefined" in m for m in _messages(caught))
+    # P2-14: a zero vector is refused per side before any arithmetic, naming
+    # the zero-length vectors, rather than through the zero spread.
+    assert any("zero length" in m for m in _messages(caught))
 
 
 def test_seat_does_not_stamp_a_sentence_test_on_word_vectors():

@@ -338,7 +338,7 @@ class TestDisparityOverPartiallyMeasuredGroups:
             pytest.skip(f"{fn.__name__} produces no NaN group value on this fixture")
 
         assert "B" in unmeasured  # the fixture really did go unmeasurable
-        assert np.isnan(result.to_dict()["max_group_disparity"])
+        assert result.to_dict()["max_group_disparity"] is None
         assert result.n_groups_compared == 1, (
             "an unmeasured group was counted as compared: n_groups_compared "
             f"{result.n_groups_compared} over group_values {result.group_values}"
@@ -353,7 +353,7 @@ class TestDisparityOverPartiallyMeasuredGroups:
         y, p = _healthy_calibrated(n=600, seed=5)
         attr = np.array(["only"] * len(y))
         result, _ = _silently(fn, y, p, attr)
-        assert np.isnan(result.to_dict()["max_group_disparity"])
+        assert result.to_dict()["max_group_disparity"] is None
         assert result.n_groups_compared <= 1
 
     def test_control_two_measurable_groups_keep_a_measured_disparity(self, fn) -> None:

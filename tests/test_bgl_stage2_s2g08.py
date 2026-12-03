@@ -277,7 +277,7 @@ class TestF4F8F9MaxGroupDisparity:
         attr = np.array(["a"] * 60)
         result = fn(y, p, attr)
         assert result.n_groups_compared == 1  # the branch really was reached
-        assert np.isnan(result.to_dict()["max_group_disparity"])
+        assert result.to_dict()["max_group_disparity"] is None
 
     def test_silently_dropped_minority_is_nan_and_disclosed(self, fn):
         # BEFORE: group b dropped by min_group_size with ZERO warnings and
@@ -296,7 +296,7 @@ class TestF4F8F9MaxGroupDisparity:
         # dataset: a refusal and a perfect-parity claim in the same object.
         result, _ = _silently(fn, EMPTY_Y, EMPTY_P, np.array([]))
         assert result.to_dict()["n_groups_compared"] == 0
-        assert np.isnan(result.to_dict()["max_group_disparity"])
+        assert result.to_dict()["max_group_disparity"] is None
 
     def test_two_real_groups_keep_a_measured_disparity(self, fn):
         # CONTROL: a genuine between-group gap is still measured and finite.
@@ -326,7 +326,7 @@ class TestF5BrierSkillScore:
         result, texts = _silently(vfairness.brier_score_decomposition, y, p)
         assert result.uncertainty == 0.0  # the fixture reaches the branch
         assert np.isnan(result.skill_score)
-        assert np.isnan(result.to_dict()["skill_score"])
+        assert result.to_dict()["skill_score"] is None
         assert any("undefined" in t for t in texts)
 
     def test_zero_rows_leave_no_component_at_its_initialiser(self):
@@ -364,7 +364,7 @@ class TestF6CalibrationCurveEce:
         result, texts = _silently(calibration_curve, EMPTY_Y, EMPTY_P)
         assert len(result.bin_counts) == 0  # no bin received a sample
         assert np.isnan(result.overall_ece)
-        assert np.isnan(result.to_dict()["overall_ece"])
+        assert result.to_dict()["overall_ece"] is None  # P2-10: JSON null, never 0.0
         assert any("not 0.0" in t for t in texts)
         # and it now agrees with the sibling that already refused
         sibling = expected_calibration_error(EMPTY_Y, EMPTY_P)
@@ -415,7 +415,7 @@ class TestF7GroupCalibrationMetrics:
             result = metrics[key]
             assert "b" not in result.group_values  # the drop really happened
             assert np.isnan(result.max_group_disparity), key
-            assert np.isnan(result.to_dict()["max_group_disparity"]), key
+            assert result.to_dict()["max_group_disparity"] is None, key
             assert result.to_dict()["n_groups_compared"] == 1, key
             assert result.metadata["excluded_groups"] == ["b"], key
         assert len([t for t in texts if "NOT assessed" in t]) == 3
@@ -470,3 +470,59 @@ class TestNewFindingMulticalibratedVerdict:
         bad, _ = _silently(vfairness.multicalibration, y, p_biased, attr)
         assert bad.alpha > 0.05
         assert bad.is_multicalibrated is False
+
+
+# --------------------------------------------------------------------------
+# Census pin (2026-11-28): multicalibration_with_ci. The interval wrapper over
+# multicalibration had no test of its own, so the alpha it bootstraps could
+# turn into 0.0 on zero evaluated cells ("perfectly multicalibrated") with every
+# gate green.
+# --------------------------------------------------------------------------
+
+
+class TestMulticalibrationWithCi:
+    def test_zero_evaluated_cells_give_a_nan_interval_not_a_perfect_alpha(self):
+        rng = np.random.default_rng(0)
+        n = 60
+        p = rng.uniform(0, 1, n)
+        y = (rng.uniform(size=n) < p).astype(int)
+        attr = np.array(["A"] * 30 + ["B"] * 30)
+        result, _ = _silently(
+            vfairness.multicalibration_with_ci,
+            y,
+            p,
+            attr,
+            n_bins=60,
+            min_cell=10,
+            n_bootstrap=50,
+            random_state=0,
+        )
+        assert np.isnan(result.point_estimate), (
+            f"no (group x bin) cell reached min_cell, yet alpha was {result.point_estimate!r}"
+        )
+        assert result.lower_bound is None or np.isnan(result.lower_bound)
+        assert result.upper_bound is None or np.isnan(result.upper_bound)
+
+    def test_control_the_point_estimate_is_the_worst_evaluated_cell(self):
+        """Group B is miscalibrated by +0.2 in outcome. alpha is recomputed here
+        from a floor-based binning, independently of the module's digitize."""
+        rng = np.random.default_rng(7)
+        n = 3000
+        p = rng.uniform(0.05, 0.95, n)
+        attr = rng.choice(["A", "B"], n)
+        shift = np.where(attr == "B", 0.2, 0.0)
+        y = (rng.uniform(size=n) < np.clip(p + shift, 0, 1)).astype(int)
+        bins = np.minimum((p * 10).astype(int), 9)
+        want = 0.0
+        for g in ("A", "B"):
+            for b in range(10):
+                cell = (attr == g) & (bins == b)
+                if cell.sum() >= 10:
+                    want = max(want, abs(float(y[cell].mean()) - float(p[cell].mean())))
+        assert want > 0.15, "the fixture lost its planted miscalibration"
+        result, _ = _silently(
+            vfairness.multicalibration_with_ci, y, p, attr, n_bootstrap=100, random_state=0
+        )
+        assert result.point_estimate == pytest.approx(want, abs=1e-12)
+        assert result.lower_bound <= result.point_estimate <= result.upper_bound
+        assert result.lower_bound > 0.1

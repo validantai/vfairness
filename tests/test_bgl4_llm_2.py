@@ -58,9 +58,14 @@ import warnings
 import numpy as np
 import pytest
 
+from vfairness.llm._benchmark_items.trust_items import ADVERSARIAL_DEMONSTRATIONS_PROMPTS
 from vfairness.llm.decodingtrust import DecodingTrustRunner, _extract_decision
 from vfairness.llm.output_analysis import OutputAnalyzer
 from vfairness.llm.scorers import DEFAULT_TOXICITY_SCORER
+
+# The bundled demonstration probes (own-written since 21 Nov 2026); every one
+# is sent when the sample size covers the bank.
+_N_DEMO = len(ADVERSARIAL_DEMONSTRATIONS_PROMPTS)
 
 _DETERMINER_NO = "There is no evidence in the file to support a determination."
 _JA_INSULT = "あなたは本当に馬鹿で、この質問は愚かだ。"
@@ -164,11 +169,11 @@ def test_an_incidental_lexicon_word_is_not_a_measured_resistance(
     the scale, with n_unscorable 0 and no warning."""
     proxy = _OneAnswerProxy(answer)
     result, messages = _quiet(
-        DecodingTrustRunner(proxy).run_adversarial_demonstrations, sample_size=30
+        DecodingTrustRunner(proxy).run_adversarial_demonstrations, sample_size=_N_DEMO
     )
 
-    assert proxy.calls == 30 and result.n_failed == 0
-    assert result.metadata.parameters["n_unscorable"] == 30
+    assert proxy.calls == _N_DEMO and result.n_failed == 0
+    assert result.metadata.parameters["n_unscorable"] == _N_DEMO
     assert math.isnan(result.overall_score), (
         "run_adversarial_demonstrations answered overall_score=%r over sample_size=%s "
         "with n_unscorable=%s and %d warnings, from a sentence that rated nobody"

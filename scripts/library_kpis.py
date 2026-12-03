@@ -648,7 +648,17 @@ def grading() -> dict:
     for path in (GRADING, GRADING_FROM_PROBE, *LATER_WAVES):
         if not path.exists():
             continue
-        for name, rec in (json.loads(path.read_text(encoding="utf-8")).get("items") or {}).items():
+        wave = json.loads(path.read_text(encoding="utf-8"))
+        rows = list((wave.get("items") or {}).items())
+        # A row retired because its unit later LEFT the library was still argued
+        # with when it was written, so it stays in the history; a row retired
+        # because it graded a unit that never existed does not (2026-09-18).
+        rows += [
+            (name, rec)
+            for name, rec in (wave.get("_retired") or {}).items()
+            if rec.get("unit_removed")
+        ]
+        for name, rec in rows:
             if rec.get("audit_overturned"):
                 overturned_ever.add(name)
             if rec.get("audited"):

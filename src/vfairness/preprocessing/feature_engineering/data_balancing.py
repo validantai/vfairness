@@ -666,6 +666,18 @@ class SyntheticResampler(BaseFeatureTransformer):
         self._begin_disclosures()
         df = self._to_dataframe(X, self.feature_names_in_).reset_index(drop=True)
         y_arr = np.asarray(y)
+        # A LABEL VECTOR OF THE WRONG LENGTH IS REFUSED (P2 audit, 2026-11-29).
+        # The cells below index y by row position over len(df) rows only, and the
+        # output concatenates the WHOLE y, so a y longer than X was accepted:
+        # measured on 60 rows with y padded by 10 values of 7, 100 rows out with
+        # label 7 ten times and 20 rows carrying a label that was not their base
+        # row's, warnings == []. The sibling Resampler raises for this.
+        if len(y_arr) != len(df):
+            raise ValueError(f"y has length {len(y_arr)}, expected {len(df)} to match X")
+        if self.fit_result is not None:
+            # Written fresh by every call (see the single-group check below), so a
+            # previous call's refusal never stands over this call's measurement.
+            self.fit_result.fit_metrics.pop("could_not_check", None)
         attrs = self._fitted_protected_attributes()
         numeric_feats = self._numeric_feature_cols(df)
         rng = np.random.default_rng(self.random_state)
@@ -839,6 +851,25 @@ class SyntheticResampler(BaseFeatureTransformer):
                 "is the one the un-resampled data gives."
             )
             return df, y_arr
+
+        # ONE GROUP IS NOT A BALANCED ONE (P2 audit, 2026-11-29). The cells are
+        # (group, label), so a frame holding a single recorded group still has
+        # two label cells to fill, and the result came back "balanced" (40 rows
+        # in, 60 out, groups {'a': 60}) with fit_result.warnings == [] and no
+        # Python warning, while the sibling Resampler on the same frame says
+        # "between-group balance was NOT measured". Same sentence, same channels.
+        recorded_groups = sorted({str(g) for g, _ in cells})
+        if len(recorded_groups) < 2:
+            message = (
+                "between-group balance was NOT measured: only one protected group "
+                f"({recorded_groups}) appears in these rows, so there is no second group "
+                "to balance against. Whatever the cell sizes are now, this run neither "
+                "equalised nor could equalise group representation."
+            )
+            self._warn_fit_result(message)
+            warnings.warn(f"{type(self).__name__}: {message}", stacklevel=2)
+            if self.fit_result is not None:
+                self.fit_result.fit_metrics["could_not_check"] = message
 
         target = max(len(v) for v in cells.values())
         # NaN is PRESERVED here (it used to be .fillna(0.0)): an unmeasured
@@ -1026,9 +1057,16 @@ class SyntheticResampler(BaseFeatureTransformer):
 class SMOTEResampler(SyntheticResampler):
     """SMOTE oversampling (fixed ``method='smote'``).
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: smote. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -1053,9 +1091,16 @@ class SMOTEResampler(SyntheticResampler):
 class ADASYNResampler(SyntheticResampler):
     """ADASYN oversampling (fixed ``method='adasyn'``): density-weighted synthesis.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: adasyn. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -1080,9 +1125,16 @@ class ADASYNResampler(SyntheticResampler):
 class TomekResampler(SyntheticResampler):
     """Tomek-link undersampling (fixed ``method='tomek'``): boundary cleaning.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: tomek. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -1906,9 +1958,16 @@ class _PropensityWeighter(BaseFeatureTransformer):
 class PropensityScoreWeighter(_PropensityWeighter):
     """Propensity Score Weighting (mean-1 normalised inverse-propensity weights).
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: propensity_weighting. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1927,9 +1986,16 @@ class PropensityScoreWeighter(_PropensityWeighter):
 class InversePropensityWeighter(_PropensityWeighter):
     """Inverse Propensity Scoring (raw Horvitz-Thompson inverse-propensity weights).
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: inverse_propensity. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2153,9 +2219,14 @@ class CounterfactualAugmenter(BaseFeatureTransformer):
             value (swap toward the first alternative level).
         random_state: Reserved for reproducibility.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: counterfactual_augment. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

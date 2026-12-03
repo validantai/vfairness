@@ -27,13 +27,16 @@ References:
     - Louizos et al. (2016): The Variational Fair Autoencoder
 """
 
+import copy
 import math
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple, Union
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._not_assessed import warn_not_assessed
+from vfairness._triage import is_measured
 
 # Try to import PyTorch
 try:
@@ -123,15 +126,47 @@ class RegularizerMetrics:
         metadata: Additional metadata. Carries ``not_assessed`` naming the
             reason whenever ``measured`` is False.
         measured: False when nothing was estimated. Never collapse this into a
-            0.0 dependence.
+            0.0 dependence. It is DERIVED from ``dependence_measure`` when not
+            given, and can never be True beside a non-finite one.
     """
 
     regularization_value: float
     dependence_measure: float
     group_penalties: Dict[str, float] = field(default_factory=dict)
     metadata: Dict[str, Any] = field(default_factory=dict)
-    measured: bool = True
+    measured: Optional[bool] = None
 
+    def __post_init__(self) -> None:
+        # A DEFAULT OF True STAMPED NaN AS MEASURED (P2 audit, 2026-11-29). Five
+        # of the six producers in this module pass dependence_measure=x.item()
+        # and rely on the default, so HilbertSchmidtRegularizer on finite
+        # predictions of order 1e30 returned dependence_measure nan with
+        # measured True and no warning, and RegularizerMetrics(0.0, nan).measured
+        # was True. The flag is now read off the number: absent means "finite,
+        # so measured", and an explicit True beside a non-finite number is
+        # withdrawn with the reason in metadata, because the contract above is
+        # that NaN and measured=True never travel together.
+        finite = is_measured(self.dependence_measure)
+        if self.measured is None:
+            self.measured = finite
+        if self.measured and not finite:
+            self.measured = False
+        if not self.measured and "not_assessed" not in self.metadata:
+            self.metadata = {
+                **self.metadata,
+                "not_assessed": "dependence_measure_not_finite",
+            }
+            warnings.warn(
+                f"RegularizerMetrics: dependence_measure is "
+                f"{self.dependence_measure!r}, which is not a finite number, so this "
+                f"record is measured=False. The regularizer produced no usable "
+                f"dependence estimate on this batch (an overflow on very large "
+                f"predictions does this); the value is NOT a measured dependence.",
+                UserWarning,
+                stacklevel=3,
+            )
+
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -144,6 +179,51 @@ class RegularizerMetrics:
             # still tell "no dependence" from "no measurement".
             "measured": self.measured,
         }
+
+
+# THE SIZE A GROUP NEEDS BEFORE ITS MEAN IS A PARITY TERM (G2-R2 audit,
+# 2026-12-01). Leaving out one-row groups closed one row and reopened two: two
+# stray groups of two beside 46 and 50 rows read 0.1539 where the same rows
+# folded read 0.0323, on predictions drawn independently of the attribute.
+# Under independence a group of n rows in a batch of N has |mean_g - mean| of
+# about sigma * sqrt(2/pi) * sqrt(1/n - 1/N), sigma the predictions' spread
+# within a group
+# (pooled over the groups of two or more rows: the spread between groups is
+# the dependence being measured, not its noise, and under independence the
+# two are the same).
+# Measured by simulation beside a 400-row group, 4000 draws each, against that
+# formula: uniform predictions (sigma 0.289) n=2 0.166 (formula 0.163), n=10
+# 0.073 (0.072), n=22 0.047 (0.048), n=50 0.031 (0.031); hard 0/1 predictions
+# (sigma 0.5) n=16 0.100 (0.098), n=64 0.047 (0.046); Beta(2, 5) (sigma 0.16)
+# n=5 0.058 (0.057), n=10 0.040 (0.040). The parity tolerances used across
+# in_processing are 0.05 and 0.1, so a group enters the gap when its noise
+# floor on this batch is at most the tighter one, 0.05:
+# n >= 1 / (pi * 0.05^2 / (2 * sigma^2) + 1/N), never fewer than 2. For
+# uniform predictions that is 14 rows in a batch of 40, 18 in a batch of 100
+# and 22 in a large one; for hard 0/1 predictions 39 in a batch of 100.
+_PARITY_NOISE_FLOOR = 0.05
+
+
+def _parity_min_group_size(y_pred: "torch.Tensor", sensitive_attr: "torch.Tensor", groups) -> int:
+    """Rows a group needs for its parity term's noise floor to be at most _PARITY_NOISE_FLOOR."""
+    values = y_pred.detach().double()
+    sum_sq = 0.0
+    dof = 0
+    for group in groups:
+        in_group = values[sensitive_attr == group]
+        if in_group.numel() >= 2:
+            sum_sq += float(((in_group - in_group.mean()) ** 2).sum().item())
+            dof += int(in_group.numel()) - 1
+    if dof == 0:
+        return 2
+    sigma = math.sqrt(sum_sq / dof)
+    if not math.isfinite(sigma) or sigma <= 0.0:
+        return 2
+    n_rows = int(values.numel())
+    # Rounded down to 1e-9 first so a size that meets the floor exactly is not
+    # pushed up one row by floating-point error.
+    needed = 1.0 / (math.pi * _PARITY_NOISE_FLOOR**2 / (2.0 * sigma * sigma) + 1.0 / n_rows)
+    return max(2, math.ceil(needed - 1e-9))
 
 
 def _not_measured_metrics(
@@ -265,6 +345,16 @@ def _warn_on_degenerate_strength(strength: Any, owner: str) -> None:
         return
     import numbers
 
+    # A ONE-ELEMENT TENSOR SCALES THE PENALTY LIKE ITS NUMBER (P2 audit,
+    # 2026-11-29). torch.tensor(-0.5) is not a numbers.Real, so it got the
+    # "cannot scale the penalty ... will raise" warning below, which is false:
+    # the multiplication works, and the reversal the negative value causes was
+    # never named (measured: penalty -0.0845, gradient on group 1 -0.25). Read
+    # its value and judge that, the way a numpy scalar is judged.
+    if not isinstance(strength, numbers.Real) and getattr(strength, "numel", None) is not None:
+        if strength.numel() == 1:
+            strength = float(strength.reshape(-1)[0].item())
+
     # ``numbers.Real`` rather than ``isinstance(x, float)``: the numpy scalars
     # register with it and multiply a tensor perfectly well, so testing for the
     # Python type would refuse a legitimate ``np.float32``. What it excludes is
@@ -378,8 +468,13 @@ class BaseRegularizer(_ModuleBase):
         raise NotImplementedError("Subclasses must implement forward()")
 
     def get_history(self) -> List[RegularizerMetrics]:
-        """Get regularization history."""
-        return self._history.copy()
+        """Get regularization history.
+
+        A DEEP copy. ``list.copy()`` protected the list and not its records, so
+        ``get_history()[0].dependence_measure = 0.0`` rewrote the stored history
+        and the next call read the 0.0 back as what was measured.
+        """
+        return copy.deepcopy(self._history)
 
     def reset_history(self):
         """Reset history."""
@@ -414,9 +509,16 @@ class StatisticalParityRegularizer(BaseRegularizer):
     References:
         - Zafar et al. (2017): Fairness Beyond Disparate Treatment
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: statistical_parity_regularizer. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -517,12 +619,103 @@ class StatisticalParityRegularizer(BaseRegularizer):
                 return penalty, metrics
             return penalty
 
-        overall_mean = y_pred.mean()
+        # EVERY GROUP ONE ROW (leftovers wave, 2026-11-30). When no group holds
+        # two rows, group membership and row identity are the same thing, so
+        # any spread in the predictions reads as a parity gap. Measured on four
+        # rows with attribute values 0..3 (a continuous column passed as the
+        # group): dependence_measure 0.225, measured True, no warning; that is
+        # the mean absolute deviation of the predictions, and penalising it
+        # flattens the model rather than its dependence on the attribute.
+        #
+        # MOST ROWS ALONE IN THEIR GROUP (G2 audit, 2026-12-01). Keyed on "every
+        # group", the refusal let one exception through: one group of two rows
+        # beside 98 one-row groups, on 100 predictions drawn independently of
+        # the attribute, measured dependence 0.2597, measured True, no warning,
+        # and 0.1714 on eight rows coded [0,0,1,2,3,4,5,6]. Each one-row group's
+        # penalty is |prediction - overall mean|, so when such groups carry most
+        # of the rows the measure is the spread of the predictions again.
+        #
+        # THE STATISTIC IS A MEAN OVER GROUPS, SO ITS UNIT IS THE GROUP (G2-R
+        # audit, 2026-12-01). The guard above counted ROWS, so one-row groups that
+        # were a minority of the rows and a majority of the groups still made the
+        # measure the spread of the predictions: 40 + 40 rows beside 20 one-row
+        # groups, predictions drawn independently of the attribute, measured
+        # 0.2575 (the predictions' own mean absolute deviation is 0.2585), and two
+        # stray one-row groups beside 48 and 50 rows read 0.1834 where the same
+        # rows folded into their groups read 0.0399. A one-row group's term is one
+        # prediction's deviation, not a group mean, whatever the reduction. So a
+        # group enters the gap when it holds at least two rows; one-row groups
+        # are left out of the gap and the penalty, with a warning, and counted in
+        # metadata. Fewer than two groups of two or more rows is no gap at all,
+        # and the refusal above stands when those groups hold under half the rows.
+        #
+        # Two rows was not the line either (G2-R2 audit): the size a group needs
+        # is the one where its term's noise floor is small against the parity
+        # tolerances, measured on this batch's spread (_parity_min_group_size).
+        min_size = _parity_min_group_size(y_pred, sensitive_attr, unique_groups)
+        group_sizes = [int((sensitive_attr == g).sum().item()) for g in unique_groups]
+        n_rows_shared = sum(n for n in group_sizes if n >= min_size)
+        n_groups_shared = sum(1 for n in group_sizes if n >= min_size)
+        if n_groups_shared < 2 or 2 * n_rows_shared < sum(group_sizes):
+            penalty = torch.tensor(0.0, device=y_pred.device, requires_grad=True)
+            warn_not_assessed(
+                "StatisticalParityRegularizer.forward",
+                measured=n_groups_shared,
+                total=len(group_sizes),
+                unit=(
+                    f"groups held at least {min_size} rows ({n_rows_shared} of "
+                    f"{sum(group_sizes)} rows)"
+                ),
+                requirement=(
+                    f"a parity gap needs two groups of at least {min_size} rows holding "
+                    f"most rows: below that a group mean's noise floor on these "
+                    f"predictions exceeds {_PARITY_NOISE_FLOOR}, so the gap reads the "
+                    f"spread of the predictions (a larger batch measures it)"
+                ),
+                reporting="dependence_measure=nan and measured=False",
+                instead_of="the spread of the predictions reported as a parity gap",
+            )
+            metrics = _not_measured_metrics(
+                "every_group_is_one_row"
+                if max(group_sizes) == 1
+                else "most_rows_in_groups_below_the_minimum_size",
+                extra={
+                    "n_groups": len(group_sizes),
+                    "n_rows": n_rows,
+                    "min_group_size": min_size,
+                    "n_rows_in_groups_of_the_minimum_size": n_rows_shared,
+                },
+            )
+            if self.track_metrics:
+                self._history.append(metrics)
+            if return_metrics:
+                return penalty, metrics
+            return penalty
+
+        n_small = len(group_sizes) - n_groups_shared
+        if n_small:
+            warnings.warn(
+                f"StatisticalParityRegularizer.forward: {n_small} of {len(group_sizes)} "
+                f"group(s) hold fewer than {min_size} rows and were LEFT OUT of the parity "
+                f"gap and the penalty: on these predictions a smaller group's mean has a "
+                f"noise floor above {_PARITY_NOISE_FLOOR} with no dependence at all, so its "
+                f"term would read the spread of the predictions as dependence on the "
+                f"attribute. The gap is over the {n_groups_shared} group(s) of {min_size} or "
+                f"more rows ({n_rows_shared} of {sum(group_sizes)} rows); "
+                f"metadata['n_groups_below_min_size'] counts the rest.",
+                UserWarning,
+                stacklevel=2,
+            )
+        kept = [g for g, n in zip(unique_groups, group_sizes) if n >= min_size]
+        in_kept = torch.zeros_like(sensitive_attr, dtype=torch.bool)
+        for group in kept:
+            in_kept |= sensitive_attr == group
+        overall_mean = y_pred[in_kept].mean()
 
         group_penalties = {}
         penalties = []
 
-        for group in unique_groups:
+        for group in kept:
             mask = sensitive_attr == group
             group_mean = y_pred[mask].mean()
             group_penalty = torch.abs(group_mean - overall_mean)
@@ -544,7 +737,15 @@ class StatisticalParityRegularizer(BaseRegularizer):
                 regularization_value=regularization.item(),
                 dependence_measure=total_penalty.item(),
                 group_penalties=group_penalties,
-                metadata={"overall_mean": overall_mean.item()},
+                metadata={
+                    "overall_mean": overall_mean.item(),
+                    # Groups below the minimum size are left out of the gap (see
+                    # above); a reader weighing it should know how many there were.
+                    "n_groups_with_one_row": sum(1 for n in group_sizes if n == 1),
+                    "n_groups_below_min_size": n_small,
+                    "min_group_size": min_size,
+                    "n_rows_in_gap": n_rows_shared,
+                },
             )
             if self.track_metrics:
                 self._history.append(metrics)
@@ -586,7 +787,7 @@ class ConditionalIndependenceRegularizer(BaseRegularizer):
     References:
         - Hardt et al. (2016): Equality of Opportunity
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -937,9 +1138,14 @@ class GroupFairnessRegularizer(BaseRegularizer):
         - Hardt et al. (2016): Equality of Opportunity
         - Zafar et al. (2017): Fairness Constraints
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger rows: fairness_regularization, group_fairness_regularizer. See
     docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
@@ -1494,9 +1700,14 @@ class HilbertSchmidtRegularizer(BaseRegularizer):
         - Gretton et al. (2005): Measuring Statistical Dependence with HSIC
         - Song et al. (2012): Feature Selection via Dependence Maximization
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: hilbert_schmidt_regularizer. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1726,9 +1937,14 @@ class CorrelationPenalty(BaseRegularizer):
         This only captures linear dependence. For nonlinear relationships,
         consider HilbertSchmidtRegularizer.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: correlation_penalty. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1785,6 +2001,11 @@ class CorrelationPenalty(BaseRegularizer):
             not_assessed = "constant_predictions"
         elif not _has_spread(sensitive_flat):
             not_assessed = "single_group"
+        elif n_usable == 2:
+            # R-03 (2026-11-30). A Pearson r over TWO points with spread in both
+            # is +1 or -1 by construction: one row per group reported dependence
+            # 1.0 (or -1.0), measured True, whatever the predictions were.
+            not_assessed = "two_rows_correlation_is_plus_or_minus_one"
 
         if not_assessed is not None:
             # The penalty stays a differentiable zero so training is
@@ -1795,7 +2016,10 @@ class CorrelationPenalty(BaseRegularizer):
                 measured=n_usable,
                 total=n_rows,
                 unit=f"rows could enter a Pearson correlation ({not_assessed})",
-                requirement="it needs at least 2 rows and spread in BOTH vectors",
+                requirement=(
+                    "it needs at least 3 rows (an r over 2 points is +-1 by "
+                    "construction) and spread in BOTH vectors"
+                ),
                 reporting="dependence_measure=nan and measured=False",
                 instead_of="0.0, which on this scale means proven independence",
             )
@@ -1809,12 +2033,23 @@ class CorrelationPenalty(BaseRegularizer):
                 return regularization, metrics
             return regularization
 
-        y_pred_centered = y_pred_flat - y_pred_flat.mean()
-        sensitive_centered = sensitive_flat - sensitive_flat.mean()
+        # IN DOUBLE PRECISION, AND ON A UNIT SCALE (P2 audit, 2026-11-29). On
+        # finite float32 predictions of order 1e30 the squared deviations
+        # overflow to inf, numerator / inf is 0.0, and that was written out as
+        # dependence_measure 0.0 measured True, the clean end of the scale, on a
+        # batch that reads 0.83 at its natural scale. Pearson's r does not
+        # change when either vector is rescaled, so each centred vector is
+        # divided by its largest magnitude (detached: a constant of the batch,
+        # not a path for the gradient) before anything is squared, and the sums
+        # run in float64. A healthy batch gives the same r as before.
+        y_pred_centered = y_pred_flat.double() - y_pred_flat.double().mean()
+        sensitive_centered = sensitive_flat.double() - sensitive_flat.double().mean()
+        y_pred_centered = y_pred_centered / y_pred_centered.abs().max().detach()
+        sensitive_centered = sensitive_centered / sensitive_centered.abs().max().detach()
 
         numerator = (y_pred_centered * sensitive_centered).sum()
         denominator = torch.sqrt((y_pred_centered**2).sum() * (sensitive_centered**2).sum() + 1e-8)
-        correlation = numerator / denominator
+        correlation = (numerator / denominator).to(y_pred_flat.dtype)
 
         if self.squared:
             penalty = correlation**2

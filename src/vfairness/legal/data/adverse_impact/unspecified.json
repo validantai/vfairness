@@ -1,0 +1,13 @@
+{
+  "name": "unspecified",
+  "title": "No jurisdiction declared: a heuristic screen",
+  "jurisdictions": [],
+  "domains": [],
+  "pass_mark": 0.8,
+  "severe_ratio": 0.5,
+  "pass_mark_qualified_by_significance": false,
+  "report_standard_deviations": false,
+  "tone_mode": "ratio_is_heuristic",
+  "reading": "No jurisdiction was declared, so no legal rule applies. The 0.80 ratio is used as a heuristic only: an interval wholly below it is flagged for review, and that is not a legal reading under any law.",
+  "citations": ["heuristic after 29 CFR 1607.4(D), applied without its legal context"]
+}

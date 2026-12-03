@@ -207,7 +207,11 @@ def test_a_tolerance_that_is_not_a_bound_is_refused_above_the_subclass_selection
 
 
 def test_control_a_real_tolerance_including_zero_is_accepted():
-    for tolerance in (0.0, 0.001, 0.05, 0.5, 1.0, 10.0):
+    # 1.0 and 10.0 were in this list until 2026-11-29. A demographic-parity gap
+    # lies in [0, 1], so neither can be exceeded and both are now refused as
+    # vacuous (tests/test_fix_p2_11_threshold_training.py); every tolerance a gap
+    # CAN exceed is still accepted.
+    for tolerance in (0.0, 0.001, 0.05, 0.5, 0.999):
         assert DemographicParityConstraint(tolerance=tolerance).tolerance == tolerance
 
 

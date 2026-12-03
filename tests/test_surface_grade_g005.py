@@ -570,7 +570,7 @@ class TestTheOtherGradedItems:
         assert disparity["ece_disparity"] is None
         # to_dict() is the in-process surface and must keep the float NaN that
         # its consumers test with np.isfinite.
-        assert not np.isfinite(report.to_dict()["disparity_analysis"]["ece_disparity"])
+        assert report.to_dict()["disparity_analysis"]["ece_disparity"] is None
 
     def test_control_to_json_keeps_every_measured_number_including_a_real_zero(self, healthy):
         import json

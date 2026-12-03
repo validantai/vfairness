@@ -1,0 +1,753 @@
+{
+  "_what_this_is": "G2 second examination of batch G2-05 (vfairness.operations.causal): the grades the examiner, told to refute them, CONFIRMED. Each row keeps its grade, pin and sabotage from the wave that set it and adds the examiner's verdict (audit_why), what was attacked and what the command printed. Units the examiner confirmed but whose side notes were fixed are in the fix wave of the same day; the units of graph_tests.py are left out, handed to the open pull request #133 that rewrites that file. The OVERTURNED rows are recorded here too, at the grade the examiner corrected them to, with audit_overturned true, so the overturn history keeps them (added at integration, as G2-04 and G2-14 did); where the fix wave of the same day re-grades a unit, that file sorts later and supersedes the row.",
+  "counts": {
+    "DEFECT OPEN": 8,
+    "NOT A MEASUREMENT": 2,
+    "PROVEN": 23,
+    "SEMI-PROVEN": 3
+  },
+  "items": {
+    "vfairness.operations.causal.attribute.AttributionResult": {
+      "audit_attacks": [
+        "1: sabotaged the p-value default",
+        "3: default record and a NaN record",
+        "5: to_dict and json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "default AttributionResult('Y').to_dict(): outcome_change None, outcome_change_p_value None; NaN record: _raw_dict keeps nan, to_dict writes None (key kept), strict JSON ok. Baseline: the 8 named test files, PYTHONPATH=src -n 2: 600 passed (the 3 CLI tests need PYTHONPATH for their subprocess; without it they fail with ModuleNotFoundError, an environment artefact). | sabotage [AttributionResult] in attribute.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_an_attribution_result_has_no_p_value_until_a_test_ran; restored=True sha 8f52fcda8300aace",
+      "audit_overturned": false,
+      "audit_why": "Container holds outcome_change / p-value None by default and keeps NaN in the object; to_dict nulls it. Its p-value pin goes red when the default is 1.0.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Holding pin for the P2-19 audit finding (OVERTURNED to SEMI-PROVEN: a p-value defaulting to 1.0, 'no change', passed all eight causal files). No source change. The default record and a structural refusal (outcome column missing) carry outcome_change_p_value None, also through to_dict.",
+      "sabotage": "(S15) AttributionResult p-value default 1.0 in attribute.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"no_p_value\"` -> 1 failed, 62 deselected in 4.08s (test_an_attribution_result_has_no_p_value_until_a_test_ran); restored byte-identical (SHA-256 prefix 65053fb3bce8f438)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.attribute.AttributionResult.to_dict": {
+      "audit_attacks": [
+        "1/4: to_dict writing 0.0 for None outcome_change",
+        "5: NaN share/contribution/outcome_change through to_dict and json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "NaN record to_dict: contributions [{'node':'A','share':None,'contribution':None}], outcome_change None, p None; json.dumps strict ok. | sabotage [AttributionResult.to_dict] in attribute.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_attribution_to_dict_carries_the_refusal_and_the_raw_contribution; restored=True sha 8f52fcda8300aace",
+      "audit_overturned": false,
+      "audit_why": "Writes null for every non-finite number with the key kept (strict JSON rule) and carries not_assessable and the raw contribution; pin goes red when it writes 0.0 for a missing outcome_change.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Holding pin for the P2-19 audit finding (OVERTURNED to SEMI-PROVEN: dropping not_assessable, writing a None outcome_change as 0.0, or dropping contribution passed every causal file). No source change. A refusal serialises not_assessable and outcome_change None; a measured record serialises node, signed share and raw contribution, recomputed from the inputs.",
+      "sabotage": "(S16) AttributionResult.to_dict drops not_assessable in attribute.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"attribution_to_dict\"` -> 1 failed, 62 deselected in 3.77s (test_attribution_to_dict_carries_the_refusal_and_the_raw_contribution); restored byte-identical (SHA-256 prefix 65053fb3bce8f438) (S17) AttributionResult.to_dict writes a None outcome_change as 0.0 in attribute.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"attribution_to_dict\"` -> 1 failed, 62 deselected in 4.04s (test_attribution_to_dict_carries_the_refusal_and_the_raw_contribution); restored byte-identical (SHA-256 prefix 65053fb3bce8f438) (S18) AttributionResult.to_dict drops contribution in attribute.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"attribution_to_dict\"` -> 1 failed, 62 deselected in 3.89s (test_attribution_to_dict_carries_the_refusal_and_the_raw_contribution); restored byte-identical (SHA-256 prefix 65053fb3bce8f438)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.attribute.NodeContribution": {
+      "audit_attacks": [
+        "1/4: __post_init__ blanking contribution",
+        "3: NaN share through to_dict"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "producer filters with is_measured before building NodeContribution; NaN share in a hand-built record is nulled by AttributionResult.to_dict. | sabotage [NodeContribution] in attribute.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_attribution_to_dict_carries_the_refusal_and_the_raw_contribution; restored=True sha 8f52fcda8300aace",
+      "audit_overturned": false,
+      "audit_why": "Carries a measured share and the raw contribution; only finite contributions are ever stored by the producer. Blanking contribution turns a pin red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "P2-19 audit correction NOT A MEASUREMENT -> PROVEN, recorded, no source change. It carries a measured share and the raw contribution. share has no default and blanking contribution in __post_init__ turned test_a_binary_outcome_shift_is_attributed_to_the_input_that_moved red (audit N1). Noted, not a three-state defect: forcing share to abs(share) passed (N2). The pins the examiner named were re-run on this branch and pass.",
+      "sabotage": "Examiner's sabotage, recorded in the P2-19 audit report; not repeated here.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.attribute.attribute_distribution_change": {
+      "audit_attacks": [
+        "1/4: _complete_rows bypassed (pin red)",
+        "3: identical process in both windows with int vs float outcome; one empty cell; one inf in binary and continuous outcome/inputs; identical windows; tiny windows; constant outcome; outcome not in graph; graph column missing",
+        "5: through handle_attribute inline_json"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "scratch attr.py / int-float probe on origin/main 6ede8bcc: two windows drawn from the SAME process (A,B,Y binary, 300 rows each), baseline Y int, current Y float with identical values -> outcome_change_p_value 1.0e-129 'chi-square on level counts', contributions B 0.661, A 0.208, Y 0.131, not_assessable [], warnings []. Same with ONE empty current Y cell (read_csv makes the column float): p 1.66e-129, shares B 0.782, Y 0.213, A 0.005. int vs int control: p 0.868, refused correctly. Cause: _change_test casts both windows with astype(str), so '1' and '1.0' are different levels. Also: one inf in a binary current Y -> attributed silently with 'inf' as a level (through handle_attribute inline_json: p 1.55e-128, warnings []); one inf in a continuous Y or A -> whole attribution refused ('Attribution raised: Input y contains infinity'), over-refusal while a NaN cell is dropped and measured. | sabotage [attribute_distribution_change] in attribute.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_few_missing_values_are_left_out_and_counted_not_refused[Y-1]; restored=True sha 8f52fcda8300aace",
+      "audit_overturned": true,
+      "audit_why": "Fabricates a distribution change and publishes shares when the two windows' outcome columns differ only in dtype (int vs float, which one empty cell causes on a CSV read): the chi-square compares '1' with '1.0' as distinct levels. Infinite cells are attributed silently (binary) or refuse everything (continuous), unlike the family rule that leaves them out and counts them.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): Fabricates a distribution change and publishes shares when the two windows' outcome columns differ only in dtype (int vs float, which one empty cell causes on a CSV read): the chi-square compares '1' with '1.0' as distinct levels. Infinite cells are attributed silently (binary) or refuse everything (continuous), unlike the family rule that leaves them out and counts them.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py"
+    },
+    "vfairness.operations.causal.counterfactual.CounterfactualResult": {
+      "audit_attacks": [
+        "1/4: effect default 0.0",
+        "3: default and NaN/inf record",
+        "5: to_dict strict JSON"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "CounterfactualResult('T','Y').to_dict(): factual/counterfactual/effect None; record with nan/inf -> all None, strict JSON ok. | sabotage [CounterfactualResult] in counterfactual.py: RED;         \"\"\"Audit C6/C7: a None effect written as 0.0 or notes dropped passed every file.\"\"\"; restored=True sha a2f3c3d7a8ac28b2",
+      "audit_overturned": false,
+      "audit_why": "Every number defaults to None; NaN/inf nulled by to_dict. Defaulting effect to 0.0 turns a pin red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "P2-19 audit correction NOT A MEASUREMENT -> PROVEN, recorded, no source change. It carries factual, counterfactual and effect values. Defaulting effect to 0.0 turned 10 tests red (C4) and counterfactual_value to 0.0 turned 9 red (C5), in test_an_absent_factual_outcome_mints_no_effect. The pins the examiner named were re-run on this branch and pass.",
+      "sabotage": "Examiner's sabotage, recorded in the P2-19 audit report; not repeated here.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.counterfactual.CounterfactualResult.to_dict": {
+      "audit_attacks": [
+        "1/4: to_dict writing 0.0 for None effect",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "nan rec to_dict: factual_value None, counterfactual_value None (was inf), effect None. | sabotage [CounterfactualResult.to_dict] in counterfactual.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_counterfactual_to_dict_keeps_a_missing_effect_missing_and_its_notes; restored=True sha a2f3c3d7a8ac28b2",
+      "audit_overturned": false,
+      "audit_why": "Nulls non-finite numbers with keys kept and keeps notes; pin red when a None effect is written as 0.0.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Holding pin for the P2-19 audit finding (OVERTURNED to SEMI-PROVEN: a None effect written as 0.0 or notes dropped passed every causal file). No source change. A refusal serialises effect and counterfactual_value None with its notes; a measured effect serialises unchanged.",
+      "sabotage": "(S19) CounterfactualResult.to_dict writes a None effect as 0.0 in counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"counterfactual_to_dict\"` -> 1 failed, 62 deselected in 3.77s (test_counterfactual_to_dict_keeps_a_missing_effect_missing_and_its_notes); restored byte-identical (SHA-256 prefix dcc8c32a36102fd1) (S20) CounterfactualResult.to_dict drops notes in counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"counterfactual_to_dict\"` -> 1 failed, 62 deselected in 4.03s (test_counterfactual_to_dict_keeps_a_missing_effect_missing_and_its_notes); restored byte-identical (SHA-256 prefix dcc8c32a36102fd1)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.counterfactual.compute_counterfactual": {
+      "audit_attacks": [
+        "1/4: constant-treatment refusal off (pin red)",
+        "3: factual T outside range, factual T absent/None, intervention '1'/True/inf, train inf in T/Y, two rows, one varying row, text groups, confounder X NaN/missing",
+        "5: handle_counterfactual with string fields"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "Y = 3T + N(0,.1), T in {0,1}, 400 rows; factual {T:5, Y:15}, intervene 1: effect -42.148 (linear truth -12), notes []; factual {T:50, Y:150}: effect -3835.48 (truth -147), notes []; factual T 0 and 2 controls: 3.011 and -3.011. Intervention 5.0 outside range does get the extrapolation note. Train inf cell -> refused 'Counterfactual raised: Input y contains infinity' (honest). handle_counterfactual with factual {'T':'0','Y':'0'}, intervention '1' -> 3.0106 with the text note, strict JSON. | sabotage [compute_counterfactual] in counterfactual.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_treatment_the_data_never_varies_mints_no_effect[numeric constant-column0-0.0-1.0]; restored=True sha a2f3c3d7a8ac28b2",
+      "audit_overturned": true,
+      "audit_why": "A factual record whose treatment lies outside the training range is answered with an extrapolated counterfactual and notes [], while the same extrapolation on the intervention side is noted. With a 0/1 treatment the fitted mechanism is not linear and the number is far from any truth.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): A factual record whose treatment lies outside the training range is answered with an extrapolated counterfactual and notes [], while the same extrapolation on the intervention side is noted. With a 0/1 treatment the fitted mechanism is not linear and the number is far from any truth.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.add_edge": {
+      "audit_attacks": [
+        "1/4: _checked_name calls removed from add_edge",
+        "3: sweep of 13 absent values at source and target"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "absent-name sweep: no value accepted at src or dst. Only contrived containers such as the tuple (nan,) are accepted as names (not an absent scalar). | sabotage [add_edge] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_numpy_absent_value_cannot_be_a_variable_name[np.float32(nan)]; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Refuses every absent value at both ends (float32/float16 NaN, both NaTs, pd.NA, Decimal and complex NaN, blank); pin red when the check is removed.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Fix of the P2-19 audit finding (OVERTURNED to DEFECT OPEN), the same cause as add_variable: add_edge(np.datetime64('NaT'), 'hiring') was accepted and flipped 'unknown' to a clean 'info'. Both ends now go through the same _is_absent_scalar check; pinned for source and target with the same seven absent values and the same controls.",
+      "sabotage": "(S12) absent-name check back to the repr list in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"numpy_absent\"` -> 6 failed, 1 passed, 56 deselected, 1 warning in 3.61s (test_a_numpy_absent_value_cannot_be_a_variable_name[np.float32(nan)]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.float16(nan)]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.datetime64('NaT','generic')]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.timedelta64('NaT')]; test_a_numpy_absent_value_cannot_be_a_variable_name[(nan+0j)]; test_a_numpy_absent_value_cannot_be_a_variable_name[Decimal('NaN')]); restored byte-identical (SHA-256 prefix 449e8dc195ab803a)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.add_variable": {
+      "audit_attacks": [
+        "1/4: _checked_name removed in add_variable",
+        "3: 13 absent values, protected=True"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "sweep: none accepted; protected_nodes() stays empty for every refused name. | sabotage [add_variable] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_numpy_absent_value_cannot_be_a_variable_name[np.float32(nan)]; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Same absence check; numpy-2 NaN/NaT reprs refused; real names (0, np.int64(3), 'NA') kept. Pin red when the check is removed.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Fix of the P2-19 audit finding (OVERTURNED to DEFECT OPEN). Reproduced on numpy 2: add_variable(np.float32('nan'), protected=True) (also float16 NaN, datetime64 and timedelta64 NaT) was accepted and a graph with no real protected variable read severity 'info'. Root cause: _checked_name recognised absent numpy scalars by a repr list ('nan', 'NaT'), which numpy 2 no longer prints. Fix: one absence test, _is_absent_scalar (a value that does not equal itself, or whose self-comparison cannot be read, as pd.NA), covering every NaN width, both NaTs, complex and Decimal NaN. Control: 0, np.int64(3), np.str_('gender'), 2.5 and a tuple are still names.",
+      "sabotage": "(S12) absent-name check back to the repr list in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"numpy_absent\"` -> 6 failed, 1 passed, 56 deselected, 1 warning in 3.61s (test_a_numpy_absent_value_cannot_be_a_variable_name[np.float32(nan)]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.float16(nan)]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.datetime64('NaT','generic')]; test_a_numpy_absent_value_cannot_be_a_variable_name[np.timedelta64('NaT')]; test_a_numpy_absent_value_cannot_be_a_variable_name[(nan+0j)]; test_a_numpy_absent_value_cannot_be_a_variable_name[Decimal('NaN')]); restored byte-identical (SHA-256 prefix 449e8dc195ab803a)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.not_assessable": {
+      "audit_attacks": [
+        "1/4: all-isolated reason off",
+        "3: protected-as-outcome plus isolated outcome, reversed edge, protected without out-edges"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "prot=outcome + isolated hiring -> reason names 'hiring', severity unknown; protected without out-edge but traced outcome -> [] by design (documented, pinned elsewhere). | sabotage [not_assessable] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_misspelt_edge_target_is_refused_by_its_own_reason; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Each by-construction reason fires (empty, no edges, no protected, no outcome, protected==only outcome, isolated outcome per outcome). Pin red when the isolated-outcome reason is removed.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Holding pin for the P2-19 audit finding (OVERTURNED to SEMI-PROVEN: both reasons fire, but removing either passed four causal files). No source change. A misspelt edge target (gender -> 'hirng') must carry 'no edge points INTO any declared outcome', severity 'unknown' and has_direct_discrimination None; a variable that is both protected and the only outcome must carry 'are also the only outcome variable' and severity 'unknown'. Control: gender -> hiring authored correctly is assessable and 'high'.",
+      "sabotage": "(S13) not_assessable: no-edge-into-outcome reason off in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"misspelt\"` -> 1 failed, 62 deselected in 3.84s (test_a_misspelt_edge_target_is_refused_by_its_own_reason); restored byte-identical (SHA-256 prefix 449e8dc195ab803a) (S14) not_assessable: protected-is-also-outcome reason off in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"no_distinct_pair\"` -> 1 failed, 62 deselected in 4.74s (test_a_protected_outcome_with_no_distinct_pair_is_refused_by_its_own_reason); restored byte-identical (SHA-256 prefix 449e8dc195ab803a)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.outcome_nodes": {
+      "audit_attacks": [
+        "3: healthy and no-outcome graphs",
+        "5: feeds not_assessable, which refuses an empty list"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "healthy -> ['hiring']; graph without outcome role -> [] and not_assessable says so.",
+      "audit_overturned": false,
+      "audit_why": "Returns the names declared outcome=True: no number, no verdict. Ran it.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "NOT A MEASUREMENT",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Returns the list of variables carrying outcome=True; no number, no verdict. Executed on the healthy graph (['hiring']) and on a graph with no outcome role ([]). Same absent-name minting route as protected_nodes, closed at add_variable / add_edge.",
+      "sabotage": "S18 made it return []: 11 failed, 95 passed across three files.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.protected_nodes": {
+      "audit_attacks": [
+        "3: healthy graph and 13 refused absent names",
+        "5: feeds not_assessable"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "healthy -> ['gender']; every absent-name attempt left protected_nodes() empty.",
+      "audit_overturned": false,
+      "audit_why": "Returns the names declared protected=True; absent names are refused at the entry points. Ran it.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "NOT A MEASUREMENT",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Returns the list of variables carrying protected=True; no fairness number and no verdict. Executed on the healthy graph (['gender']) and on graphs with no protected role ([]). It DID quietly mint a member: an absent name passed by add_variable appeared here as a declared protected variable ([nan], [<NA>], [NaT], ['']), which is what made an ungradeable graph look gradeable. Closed at the two entry points rather than here, because filtering the list would leave the node in the graph and in every pathway printed from it.",
+      "sabotage": "S17 made it return every node regardless of role: 10 failed, 96 passed across three files.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.summary": {
+      "audit_attacks": [
+        "1/4: severity unknown -> info",
+        "3: partial graph, protected=outcome, np.int64 names, int vs str names",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "healthy: high/True/complete; partial: unknown/None/partial; int64 name: strict JSON ok. | sabotage [summary] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_a_numpy_absent_value_cannot_be_a_variable_name[np.float32(nan)]; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Severity unknown / has_direct None / assessment partial for cut-off outcomes, high for traced direct pathways, strict JSON with numpy names. Pin red when 'unknown' becomes 'info'.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed with discrimination_paths. The same two-outcome typo published severity 'info', has_direct_discrimination False, assessable True, not_assessable []. It now reads severity 'unknown', has_direct_discrimination None, assessable False and names the outcome; a direct or proxy pathway found on the traced outcome still reads 'high' and True. The out-of-batch np.int64 name that made json.dumps(summary()) raise TypeError is fixed (names normalised in paths and in the reason sentences, which also no longer sort mixed text and numeric names into a TypeError).",
+      "sabotage": "(S9) per-outcome reason off (back to any() over outcomes) in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 5 failed, 111 passed in 5.33s (test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[typo], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[reversed], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[elsewhere]); restored byte for byte (sha256 5eadb3d5105a...); (S10) early return restored: partly assessed graph traces nothing in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 4.96s (test_a_pathway_on_the_traced_outcome_is_still_reported, test_an_indirect_pathway_on_a_partly_traced_graph_is_not_graded_medium); restored byte for byte (sha256 5eadb3d5105a...); (S11) _plain_name returns numpy names unchanged in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 4 failed, 112 passed in 5.39s (test_a_numpy_integer_name_serialises[name0], test_a_numpy_integer_name_serialises[name1], test_a_numpy_integer_name_serialises[name2]); restored byte for byte (sha256 5eadb3d5105a...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.DiscriminationPath": {
+      "audit_attacks": [
+        "1/4: __post_init__ blanking verdict",
+        "5: to_dict with numpy names"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "DiscriminationPath(np.int64(1),'y',[np.int64(1),'y'],'direct').to_dict() -> plain ints, strict JSON. | sabotage [DiscriminationPath] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_discrimination_path_to_dict_carries_each_kind_and_its_verdict; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Carries kind and verdict that summary counts into severity; blanking the verdict turns a pin red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "P2-19 audit correction NOT A MEASUREMENT -> PROVEN, recorded, no source change. It carries kind and the verdict that summary() counts into the severity. Blanking the verdict turned tests/unit/test_causal_graph.py::test_classifies_all_three_path_kinds red (G20); forcing kind indirect turned 4 red, including test_a_real_proxy_pathway_is_still_graded_high (G21). The pins the examiner named were re-run on this branch and pass.",
+      "sabotage": "Examiner's sabotage, recorded in the P2-19 audit report; not repeated here.",
+      "test_file": "tests/unit/test_causal_graph.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph.DiscriminationPath.to_dict": {
+      "audit_attacks": [
+        "1/4: verdict popped from to_dict",
+        "5: json.dumps of summary()['paths']"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "summary()['paths'] of the healthy graph carries three kinds with verdicts. | sabotage [DiscriminationPath.to_dict] in graph.py: RED; FAILED tests/test_fix_p2_19_xai_causal.py::test_discrimination_path_to_dict_carries_each_kind_and_its_verdict; restored=True sha 0402c5ff8c3d1035",
+      "audit_overturned": false,
+      "audit_why": "Faithful dump with plain names; pin red when the verdict is dropped.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Holding pin for the P2-19 audit finding (OVERTURNED to SEMI-PROVEN: dropping the verdict or forcing every kind to 'indirect' passed four graph files). No source change. summary()['paths'] of the gender/education/zip/hiring graph carries the three kinds with verdicts opening DIRECT discrimination, INDIRECT effect and PROXY discrimination, and the proxy path names zip.",
+      "sabotage": "(S21) DiscriminationPath.to_dict drops the verdict in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"path_to_dict\"` -> 1 failed, 62 deselected in 3.96s (test_discrimination_path_to_dict_carries_each_kind_and_its_verdict); restored byte-identical (SHA-256 prefix 449e8dc195ab803a) (S22) DiscriminationPath.to_dict forces kind indirect in graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_19_xai_causal.py -k \"path_to_dict\"` -> 1 failed, 62 deselected in 7.01s (test_discrimination_path_to_dict_carries_each_kind_and_its_verdict); restored byte-identical (SHA-256 prefix 449e8dc195ab803a)",
+      "test_file": "tests/test_fix_p2_19_xai_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.graph_tests.implied_independencies": {
+      "audit_attacks": [
+        "1/4: unmeasured-node guard removed (see sabotage)",
+        "3: cyclic graphs x->m->y->x, x<->y, x->m<->y, cycle plus a root"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "implied_independencies(nx.DiGraph([('x','m'),('m','y'),('y','x')])) -> []; DiGraph([('x','y'),('y','x')]) -> []; DiGraph([('x','m'),('m','y'),('y','m')]) -> NetworkXError 'graph should be directed acyclic'. Control: chain x->m->y -> [{'x':'y','y':'x','given':['m']}]. | sabotage [implied_independencies] in graph_tests.py: RED; FAILED tests/test_causal_graph_tests.py::test_an_unmeasured_node_is_never_in_a_statement; restored=True sha 4818ab5ffb07a9ff",
+      "audit_overturned": true,
+      "audit_why": "On a graph that is a cycle it returns [] silently, the same answer a fully connected DAG gives when it genuinely implies nothing. check_graph_against_data refuses cycles, but this public function (exported from vfairness.operations.causal) does not; on other cyclic graphs it raises NetworkXError, so the answer depends on the cycle's shape.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Not fixed in the G2-05 fix wave (the graph_tests.py units were handed to pull request #133); fixed at the G2 integration in surface-grading-2026-12-01-fix-g2-05-cycle.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): On a graph that is a cycle it returns [] silently, the same answer a fully connected DAG gives when it genuinely implies nothing. check_graph_against_data refuses cycles, but this public function (exported from vfairness.operations.causal) does not; on other cyclic graphs it raises NetworkXError, so the answer depends on the cycle's shape.",
+      "wave": "G2",
+      "test_file": "tests/test_causal_graph_tests.py"
+    },
+    "vfairness.operations.causal.identify.IdentificationResult": {
+      "audit_attacks": [
+        "5: ran healthy, refusal and handler results; sabotaged the warnings it forwards"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "identify_paths(confounded graph, ['X'], ['Y']) -> paths[0].is_identifiable True with the assumption warning; with columns [X,Y] -> False. | sabotage [IdentificationResult] in identify.py: RED; FAILED tests/test_bgl_g02_causal.py::test_identify_publishes_no_clean_path_when_the_graph_could_not_be_read; restored=True sha 42c60e5d2f30837c",
+      "audit_overturned": true,
+      "audit_why": "It is not a measurement-free container: it carries each pair's is_identifiable (three-state verdict) and the verdict sentence that the handler publishes. Sabotage of it turned a pin red, so PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to PROVEN): It is not a measurement-free container: it carries each pair's is_identifiable (three-state verdict) and the verdict sentence that the handler publishes. Sabotage of it turned a pin red, so PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.identify.IdentificationResult.to_dict": {
+      "audit_attacks": [
+        "1/4: to_dict flattening is_identifiable None to False",
+        "5: strict JSON of every probe"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "Every probe result json.dumps(allow_nan=False) ok; None survives as null on the not-a-DAG and no-path paths. | sabotage [IdentificationResult.to_dict] in identify.py: GREEN (pin did not fail); 600 passed in 56.55s; restored=True sha 42c60e5d2f30837c",
+      "audit_overturned": true,
+      "audit_why": "Forwards is_identifiable (True/False/None) and the verdict text to the consumer, so it can flatten the third state: it is graded, not dismissed. Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "SEMI-PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> SEMI-PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to SEMI-PROVEN): Forwards is_identifiable (True/False/None) and the verdict text to the consumer, so it can flatten the third state: it is graded, not dismissed. Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.identify.PathIdentification": {
+      "audit_attacks": [
+        "1/4: __post_init__ flattening is_identifiable to bool",
+        "3: constructed and produced on no-path, cyclic and healthy graphs"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "no default for is_identifiable; producer leaves it None on cycles and t == y. | sabotage [PathIdentification] in identify.py: RED; FAILED tests/test_bgl_g02_causal.py::test_the_five_collapsed_cases_no_longer_share_the_confounding_verdict[treatment == outcome-gml0-treatments0-outcomes0-False]; restored=True sha 42c60e5d2f30837c",
+      "audit_overturned": true,
+      "audit_why": "A per-pair record holding the identifiability verdict (three states) and verdict text: a verdict, not plumbing. Sabotage of it turned a pin red, so PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to PROVEN): A per-pair record holding the identifiability verdict (three states) and verdict text: a verdict, not plumbing. Sabotage of it turned a pin red, so PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.identify.identify_paths": {
+      "audit_attacks": [
+        "1/4: ends check off",
+        "3: confounded graph with columns none/[X,Y]/[X,Y,U]/[]; frontdoor with and without M; IV with and without Z; treatments passed as a string; treatment not in DAG"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "conf no cols True + assumption; [X,Y] False; [X,Y,U] True; [] False 'does not hold X'; frontdoor XMY True, XY False; IV XYZ True, XY False. Observation: treatments given as one string are iterated per character and skipped with warnings (success true, paths []); disclosed in warnings. | sabotage [identify_paths] in identify.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestIdentificationRespectsTheDataset::test_an_effect_whose_treatment_or_outcome_is_not_measured_is_not_identifiable[columns0-'X']; restored=True sha 42c60e5d2f30837c",
+      "audit_overturned": false,
+      "audit_why": "Respects dataset_columns for backdoor, frontdoor and instrument; unmeasured treatment/outcome not identifiable; pin red when that check is off.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Fix of the P2-20 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: Z -> X, U -> X, U -> Y, X -> Y with dataset_columns [X, Y] -> is_identifiable True, verdict 'an instrument is available (Z)' beside the note that Z is not in the dataset; X <- U -> Y with columns [Y, U] (X not measured) -> True by controlling for U. DoWhy leaves unmeasured backdoor and frontdoor sets out of its estimand but offers an instrument whatever the columns and never checks the treatment or outcome. Fix: with dataset_columns given, a strategy counts only when the dataset holds every variable it needs; an effect whose treatment or outcome is not held is not identifiable, with its own verdict and note; the verdict lists only usable strategies; the 'Without them this effect is not identifiable' note is now only written when it is true, and an identifiable effect with an unused unmeasured variable says it is identifiable without them. The note block is pinned verbatim. Callers traced: task_handlers.handle_identify (passes serialized.observed as dataset_columns; envelope pinned). Controls: the measured instrument, the measured confounder and no dataset_columns (the stated assumption) are unchanged.",
+      "sabotage": "(I1) the unmeasured treatment/outcome check disabled [src/vfairness/operations/causal/identify.py: 'if path.is_identifiable and ends:' -> 'if False:']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"treatment_or_outcome\"` -> 3 failed, 136 deselected, 3 warnings in 2.92s (test_an_effect_whose_treatment_or_outcome_is_not_measured_is_not_identifiable[columns0-'X']; test_an_effect_whose_treatment_or_outcome_is_not_measured_is_not_identifiable[columns1-'Y']; test_an_effect_whose_treatment_or_outcome_is_not_measured_is_not_identifiable[columns2-'X' or 'Y']); restored byte-identical (SHA-256 prefix 42c60e5d2f30837c) (I2) the strategy recount over the dataset's columns disabled [src/vfairness/operations/causal/identify.py: 'elif path.is_identifiable and unavailable:' -> 'elif False:']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"instrument_the_dataset_lacks or handler_carries\"` -> 2 failed, 137 deselected, 2 warnings in 3.04s (test_an_instrument_the_dataset_lacks_identifies_nothing; test_the_handler_carries_the_dataset_verdict_to_the_envelope); restored byte-identical (SHA-256 prefix 42c60e5d2f30837c) (I3) the verdict offering strategies the dataset lacks again [src/vfairness/operations/causal/identify.py: 'return bool(names) and (available is None or set(map(str, names)) <= a' -> 'return bool(names)']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"unused_unmeasured_instrument\"` -> 1 failed, 138 deselected, 1 warning in 2.99s (test_an_unused_unmeasured_instrument_does_not_contradict_a_backdoor_verdict); restored byte-identical (SHA-256 prefix 42c60e5d2f30837c) (I4) the identifiable-without-them note replaced by the old contradicting note [src/vfairness/operations/causal/identify.py: 'if unavailable and path.is_identifiable:' -> 'if False:']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"unused_unmeasured_instrument\"` -> 1 failed, 138 deselected, 1 warning in 3.73s (test_an_unused_unmeasured_instrument_does_not_contradict_a_backdoor_verdict); restored byte-identical (SHA-256 prefix 42c60e5d2f30837c) (I5) the unavailable-variable note removed (the unpinned note block) [src/vfairness/operations/causal/identify.py: 'elif unavailable:' -> 'elif False:']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"instrument_the_dataset_lacks\"` -> 1 failed, 138 deselected, 1 warning in 5.21s (test_an_instrument_the_dataset_lacks_identifies_nothing); restored byte-identical (SHA-256 prefix 42c60e5d2f30837c)",
+      "test_file": "tests/test_fix_p2_20_causal_experimentation.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.mediate.MediationDecomposition": {
+      "audit_attacks": [
+        "1/4: total_effect default 0.0",
+        "3: default construction and refusals"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "default: every effect None; refusals (no path, t==y) keep None. | sabotage [MediationDecomposition] in mediate.py: RED; FAILED tests/test_fix_r06_causal_experimentation_pulse_net.py::TestMediationWithoutAPath::test_no_path_is_answered_as_such_never_as_a_measured_zero; restored=True sha ee110526a0361e95",
+      "audit_overturned": true,
+      "audit_why": "Carries total, direct and indirect effects and proportion_mediated, the numbers the handler publishes; not a measurement-free container. Sabotage of it turned a pin red, so PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to PROVEN): Carries total, direct and indirect effects and proportion_mediated, the numbers the handler publishes; not a measurement-free container. Sabotage of it turned a pin red, so PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.mediate.MediationResult": {
+      "audit_attacks": [
+        "1/4: _raw_dict dropping warnings",
+        "3: empty result"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "MediationResult().to_dict() -> decompositions [], warnings [], direct_effect_method. Observation: decompose_mediation called directly with treatments [] returns this empty result with warnings [] (the handler refuses it). | sabotage [MediationResult] in mediate.py: GREEN (pin did not fail); 600 passed in 81.81s (0:01:21); restored=True sha ee110526a0361e95",
+      "audit_overturned": true,
+      "audit_why": "Carries the decompositions and the warnings where refusals surface; it forwards numbers and refusals. Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "SEMI-PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> SEMI-PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to SEMI-PROVEN): Carries the decompositions and the warnings where refusals surface; it forwards numbers and refusals. Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.mediate.MediationResult.to_dict": {
+      "audit_attacks": [
+        "1/4: to_dict writing 0.0 for a None total_effect",
+        "5: NaN total through to_dict"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "MediationResult([MediationDecomposition('A','Y','M', total_effect=nan)]).to_dict() -> total_effect None. | sabotage [MediationResult.to_dict] in mediate.py: GREEN (pin did not fail); 600 passed in 46.33s; restored=True sha ee110526a0361e95",
+      "audit_overturned": true,
+      "audit_why": "Forwards every effect; since FU-06 it nulls non-finite numbers (the first examiner's 'passes NaN through' no longer describes it). Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "audited": true,
+      "claimed_grade": "NOT A MEASUREMENT",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "SEMI-PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): NOT A MEASUREMENT -> SEMI-PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to SEMI-PROVEN): Forwards every effect; since FU-06 it nulls non-finite numbers (the first examiner's 'passes NaN through' no longer describes it). Sabotage of it left every pin green, so SEMI-PROVEN.",
+      "wave": "G2",
+      "test_file": "tests/test_bgl_g02_causal.py"
+    },
+    "vfairness.operations.causal.mediate.decompose_mediation": {
+      "audit_attacks": [
+        "1/4: no-path refusal off (pin red)",
+        "3: inf in Y / M, NaN in Y, t==m, m==y, t==y, mediator not a column, treatment not in graph, 6 rows, collinear M=A, empty treatments, graph without A->M",
+        "5: handle_mediate inf CSV"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "A in {0,1}, M = A + N, Y = 2.5A + M + N, 400 rows, graph A->M->Y, A->Y. Y[0]=NaN: total 3.4487, NDE 2.1981, note 'Unreadable values were DROPPED ... Y (1 of 400)'. Y[0]=inf: total nan, NDE None, note 'Mediation raised: endog contains inf or nans'. M[0]=-inf: total 3.44, NDE None 'exog contains inf or nans'. Healthy: total 3.44, NDE 2.189, NIE 1.251. Observation: on a graph WITHOUT A->M the same data still report NIE 1.251 / proportion 0.364 with no note that the graph draws no indirect path. | sabotage [decompose_mediation] in mediate.py: RED; FAILED tests/test_fix_r06_causal_experimentation_pulse_net.py::TestMediationWithoutAPath::test_no_path_is_answered_as_such_never_as_a_measured_zero; restored=True sha ee110526a0361e95",
+      "audit_overturned": true,
+      "audit_why": "Over-refusal: one infinite cell in 400 rows refuses the whole decomposition ('Mediation raised: endog contains inf or nans', total_effect NaN in the object) while the same cell empty is dropped, counted and measured; its own docstring says a cell that cannot be used is counted against the ceiling. (The no-path refusal itself holds.)",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): Over-refusal: one infinite cell in 400 rows refuses the whole decomposition ('Mediation raised: endog contains inf or nans', total_effect NaN in the object) while the same cell empty is dropped, counted and measured; its own docstring says a cell that cannot be used is counted against the ceiling. (The no-path refusal itself holds.)",
+      "wave": "G2",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py"
+    },
+    "vfairness.operations.causal.refute.run_refutation_suite": {
+      "audit_attacks": [
+        "1/4: top constant-treatment guard off",
+        "3: graph without A->Y path; one inf vs one NaN outcome cell",
+        "5: handle_refute envelope and E-value"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "A in {0,1}, M = A + N, Y = 2.5A + M + N, 400 rows; raw gap 3.44. Graph with only M->Y: base_estimate 0.0, robustness None, all refuters passed None, warnings only the straight-line note and 'No refuter could run'. decompose_mediation on the same graph: total None, 'The graph holds no directed path'. With A->Y: base 3.4398, score 1.0. Y[0]=NaN: base 3.4487; Y[0]=inf: base None 'estimator returned nan'. | sabotage [run_refutation_suite] in refute.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestRefutationGuardsEachHold::test_a_constant_treatment_is_refused_before_the_graph_is_read; restored=True sha 115ff8 (cp restore, git status clean)",
+      "audit_overturned": true,
+      "audit_why": "On a graph with no directed path from the treatment to the outcome it publishes base_estimate 0.0, DoWhy's graph-asserted zero, with no warning that there is no path, on data with a real gap; the sibling decomposition refuses the same request. Also refuses everything on one infinite outcome cell (an empty cell is dropped and measured).",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): On a graph with no directed path from the treatment to the outcome it publishes base_estimate 0.0, DoWhy's graph-asserted zero, with no warning that there is no path, on data with a real gap; the sibling decomposition refuses the same request. Also refuses everything on one infinite outcome cell (an empty cell is dropped and measured).",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_20_causal_experimentation.py"
+    },
+    "vfairness.operations.causal.role_decomposition.decompose_disparity_by_roles": {
+      "audit_attacks": [
+        "1/4: exponent bound off (pin red)",
+        "3: one group, mediator equal to the group, reference all favourable, focal all favourable, no Z/W",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "g in {a,b}, W = 1[g=b], Y = 1.0*1[g=b] + 1.5*W + N, 2000 rows, mediators=['W'], focal b, reference a: direct 2.495 [2.40, 2.56] shown, E 7.75; indirect 0.0 [0,0] E 1.0; warning only '986 reference row(s) have a value of W outside the focal group's range ... extrapolated'. Truth split 1.0 / 1.5 is unidentifiable. Binary outcome with reference all 1: direct -0.385 shown, e_value None, no reason; _e_value(0.6, 1.0, True, .5) -> None while e_value_from_risk_ratio(0.6) = 2.72. | sabotage [decompose_disparity_by_roles] in role_decomposition.py: RED; FAILED tests/test_fix_leftovers_2026_11_30.py::test_e_value_of_an_extreme_difference_is_none_not_an_exception[1000.0-0.0-1.0]; restored=True sha 2b0911bbaa9ae6ec",
+      "audit_overturned": true,
+      "audit_why": "A mediator that the group fully determines (no overlap) gets direct = whole gap with a tight interval and E-value, indirect 0.0 'not shown', only an 'extrapolated' warning: the split is not identified, so both numbers are minted. Separately, _e_value refuses a risk of exactly 1 (reference or focal all favourable), a defined ratio that e_value_for_estimate now accepts, and gives no reason.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): A mediator that the group fully determines (no overlap) gets direct = whole gap with a tight interval and E-value, indirect 0.0 'not shown', only an 'extrapolated' warning: the split is not identified, so both numbers are minted. Separately, _e_value refuses a risk of exactly 1 (reference or focal all favourable), a defined ratio that e_value_for_estimate now accepts, and gives no reason.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_leftovers_2026_11_30.py"
+    },
+    "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult": {
+      "audit_attacks": [
+        "1/4: mean_change default 0.0",
+        "5: to_dict strict JSON on every probe"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "no-path result: state no_causal_path, mean_change None, intervals None, strict JSON ok. | sabotage [SCMCounterfactualResult] in scm_counterfactual.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestSCMResultToDict::test_no_path_stays_null_and_says_so; restored=True sha 9c4d2b82f2afc2c4",
+      "audit_overturned": false,
+      "audit_why": "Container: mean_change, intervals and flip_rate None unless measured, notes carry left-out rows; pin red when mean_change defaults to 0.0. The producer's collinearity defect is graded on the producer.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed in the producer scm_counterfactual_fairness, which this result carries. One infinite outcome cell (dropna keeps inf) made every counterfactual NaN while state read 'measured', mean_change NaN and flip_rate 0.19553, exactly the factual share at or above the threshold (reproduced); an inf in the mediator raised LinAlgError. Rows holding an infinite value in a graph variable are now left out, as empty cells are, and the new notes field names each column and its count; a 1-row inf frame gives the same answer as the frame without that row. n_bootstrap must be 0 or at least 2/(1-confidence) (40 at 95%): one resample published (1.2219, 1.2219) as a 95% interval (reproduced). An interval is withheld with a note when fewer usable resamples than that held both groups. A non-finite threshold is refused before the no-path answer (it echoed NaN), and numpy group labels serialise in to_dict. Callers: only the package export (operations.causal.__init__); no in-package consumer. Control: the finite frame measures 1.3 truth within its interval with no note.",
+      "sabotage": "(SCM1) infinite cells kept (the pre-fix dropna only): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 8 failed, 64 passed in 15.61s (TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0-inf-Y], TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0-inf-M], TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0--inf-Y]); (SCM2) resample floor removed (n_bootstrap=1 accepted): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 6 failed, 66 passed in 16.16s (TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[1], TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[2], TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[39]); (SCM3) interval published from too few usable resamples: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 13.63s (TestSCMInfiniteCellsAndResampleFloor::test_too_few_usable_resamples_give_no_interval_and_say_why); (SCM4) threshold not checked (NaN echoed by the no-path answer): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 15.20s (TestSCMInfiniteCellsAndResampleFloor::test_a_threshold_that_is_not_finite_is_refused_even_without_a_path); (SCM5) numpy group labels left as numpy scalars in to_dict: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 17.11s (TestSCMInfiniteCellsAndResampleFloor::test_numpy_group_labels_serialise); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult.to_dict": {
+      "audit_attacks": [
+        "1/4: None mean_change written as 0.0",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "measured result: interval [2.701, 3.022] as two floats; no-path: nulls kept. | sabotage [SCMCounterfactualResult.to_dict] in scm_counterfactual.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestSCMResultToDict::test_no_path_stays_null_and_says_so; restored=True sha 9c4d2b82f2afc2c4",
+      "audit_overturned": false,
+      "audit_why": "Nulls non-finite numbers via _json_boundary, intervals as float lists, numpy labels as Python values; pin red when a None mean_change is written as 0.0.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "SEMI-PROVEN in the P2-20 audit: faithful, but no test read its output. No source change. New pins read to_dict itself: a no-path result keeps mean_change, both intervals and flip_rate null with state no_causal_path and is strict JSON; a measured result carries mean_change equal to the dataclass value and both intervals as two-float lists equal to the dataclass tuples, the mean-change interval holding the planted truth 1.3.",
+      "sabotage": "(T1) to_dict flattening a None mean_change to 0.0 [src/vfairness/operations/causal/scm_counterfactual.py: 'd = asdict(self)' -> 'd = asdict(self)\\n        d[\"mean_change\"] = 0.0 if d[\"mean_change\"] is']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"ToDict\"` -> 1 failed, 1 passed, 137 deselected in 3.25s (test_no_path_stays_null_and_says_so); restored byte-identical (SHA-256 prefix 67752db603775ee9) (T2) to_dict forcing state 'measured' [src/vfairness/operations/causal/scm_counterfactual.py: 'd = asdict(self)' -> 'd = asdict(self)\\n        d[\"state\"] = \"measured\"']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"ToDict\"` -> 1 failed, 1 passed, 137 deselected in 2.83s (test_no_path_stays_null_and_says_so); restored byte-identical (SHA-256 prefix 67752db603775ee9) (T3) the interval tuple-to-list conversion removed [src/vfairness/operations/causal/scm_counterfactual.py: 'd[k] = [float(d[k][0]), float(d[k][1])]' -> 'd[k] = d[k]']: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_20_causal_experimentation.py -k \"ToDict\"` -> 1 failed, 1 passed, 137 deselected in 2.80s (test_a_measured_result_carries_its_numbers_and_intervals_as_lists); restored byte-identical (SHA-256 prefix 67752db603775ee9)",
+      "test_file": "tests/test_fix_p2_20_causal_experimentation.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.scm_counterfactual.scm_counterfactual_fairness": {
+      "audit_attacks": [
+        "1/4: min_per_group validation removed (pin red)",
+        "3: mediator identical to the group indicator, constant mediator, constant outcome, no path",
+        "5: to_dict strict JSON"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "A in {a,b} 600 rows, M = 1[A=b] exactly, Y = 1.0*1[A=b] + 2.0*M + N, edges A->M, M->Y, A->Y. Total: mean_change 2.8475 [2.70, 3.02] (identified). unfair_paths [[A,Y]]: mean_change 1.4237 [1.35, 1.51], equations Y {M 1.424, A 1.424}, notes [] (truth direct 1.0, and any split summing to 2.85 fits). [[A,M,Y]]: 1.4237 likewise. Healthy control (M noisy): direct-only 0.978, equations A 0.978, M 2.0. | sabotage [scm_counterfactual_fairness] in scm_counterfactual.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestSCMCounterfactualFloorsAndEdges::test_a_group_floor_that_is_not_an_integer_of_two_or_more_is_refused[nan]; restored=True sha 9c4d2b82f2afc2c4",
+      "audit_overturned": true,
+      "audit_why": "A mediator collinear with the attribute makes the outcome equation rank deficient; lstsq's minimum-norm split is published as equations and a path-specific mean change with a tight 95% interval and notes []. The direct-only counterfactual is not identified there.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): A mediator collinear with the attribute makes the outcome equation rank deficient; lstsq's minimum-norm split is published as equations and a path-specific mean change with a tight 95% interval and notes []. The direct-only counterfactual is not identified there.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_20_causal_experimentation.py"
+    },
+    "vfairness.operations.causal.task_handlers.handle_attribute": {
+      "audit_attacks": [
+        "1/4: two-window requirement removed",
+        "3: inline_json windows with an 'inf' string",
+        "5: strict JSON envelope"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "inline_json current window with Y 'inf' -> success, contributions published, p 1.55e-128, warnings [] (root cause in the op's _change_test / inf handling). | sabotage [handle_attribute] in task_handlers.py: RED; FAILED tests/test_bgl_g02_causal.py::test_attribute_refuses_a_request_with_only_one_window[ref0]; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Its own refusals (no outcome, missing window) hold and the two-window check is pinned. The fabricated change it forwards is the op's defect (attribute_distribution_change), not flattened here.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Ran on a missing outcome, outcome=None, no frames at all, an empty baseline list and a one-window payload. Each is a refusal naming what was missing (an empty inline_json list is falsy, so it correctly lands in 'attribute requires baseline + current frames'). A non-DataFrame or empty window that does reach the op is now refused by the op with a stated reason instead of raising inside DoWhy GCM.",
+      "sabotage": "S22 removed the two-window requirement: 3 failed, 56 passed.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.task_handlers.handle_counterfactual": {
+      "audit_attacks": [
+        "1/4: dataset refusal removed",
+        "3: string factual and intervention",
+        "5: strict JSON"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "factual {'T':'0','Y':'0'}, intervention '1' -> effect 3.0106, note 'arrived as text', strict JSON. | sabotage [handle_counterfactual] in task_handlers.py: RED; FAILED tests/test_bgl_g02_causal.py::test_refute_and_counterfactual_refuse_when_no_dataset_was_attached; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Refuses a missing factual/dataset; forwards notes and nulls. String fields read as numbers with a note.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Ran on a missing factual, an empty factual dict, a missing dataset and a healthy payload. Refusals name the field. One thing it does NOT check and now does not need to: an `factual` that omits the outcome used to reach the op and come back with effect NaN; the op refuses it explicitly now. Note that `factual={}` is falsy but passes the isinstance(dict) test, so it reaches the op, which refuses it with 'The factual record is empty'.",
+      "sabotage": "S23 removed the dataset refusal: 5 failed, 54 passed.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.task_handlers.handle_identify": {
+      "audit_attacks": [
+        "1/4: _gml_from_payload returning a dummy graph",
+        "3: treatments as a string, non-string observed entries (fall back to the stated assumption)"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "handler path covered by the identify_paths probes; envelope strict JSON. | sabotage [handle_identify] in task_handlers.py: RED; FAILED tests/test_bgl_g02_causal.py::test_identify_refuses_a_payload_with_no_graph; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Missing graph refused; unparseable graph gives paths [] with the parse warning; observed list passed as dataset_columns.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Ran on 5 payloads: healthy, no treatments, no gml, an empty payload and an unparseable GML. Refusals are honest (a missing graph is {'success': false}; an unparseable graph returns paths [] with 'Could not parse DAG' in the same document's warnings, so nothing reads as a clean identification). The defect here is the one recorded under identify_paths: this handler passes NO dataset_columns, so every effect with a graph-side adjustment set came back identifiable, including through an unobserved confounder. The envelope now carries the assumption on every path and in warnings, which is pinned.",
+      "sabotage": "S20 made _gml_from_payload return a dummy graph instead of raising: 1 failed, 58 passed. S6 (the assumption disclosure) also reddens test_identify_names_the_assumption_it_could_not_check, which reads the envelope: 1 failed, 46 deselected.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.task_handlers.handle_mediate": {
+      "audit_attacks": [
+        "1/4: empty-list refusal off",
+        "5: INF_CSV envelope strict JSON"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "INF_CSV: success, unmeasured_fields ['decompositions[0].total_effect'], every effect null, note 'Mediation raised: endog contains inf or nans'. | sabotage [handle_mediate] in task_handlers.py: RED; FAILED tests/test_bgl_g02_causal.py::test_a_mediation_request_naming_nothing_is_a_refusal_not_an_empty_success[treatments]; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Refuses empty treatments/outcomes/mediators; nulls and names non-finite fields. The inf over-refusal sits in decompose_mediation.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Ran on a healthy inline CSV, on a missing dataset, and on empty treatments / outcomes / mediators. DEFECT: an empty list in any of the three produced {'success': true, 'data': {'decompositions': [], 'warnings': []}} -- a successful mediation analysis reporting nothing, from a request that named nothing to analyse, with neither list saying so (the sibling identify op already refuses this). Now a refusal naming which field was empty. Second defect, shared with main: with one CSV cell holding `inf` the envelope carried total_effect NaN and json.dumps wrote the bare token NaN; the envelope now nulls it and names 'decompositions[0].total_effect' in unmeasured_fields. The control asserts a clean payload keeps its real numbers and grows no unmeasured_fields.",
+      "sabotage": "S12 accepted a request that names nothing (`if empty` -> `if False`): 3 failed, 44 deselected. S11 returned the raw envelope again: 2 failed, 1 passed.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.task_handlers.handle_refute": {
+      "audit_attacks": [
+        "1/4: per_step forced False",
+        "3: graph without a treatment -> outcome path",
+        "5: envelope and E-value"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "same 400-row data, graph with only M->Y: {'success': true, 'base_estimate': 0.0, ...}, e_value {'e_value': 1.0, 'risk_ratio': 1.0, 'method': 'standardised_difference_exp_0.91d', 'reason': ''}. With A->Y: base 3.4398, E 17.06. | sabotage [handle_refute] in task_handlers.py: RED; FAILED tests/test_fix_p2_20_causal_experimentation.py::TestHandleRefuteEValue::test_every_coding_of_two_groups_gets_the_e_value_of_the_group_gap[coding1]; restored=True sha 0b9615d53be07097",
+      "audit_overturned": true,
+      "audit_why": "Publishes the no-path base_estimate 0.0 from run_refutation_suite and computes an E-value of 1.0 ('no confounder needed') from it, success true. Same root cause as run_refutation_suite; fixing the op closes this.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-05 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-05.json, which is read later and supersedes this row.",
+      "judgement": "G2-05 audit finding (OVERTURNED to DEFECT OPEN): Publishes the no-path base_estimate 0.0 from run_refutation_suite and computes an E-value of 1.0 ('no confounder needed') from it, success true. Same root cause as run_refutation_suite; fixing the op closes this.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_20_causal_experimentation.py"
+    },
+    "vfairness.operations.causal.task_handlers.handle_test_graph": {
+      "audit_attacks": [
+        "1/4: missing dataset answered as success",
+        "5: strict JSON"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "check_graph_against_data probes above; handler passes observed columns. | sabotage [handle_test_graph] in task_handlers.py: RED; FAILED tests/test_causal_graph_tests.py::test_the_handler_reads_the_graph_and_the_measured_set; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Missing dataset/graph refused, cyclic graph refused through ValueError, result strict JSON.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Run 2026-11-16. Healthy input: a GML graph with its measured set and an inline dataset returns success with counts 1 consistent, 0 contradicted, 0 not tested, as valid JSON, registered under vfairness_causal_test_graph. Degenerate input: no dataset and no graph each answer success false.",
+      "sabotage": "(22) a missing dataset answered as success: 1 test failed; (23) the result not returned: 1 failed; each restored byte-identical (SHA-256 prefix graph_tests 7173661890b03794, task_handlers 9ec453b4e5e67b06), 34 of 34 pass",
+      "test_file": "tests/test_causal_graph_tests.py",
+      "wave": "G2"
+    },
+    "vfairness.operations.causal.task_handlers.main": {
+      "audit_attacks": [
+        "1/4: unknown task exit 2 -> 0",
+        "5: CLI subprocess with INF_CSV and CLEAN_CSV"
+      ],
+      "audit_batch": "G2-05",
+      "audit_evidence": "PYTHONPATH=src pytest -k cli: 3 passed. | sabotage [main] in task_handlers.py: RED; FAILED tests/test_bgl_g02_causal.py::test_the_cli_refuses_an_unknown_task_type; restored=True sha 0b9615d53be07097",
+      "audit_overturned": false,
+      "audit_why": "Unknown task type exits 2, inf CSV yields strict JSON with unmeasured_fields; pin red when the unknown-task exit code changes.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-05-2026-12-01",
+      "graded_by_wave": "audit-g2-05-2026-12-01",
+      "judgement": "Ran as a real subprocess (`python -m vfairness.operations.causal.task_handlers <task_type>` with the payload on stdin) on a clean CSV, on a CSV holding `inf`, and on an unknown task type. DEFECT: it serialised with `json.dumps(envelope, default=str)`, which writes the bare token NaN for a non-finite float. That is not JSON, so the Node consumer's JSON.parse throws and the entire result is lost as a transport error rather than as a data problem. Reproduced end to end: the stdout of the inf payload could not be parsed strictly. Fixed at both ends: _ok() (the one funnel all five handlers return through) nulls every non-finite number and lists its dotted path in unmeasured_fields with a sentence saying they are not measured values, and main() now dumps with allow_nan=False and, if anything still gets past that, prints a valid error envelope and exits 1 instead of emitting unparseable output. Verified: json.loads(stdout) now succeeds for both payloads, unmeasured_fields == ['decompositions[0].total_effect'] for the inf one and is absent for the clean one; an unknown task type still exits 2 with a valid refusal envelope.",
+      "sabotage": "S11 removed the sanitiser from _ok (the one funnel all five handlers return through): 2 failed, 1 passed -- the CLI parametrisation feeding the inf CSV goes red because main then refuses to emit the result at all, and the clean parametrisation stays green. S24, removing ONLY main's allow_nan=False, COULD NOT FAIL: 59 passed. I am reporting that rather than counting it. The reason is that _ok has already replaced every non-finite number by the time main serialises, so allow_nan=False is a backstop that cannot be exercised while _ok holds; its value is that a future leak becomes a loud refusal instead of invalid JSON, and the reachable door for the defect is S11.",
+      "test_file": "tests/test_bgl_g02_causal.py",
+      "wave": "G2"
+    }
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "audit-G2-05.json (the audit session's report, not published)",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2"
+}

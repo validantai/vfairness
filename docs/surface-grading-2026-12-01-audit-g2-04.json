@@ -1,0 +1,1123 @@
+{
+  "_what_this_is": "The G2 second examination of batch G2-04: the grades the examiner tried to refute and could not (CONFIRMED). Each keeps its current grade, test and sabotage, and carries the examiner's one-line why, attacks and evidence. The nine OVERTURNED rows are recorded here at the grade the examiner corrected them to, with audit_overturned true, so the overturn history keeps them; their fixed grades are in surface-grading-2026-12-01-fix-g2-04.json, which is read later and supersedes them.",
+  "counts": {
+    "CONFIRMED": 47,
+    "OVERTURNED": 9
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "g2/reports/audit-G2-04.json (the audit session's working copy, not published)",
+  "reports_read": 1,
+  "wave": "G2",
+  "items": {
+    "vfairness.operations.cicd._labels.read_binary_columns": {
+      "audited": true,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Run 2026-11-29. TWO DEFECTS FOUND AND FIXED: a missing y_pred was read as zero rows and reported readable (no row that is not 0 or 1), and np.asarray turned a list mixing booleans and text into text, so True was no number and a 0/1 label column was refused (the gate answered could_not_check for equalized odds on [True, '0', ...]). Healthy input: labels in six spellings and boolean predictions read with no problem; through ModelFairnessGate.evaluate the mixed list measures an equalized-odds gap of 1.0, recomputed from the row counts. Degenerate input: probability scores, a third label value, NaN and None labels, a nullable Int64 NA, words, '0_1' and inf each give a problem with the exact count and the consequence sentence; a missing column on either side is named. Callers traced: ModelFairnessGate (_read_gate_labels), BiasMonitor._compute_default_metrics, FairnessTestSuite; their suites pass. Out of scope, recorded: evaluate with y_pred=None or columns of unequal length still raises an IndexError or ValueError further down; it refuses, it fabricates nothing.",
+      "sabotage": "(1) a missing column reported readable again: 1 test failed; (2) the list read through np.asarray again: 2 tests failed, including the gate caller; each restored byte-identical (SHA-256 prefix _labels bdd79bee249b7633), 157 of 157 pass",
+      "test_file": "tests/test_new_helper_units.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Pin reddens when a NaN row is read as 0/1-clean; nullable boolean, Int64, categorical and 0/1 strings are read, pd.NA, 'True' text, None and missing columns are named problems. Shape errors (2D or mismatched lengths) are not named here but every caller then raises IndexError, so nothing is fabricated.",
+      "audit_attacks": [
+        "1/4: re-broke the NaN test in the bad-row mask",
+        "3: nullable bool, Int64, Categorical, empty, y_true None, length mismatch, 2D one-hot y_pred, 'True'/'False' text",
+        "5: fed 2D y_pred through gate.evaluate and BiasMonitor.log_batch"
+      ],
+      "audit_evidence": "[L1] bad mask ignores NaN: pytest -x test_new_helper_units.py -> RED (1 failed, 102 passed in 4.49s) at test_read_binary_columns_refuses_a_column_with_any_row_not_0_or_1[y_true2-y_pred2-2-None]; restored sha bdd79bee249b7633 ok=True | probe_gate.py: pd.array([True,NA]) -> pp='y_pred holds 1 of 2 row(s) that are not a 0 or 1 (for example <NA>)'; y_true None -> lp='no y_true was supplied'; ['True','False'] labels -> lp names 2 rows; 2D [[1,0],[0,1]] -> 4 rows, no problem (note); probe_final.py: gate and monitor with (200,2) y_pred -> IndexError (loud, no number)."
+    },
+    "vfairness.operations.cicd.coverage.CoverageItem": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "satisfied ignores the coverage state (a passing value counts however it was covered): 2 test(s) failed (test_coverage_item_is_satisfied_only_when_assessed_and_passing, test_coverage_item_to_dict_carries_every_field_and_both_verdict_halves); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. satisfied is True for exactly one of the 12 state x outcome combinations (assessed and pass); label joins the attributes with ' × '.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "satisfied is True for exactly one of 16 state x outcome combinations (assessed+pass), and to_dict writes NaN/inf value and threshold as null with keys kept; the pin reddens when satisfied ignores the state.",
+      "audit_attacks": [
+        "1/4: satisfied made outcome-only",
+        "3: all 16 state x outcome pairs incl. INCONCLUSIVE; NaN value, inf threshold, np.int64 in undersized",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[C1] satisfied ignores state: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 4 passed in 4.15s) at test_coverage_item_is_satisfied_only_when_assessed_and_passing; restored sha d76cdf47119ad76d ok=True | probe_cov.py: assessed [True, False, False, False] over pass/fail/not measured/inconclusive; every other state all False; to_dict value=None threshold_used=None undersized=[['a',3]] strict-ok."
+    },
+    "vfairness.operations.cicd.coverage.CoveragePolicy": {
+      "audit_attacks": [
+        "1/4: named pin covers the bare-string guard only; the unknown-attribute and negative-maximum guards stay green there and redden in test_issue1_coverage_policy.py",
+        "3: bound 1.0, 1.2, 0.0, np.float32, '0.1', min_group_size np.int64/True/2.0/1, duplicate attributes",
+        "5: through evaluate_against_policy to the item reason"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_dir.py): metric_value_range('disparate_impact_ratio') -> (0.0, 1.0); CoveragePolicy('p','1',('sex',),{'disparate_impact_ratio':1.2}) constructs without error; 4000 rows, two groups both at selection rate 0.5 (DIR 1.0, perfect parity): permitted False, item ('assessed','fail',1.0,'measured breach: 1 against the policy bound 1.2'). Mirror case is refused: test_issue1 [overrides10-can be met by no value]. [C2a] unknown-attribute guard off: pytest -x test_issue1_coverage_policy.py -> RED (1 failed, 32 passed in 15.51s) at test_an_unenforceable_policy_is_refused[overrides5-does not list]; restored sha d76cdf47119ad76d ok=True; [C2b] negative-maximum guard off: pytest -x test_issue1_coverage_policy.py -> RED (1 failed, 37 passed in 13.12s) at test_an_unenforceable_policy_is_refused[overrides10-can be met by no value]; restored sha d76cdf47119ad76d ok=True",
+      "audit_overturned": true,
+      "audit_why": "It refuses a lower-is-better maximum 'that can be met by no value' but accepts the mirror case: a higher-is-better minimum above the metric's range. disparate_impact_ratio lies in [0,1], so a required minimum of 1.2 (or 1.25, the inverse four-fifths spelling) can be met by no model, and assess_coverage then reports a perfectly fair model as a 'measured breach'.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "It refuses a lower-is-better maximum 'that can be met by no value' but accepts the mirror case: a higher-is-better minimum above the metric's range. disparate_impact_ratio lies in [0,1], so a required minimum of 1.2 (or 1.25, the inverse four-fifths spelling) can be met by no model, and assess_coverage then reports a perfectly fair model as a 'measured breach'.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.coverage.CoveragePolicy.to_dict": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "min_group_size dropped from the dict: 1 test(s) failed (test_coverage_policy_to_dict_is_the_whole_requirement); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. Returns the whole requirement, every field, and survives a JSON round trip unchanged.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Whole requirement, every field, finite numbers only (bounds are validated finite and cast to float), strict JSON; the pin reddens when required_metrics is emptied.",
+      "audit_attacks": [
+        "1/4: required_metrics emptied",
+        "3: np.float32 bound, np.int64 minimum, duplicate and reordered intersections",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[C3] required_metrics emptied: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 3 passed in 6.35s) at test_coverage_policy_to_dict_is_the_whole_requirement; restored sha d76cdf47119ad76d ok=True | probe_cov.py: np.float32(0.1) bound -> 0.10000000149011612 float, np.int64(30) -> int 30, [('sex','race'),('race','sex')] -> one intersection; strict-ok on every accepted policy."
+    },
+    "vfairness.operations.cicd.coverage.CoverageState": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "label returns the raw value (underscores): 2 test(s) failed (test_coverage_state_has_exactly_the_four_states_and_prints_them_in_words, test_policy_decision_markdown_report_carries_the_policy_and_the_measurement); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. Exactly four members in order assessed, insufficient_evidence, omitted_by_configuration, input_absent; label prints the words every surface shows ('omitted by configuration').",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Four members with word labels; the pin reddens when the label returns the raw value.",
+      "audit_attacks": [
+        "1/4: label returns raw value",
+        "3: every member's label"
+      ],
+      "audit_evidence": "[C4] label returns raw value: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed in 17.57s) at test_coverage_state_has_exactly_the_four_states_and_prints_them_in_words; restored sha d76cdf47119ad76d ok=True | probe_cov.py: labels 'assessed','insufficient evidence','omitted by configuration','input absent'."
+    },
+    "vfairness.operations.cicd.coverage.MeasuredOutcome": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "label returns the raw value (underscores): 1 test(s) failed (test_measured_outcome_has_exactly_three_outcomes_and_prints_them_in_words); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. Exactly three members pass, fail, not_measured; label prints 'not measured'.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Now four members (INCONCLUSIVE added 2026-11-16; the pin was updated to four); labels in words; pin reddens when the label returns the raw value.",
+      "audit_attacks": [
+        "1/4: label returns raw value",
+        "3: every member incl. inconclusive"
+      ],
+      "audit_evidence": "[C5] label returns raw value: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 1 passed in 21.29s) at test_measured_outcome_has_exactly_four_outcomes_and_prints_them_in_words; restored sha d76cdf47119ad76d ok=True | probe_cov.py: labels ['pass','fail','not measured','inconclusive']; INCONCLUSIVE never satisfies an item."
+    },
+    "vfairness.operations.cicd.coverage.PolicyDecision": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Holding pin for the P2-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, no test went red when it was broken). No source change. Two groups of 500 selecting 400 and 100 (a measured 0.6 against a policy bound of 0.1, ASSESSED): the item is FAIL, it is in gaps, and the summary reads 'NOT PERMITTED ... 0 of 1 required item(s) assessed and passing'. gaps that ignore a measured FAIL now turn the pin red.",
+      "sabotage": "(S7) PolicyDecision.gaps: a measured FAIL counted as satisfied in coverage.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 1.96s (test_policy_decision_counts_a_measured_failure_as_a_gap); restored byte-identical (SHA-256 prefix d9dfa8bdd0e4e110)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "gaps holds every unsatisfied item (a measured FAIL included), summary counts satisfied items, permitted needs every item assessed+pass and an unblocked measurement; pin reddens when a FAIL is counted satisfied.",
+      "audit_attacks": [
+        "1/4: gaps counts only non-assessed items",
+        "3: intersections off, multiplier 1.2 vs policy bound, attribute not supplied, CONDITIONAL measurement",
+        "5: summary, policy_result_line, github conclusion"
+      ],
+      "audit_evidence": "[C6] gaps ignore a measured FAIL: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 24 passed in 26.48s) at test_policy_decision_counts_a_measured_failure_as_a_gap; restored sha d76cdf47119ad76d ok=True | probe_cov.py: default config -> sex x race omitted (0.12 looser than 0.1), 'NOT PERMITTED ... 2 of 3'; check_intersections off -> omitted/not measured; multiplier 1.0 -> 3 of 3, PERMITTED, success; CONDITIONAL measurement + permitted -> neutral."
+    },
+    "vfairness.operations.cicd.coverage.PolicyDecision.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Holding pin for the P2-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, no test went red when it was broken). No source change. The same NOT PERMITTED decision serialises permitted False with its reasons, as strict JSON; the clean control serialises True. permitted hard-coded True turns the pin red.",
+      "sabotage": "(S8) PolicyDecision.to_dict: permitted hard-coded True in coverage.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 1.94s (test_policy_decision_to_dict_serialises_a_refusal_as_not_permitted); restored byte-identical (SHA-256 prefix d9dfa8bdd0e4e110)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "permitted, items, reasons and the measurement serialise as strict JSON; pin reddens when reasons are emptied. Note: configuration passes the FU-06 boundary, so a NaN threshold, NaN min_group_size or NaN margin is written null (the same as a switched-off None) and the configuration_fingerprint in the same dict cannot be recomputed from the serialised configuration; deliberate per commit 08c2ac4f, reasons still name the NaN.",
+      "audit_attacks": [
+        "1/4: reasons emptied",
+        "3: NaN threshold, None threshold, NaN min_group_size, NaN allow_degradation_margin",
+        "5: json.dumps(allow_nan=False), fingerprint recomputed from the dict"
+      ],
+      "audit_evidence": "[C7] reasons emptied: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 25 passed in 44.76s) at test_policy_decision_to_dict_serialises_a_refusal_as_not_permitted; restored sha d76cdf47119ad76d ok=True | probe_gate2.py: thr NaN -> to_dict thresholds {'dpd': None}, strict-ok, fingerprint sha256:8dd3638a.. vs recomputed from serialised config sha256:7966c029.. MISMATCH, and 7966c029.. is exactly the fingerprint of the thresholds={'dpd': None} config; item reason keeps 'GateConfig.thresholds has nan'. mgs NaN and adm NaN: same MISMATCH."
+    },
+    "vfairness.operations.cicd.coverage.PolicyDecision.to_markdown_report": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "R-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, but printing 0.0000 in the Value cell of an item nobody measured left all four policy test files green), pinned. No source change. With race not supplied, every required item whose value is None reads exactly 'not measured' with no digit in the cell; control: the measured sex item prints the demographic parity gap recomputed in the test.",
+      "sabotage": "(S01-policy-value-cell) the Value cell's 'not measured' printed as '0.0000': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_r01_reporting_renderers.py` -> RED: 1 failed, 75 passed, 3 warnings in 7.12s (test_an_item_nobody_measured_reads_not_measured_in_the_value_cell); every source restored byte-identical (sha256 per file) and the full `git diff` hash unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r01_reporting_renderers.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Items nobody measured read 'not measured' with no digit; the measured control prints its value; pin reddens on '0.0000'. Note: it embeds the measurement report, which raises ValueError when a configured threshold is a string (see GateDecision.to_markdown_report), loud, not a false value.",
+      "audit_attacks": [
+        "1/4: not-measured Value cell printed 0.0000",
+        "3: race not supplied, value None, NaN",
+        "5: card and github check text"
+      ],
+      "audit_evidence": "[C8] Value cell 0.0000 for None: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed in 32.97s) at test_an_item_nobody_measured_reads_not_measured_in_the_value_cell; restored sha d76cdf47119ad76d ok=True | probe_cov.py: '| race | demographic_parity_difference | input absent | not measured | not measured | none | 0.1 |'; control '| sex | ... | assessed | pass | 0.0000 | 0.1 | 0.1 |'."
+    },
+    "vfairness.operations.cicd.coverage.assess_coverage": {
+      "audit_attacks": [
+        "1/4: INCONCLUSIVE branch off (red on named pin); policy row floor emptied (green on named pin, red in test_issue1)",
+        "3: underscore-bearing group values, 20-row cells, policy min 30",
+        "5: item state, undersized and reasons"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_hier2.py/probe_final.py): region in {north, north_east}, area in {east_urban, urban}; cells (north,east_urban)=20 rows and (north_east,urban)=20 rows both become 'north_east_urban' (40 rows); true cell sizes [20, 20, 200, 200]; policy min_group_size 30, bound 0.2, multiplier 1.0 -> item 'region x area' state assessed, outcome pass, undersized (). [C9b] INCONCLUSIVE branch off: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 23 passed in 26.48s) at test_assess_coverage_reports_an_inconclusive_comparison_as_insufficient_evidence; restored sha d76cdf47119ad76d ok=True; [C9a] policy row floor emptied: pytest -x test_issue1_coverage_policy.py -> RED (1 failed, 3 passed in 6.68s) at TestTheSixCases::test_case4_too_small_a_group_is_insufficient_evidence_not_a_failure; restored sha d76cdf47119ad76d ok=True",
+      "audit_overturned": true,
+      "audit_why": "Its own _group_values joins intersection labels with '_', so two different cells whose values contain underscores collapse into one label; the policy floor then counts the merged cell and certifies an intersection whose real cells are below the policy minimum (ASSESSED, PASS, undersized empty). The INCONCLUSIVE branch and the row floor themselves are pinned.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "Its own _group_values joins intersection labels with '_', so two different cells whose values contain underscores collapse into one label; the policy floor then counts the merged cell and certifies an intersection whose real cells are below the policy minimum (ASSESSED, PASS, undersized empty). The INCONCLUSIVE branch and the row floor themselves are pinned.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.coverage.policy_check_conclusion": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "a CONDITIONAL measurement concludes success instead of neutral: 1 test(s) failed (test_policy_check_conclusion_is_failure_neutral_or_success); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. success on a clean permitted run, failure when not permitted, neutral for a permitted policy over a CONDITIONAL measurement (a non-required metric that could not be computed).",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "failure when not permitted, neutral for a permitted policy over a CONDITIONAL measurement, success only for a clean one; pin reddens when the neutral arm says success.",
+      "audit_attacks": [
+        "1/4: neutral arm returns success",
+        "3: permitted+CONDITIONAL measurement, not permitted, clean",
+        "5: create_github_check on a PolicyDecision"
+      ],
+      "audit_evidence": "[C10] neutral -> success: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 11 passed in 14.02s) at test_policy_check_conclusion_is_failure_neutral_or_success; restored sha d76cdf47119ad76d ok=True | probe_cov.py: permitted True, measurement conditional -> 'neutral', create_github_check conclusion 'neutral'; not permitted -> 'failure'; clean multiplier 1.0 -> 'success'."
+    },
+    "vfairness.operations.cicd.coverage.policy_result_line": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "always PERMITTED: 1 test(s) failed (test_policy_result_line_says_permitted_or_not_with_the_policy_named); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. Exactly '**Deployment policy**: `PERMITTED` under `p` v1' on a clean run and the NOT PERMITTED line when the intersection was switched off.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Prints PERMITTED / NOT PERMITTED from permitted with policy id and version; pin reddens when hard-coded PERMITTED.",
+      "audit_attacks": [
+        "1/4: head hard-coded PERMITTED",
+        "3: permitted and not permitted decisions"
+      ],
+      "audit_evidence": "[C11] head always PERMITTED: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 10 passed in 7.59s) at test_policy_result_line_says_permitted_or_not_with_the_policy_named; restored sha d76cdf47119ad76d ok=True | probe_cov.py: '**Deployment policy**: `NOT PERMITTED` under `p` v1' and '`PERMITTED` under `p` v1'."
+    },
+    "vfairness.operations.cicd.gate.EvaluatedScope": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "the gate's minimum recorded instead of the hierarchy's, which the levels certified against: 1 test(s) failed (test_evaluated_scope_records_the_configuration_the_levels_ran_with); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24: supplied attributes, metrics, blocking_metrics None, and the hierarchy's min_group_size of 50 (the one the levels certified against, not the gate's 30); the flat entry point records one 'flat' level with its thresholds.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Records supplied attributes, metrics, the hierarchy's minimum, every level with its applied thresholds and the left-out group sets; pin reddens when not_evaluated is emptied.",
+      "audit_attacks": [
+        "1/4: not_evaluated emptied",
+        "3: check_single_attributes off with three attributes, flat entry point, eod with no threshold"
+      ],
+      "audit_evidence": "[G1] not_evaluated emptied: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 14 passed in 8.56s) at test_scope_gap_names_the_setting_that_left_each_group_set_out; restored sha 412e20565d99a899 ok=True | probe_cov.py: levels overall(sex) {dpd 0.1, eod None}, intersections at 0.12; gaps race/age 'check_single_attributes'; flat scope one 'flat' level."
+    },
+    "vfairness.operations.cicd.gate.EvaluatedScope.to_dict": {
+      "audit_attacks": [
+        "1/4: @_json_boundary removed from this method",
+        "3: NaN and inf min_group_size, np.float32 threshold",
+        "5: json.dumps(allow_nan=False) via decision and card"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "[G2] decorator removed: pytest -x test_b1_recheck_2026_11_30.py -> GREEN (32 passed in 67.41s (0:01:07)); restored sha 412e20565d99a899 ok=True; [G2] decorator removed: pytest -x test_fix_fu06_strict_json.py,test_api_surface.py -> RED (1 failed, 70 passed, 1 skipped in 15.83s) at test_to_dict_is_strict_json_with_unmeasured_as_null[operations.cicd.gate.EvaluatedScope]; restored sha 412e20565d99a899 ok=True | probe_gate2.py: nan mgs -> scope min_group_size None strict-ok; inf -> None strict-ok.",
+      "audit_overturned": false,
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on the B1 re-check (2026-11-30): PROVEN -> DEFECT OPEN. Caller traced from GateDecision.to_dict: min_group_size NaN or inf was written as the bare float, and a NaN threshold through its levels, so the scope a consumer compares with a requirement refused strict JSON.",
+      "graded_by_wave": "grade-1",
+      "judgement": "Fixed by gate._bound_for_json on min_group_size and on ScopeLevel thresholds. Control: a finite minimum is written as the integer it is.",
+      "sabotage": "(F1) _bound_for_json writes the bare float: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_nan_minimum_serialises_as_strict_json_and_still_says_not_run[sizes0-0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389); (F8) scope thresholds bare: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_nan_threshold_is_refused_and_the_decision_is_still_strict_json[0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389)",
+      "test_file": "tests/test_b1_recheck_2026_11_30.py",
+      "wave": "G2",
+      "audit_why": "NaN/inf min_group_size and thresholds are null (FU-06) with keys kept. The named b1-recheck pin cannot see its own boundary (it serialises through GateDecision.to_dict, whose decorator nulls the same values), but the FU-06 census pin reddens."
+    },
+    "vfairness.operations.cicd.gate.FairnessReportCard.to_dict": {
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "fabricated": true,
+      "fix_batch": "T1-F2-cicd",
+      "fixed": true,
+      "grade": "PROVEN",
+      "judgement": "Overturned on audit and then fixed. Root cause: Same defect, same wording, published through to_dict()['markdown'], which is the serialised copy of the card a JSON consumer keeps. Additionally GateDecision.to_dict emitted small_sample_check_ran and small_sample_vacuous_minimum but had no key for the SCOPE of that answer, so a machine reader could not tell a checked-everything decision from one whose rate denominators nobody sized.. Before: to_dict()['markdown'] carried '- RAN, and every group was at or above the minimum. This is a measurement, not an absence of one.' for the one label comparison and for the compute_metrics_fn case, and GateDecision.to_dict() had no small_sample_unsized key at all (printed 'NO SUCH KEY').. After: to_dict()['markdown'] carries the leg and its count, or the scoped sentence plus the NOT SIZED line, and GateDecision.to_dict()['small_sample_unsized'] equals decision.small_sample_unsized (asserted equal in the pin, not merely present).. Healthy control: The same three healthy controls as to_markdown; in the clean 50 positive case small_sample_unsized == [] is asserted on the decision, so the new key is empty rather than always populated.. The previous grade for this unit was overturned by an independent examiner; THIS grade has not been independently checked.",
+      "sabotage": "S1 -> 9 failed, 7 passed; S2 -> 1 failed, 15 passed, red on test_a_compute_metrics_fn_leaves_the_denominators_unsized, which asserts the to_dict key and the to_dict markdown together. Each asserted landed by grep, restored byte identical.",
+      "test_file": "tests/test_w4_gate_rate_denominator_floor.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Carries the card markdown, so the leg/count wording reaches the dict; pin reddens when markdown is emptied. Note: for a PolicyDecision 'approved' is the measurement's (documented), so a reader keyed on 'approved' must also read policy_permitted.",
+      "audit_attacks": [
+        "1/4: markdown emptied",
+        "3: NaN/inf minimum, np.float32 threshold, hierarchical decisions",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[G3] markdown emptied: pytest -x test_w4_gate_rate_denominator_floor.py -> RED (1 failed, 4 passed in 6.12s) at TestARateCertifiedOnOnePersonIsRefused::test_the_count_and_the_leg_are_named_on_every_surface; restored sha 412e20565d99a899 ok=True | probe_gate2.py: cards for nan/inf mgs and np.float32 threshold strict-ok.",
+      "grade_batch": "audit-g2-04-2026-12-01"
+    },
+    "vfairness.operations.cicd.gate.FairnessReportCard.to_github_comment_payload": {
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "fabricated": true,
+      "fix_batch": "T1-F2-cicd",
+      "fixed": true,
+      "grade": "PROVEN",
+      "judgement": "Overturned on audit and then fixed. Root cause: Same defect on the third publication of the same string: the PR comment body a reviewer merges from.. Before: to_github_comment_payload()['body'] carried the unqualified 'RAN, and every group was at or above the minimum. This is a measurement, not an absence of one.' for a true positive rate resting on ONE person, and beside it create_github_check reported conclusion 'success'.. After: The body names the leg and its count ('b, the true-positive rate leg, rows whose true label is 1' and '1 samples'), or carries the scoped sentence and the NOT SIZED line, and create_github_check reports 'failure' for the one label case.. Healthy control: test_control_a_real_rate_gap_is_measured_and_approved (github conclusion asserted 'success' in the blocking_metrics control; the payload keeps the unqualified sentence and no NOT SIZED line on clean data).. The previous grade for this unit was overturned by an independent examiner; THIS grade has not been independently checked.",
+      "sabotage": "S1 -> 9 failed, 7 passed; S2 -> 1 failed, 15 passed. Both pins assert across all four surfaces in one loop, so a surface that stopped carrying the sentence would be named in the failure message. Asserted landed by grep, restored byte identical.",
+      "test_file": "tests/test_w4_gate_rate_denominator_floor.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "The body is the card markdown; pin reddens when the body is emptied.",
+      "audit_attacks": [
+        "1/4: body emptied",
+        "5: body text checked by the pin loop"
+      ],
+      "audit_evidence": "[G4] body emptied: pytest -x test_w4_gate_rate_denominator_floor.py -> RED (1 failed, 4 passed in 4.90s) at TestARateCertifiedOnOnePersonIsRefused::test_the_count_and_the_leg_are_named_on_every_surface; restored sha 412e20565d99a899 ok=True",
+      "grade_batch": "audit-g2-04-2026-12-01"
+    },
+    "vfairness.operations.cicd.gate.FairnessReportCard.to_markdown": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch findings: the same wrong 'check_single_attributes is off' cause for a zero-attribute hierarchy, and a ValueError on a refused string threshold in both card tables; reproduced on main. Same two shared helpers as the hierarchical report. Controls as there.",
+      "sabotage": "(S9-zero-attributes-cause) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 4.69s (TestZeroAttributes::test_the_cause_is_that_no_attribute_was_supplied); restored byte-identical, sha256 9f6ee60addc7bc87 | (S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Rows use the shared four-state resolver; a could-not-check row never reads Pass or FAIL; pin reddens. Notes: a string threshold ('0.1', refused by evaluate as could_not_check) makes the card raise ValueError at f'{threshold:.4f}' (loud); for zero supplied attributes the hierarchical card names 'check_single_attributes is off' as the cause though it is on.",
+      "audit_attacks": [
+        "1/4: COULD NOT CHECK row rendered Pass",
+        "3: string threshold, one group, zero attributes",
+        "5: payload body"
+      ],
+      "audit_evidence": "[G5] unmeasured row -> Pass: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed, 2 passed in 4.16s) at test_a_single_group_card_reads_could_not_check_on_every_row; restored sha 412e20565d99a899 ok=True | probe_gate.py: thresholds {'dpd':'0.1'} -> decision BLOCKED could_not_check, card RAISE ValueError Unknown format code 'f' for object of type 'str'."
+    },
+    "vfairness.operations.cicd.gate.GateConfig": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9: dropped \"min_group_size\" from GateConfig.to_dict -> 1 failed, 50 passed (test_to_dict_carries_every_declared_field). Restored: 52 passed.",
+      "judgement": "EXECUTED: default construction, and with each policy field set to a degenerate value (min_group_size=nan, thresholds holding None). A config dataclass: it computes and publishes nothing, and it substitutes nothing at read time (7 declared fields, 7 keys out of to_dict, values passed through verbatim including nan). Checked that its two verdict-carrying fields reach the gate's fail-closed guards rather than a neutral default: min_group_size=nan gives small_sample_check_ran=False plus the report line 'NOT RUN: the configured minimum was not a number (nan), so the comparison group size < minimum was False for every group'; min_group_size 1 and 0 give small_sample_vacuous_minimum=1/0; thresholds={METRIC: None} gives 'has no threshold configured, so it was never compared against anything'. No defect.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Computes nothing; to_dict echoes 7 of 7 fields; the gate reads its NaN/None/vacuous settings through fail-closed guards.",
+      "audit_attacks": [
+        "1/4: allow_degradation_margin dropped from the dict",
+        "3: NaN threshold, None threshold, NaN min_group_size, NaN margin",
+        "5: echoed in decisions and the policy configuration"
+      ],
+      "audit_evidence": "[G6] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 38 passed in 8.38s) at test_to_dict_carries_every_declared_field[instance0-declared0]; restored sha 412e20565d99a899 ok=True | probe_gate2.py: each NaN setting reaches a could-not-check or NOT RUN, never an approval on the setting itself."
+    },
+    "vfairness.operations.cicd.gate.GateConfig.to_dict": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9 above, same pin: 1 failed, 50 passed. Restored 52 passed.",
+      "judgement": "EXECUTED on defaults, on min_group_size=nan and on a threshold key PRESENT holding None; json.dumps round trip clean in every case. Faithful serialiser, no minting, no .get(key, default) anywhere in it. Field-completeness asserted against dataclasses.fields (7 of 7).",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "A config echo, no number minted. Under FU-06 a NaN setting is written null, which reads the same as None ('no threshold' / 'no degradation bound'); decided in commit 08c2ac4f, with the raw form kept for the policy fingerprint. No pin holds its strictness (removing the boundary stays green), which a NOT A MEASUREMENT grade does not require.",
+      "audit_attacks": [
+        "1/4: boundary removed (green, not required for this grade)",
+        "3: NaN threshold/margin/minimum",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[G7] boundary removed: pytest -x test_g05_cicd_release_gate_surfaces.py -> GREEN (52 passed in 4.88s); restored sha 412e20565d99a899 ok=True | probe_gate2.py: thr NaN and thr None both -> {'dpd': None}."
+    },
+    "vfairness.operations.cicd.gate.GateDecision": {
+      "audit_attacks": [
+        "1: summary warnings branch removed, run on the named pin and 10 more files",
+        "3: CONDITIONAL decision with an uncomputable non-blocking metric",
+        "5: summary"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "[G8] warnings branch of summary off: pytest -x test_gate_three_state_interval_verdict.py -> GREEN (164 passed in 4.12s); restored sha 412e20565d99a899 ok=True; then green on bgl5_operations_1, audit_wave6_gate_report, adapters_invented_analysis, readiness5_gate, mutation_cb04_gate, verdict_defaults, bgl4_operations_1, bgl6_f03, pytest_plugin_summary, w2_operations_cicd_gate, readiness5_consumers5 (92 passed). probe_final.py: unsabotaged CONDITIONAL summary 'APPROVED with 1 warning(s)'.",
+      "audit_overturned": true,
+      "audit_why": "Honest when run (CONDITIONAL reads 'APPROVED with 1 warning(s)'), and the named pins redden for the inconclusive count and the hand-built check_ran, but the summary's CONDITIONAL branch has no pin anywhere I could find: making a decision with an uncomputed non-blocking metric read 'APPROVED - All fairness requirements met' stays green across 11 test files.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "SEMI-PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> SEMI-PROVEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "Honest when run (CONDITIONAL reads 'APPROVED with 1 warning(s)'), and the named pins redden for the inconclusive count and the hand-built check_ran, but the summary's CONDITIONAL branch has no pin anywhere I could find: making a decision with an uncomputed non-blocking metric read 'APPROVED - All fairness requirements met' stays green across 11 test files.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.gate.GateDecision.to_dict": {
+      "audit_attacks": [
+        "1/4: check_ran forced to bool; small_sample_unsized emptied",
+        "3: NaN, inf and np.float32 settings",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "[G9] check_ran forced bool: pytest -x test_bgl5_operations_1.py -> RED (1 failed, 17 passed in 7.46s) at TestAnUncheckedSmallSampleListSaysThatItIsUnchecked::test_a_hand_built_decision_claims_neither; restored sha 412e20565d99a899 ok=True; [G9b] small_sample_unsized emptied: pytest -x test_w4_gate_rate_denominator_floor.py,test_w3_gate_small_sample_scope.py -> RED (1 failed, 9 passed in 8.54s) at TestTheScopeOfANumberThisGateDidNotCompute::test_a_compute_metrics_fn_leaves_the_denominators_unsized; restored sha 412e20565d99a899 ok=True | probe_gate2.py: nan mgs -> vacuous None + status not_a_number; inf -> usable; strict-ok all.",
+      "audit_overturned": false,
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "fabricated": true,
+      "first_examination": false,
+      "fix_batch": "A-operations-1",
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on the B1 re-check (2026-11-30): PROVEN -> DEFECT OPEN. Two groups of 100, min_group_size=nan: json.dumps(decision.to_dict(), allow_nan=False) raised ValueError (small_sample_vacuous_minimum and evaluated_scope.min_group_size were bare NaN); min_group_size=inf refused through small_sample_warnings and evaluated_scope; a NaN threshold through evaluated_scope.levels; an np.float32 metric to evaluate_from_metrics raised TypeError from metadata.provided_metrics. PR #208 made this serialiser strict JSON and pinned only the metric rows and NaN metadata.",
+      "graded_by_wave": "bgl4",
+      "judgement": "Fix of the B1 re-check finding. Root cause: the 2026-11-28 fix cleaned the metric rows and the metadata but not the settings the decision echoes. Fix: gate._bound_for_json writes a non-finite setting as its name ('nan', 'inf'), never None (None already means 'bound usable' on small_sample_vacuous_minimum and 'no threshold' on a threshold), and numpy scalars as Python numbers; applied to small_sample_vacuous_minimum on both decisions, SmallSampleWarning.to_dict, EvaluatedScope.to_dict, ScopeLevel.to_dict, GateConfig.to_dict and HierarchicalGateConfig.to_dict; _non_finite_to_none converts numpy scalars. Callers traced: IntersectionalGateDecision.to_dict (its level_results and hierarchical_config refused too, fixed), PolicyDecision.to_dict (configuration and measurement, pinned), adapters_workflow reads the objects, not the dict. Controls: finite minimums 30, 2, 1 are written as the numbers they are; a NaN metadata value is still null.",
+      "sabotage": "(F1) _bound_for_json writes the bare float: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_nan_minimum_serialises_as_strict_json_and_still_says_not_run[sizes0-0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389); (F2) numpy scalars left in the metadata: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_numpy_metric_handed_to_evaluate_from_metrics_serialises[value0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389); (F8) scope thresholds bare: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_nan_threshold_is_refused_and_the_decision_is_still_strict_json[0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389); (S07) GateDecision.to_dict: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_gate_three_state_interval_verdict.py tests/test_fix_p2_01_cicd_gate.py tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_gate_three_state_interval_verdict.py::test_a_could_not_check_value_is_null_in_strict_json_and_still_blocks[nan]; restored byte-identical (SHA-256 prefix c1b64861fa8cc84c)",
+      "test_file": "tests/test_b1_recheck_2026_11_30.py",
+      "wave": "G2",
+      "audit_why": "Strict JSON with null for unmeasured numbers, small_sample_vacuous_minimum_status keeps usable/vacuous/not_a_number apart, check_ran keeps None. The named b1 pin does not see check_ran or small_sample_unsized; bgl5_operations_1 and w4 do."
+    },
+    "vfairness.operations.cicd.gate.GateDecision.to_markdown_report": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch finding: a threshold the gate had correctly refused ('0.1') raised ValueError on f'{threshold:.4f}'; reproduced on main. Rendered through _threshold_cell as 'unusable (not a number (str))'; None keeps N/A. Control: 0.1 prints 0.1000.",
+      "sabotage": "(S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Could-not-check, refused, inconclusive, pass and fail rows are distinct; pin reddens. Note: a string threshold raises ValueError at f'{threshold:.4f}' (also through create_github_check), loud rather than false.",
+      "audit_attacks": [
+        "1/4: Could not check row printed Fail",
+        "3: one group, NaN value, inconclusive, refused baseline, string threshold",
+        "5: create_github_check output.text"
+      ],
+      "audit_evidence": "[G10] unmeasured row -> Fail: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed in 5.04s) at TestAnUncomputableMetricIsNotAMeasuredBreach::test_the_flat_report_row_says_could_not_check; restored sha 412e20565d99a899 ok=True | probe_gate.py: thr '0.1' -> to_markdown_report RAISE ValueError; create_github_check RAISE ValueError; thr 0.1 control renders."
+    },
+    "vfairness.operations.cicd.gate.HierarchicalGateConfig": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "Covered by test_to_dict_carries_every_declared_field, sabotage-checked on the sibling GateConfig (S9: 1 failed, 50 passed).",
+      "judgement": "EXECUTED: default construction, with default_intersection_threshold_multiplier=nan, and inside evaluate_hierarchical (min_group_size=1 and the zero-attribute case). A config dataclass; nothing computed, nothing substituted, 7 of 7 fields in to_dict. Checked that its multiplier and min_group_size reach the gate's guards rather than a neutral default: the relaxed intersectional threshold goes through the same vacuous_bound_reason check as the base one (a base 0.6 x 2.0 = 1.2 bound is refused, not approved), and min_group_size=1 sets small_sample_vacuous_minimum=1. No defect.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Computes nothing; 7 of 7 fields echoed; its multiplier and minimum reach the gate's guards.",
+      "audit_attacks": [
+        "1/4: min_group_size dropped from the dict",
+        "3: NaN multiplier, string base threshold (relax_threshold raises TypeError, loud)"
+      ],
+      "audit_evidence": "[G11] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 39 passed in 5.58s) at test_to_dict_carries_every_declared_field[instance1-declared1]; restored sha 412e20565d99a899 ok=True | probe_gate2.py: thresholds {'dpd':'0.1'} with intersections on -> evaluate_hierarchical RAISE TypeError."
+    },
+    "vfairness.operations.cicd.gate.HierarchicalGateConfig.to_dict": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "Same pin and sabotage as above (S9 pattern: 1 failed, 50 passed).",
+      "judgement": "EXECUTED on defaults and with a nan multiplier; json round trip clean. Faithful serialiser, 7 of 7 declared fields, no minting.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Faithful echo; non-finite numbers null under FU-06.",
+      "audit_attacks": [
+        "1/4: boundary removed (green, not required for this grade)",
+        "3: NaN multiplier"
+      ],
+      "audit_evidence": "[G12] boundary removed: pytest -x test_g05_cicd_release_gate_surfaces.py -> GREEN (52 passed in 7.53s); restored sha 412e20565d99a899 ok=True"
+    },
+    "vfairness.operations.cicd.gate.IntersectionalGateDecision": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "Its to_markdown_report shares the resolver sabotaged above: S0 whole guard block -> 12 failed (including test_the_hierarchical_report_and_the_card_agree_with_it), S4 _metric_note_lines -> 7 failed (including test_the_hierarchical_report_keys_its_reason_to_the_level), S3 -> 2 failed. Field completeness: S9-pattern field drop -> 1 failed. Restored 52/67 passed.",
+      "judgement": "DEFECT FOUND AND FIXED on its to_markdown_report (not separately listed, so graded with the class). Ran evaluate_hierarchical on (a) {} (zero attributes), (b) one attribute with a single group, so no disparity is definable at any level, (c) two attributes with real groups, and (d) hand-built with nothing annotated. Measured before the fix, case (b): every level printed '| demographic_parity_difference | nan | 0.1000 | Fail |', a metric nobody could compute published as a measured breach at each level, with the identical page-level sentence repeated once per level and nothing saying which level it belonged to. AFTER: 'Could not check' in each row and a '### Per-metric notes' block under each level heading carrying that level's own reason. Checked the record half too: all 11 declared fields reach to_dict (the summary_decision drop is still closed), the zero-level case still answers approved False / 'no level was evaluated, so nothing was checked' / json-serialisable, and the three-state small-sample block still prints all three states. CONTROL: a measurable two-attribute hierarchy still reports its real intersectional breach ('| ... | 0.1400 | 0.1200 | Fail |') and its passing levels as APPROVED with 0 failures.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "summary, approval and the three-state check_ran hold; a BLOCKED summary rewritten as APPROVED stays green in g05 but reddens in w4.",
+      "audit_attacks": [
+        "1/4: BLOCKED summary written as APPROVED",
+        "3: zero attributes, one-group attribute",
+        "5: summary"
+      ],
+      "audit_evidence": "[G13] BLOCKED summary -> APPROVED: pytest -x test_g05_cicd_release_gate_surfaces.py -> GREEN (52 passed in 15.24s); restored sha 412e20565d99a899 ok=True; [G13] BLOCKED summary -> APPROVED: pytest -x test_bgl4_operations_1.py,test_mutation_cb04_gate.py,test_verdict_defaults.py,test_w4_gate_rate_denominator_floor.py,test_first_examination_coverage_policy_units.py -> RED (1 failed, 87 passed in 37.70s) at TestTheIntersectionalLevelIsRefusedAndSaysWhy::test_the_level_this_method_exists_for_is_not_certified_on_one_label; restored sha 412e20565d99a899 ok=True | probe_gate2.py: {} -> 'BLOCKED - 0/0 levels passed', check_ran False."
+    },
+    "vfairness.operations.cicd.gate.IntersectionalGateDecision.to_dict": {
+      "audit_attacks": [
+        "1/4: @_json_boundary removed",
+        "3: NaN, inf, np.float32",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "[G14] decorator removed: pytest -x test_b1_recheck_2026_11_30.py::test_the_hierarchical_decision_is_strict_json_too -> RED (1 failed in 13.25s) at test_the_hierarchical_decision_is_strict_json_too[nan]; restored sha 412e20565d99a899 ok=True | probe_gate2.py: hier status usable, scope min 30, strict-ok.",
+      "audit_overturned": false,
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "defect": "The dataclass declares six fields and the serialiser emitted five: summary_decision was dropped, so a hierarchical gate decision written to JSON lost its summary arm with no key to show it ever had one. The 'copy constructor drops every later field' shape, on the payload a CI integration posts.",
+      "fabricated": true,
+      "first_examination": false,
+      "fix": "summary_decision is serialised through its own to_dict, or emitted as null when absent, which is a stated absence rather than a missing key.",
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on the B1 re-check (2026-11-30): PROVEN -> DEFECT OPEN. Caller traced from GateDecision.to_dict: with HierarchicalGateConfig(min_group_size=nan) the hierarchical decision refused strict JSON through level_results, hierarchical_config, small_sample_vacuous_minimum and evaluated_scope; with inf through level_results, small_sample_warnings, hierarchical_config and evaluated_scope.",
+      "graded_by_wave": "bgl4",
+      "judgement": "Fixed by the shared gate._bound_for_json (see GateDecision.to_dict). Pinned for NaN and infinity.",
+      "sabotage": "(F1) _bound_for_json writes the bare float: the PR #208 change reverted in operations/cicd/gate.py; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore -x tests/test_b1_recheck_2026_11_30.py` -> red at tests/test_b1_recheck_2026_11_30.py::test_a_nan_minimum_serialises_as_strict_json_and_still_says_not_run[sizes0-0]; restored byte-identical (SHA-256 prefix bc0df1bc35dc6389)",
+      "test_file": "tests/test_b1_recheck_2026_11_30.py::test_the_hierarchical_decision_is_strict_json_too",
+      "was": "NOT CHECKED (never executed by anything)",
+      "wave": "G2",
+      "audit_why": "Strict JSON for NaN/inf minima with the companion status; pin reddens when the boundary is removed."
+    },
+    "vfairness.operations.cicd.gate.IntersectionalGateDecision.to_markdown_report": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch findings: with zero attributes the NOT RUN line named 'check_single_attributes is off' while it was on, and a refused string threshold ('0.1') raised ValueError on f'{threshold:.4f}'; reproduced on main. The cause now comes from _hierarchy_not_run_cause (no attribute supplied / switch off / generic), and the Threshold cell from _threshold_cell ('unusable (not a number (str))'). Controls: the switch is still named when it is the cause; a numeric threshold prints 0.1000.",
+      "sabotage": "(S9-zero-attributes-cause) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 4.69s (TestZeroAttributes::test_the_cause_is_that_no_attribute_was_supplied); restored byte-identical, sha256 9f6ee60addc7bc87 | (S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Rows use the shared resolver and the Blocking Issues/Small-Sample sections carry the reasons. The named w4 pin covers only the small-sample wording; the row mapping and Blocking Issues are pinned in g05 and bgl5_operations_1. Note: zero attributes prints the cause '(check_single_attributes is off)' although it is on; string threshold raises ValueError.",
+      "audit_attacks": [
+        "1/4: Could not check row -> Fail; Blocking Issues section off",
+        "3: zero attributes, one-group attribute, string threshold"
+      ],
+      "audit_evidence": "[G15] row -> Fail: pytest -x test_w4_gate_rate_denominator_floor.py -> GREEN (29 passed in 6.42s); restored sha 412e20565d99a899 ok=True; [G15] row -> Fail: pytest -x test_g05_cicd_release_gate_surfaces.py,test_bgl3_operations_3.py -> RED (1 failed, 2 passed in 6.41s) at TestAnUncomputableMetricIsNotAMeasuredBreach::test_the_hierarchical_report_and_the_card_agree_with_it; restored sha 412e20565d99a899 ok=True; [G15b] Blocking Issues off: pytest -x test_g05_cicd_release_gate_surfaces.py,test_bgl5_operations_1.py -> RED (1 failed, 61 passed in 4.12s) at TestTheHierarchicalRefusalReachesItsConsumers::test_the_zero_level_refusal_is_on_the_dict_the_markdown_and_the_card; restored sha 412e20565d99a899 ok=True"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate_against_policy": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "the type check removed, so a dict is accepted as a policy: 1 test(s) failed (test_evaluate_against_policy_returns_the_unchanged_measurement_and_refuses_a_non_policy); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24: returns a PolicyDecision whose measurement has the same levels and the same approved=True as evaluate_hierarchical alone with check_intersections off, while permitted is False; a dict passed as the policy raises TypeError.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Returns the unchanged hierarchical measurement plus the policy comparison, refuses a non-policy; hconfig reaches assess_coverage (red in test_issue1). Inherits the evaluate_hierarchical and assess_coverage defects in this batch, and with plain lists as attributes the flat levels refuse measurable data (ModelFairnessGate.evaluate compares a list with '==').",
+      "audit_attacks": [
+        "1/4: type check off; default HierarchicalGateConfig handed to assess_coverage",
+        "3: lists, merged underscore cells, DIR 1.2 policy",
+        "5: PolicyDecision fields"
+      ],
+      "audit_evidence": "[G16] type check off: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 18 passed in 8.36s) at test_evaluate_against_policy_returns_the_unchanged_measurement_and_refuses_a_non_policy; restored sha 412e20565d99a899 ok=True; [G16b] default hconfig to assess_coverage: pytest -x test_issue1_coverage_policy.py -> RED (1 failed, 1 passed in 3.49s) at TestTheSixCases::test_case2_a_required_intersection_switched_off_is_not_permitted; restored sha 412e20565d99a899 ok=True | probe_hier2.py: dict of lists -> overall/attr levels (nan, could_not_check), arrays -> measured 0.0/1.0."
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate_hierarchical": {
+      "audit_attacks": [
+        "1/4: unevaluated-attribute guard off (red in w2), compute_metrics_fn scope line off (red in w4)",
+        "3: underscore-bearing values, dict of lists, zero attributes, one-group attribute",
+        "5: level rows, approval"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_hier2.py): n=300 per cell; region=['north','north_east','north','north_east'], area=['east_urban','urban','urban','east_urban'] blocks; y_pred rates 0.9, 0.1, 0.5, 0.5 (y_true=y_pred); ModelFairnessGate().evaluate_hierarchical(..., HierarchicalGateConfig(check_overall=False, check_single_attributes=False)) -> approved True, {'intersection:region_x_area': [(0.0, 'within')]}, blocking []; true cell rates [0.1, 0.5, 0.5, 0.9], gap 0.8; labels built 3 for 4 cells. [G17a] unevaluated guard off: pytest -x test_w2_operations_cicd_gate.py -> RED (1 failed, 15 passed in 4.58s) at TestTheHierarchyRefusesWhatItNeverLookedAt::test_an_attribute_supplied_and_never_evaluated_blocks_and_is_named; restored sha 412e20565d99a899 ok=True; [G17b] scope line off: pytest -x test_w4_gate_rate_denominator_floor.py -> RED (1 failed, 10 passed in 20.43s) at TestTheScopeOfANumberThisGateDidNotCompute::test_the_hierarchy_answers_the_same_question_the_same_way; restored sha 412e20565d99a899 ok=True",
+      "audit_overturned": true,
+      "audit_why": "Intersection labels are built as f'{a}_{b}', so two different cells collide when a value contains an underscore; the level measures a group that does not exist and approves. With only the intersection level on, a true cell gap of 0.8 is published as demographic_parity_difference 0.0 'within' and APPROVED.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "Intersection labels are built as f'{a}_{b}', so two different cells collide when a value contains an underscore; the level measures a group that does not exist and approves. With only the intersection level on, a true cell gap of 0.8 is published as demographic_parity_difference 0.0 'within' and APPROVED.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.get_explanation": {
+      "audit_attacks": [
+        "1/4: per-metric evaluation text replaced by 'PASS' (pins stay green)",
+        "3: CONDITIONAL, one group, inconclusive, refused baseline",
+        "5: ExplanationReport summary/severity/recommendations"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_gate.py): ModelFairnessGate(metrics=['demographic_parity_difference','auroc_parity'], thresholds both 0.1, blocking_metrics=['demographic_parity_difference']).evaluate(2000 fair rows, two groups) -> CONDITIONAL, auroc_parity nan could_not_check; get_explanation -> summary 'Gate status: CONDITIONAL. 1/2 metrics pass.', severity 'info', recommendations ['All metrics pass.'], gate card 'Model is cleared for deployment.'. Refused-baseline row value 0.0 within 0.1 -> 'Improve demographic_parity_difference to meet the threshold.' [G18] card evaluation text -> PASS: pytest -x test_p3_pins_operations.py -> GREEN (3 passed, 5 deselected in 12.73s); restored sha e1496cb1a99ebc23 ok=True",
+      "audit_overturned": true,
+      "audit_why": "For a CONDITIONAL decision (a non-blocking metric could not be computed) the explanation's recommendations read 'All metrics pass.', severity 'info' and 'Model is cleared for deployment', while its own summary says 1/2 metrics pass; for could-not-check, inconclusive and refused-baseline rows it advises 'Improve <metric> to meet the threshold' even when the value is inside it.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "For a CONDITIONAL decision (a non-blocking metric could not be computed) the explanation's recommendations read 'All metrics pass.', severity 'info' and 'Model is cleared for deployment', while its own summary says 1/2 metrics pass; for could-not-check, inconclusive and refused-baseline rows it advises 'Improve <metric> to meet the threshold' even when the value is inside it.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.gate.ScopeGap": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "an attribute left out by check_single_attributes is attributed to check_intersections: 1 test(s) failed (test_scope_gap_names_the_setting_that_left_each_group_set_out); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24: with check_single_attributes and check_intersections off, race is named for check_single_attributes (sex is the overall level's attribute and was evaluated) and sex × race for check_intersections; intersection_depth 1 names intersection_depth; the default configuration has no gap.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Names the setting that left each group set out; pin reddens when the setting is misattributed.",
+      "audit_attacks": [
+        "1/4: single-attribute gap attributed to check_intersections",
+        "3: three attributes, single off, depth 2"
+      ],
+      "audit_evidence": "[G19] setting misattributed: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 14 passed in 24.05s) at test_scope_gap_names_the_setting_that_left_each_group_set_out; restored sha 412e20565d99a899 ok=True | probe_cov.py: race/age -> 'check_single_attributes'."
+    },
+    "vfairness.operations.cicd.gate.ScopeGap.to_dict": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "setting dropped from the dict: 2 test(s) failed (test_evaluated_scope_to_dict_is_the_whole_record, test_scope_gap_to_dict); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24. attributes, setting and reason, compared in full.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "attributes, setting and reason in full (strings only); pin reddens when reason is dropped.",
+      "audit_attacks": [
+        "1/4: reason dropped",
+        "5: dict compared in full"
+      ],
+      "audit_evidence": "[G20] reason dropped: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 15 passed in 33.37s) at test_scope_gap_to_dict; restored sha 412e20565d99a899 ok=True"
+    },
+    "vfairness.operations.cicd.gate.ScopeLevel": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_first_examination_coverage_policy_units.py",
+      "sabotage": "an intersection level records the base threshold, not the relaxed one it applied: 1 test(s) failed (test_scope_level_records_the_threshold_each_level_applied); restored byte-identical (SHA-256), 19 of 19 pass",
+      "judgement": "Run 2026-10-24 through evaluate_hierarchical: attr:sex records ('sex',) and 0.1; the intersection level records ('sex','race') and the 0.12 the default 1.2 multiplier actually applied.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Records the threshold each level applied after relaxation; pin reddens when the base threshold is recorded instead.",
+      "audit_attacks": [
+        "1/4: intersection level records base thresholds",
+        "3: eod without a threshold"
+      ],
+      "audit_evidence": "[G21] base thresholds recorded: pytest -x test_first_examination_coverage_policy_units.py -> RED (1 failed, 12 passed in 17.08s) at test_scope_level_records_the_threshold_each_level_applied; restored sha 412e20565d99a899 ok=True | probe_cov.py: intersections record dpd 0.12, eod None."
+    },
+    "vfairness.operations.cicd.gate.ScopeLevel.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Holding pin for the P2-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, no test went red when it was broken). No source change. Run through evaluate with metrics [dpd, eod] and only dpd thresholded: the flat level's thresholds keep eod None (no threshold there) and dpd 0.1, in ScopeLevel.to_dict and in GateDecision.to_dict's evaluated_scope; None written as 0.0, a zero-tolerance bound, turns the pin red.",
+      "sabotage": "(S10) ScopeLevel.to_dict: a None threshold written as 0.0 in gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 1.89s (test_scope_level_to_dict_keeps_an_unconfigured_threshold_as_none); restored byte-identical (SHA-256 prefix 60ae588be96ca0a2)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "None stays None, NaN becomes null, np.float32 a float; pin reddens when None is written 0.0.",
+      "audit_attacks": [
+        "1/4: None threshold written 0.0",
+        "3: NaN, None, np.float32 thresholds",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[G22] None -> 0.0: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 26 passed in 8.39s) at test_scope_level_to_dict_keeps_an_unconfigured_threshold_as_none; restored sha 412e20565d99a899 ok=True | probe_cov.py: {'m': None, 'n': None, 'o': 0.10000000149011612} strict-ok."
+    },
+    "vfairness.operations.cicd.gate.SmallSampleWarning": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9-pattern field drop -> 1 failed, 50 passed.",
+      "judgement": "EXECUTED: normal construction, with an explicit message (kept verbatim), with an empty message (regenerated by __post_init__), and with sample_size None / nan and group_name None. It computes nothing: __post_init__ only formats the numbers it was handed into a sentence, and the two producers in gate.py (_undersized_groups, _undersized_rate_denominators) always hand it an integer count from np.unique or from a conditional denominator leg. On a None sample_size the sentence reads 'has only None samples', which is ugly and is NOT a fabricated number, so I left it rather than over-correcting a shape no producer can reach. Verified it is a reporting record only: no group is ever dropped from a computation by it (the gate withholds certification and still publishes the measured numbers).",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Formats the counts it is handed; producers hand it integer counts; field-complete to_dict.",
+      "audit_attacks": [
+        "1/4: metric_name dropped (red); message without the count (green, not required)",
+        "3: NaN and inf minimum through the gate"
+      ],
+      "audit_evidence": "[G23] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 40 passed in 13.68s) at test_to_dict_carries_every_declared_field[instance2-declared2]; restored sha 412e20565d99a899 ok=True; [G23b] message without count: pytest -x test_g05_cicd_release_gate_surfaces.py -> GREEN (52 passed in 24.56s); restored sha 412e20565d99a899 ok=True"
+    },
+    "vfairness.operations.cicd.gate.SmallSampleWarning.to_dict": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9-pattern field drop -> 1 failed, 50 passed.",
+      "judgement": "EXECUTED on a normal warning and on ones carrying None / nan sizes; json round trip clean; 5 of 5 declared fields. Faithful serialiser, no minting.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Faithful echo; a NaN minimum never reaches a warning (count < nan is False) and an inf one is nulled by its boundary and the decision's.",
+      "audit_attacks": [
+        "1/4: decorator removed (green, not required for this grade)",
+        "3: inf minimum"
+      ],
+      "audit_evidence": "[G24] decorator removed: pytest -x test_b1_recheck_2026_11_30.py,test_fix_fu06_strict_json.py -> GREEN (194 passed, 1 skipped in 78.87s (0:01:18)); restored sha 412e20565d99a899 ok=True"
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.drift_detected": {
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Was SEMI-PROVEN: run and judged honest, with no test that failed when the behaviour regressed. Re-run 2026-11-28: a batch whose group B is unreadable gives status None and drift_detected True (fail closed); a 0.4 gap against baseline 0 gives True, against baseline 0.4 gives False; a monitor with no batch gives {} and False. Added pins for each state.",
+      "regrade_of": "SEMI-PROVEN, in grading wave wave2",
+      "sabotage": "Each run as `python -m pytest -o addopts=\"\" -q -p no:cacheprovider <the pin files>` with the source edited in place, then restored byte for byte (SHA-256 prefix monitor.py b72a9722a735f247). (1) drift_detected: could-not-check read as all-clear: '3 failed, 26 passed in 3.05s' RED [tests/test_p3_pins_operations.py::test_drift_detected_is_true_for_a_metric_that_could_not_be_measured; tests/test_surface_grade_g018.py::TestUndefinedGroupRateIsNotPerfectParity::test_the_monitor_level_surfaces_all_say_could_not_check; tests/test_surface_grade_g018.py::TestUndefinedGroupRateIsNotPerfectParity::test_the_alert_channel_carries_the_third_state] (2) drift_detected: always False: '7 failed, 22 passed in 3.26s' RED [tests/test_p3_pins_operations.py::test_drift_detected_is_true_for_a_metric_that_could_not_be_measured; tests/test_p3_pins_operations.py::test_drift_detected_is_true_for_a_measured_drift_and_false_for_a_measured_hold; tests/test_surface_grade_g018.py::TestUndefinedGroupRateIsNotPerfectParity::test_the_monitor_level_surfaces_all_say_could_not_check; and 4 more]",
+      "test_file": "tests/test_p3_pins_operations.py::test_drift_detected_is_true_for_a_metric_that_could_not_be_measured, ::test_drift_detected_is_true_for_a_measured_drift_and_false_for_a_measured_hold, ::test_drift_detected_is_false_before_anything_was_compared, tests/test_surface_grade_g018.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "True for drift or a could-not-check, False only for a measured hold, False before any comparison (documented beside metrics_never_compared); pin reddens. Note: it forwards log_batch's one-row 'measured and stable' (see log_batch).",
+      "audit_attacks": [
+        "1/4: None status read as all-clear",
+        "3: drift, one-group batch, healthy batch, update_baseline, warm-up",
+        "5: get_summary"
+      ],
+      "audit_evidence": "[M1] None read as False: pytest -x test_p3_pins_operations.py,test_surface_grade_g018.py -> RED (1 failed, 3 passed in 8.69s) at test_drift_detected_is_true_for_a_metric_that_could_not_be_measured; restored sha ba782d51b32c506b ok=True | probe_mon.py: sequence drift/one-group/healthy -> True, True, False; after update_baseline False with {}."
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.get_summary": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Follow-up 4. Reproduced: one batch with a single group put NaN into current_metrics and rolling_average, and json.dumps(summary, allow_nan=False) refused the summary. The summary now writes a non-measurement as null with its key kept (current_metrics, rolling_average, baseline_metrics); get_current_metrics() and get_rolling_average() keep NaN; unmeasurable_metrics names the metric. Two pins that asserted NaN in the summary (tests/test_surface_grade_g018.py, tests/test_bgl3_operations_3.py) were updated to the decided rule and now assert null in the summary and NaN on the accessor. Control: a measured batch keeps its gap of 0.8, recomputed from the two selection rates. No other caller of BiasMonitor.get_summary in the package.",
+      "sabotage": "(B4a) summary current_metrics NaN: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.85s (TestBiasMonitorSummaryJson::test_an_unmeasured_batch_is_null_in_the_summary_and_nan_on_the_object); source restored byte-identical (sha256 51f532d23ade30ea); (B4b) summary rolling_average NaN: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_followups_1.py` -> RED: 1 failed, 77 passed in 2.53s (TestBiasMonitorSummaryJson::test_an_unmeasured_batch_is_null_in_the_summary_and_nan_on_the_object); source restored byte-identical (sha256 51f532d23ade30ea); the full `git diff` hash was unchanged after all 22 sabotages.",
+      "test_file": "tests/test_followups_1.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Strict JSON with null for NaN current/rolling/baseline values, unmeasurable_metrics and metrics_never_compared name the gaps; pin reddens.",
+      "audit_attacks": [
+        "1/4: rolling_average left NaN",
+        "3: NaN baseline, NaN threshold, inf cooldown, warm-up, np.float32 metric",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[M2] rolling NaN kept: pytest -x test_followups_1.py -> RED (1 failed, 52 passed in 11.36s) at TestBiasMonitorSummaryJson::test_an_unmeasured_batch_is_null_in_the_summary_and_nan_on_the_object; restored sha ba782d51b32c506b ok=True | probe_mon.py: summary strict-ok, current {'dpd': None}, config drift_threshold None; warm-up never_compared ['dpd']."
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.log_batch": {
+      "audit_attacks": [
+        "1/4: empty-metrics refusal off (red); NaN history append off (green on named pin)",
+        "3: 199/1 groups, one positive label, lists, warm-up, one group",
+        "5: get_drift_status, drift_detected, summary"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_mon.py): BiasMonitor(baseline_metrics={'demographic_parity_difference':0.0}).log_batch(y_pred=[1]*200, None, ['a']*199+['b']) -> MonitoringResult(x: OK, 0 alerts), dpd 0.0, could_not_check [], get_drift_status {'dpd': False}, drift_detected() False. EO: 200/200 rows, group b holds ONE label=1 -> equalized_odds_difference 0.0, status False. ModelFairnessGate refuses both (row floor / rate-denominator floor). [M3b] empty-metrics refusal off: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed, 41 passed in 22.70s) at test_a_monitor_with_nothing_to_monitor_refuses_to_log_a_batch; restored sha ba782d51b32c506b ok=True; [M3a] NaN append off: pytest -x test_fix_r01_reporting_renderers.py -> GREEN (76 passed in 13.77s); restored sha ba782d51b32c506b ok=True",
+      "audit_overturned": true,
+      "audit_why": "No group-size floor at all (the gate and, since R-01, the test suite refuse below 30): a one-row group is compared and a 'measured and stable' verdict is recorded, and equalized odds is graded on one positive label. Also refuses plain lists (NaN 'no finite value'), a smaller over-refusal.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "No group-size floor at all (the gate and, since R-01, the test suite refuse below 30): a one-row group is compared and a 'measured and stable' verdict is recorded, and equalized odds is graded on one positive label. Also refuses plain lists (NaN 'no finite value'), a smaller over-refusal.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.monitor.DriftAlert": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S8: reverted __repr__ to f\"{self.drift_magnitude:.4f}\" -> 2 failed, 65 passed (test_a_could_not_check_alert_does_not_print_as_a_drift_number, test_a_none_magnitude_prints_instead_of_raising). S9-pattern field drop on to_dict -> 1 failed. Restored: 67 / 52 passed.",
+      "judgement": "DEFECT FOUND AND FIXED. Ran it as constructed by BiasMonitor on a real one-group batch (the could-not-check path), as a measured metric_drift alert, and hand-built with a None magnitude. Measured before the fix: the NOT_MEASURABLE alert, which BiasMonitor._create_alert builds with drift_magnitude=float('nan') BY DESIGN and grades WARNING explicitly because every comparison against NaN is False, printed as 'DriftAlert(warning: demographic_parity_difference drift=nan)' -- with drift_type, the field this class's own docstring calls 'the could-not-check state travelling on the alert channel', absent from the repr entirely; and a None magnitude raised TypeError instead of printing, which turns a log line into a crash. repr is what lands in a log, so this is the operator-facing surface. FIX: three states through is_measured + unmeasurable_reason, and drift_type named in the line: 'DriftAlert(warning/not_measurable: demographic_parity_difference drift=NOT MEASURED (NaN: insufficient evidence))'. CONTROL: a measured drift still reads 'DriftAlert(critical/metric_drift: ... drift=0.3500)'. to_dict was already faithful (10 of 10 fields, nan preserved).",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "repr names the drift type and prints NOT MEASURED instead of a number for a NaN/None magnitude; pin reddens.",
+      "audit_attacks": [
+        "1/4: NOT MEASURED replaced by 0.0000",
+        "3: NOT_MEASURABLE alert from a one-group batch, np.float32 values"
+      ],
+      "audit_evidence": "[M4] NOT MEASURED -> 0.0000: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 24 passed in 10.18s) at TestTheAlertLineSaysWhichStateItIs::test_a_could_not_check_alert_does_not_print_as_a_drift_number; restored sha ba782d51b32c506b ok=True | probe_mon.py: 'DriftAlert(warning/not_measurable: demographic_parity_difference drift=NOT MEASURED (NaN: insufficient evidence))'."
+    },
+    "vfairness.operations.cicd.monitor.DriftAlert.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Fix named with the P2-01 follow-up. Reproduced: a NOT_MEASURABLE alert (NaN magnitude by design) serialised drift_magnitude NaN, so json.dumps(alert.to_dict(), allow_nan=False) raised 'Out of range float values are not JSON compliant'. Fix: baseline_value, current_value and drift_magnitude that are not measurements are written as None with the key kept; drift_type and message say why. tests/test_surface_grade_g018.py asserted the NaN and now asserts None with the key present. Callers traced: get_alerts returns the objects (unchanged); no package caller serialises with the default encoder relying on NaN. Control: a measured drift alert keeps drift_magnitude 1.0 and current_value 1.0.",
+      "sabotage": "(S24) DriftAlert.to_dict: drift_magnitude written as it is (NaN) in monitor.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 3.27s (test_drift_alert_to_dict_is_strict_json_with_null_for_an_unmeasured_magnitude); restored byte-identical (SHA-256 prefix 17866a234193704f)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "baseline, current and magnitude are null when not measured, keys kept; pin reddens. Note: metadata is passed raw (no boundary), so a hand-built alert with NaN or numpy metadata fails json.dumps; the monitor only ever writes Python ints there.",
+      "audit_attacks": [
+        "1/4: magnitude written raw",
+        "3: NOT_MEASURABLE alert, np.float32 values, hand-built NaN metadata",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[M5] magnitude raw: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 57 passed in 5.19s) at test_drift_alert_to_dict_is_strict_json_with_null_for_an_unmeasured_magnitude; restored sha ba782d51b32c506b ok=True | probe_mon.py: library alert strict-ok with None magnitude; hand-built metadata {'x': nan} -> STRICT-FAIL (note only)."
+    },
+    "vfairness.operations.cicd.monitor.MonitorConfig": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9-pattern field drop -> 1 failed, 50 passed.",
+      "judgement": "EXECUTED: default construction, with drift_threshold=nan, and inside a real BiasMonitor over two batches. A config dataclass: nothing computed, 7 of 7 fields in to_dict, values verbatim. Checked that its thresholds are not read through a neutral default downstream: a non-finite drift threshold reaches monitor._is_finite / is_measured and the window becomes an explicit could-not-check with a WARNING alert rather than 'not breached'. No defect.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Computes nothing; 7 of 7 fields; a NaN/None/range-wide threshold becomes a could-not-check alert in log_batch.",
+      "audit_attacks": [
+        "1/4: window_size dropped",
+        "3: NaN, None, inf settings"
+      ],
+      "audit_evidence": "[M6] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 44 passed in 5.38s) at test_to_dict_carries_every_declared_field[instance6-declared6]; restored sha ba782d51b32c506b ok=True | probe_mon.py: NaN threshold batch -> COULD NOT CHECK, 1 alert."
+    },
+    "vfairness.operations.cicd.monitor.MonitorConfig.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Fix named with the P2-01 follow-up. Reproduced: MonitorConfig(drift_threshold=nan).to_dict() wrote NaN, which strict JSON refuses (and get_summary carries the config). Fix: drift_threshold and alert_cooldown_seconds that are not finite numbers are written as None with the key kept; log_batch already reports such a threshold as could-not-check. Control: the default config serialises 0.05 and 3600.0.",
+      "sabotage": "(S25) MonitorConfig.to_dict: drift_threshold written as it is (NaN) in monitor.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 2 failed, 59 passed in 2.24s (test_monitor_config_to_dict_is_strict_json_with_null_for_an_unusable_number[nan]; test_monitor_config_to_dict_is_strict_json_with_null_for_an_unusable_number[inf]); restored byte-identical (SHA-256 prefix 17866a234193704f)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Non-finite threshold/cooldown and NaN integers are null with keys kept; pin reddens when NaN is written as 0.0.",
+      "audit_attacks": [
+        "1/4: NaN threshold written 0.0",
+        "3: None, NaN, inf threshold; NaN window",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[M7] NaN -> 0.0: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 58 passed in 9.48s) at test_monitor_config_to_dict_is_strict_json_with_null_for_an_unusable_number[nan]; restored sha ba782d51b32c506b ok=True | probe_mon.py: drift_threshold NaN -> None strict-ok; window NaN -> None."
+    },
+    "vfairness.operations.cicd.monitor.MonitoringResult": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S12: collapsed the could_not_check arm of __repr__ -> 1 failed, 51 passed (test_a_could_not_check_alert_does_not_print_as_a_drift_number). S10: dropped 'could_not_check' from to_dict -> 1 failed, 50 passed. Restored: 52 passed.",
+      "judgement": "EXECUTED as returned by BiasMonitor.log_batch on (a) a real two-group batch with a baseline DERIVED from the same window, and (b) a one-group batch where no disparity is definable, plus hand-built with a nan metric. No defect: (b) returns could_not_check=['demographic_parity_difference'], drift_detected=True (it needs a human), one WARNING NOT_MEASURABLE alert, repr 'MonitoringResult(onegroup: COULD NOT CHECK (demographic_parity_difference), 1 alerts)', and the monitor's own get_drift_status() records None rather than False; (a) returns could_not_check=[], drift_detected=False, repr '...: OK', and metrics carrying the real measured gap. It is a record rather than a measurer, but its repr and its drift_detected/could_not_check pair ARE the verdict a reader consumes, all three states are kept apart on both, all 9 declared fields reach to_dict, and the caller's metadata is carried verbatim. Graded PROVEN on that surface rather than NOT A MEASUREMENT.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "could_not_check, drift_detected and repr keep three states; to_dict strict. Emptying could_not_check in to_dict stays green in g05 but reddens in surface_grade_g018.",
+      "audit_attacks": [
+        "1/4: could_not_check emptied in to_dict",
+        "3: one-group batch, NaN threshold, warm-up",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[M8] could_not_check emptied: pytest -x test_g05_cicd_release_gate_surfaces.py -> GREEN (52 passed in 4.53s); restored sha ba782d51b32c506b ok=True; [M8] could_not_check emptied: pytest -x test_surface_grade_g018.py,test_bgl_stage1_g06_cicd.py,test_bgl6_f02.py -> RED (1 failed in 4.43s) at TestUndefinedGroupRateIsNotPerfectParity::test_the_gap_is_refused_whatever_the_group_order[A]; restored sha ba782d51b32c506b ok=True | probe_mon.py: one-group repr 'COULD NOT CHECK (demographic_parity_difference)', to_dict strict-ok."
+    },
+    "vfairness.operations.cicd.testing.FairnessAssertionError": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S5: reverted the header formatting to f\"{value:.4f}\" -> 5 failed, 62 passed (the text-typed refusal test plus all four None/nan parametrisations). Restored: 67 passed.",
+      "judgement": "DEFECT FOUND AND FIXED, and it is the NEGATIVE case of a refusal channel: this class is what every path in testing.py raises when it declines to certify. Both header lines were f\"{value:.4f}\". Measured: actual_value=None raised 'TypeError: unsupported format string passed to NoneType.__format__', and a TEXT-typed value raised 'ValueError: Unknown format code f for object of type str', so CONSTRUCTING the refusal destroyed it. Fully reachable through the library's own code: with a compute_metrics_fn returning {'demographic_parity_difference': '0.30'} (what an ordinary read_csv gives you) the suite correctly routed it to SKIPPED with actual_value='0.30', and _refuse_unless_measured on that result raised ValueError, for which isinstance(e, AssertionError) is FALSE -- so the refusal escaped parametrize_fairness's own 'except FairnessAssertionError' handler at testing.py and the per-case failure was never recorded. FairnessTestResult.actual_value and .threshold are Optional[float] and DEFAULT to None, and the four call sites in this module each work around the crash by hand (float('nan') coercion three times, two bare asserts that python -O removes); one of those comments states the crash outright. FIX: _number_or_reason formats a measurement to four places and otherwise names the reason, so the class can be handed anything. AFTER: the same input raises FairnessAssertionError, isinstance AssertionError True, with 'Actual: not measured (not a number (str))'. CONTROL: a real comparison still prints '  Actual: 0.3000' / '  Threshold: 0.1000' unchanged. The callers' workarounds were left in place as defence in depth.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Header lines never raise: None, text, NaN and a list read 'not measured (...)', a measured np.float32 prints its value; pin reddens.",
+      "audit_attacks": [
+        "1/4: Actual formatted with :.4f",
+        "3: None, '0.3', NaN, np.float32, list"
+      ],
+      "audit_evidence": "[T1] Actual :.4f: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 17 passed in 4.91s) at TestTheRefusalChannelSurvivesWhatItIsHanded::test_a_text_typed_metric_still_raises_the_fairness_error; restored sha 19211891c630f918 ok=True | probe_test.py: '0.3' -> 'not measured (not a number (str))'; np.float32(0.2) -> '0.2000'."
+    },
+    "vfairness.operations.cicd.testing.FairnessTestResult": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Holding pin for the P2-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, no test went red when it was broken). No source change. Three groups of 10 with group c's predictions all NaN give a SKIPPED result whose passed is False; dropping c gives PASSED, passed True, actual 0.5 (recomputed 10/10 - 5/10); hand-built FAILED, ERROR and SKIPPED are all passed False. SKIPPED counted as a pass turns the pin red.",
+      "sabotage": "(S13) FairnessTestResult.passed: SKIPPED counted as a pass in testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 1.94s (test_fairness_test_result_does_not_count_a_skip_as_a_pass); restored byte-identical (SHA-256 prefix 8574e1bdd68c918e)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "passed is True only for PASSED; pin reddens when SKIPPED counts.",
+      "audit_attacks": [
+        "1/4: SKIPPED counted as passed",
+        "3: NaN group predictions -> SKIPPED"
+      ],
+      "audit_evidence": "[T2] SKIPPED counted: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 28 passed in 8.71s) at test_fairness_test_result_does_not_count_a_skip_as_a_pass; restored sha 19211891c630f918 ok=True"
+    },
+    "vfairness.operations.cicd.testing.FairnessTestResult.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Holding pin for the P2-01 audit finding (OVERTURNED to SEMI-PROVEN: honest when run, no test went red when it was broken). No source change. The SKIPPED result serialises status 'skipped' and its actual_value as NaN or None, never 0.0; the PASSED control serialises 'passed' and 0.5.",
+      "sabotage": "(S14) FairnessTestResult.to_dict: status skipped serialised as passed in testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 2.09s (test_fairness_test_result_to_dict_keeps_skipped_and_the_missing_value); restored byte-identical (SHA-256 prefix 8574e1bdd68c918e). (S15) FairnessTestResult.to_dict: a NaN actual_value written as 0.0 in testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_01_cicd_gate.py` -> 1 failed, 60 passed in 1.87s (test_fairness_test_result_to_dict_keeps_skipped_and_the_missing_value); restored byte-identical (SHA-256 prefix 8574e1bdd68c918e)",
+      "test_file": "tests/test_fix_p2_01_cicd_gate.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "status kept, NaN actual_value and NaN details null, numpy ints as ints; pin reddens when NaN is written 0.0.",
+      "audit_attacks": [
+        "1/4: NaN actual written 0.0",
+        "3: np.float32 NaN, numpy details",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[T3] NaN -> 0.0: pytest -x test_fix_p2_01_cicd_gate.py -> RED (1 failed, 29 passed in 6.34s) at test_fairness_test_result_to_dict_keeps_skipped_and_the_missing_value; restored sha 19211891c630f918 ok=True | probe_test.py: hand-built actual NaN -> None, details {'x': None, 'n': 2} strict-ok."
+    },
+    "vfairness.operations.cicd.testing.FairnessTestSuite.test_predictions": {
+      "audit_attacks": [
+        "1/4: row floor emptied (red); COULD_NOT_CHECK branch off (green on named pin)",
+        "3: thresholds 1.0/1.5/10, lists, one positive label",
+        "5: get_summary, junit"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_test.py): 200 rows group a all predicted 1, 200 rows group b all 0 (gap 1.0); FairnessTestSuite(['g'], thresholds={'demographic_parity_difference': 1.5}).test_predictions(y, y, g, raise_on_failure=False) -> [('passed', 1.0)], get_summary 'passed'; same for 1.0 and 10; vacuous_bound_reason(...) True for all three; ModelFairnessGate with the same threshold -> blocked, could_not_check. [T4b] row floor emptied: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed, 55 passed in 7.80s) at test_no_pass_from_a_group_of_one_row; restored sha 19211891c630f918 ok=True; [T4a] COULD_NOT_CHECK branch off: pytest -x test_fix_r01_reporting_renderers.py -> GREEN (76 passed in 7.53s); restored sha 19211891c630f918 ok=True",
+      "audit_overturned": true,
+      "audit_why": "It grades with check_threshold only and never asks vacuous_bound_reason, so a maximum the metric cannot exceed PASSES any data: a demographic-parity gap of 1.0, the largest possible, is PASSED against 1.0, 1.5 or 10 (a percent typed as 10), where ModelFairnessGate reports could_not_check. Also refuses plain lists as 'could not be measured'.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "It grades with check_threshold only and never asks vacuous_bound_reason, so a maximum the metric cannot exceed PASSES any data: a demographic-parity gap of 1.0, the largest possible, is PASSED against 1.0, 1.5 or 10 (a percent typed as 10), where ModelFairnessGate reports could_not_check. Also refuses plain lists as 'could not be measured'.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.testing.FairnessTestSuite.to_junit_xml": {
+      "grade": "PROVEN",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S6: removed the fairness_suite_coverage testcase -> 5 failed, 62 passed (both refusal tests AND all three controls, so the pin cannot pass by refusing everything). Restored: 67 passed.",
+      "judgement": "DEFECT FOUND AND FIXED. Ran it on an empty suite, on a suite whose every result is SKIPPED, on a mixed PASSED/SKIPPED/ERROR suite, on a FAILED suite, and on a suite whose results carry every XML metacharacter. Measured before the fix, with protected_attributes=[] (the exact misconfiguration parametrize_fairness already fails closed on, recorded at its own call site) against a model and 200 rows: test_model returned [], get_summary()['status'] answered 'no_tests_run', and to_junit_xml emitted '<testsuite name=\"FairnessTests\" tests=\"0\" failures=\"0\" errors=\"0\" skipped=\"0\">' -- the empty green file that DataValidationResult.to_junit_xml grew a validation_coverage case for, and byte-identical to a suite that found nothing wrong. get_summary keeps three states on purpose ('collapsing an all-unmeasurable run into a green pass is the same fail-open the deployment gate refuses') and this exporter published none of them. FIX: an unconditional fairness_suite_coverage testcase, emitted LAST so an existing consumer reading the first testcase still reads the first RESULT: a <failure> for no_tests_run ('An empty result list is not a pass'), a <skipped> for 'incomplete' (every result a could-not-check), and a <system-out> naming the counts otherwise, with the suite's own failures/skipped attributes kept consistent. AFTER: the empty suite emits tests=\"1\" failures=\"1\". CONTROLS: a two-pass suite still has failures=\"0\" errors=\"0\" skipped=\"0\" and no failure or skipped node; a FAILED suite still counts failures=\"1\" and gets no extra failure; every document still parses and the escaping contract in tests/test_junit_xml_escaping.py is unchanged (122 tests green across the api-surface, escaping and docs files).",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Suite coverage testcase fails an empty suite and skips an all-could-not-check one; pin reddens. It forwards whatever test_predictions decided (see the vacuous-threshold PASS there).",
+      "audit_attacks": [
+        "1/4: no_tests_run failure count dropped",
+        "3: empty suite, all-skipped, NaN group",
+        "5: ElementTree parse of attributes"
+      ],
+      "audit_evidence": "[T5] no_tests_run not a failure: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 28 passed in 5.10s) at TestTheSuiteJunitArtifactCarriesTheSuiteState::test_a_suite_that_ran_nothing_is_not_an_empty_green_file; restored sha 19211891c630f918 ok=True | probe_test.py: empty -> tests 1 failures 1; all-skipped -> skipped 2, 'incomplete'."
+    },
+    "vfairness.operations.cicd.testing.assert_fairness": {
+      "audit_attacks": [
+        "1/4: _refuse_unless_measured call removed (red)",
+        "3: thresholds 1.0/1.5/10 on the maximum gap, one-row group, NaN threshold",
+        "5: exception or None"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_test.py): assert_fairness(y, y, g, threshold=1.5) with group a all 1 and group b all 0 (demographic_parity_difference 1.0) -> returned None (PASS); threshold=0.1 control raises 'exceeds threshold'. [T6] refusal call removed: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed, 60 passed in 13.10s) at test_assert_fairness_refuses_the_one_row_group; restored sha 19211891c630f918 ok=True",
+      "audit_overturned": true,
+      "audit_why": "Returns None (a pass) for a measured gap of 1.0 against threshold=1.0, 1.5 or 10, through the suite's missing vacuous-bound check; the deployment gate refuses the same bound as could-not-check.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "Returns None (a pass) for a measured gap of 1.0 against threshold=1.0, 1.5 or 10, through the suite's missing vacuous-bound check; the deployment gate refuses the same bound as could-not-check.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.validator.DataBiasValidator.validate": {
+      "audit_attacks": [
+        "1/4: unreachable-ratio guard off (red); disparity_not_measurable as WARNING (green on named pin)",
+        "3: 1/2-coded outcome, scores, int/bool/float/categorical groups, NaN groups, zero rows, one group",
+        "5: to_dict, junit"
+      ],
+      "audit_batch": "G2-04",
+      "audit_evidence": "Repro (probe_val2.py): 300 rows group a 70% coded 1 (good) / 30% 2, group b 30% 1 / 70% 2 -> outcome_rates {'a': 1.3, 'b': 1.7}, outcome_ratio 1.31, no outcome_disparity issue, label_quality 'skipped: outcome is not binary'; same rows coded 0/1 -> ratio 2.33, outcome_disparity ERROR. Scores U(0.51,0.6) vs U(0.40,0.49) -> PASSED, ratio 1.24, 0 issues. [V1a] unreachable-ratio guard off: pytest -x test_fix_r01_reporting_renderers.py -> RED (1 failed, 48 passed in 6.39s) at test_a_ratio_bound_the_data_cannot_reach_is_reported_not_graded[1000000000.0]; restored sha 2898e7c334c208f2 ok=True; [V1b] not-measurable as WARNING: pytest -x test_fix_r01_reporting_renderers.py -> GREEN (76 passed in 5.34s); restored sha 2898e7c334c208f2 ok=True",
+      "audit_overturned": true,
+      "audit_why": "_check_outcome_disparity takes group means of any numeric outcome as 'outcome_rates', so a 1/2-coded label (German-credit style) or probability scores are graded as rates, while _check_label_quality in the same run says 'outcome is not binary, positive rate is undefined'. A 2.33x disparity reads 1.31x and raises no issue; score columns pass.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-04 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-04.json.",
+      "judgement": "_check_outcome_disparity takes group means of any numeric outcome as 'outcome_rates', so a 1/2-coded label (German-credit style) or probability scores are graded as rates, while _check_label_quality in the same run says 'outcome is not binary, positive rate is undefined'. A 2.33x disparity reads 1.31x and raises no issue; score columns pass.",
+      "wave": "G2"
+    },
+    "vfairness.operations.cicd.validator.DataValidationConfig": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9-pattern field drop -> 1 failed, 50 passed.",
+      "judgement": "EXECUTED: default construction and to_dict, plus a real DataBiasValidator.validate run with every check flag off. A config dataclass: nothing computed, 12 of 12 fields in to_dict, json round trip clean. Checked the flags cannot produce a silent green: all five checks off gives checks_run=[], execution_coverage 'none', passed False, a no_validation_check_ran ERROR issue and repr 'COULD NOT CHECK'. No defect.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Computes nothing; 12 of 12 fields; NaN, bool, string, inf and sub-1 ratio bounds are refused by validate.",
+      "audit_attacks": [
+        "1/4: field dropped",
+        "3: NaN max_outcome_ratio, all checks off"
+      ],
+      "audit_evidence": "[V2] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 48 passed in 3.82s) at test_to_dict_carries_every_declared_field[instance10-declared10]; restored sha 2898e7c334c208f2 ok=True | probe_val.py: all five checks off -> COULD NOT CHECK, passed False, junit failures 1."
+    },
+    "vfairness.operations.cicd.validator.DataValidationConfig.to_dict": {
+      "grade": "NOT A MEASUREMENT",
+      "wave": "G2",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "audited": true,
+      "first_examination": true,
+      "test_file": "tests/test_g05_cicd_release_gate_surfaces.py",
+      "sabotage": "S9-pattern field drop -> 1 failed, 50 passed.",
+      "judgement": "EXECUTED on defaults; 12 of 12 declared fields; json round trip clean; faithful serialiser with no minting.",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Faithful echo, strict JSON (NaN -> null).",
+      "audit_attacks": [
+        "1/4: field dropped",
+        "3: NaN bound",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[V3] field dropped: pytest -x test_g05_cicd_release_gate_surfaces.py -> RED (1 failed, 48 passed in 5.01s) at test_to_dict_carries_every_declared_field[instance10-declared10]; restored sha 2898e7c334c208f2 ok=True | probe_val.py: max_outcome_ratio NaN -> None strict-ok."
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Pin for the P2-02 audit finding (OVERTURNED to SEMI-PROVEN). Confirmed by running and now held: errors holds ERROR and CRITICAL issues and not WARNING; has_critical is True only with a CRITICAL issue (a hand-built one, and a real validate() over a missing protected attribute end to end); execution_coverage answers complete, partial, none and unrecorded; the repr reads PASSED, FAILED or COULD NOT CHECK (recorded that no check ran). No source change.",
+      "sabotage": "(S5) CRITICAL dropped from errors in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_counts\"` -> 1 failed, 121 deselected (test_critical_counts_as_an_error_and_as_critical); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S6) has_critical forced False in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_counts or missing_attribute_run\"` -> 2 failed, 120 deselected (test_critical_counts_as_an_error_and_as_critical; test_a_real_missing_attribute_run_is_critical_end_to_end); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S7) repr COULD NOT CHECK arm removed in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"coverage_and_repr\"` -> 1 failed, 4 passed, 117 deselected (test_coverage_and_repr_status[checks_run3-False-none-COULD NOT CHECK]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S8) partial coverage returned as complete in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"coverage_and_repr or skipped_count\"` -> 3 failed, 7 passed, 112 deselected (test_the_skipped_count_matches_the_coverage_element[partial-1]; test_the_skipped_count_matches_the_coverage_element[partial-4]; test_coverage_and_repr_status[checks_run2-True-partial-PASSED]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "errors holds ERROR and CRITICAL, has_critical only CRITICAL, coverage four states, repr COULD NOT CHECK for none; pin reddens.",
+      "audit_attacks": [
+        "1/4: CRITICAL dropped from errors",
+        "3: zero rows, one group, all checks off, no outcome column"
+      ],
+      "audit_evidence": "[V4] CRITICAL not an error: pytest -x test_p2_02_fix_cicd_reporting.py -> RED (1 failed, 19 passed in 4.93s) at test_a_critical_issue_is_a_failure_element_not_a_passing_testcase[ValidationSeverity.CRITICAL-True]; restored sha 2898e7c334c208f2 ok=True | probe_val.py: zero rows FAILED 2 errors; no outcome -> partial."
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult.to_dict": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: validate() on zero rows, then json.dumps(to_dict(), allow_nan=False), raised 'Out of range float values are not JSON compliant: nan' at metrics.missing_patterns.overall_missing_rate.{g,x,y} and metrics.label_quality.missing_label_rate; an all-NaN outcome put NaN in metrics.outcome_disparity.g.outcome_rates.{a,b}. Fix: to_dict returns a strict-JSON copy (_strict_json): a non-finite number, pd.NA or pd.NaT becomes None with its key present, a finite number is untouched, and the object's own metrics keep the NaN its checks read. Callers traced: no library consumer reads these metric keys from the dict (rendering.adapters_validation reads passed, issues and execution_coverage); outcome_ratio inf for a zero-rate group now serialises as null beside disparity_measured True and the CRITICAL zero_outcome_rate issue. fabricated is false: the NaN meant not measured, the boundary broke rather than minting a number. Healthy control: missing_label_rate 37/400 and per-group outcome rates recomputed from the frame travel unchanged.",
+      "sabotage": "(S1) to_dict returned the raw dict again in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"serialises\"` -> 2 failed, 120 deselected (test_a_zero_row_run_serialises_as_strict_json_with_null_rates; test_an_all_missing_outcome_serialises_its_undefined_rates_as_null); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "Strict JSON from every validate() run tried (zero rows, one group, int/bool/float/categorical group keys); pin reddens. Note: a hand-built result with an ndarray or numpy-int key in metrics is not serialisable (TypeError); validate never builds one.",
+      "audit_attacks": [
+        "1/4: raw dict returned",
+        "3: zero rows, NaN groups, int and bool group keys, hand-built ndarray",
+        "5: json.dumps(allow_nan=False)"
+      ],
+      "audit_evidence": "[V5] raw dict: pytest -x test_p2_02_fix_cicd_reporting.py -> RED (1 failed in 9.43s) at test_a_zero_row_run_serialises_as_strict_json_with_null_rates; restored sha 2898e7c334c208f2 ok=True | probe_val.py: every validate() case strict-ok; hand-built ndarray -> TypeError (note)."
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult.to_junit_xml": {
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-04-2026-12-01",
+      "judgement": "Pin for the P2-02 audit finding (OVERTURNED to SEMI-PROVEN). Behaviour confirmed correct by running and now held: the testsuite skipped= count is 1 for a partial run (one and four of five checks) and for an unrecorded one, 0 for complete and for none, and always matches the <skipped> child of the validation_coverage testcase; a CRITICAL issue (and an ERROR) is a testcase with a <failure> element and counts in failures=, a WARNING or INFO one is not. Parsed with ElementTree, not by substring. No source change.",
+      "sabotage": "(S3) partial dropped from the skipped count in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"skipped_count\"` -> 2 failed, 3 passed, 117 deselected (test_the_skipped_count_matches_the_coverage_element[partial-1]; test_the_skipped_count_matches_the_coverage_element[partial-4]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S4) failure element only for ERROR in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_issue_is_a_failure\"` -> 1 failed, 3 passed, 118 deselected (test_a_critical_issue_is_a_failure_element_not_a_passing_testcase[ValidationSeverity.CRITICAL-True]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "G2",
+      "audit_batch": "G2-04",
+      "audit_overturned": false,
+      "audit_why": "skipped= matches the coverage testcase, CRITICAL and ERROR are failures, none is a failure; pin reddens.",
+      "audit_attacks": [
+        "1/4: partial not counted as skipped",
+        "3: none, partial, unrecorded, complete",
+        "5: ElementTree parse"
+      ],
+      "audit_evidence": "[V6] partial skipped dropped: pytest -x test_p2_02_fix_cicd_reporting.py -> RED (1 failed, 14 passed in 9.93s) at test_the_skipped_count_matches_the_coverage_element[partial-1]; restored sha 2898e7c334c208f2 ok=True | probe_val.py: no outcome -> skipped 1; all off -> failures 1; hand-built unrecorded -> skipped 1."
+    }
+  }
+}

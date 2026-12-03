@@ -33,6 +33,7 @@ default and in CI.
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -49,6 +50,15 @@ _RUNNER = """
 import json, sys, warnings, io, contextlib
 import matplotlib
 matplotlib.use("Agg")
+try:
+    import plotly.basedatatypes, plotly.io
+except ImportError:
+    plotly = None
+else:
+    def _no_window_show(*args, **kwargs):
+        return None
+    plotly.basedatatypes.BaseFigure.show = _no_window_show
+    plotly.io.show = _no_window_show
 cells = json.load(open(sys.argv[1]))
 ns = {"__name__": "__main__"}
 for number, code in enumerate(cells, 1):
@@ -84,6 +94,48 @@ def _code_cells(path: pathlib.Path) -> list[str]:
         if code.strip():
             out.append(code)
     return out
+
+
+def _headless_env() -> dict:
+    """The notebook process's environment, with every way to open a window shut.
+
+    The cells run under plain exec(), not in a kernel, so plotly's
+    ``fig.show()`` takes its default renderer outside a notebook: it serves the
+    figure on a random 127.0.0.1 port and opens it in the default browser. CI
+    has no browser, so nothing showed there, but a full suite on a desktop
+    opened a browser window per figure (25 Nov 2026). The runner replaces
+    ``show`` with a function that does nothing (no plotly renderer is both
+    silent and free of extra dependencies: "json" needs nbformat, and
+    "browser" waits for a request). Here ``MPLBACKEND=Agg`` keeps matplotlib
+    off screen, and ``BROWSER=true`` turns any ``webbrowser.open`` into a
+    command that does nothing.
+    """
+    env = dict(os.environ)
+    env.update({"MPLBACKEND": "Agg", "BROWSER": "true"})
+    return env
+
+
+def test_notebook_process_cannot_open_a_window(tmp_path: pathlib.Path):
+    """In the runner's process, a figure's show() opens nothing and no browser can start."""
+    pytest.importorskip("plotly", reason="the notebooks' figures are plotly")
+    cells = [
+        "import plotly.graph_objects as go, plotly.io as pio, webbrowser, matplotlib\n"
+        "assert go.Figure.show.__name__ == '_no_window_show', go.Figure.show\n"
+        "assert pio.show.__name__ == '_no_window_show', pio.show\n"
+        "go.Figure().show()\n"
+        "assert matplotlib.get_backend().lower() == 'agg', matplotlib.get_backend()\n"
+        "assert type(webbrowser.get()).__name__ == 'GenericBrowser'\n"
+    ]
+    tmp = tmp_path / "probe.cells.json"
+    tmp.write_text(json.dumps(cells), encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, "-c", _RUNNER, str(tmp)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env=_headless_env(),
+    )
+    assert proc.returncode == 0, proc.stdout[-800:] + proc.stderr[-800:]
 
 
 def test_notebooks_are_present():
@@ -130,6 +182,7 @@ def test_notebook_runs_end_to_end(path: pathlib.Path, tmp_path: pathlib.Path):
         text=True,
         timeout=900,
         cwd=path.parent.parent,
+        env=_headless_env(),
     )
 
     if proc.returncode != 0:

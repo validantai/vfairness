@@ -1,0 +1,519 @@
+{
+  "_what_this_is": "G2 independent audit, batch G2-03: the rows the second examiner CONFIRMED, each with its current grade, test and sabotage carried over from the wave that set it, marked audited, with the examiner's one-line why and attacks. The OVERTURNED rows of the same batch are in surface-grading-2026-12-01-fix-g2-03.json, which also re-grades rake and save_fairness_plots after fixing what the examiner named on them; that file sorts after this one, so its rows win. The OVERTURNED rows are recorded here too, at the grade the examiner corrected them to, with audit_overturned true, so the overturn history keeps them (added at integration, as G2-04 and G2-14 did); where the fix wave of the same day re-grades a unit, that file sorts later and supersedes the row.",
+  "counts": {
+    "DEFECT OPEN": 12,
+    "NOT A MEASUREMENT": 1,
+    "PROVEN": 11
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "audit-G2-03.json",
+  "reports_read": 1,
+  "wave": "G2",
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.robustness.SensitivityResult": {
+      "audit_attacks": [
+        "1: pin replay n_iterations_run->0 red",
+        "4: is_robust None->False plus robustness_score None->0.0 red; @_json_boundary removed red",
+        "3: all-unmeasured instance (NaN numbers, is_robust None) to_dict",
+        "5: json.dumps(allow_nan=False) on healthy, one-group, zero-budget results"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Container carries the three states into to_dict, and three independent sabotages of its serialisation each went red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "Holding pin for the P2-06 audit finding (OVERTURNED to SEMI-PROVEN: faithful when run, but no test went red when it was broken). No source change. n_iterations_run (37) and n_unmeasurable (3) travel into to_dict verbatim.",
+      "sabotage": "(SR4) n_iterations_run -> 0 in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"sensitivity_result_to_dict\"` -> 1 failed, 275 deselected in 1.78s (test_sensitivity_result_to_dict_carries_the_draw_count); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47)",
+      "test_file": "tests/test_fix_p2_06_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.SensitivityResult.to_dict": {
+      "audit_attacks": [
+        "1: pin replay red",
+        "4: three-state flattening red; JSON boundary removal red",
+        "5: strict JSON on refusal shapes"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Writes null for every unmeasured number, keeps is_robust/robustness_score None, keeps both draw counts; three different sabotages go red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "Holding pin for the P2-06 audit finding (OVERTURNED to SEMI-PROVEN: faithful when run, but no test went red when it was broken). No source change. n_iterations_run is serialised as given, never 0.",
+      "sabotage": "(SR4) n_iterations_run -> 0 in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"sensitivity_result_to_dict\"` -> 1 failed, 275 deselected in 1.78s (test_sensitivity_result_to_dict_carries_the_draw_count); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47)",
+      "test_file": "tests/test_fix_p2_06_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.SubgroupAuditResult": {
+      "audit_attacks": [
+        "1: pin replay n_rows_missing_prediction->0 red",
+        "4: gerrymandering None->False + worst_disparity NaN->0.0 red; dropped-count keys removed red",
+        "3: all subgroups below the floor, NaN predictions, all-zero predictions",
+        "5: strict JSON"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Container keeps flagged list, dropped counts and the None verdict through to_dict; pin replay and three further sabotages each went red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "Holding pin for the P2-06 audit finding (OVERTURNED to SEMI-PROVEN: faithful when run, but no test went red when it was broken). No source change. The flagged subgroups and n_rows_missing_prediction travel into to_dict verbatim (and the dict is JSON-serialisable).",
+      "sabotage": "(SAR4) n_rows_missing_prediction -> 0 in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"subgroup_audit_result_to_dict\"` -> 1 failed, 275 deselected in 1.75s (test_subgroup_audit_result_to_dict_carries_the_flagged_list_and_the_dropped_rows); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47). (SAR6) flagged_subgroups -> [] in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"subgroup_audit_result_to_dict\"` -> 1 failed, 275 deselected in 1.82s (test_subgroup_audit_result_to_dict_carries_the_flagged_list_and_the_dropped_rows); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47)",
+      "test_file": "tests/test_fix_p2_06_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.SubgroupAuditResult.to_dict": {
+      "audit_attacks": [
+        "1: pin replay red",
+        "4: flattening and key-drop sabotages red",
+        "5: json.dumps(allow_nan=False) on all-too-small and healthy"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Every field emitted, NaN worst_disparity as null, None verdict kept; sabotages of each go red.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "Holding pin for the P2-06 audit finding (OVERTURNED to SEMI-PROVEN: faithful when run, but no test went red when it was broken). No source change. flagged_subgroups is never emptied beside gerrymandering True, and n_rows_missing_prediction is never zeroed.",
+      "sabotage": "(SAR4) n_rows_missing_prediction -> 0 in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"subgroup_audit_result_to_dict\"` -> 1 failed, 275 deselected in 1.75s (test_subgroup_audit_result_to_dict_carries_the_flagged_list_and_the_dropped_rows); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47). (SAR6) flagged_subgroups -> [] in robustness.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_06_fairness_metrics.py -k \"subgroup_audit_result_to_dict\"` -> 1 failed, 275 deselected in 1.82s (test_subgroup_audit_result_to_dict_carries_the_flagged_list_and_the_dropped_rows); restored byte-identical (SHA-256 prefix d0a1f8d2e5e40a47)",
+      "test_file": "tests/test_fix_p2_06_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.comprehensive_fairness_test": {
+      "audit_attacks": [
+        "1: replay of conditional-rate permutation red",
+        "4: any_significant None->False red",
+        "3: unknown metric name mixed with a known one, only unknown, one group, empty list",
+        "5: not_assessable / not_assessable_reasons"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: comprehensive_fairness_test(y_true, y_pred, a, metrics=['demographic_parity','equalized_odds'], n_permutations=499, random_state=0) on 200 rows, two groups -> n_tests 1, any_significant False, not_assessable [], not_assessable_reasons {}, metric_tests keys ['demographic_parity'], warnings [] (recorded with simplefilter always). The caller asked for equalized_odds and is told nothing was significant and nothing was unassessable. Pins: cft1 (closures permute over every row) -> 2 failed test_comprehensive_fairness_test_conditional_rates_hold_their_size[eo, pp]; cft2 (any_significant None->False) -> 1 failed test_demographic_parity_and_the_comprehensive_test_read_predictions_the_same_way. One group -> all three not_assessable, any_significant None (correct); alpha NaN raises ConfigurationError.",
+      "audit_overturned": true,
+      "audit_why": "A requested metric the function does not know is dropped with no trace (not in metric_tests, not in not_assessable, no warning), and any_significant=False is still published over the family as if it covered it.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): A requested metric the function does not know is dropped with no trace (not in metric_tests, not in not_assessable, no warning), and any_significant=False is still published over the family as if it covered it.",
+      "wave": "G2",
+      "test_file": "tests/test_statistical_validity_error_rates.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.contingency_test": {
+      "audit_attacks": [
+        "1: sparse-wide replay red",
+        "4: empty-margin refusal removed red",
+        "3: NaN group label, None group label, text 1/0, scores, NaN predictions, third code 2",
+        "5: to_dict strict JSON"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: y_pred 200 rows 0/1 (rates 0.6/0.3), sensitive_attr float [0.0]*100+[1.0]*100 with 10 set to NaN -> test_used 'none', p NaN, significant None, table [[41,77,0],[49,23,0]], design_note 'a 2x3 table with 0 empty outcome row(s) and 1 empty group column(s), which leaves exactly one table the margins allow, so no data could have produced a different result' (false: 190 rows in two groups are testable; same data without the NaN rows gives chi_square p 1.9e-06). Text y_pred '1'/'0' -> 'none', 'no observations'. 60 NaN predictions -> chi_square on 140 rows, significant True, no field or warning naming the 60. None group label -> TypeError. Pins: ct1 -> 1 failed test_sparse_wide_table_uses_the_permutation_reference; ct2 -> 3 failed (test_a_constant_prediction_column_tests_nothing[2,3], test_contingency_result_to_dict_keeps_could_not_check_fields_unflattened).",
+      "audit_overturned": true,
+      "audit_why": "Over-refuses measurable data with a false reason: a missing group label makes an empty NaN column, and the whole A-vs-B test is refused as 'exactly one table the margins allow'. Text '1'/'0' predictions are refused as 'no observations', and NaN or a third code are dropped from the table with no disclosure.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): Over-refuses measurable data with a false reason: a missing group label makes an empty NaN column, and the whole A-vs-B test is refused as 'exactly one table the margins allow'. Text '1'/'0' predictions are refused as 'no observations', and NaN or a third code are dropped from the table with no disclosure.",
+      "wave": "G2",
+      "test_file": "tests/test_statistical_validity_error_rates.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.permutation_test": {
+      "audit_attacks": [
+        "1: studentizing replay red",
+        "4: design-floor refusal removed red (17 tests)",
+        "3: identical values, one group, zero rows, NaN value, group of one, 2+2 rows, n_permutations 0 and 10, null of infinities, one-sided over 4 groups",
+        "5: to_dict strict JSON for every case"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Refuses unmeasurable observations, collapsed nulls and powerless designs with NaN p and None significance, measures healthy data, and both the studentizing fix and the floor refusal are pinned.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "b2c-round2",
+      "judgement": "B2c pin flipped (was a strict xfail). Null: equal group means (groups of 200 with sd 1 and 20 with sd 3, the means equal). The raw mean difference under a label shuffle was rejected at 0.352 over 1,000 replicates (alpha 0.05, 499 permutations), because a shuffle tests identical DISTRIBUTIONS and the spreads differ. Root cause: the result never said which null it tested, and the library offered no equal-means statistic, so a reader took a distributional rejection for a difference in means. Fix: metric_func='mean_difference' permutes the studentized statistic, the Welch statistic for two groups and the Chung & Romano (2013) k-sample statistic sum n_i/s_i^2 (m_i - m_w)^2 for more, whose sampling and permutation distributions share their limit under equal means whatever the variances (Janssen 1997; Chung & Romano 2013); every PermutationTestResult carries null_hypothesis, which for a callable says it tested identical distributions (equal means only for 0/1 values). After, on the pin's draws: type I error 0.041 (Monte Carlo 95% 0.030 to 0.055); healthy control, two equal groups of 100: 0.047; spreads swapped 0.047; three groups of 200, 50 and 20 with sds 1, 2, 3: 0.055. Power on a real difference (shift 1.5 in the group of 20): 0.582 against 0.576 for scipy's Welch t-test on the same 500 draws, recomputed independently; equal groups at a shift of 0.4: 0.796, the same as the raw difference. The observed statistic is recomputed against scipy's Welch t and the k-sample formula. Refusals: a group of one row or a zero standard error is could-not-check (NaN p, significance None); an unknown statistic name, a one-sided alternative over more than two groups, and non-numeric values raise. The rate wrappers (demographic parity, equal opportunity, comprehensive_fairness_test) keep the shuffle, which tests equal rates exactly for 0/1 values. Callers traced: permutation_test_demographic_parity, permutation_test_equal_opportunity, comprehensive_fairness_test; the 45 test files that call them run green (2,083 passed, 8 skipped, tests not marked slow).",
+      "sabotage": "(S1) permutation_test: the raw mean difference behind metric_func='mean_difference' (no studentizing) put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_permutation_test_mean_difference_holds_its_size_under_unequal_variances tests/test_statistical_validity_error_rates.py::test_permutation_test_mean_difference_statistic_is_the_welch_statistic` -> RED: type I error 0.3520 over 1000 replicates, ceiling 0.0707; assert 0.352 <= 0.07067607312813534; assert -0.31656339800065064 == -0.6219825920690032 ± 1.0e-12; 2 failed, 3 passed in 106.32s (0:01:46); source restored byte-identical (sha256 e36e3dfd93acda05, equal to before).",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.permutation_test_equal_opportunity": {
+      "audit_attacks": [
+        "1: replay (permute over every row) red",
+        "3: no positives, one positive per group, group without positives, text labels, probability y_pred, NaN y_true",
+        "5: to_dict strict JSON"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Permutes among y_true==1 rows, refuses non-0/1 columns and powerless designs, names omitted groups; replay goes red on three tests.",
+      "audited": true,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "p4-validity",
+      "judgement": "P4 CB-03, fixed. Under a true null (equal TPR) the labels were shuffled over every row, which also reshuffled each group's positive count: type I error 0.252 at nominal 0.05 for base rates 0.5/0.05 in two groups of 500, 0.344 for 0.5/0.03 (1,000 replicates, 499 permutations). The labels are now permuted among the y_true == 1 rows, exact for the TPR-equality null; the design floors are computed over those rows and the refusal note names the subset. After: 0.033 and 0.033 on the same regimes, 0.018 on the pin. Pins that encoded the old null were updated with the floors and the exact multivariate-hypergeometric p recomputed independently (test_bgl_w4_eval_rest, test_bgl_final_d04, test_bgl_stage2b_s2b02). Control: a real TPR gap (0.9 against 0.6) under unequal base rates is still significant at p < 0.01.",
+      "sabotage": "(S1) equal opportunity permuted over every row again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_permutation_test_equal_opportunity_size_with_unequal_base_rates tests/test_statistical_validity_error_rates.py::test_permutation_tie_is_counted_as_at_least_as_extreme tests/test_bgl_w4_eval_rest.py::test_control_a_real_third_label_is_unaffected` -> RED: 3 failed in 7.42s (test_permutation_test_equal_opportunity_size_with_unequal_base_rates, test_permutation_tie_is_counted_as_at_least_as_extreme, test_control_a_real_third_label_is_unaffected); source restored byte-identical (sha256 7717779f9e287606); the full `git diff` hash was unchanged after all 11 sabotages.",
+      "test_file": "tests/test_statistical_validity_error_rates.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.root_cause.disparity_root_cause": {
+      "audit_attacks": [
+        "1: replay of gap_not_estimated red",
+        "3: n_seeds=0, n_bootstrap=0, min_group_size=0 with a group lacking positives, min_group_size=NaN, label equal to group",
+        "5: json.dumps(allow_nan=False) on the returned dict"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro (fixture of test_root_cause_names_why_the_gap_has_no_interval, LogisticRegression / DecisionTree, reference 'A'): disparity_root_cause(df, ..., n_bootstrap=60, n_seeds=0) -> status 'measured', gap {'value': nan, 'ci': None}, state gap_not_estimated, seed_spread gaps [0.0889, 0.1333], plain \"B's error rate is nan below A's. No interval of that gap was estimated (too few bootstrap draws gave a finite gap)...\", json.dumps(allow_nan=False) -> ValueError. error='fnr', min_group_size=0, group B with no positives -> status measured, gap NaN, seed gaps [nan, nan]. Precedent: data_multiple=NaN making nothing decomposed under a measured reading was overturned to DEFECT OPEN in P2. Healthy and n_bootstrap=0 behave (no_gap_shown / gap_not_estimated with a finite gap). rc1 replay -> 1 failed test_root_cause_names_why_the_gap_has_no_interval.",
+      "audit_overturned": true,
+      "audit_why": "n_seeds=0 is not validated: no curve is fitted, yet status is 'measured', the gap is NaN, the plain sentence reads 'nan below' with the wrong cause (too few bootstrap draws), seed_spread shows real refit gaps beside it, and the result fails strict JSON. The same reading for error='fnr' with min_group_size=0.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): n_seeds=0 is not validated: no curve is fitted, yet status is 'measured', the gap is NaN, the plain sentence reads 'nan below' with the wrong cause (too few bootstrap draws), seed_spread shows real refit gaps beside it, and the result fails strict JSON. The same reading for error='fnr' with min_group_size=0.",
+      "wave": "G2",
+      "test_file": "tests/test_statistical_validity_coverage_2.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.small_groups.intersection_cell_counts": {
+      "audit_attacks": [
+        "1: replay red (2 tests)",
+        "3: scores, 0/1/2, three text values, all-NaN attribute, empty frame, bool, all-zero, yes/no",
+        "5: what pooled_group_rates receives"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro (600 rows, attributes s x r): outcome = uniform scores with 6 rows set to 1.0, favourable_value=1 -> status measured, 11 cells, 6 events in total (594 scores such as 0.97 counted as non-events). Outcome 0/1/2 with favourable_value=1 -> measured, 255 events (the 2s counted as 0). Outcome approved/denied/pending, favourable 'approved' -> measured, pending counted as non-event. Sibling rule: stratified_disparity refuses a decision with more than two values and poststratified_disparity refuses more than two labels. Attribute column all NaN -> status measured, n_rows_used 0, n_rows_dropped 600, cells []. Undeclared 0/1/2 and yes/no are refused correctly. sg1 replay -> 2 failed (never_occurs_is_refused, count_the_events_they_spell).",
+      "audit_overturned": true,
+      "audit_why": "With a declared favourable value it never checks that the outcome is two-valued: probability scores count only exact 1.0 as events, and a third code is counted as a non-event, all status measured. An all-missing attribute gives status measured over zero rows and zero cells.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): With a declared favourable value it never checks that the outcome is two-valued: probability scores count only exact 1.0 as events, and a third code is counted as a non-event, all status measured. An all-missing attribute gives status measured over zero rows and zero cells.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_06_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.small_groups.pooled_group_rates": {
+      "audit_attacks": [
+        "1: replay int() truncation red (18 tests)",
+        "3: Decimal, Fraction, numeric strings, bool, np.float32, all-zero events, two cells, n=0 cells, min_group_size NaN/0",
+        "5: strict JSON"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: pooled_group_rates({'a': (Decimal('2.5'), 10), 'b': (5, 20), 'c': (1, 8)}) -> status measured, cell a events 2, n 10, raw_rate 0.2, pooled 0.2236. Decimal('9.9')/Decimal('10.9') -> 9 of 10. A frame whose events column holds Decimal('2.5') -> the same 2 of 10. Refused correctly: Fraction(5,2), '2.5', np.float32(2.5), NaN. Accepted: '3' as 3, True as 1. sg2 replay -> 18 failed, 2 passed in test_fix_r02_reaudit.py.",
+      "audit_overturned": true,
+      "audit_why": "The R-02 truncation is still open for decimal.Decimal counts (what SQL SUM over NUMERIC returns): Decimal is not numbers.Real, so _whole_count falls through to int() and 2.5 of 10 is published as 2 of 10.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The R-02 truncation is still open for decimal.Decimal counts (what SQL SUM over NUMERIC returns): Decimal is not numbers.Real, so _whole_count falls through to int() and 2.5 of 10 is published as 2 of 10.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_r02_reaudit.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.correct_across": {
+      "audit_attacks": [
+        "1: replay (continue before status re-read) red",
+        "3: a candidate with a NaN homogeneity p (BH with NaN), could_not_check readings, idempotent second call",
+        "5: Pulse/detector read r['reading'] which is rebuilt"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Re-reads status, reversal and reading against corrected p-values; a NaN member is left out of the BH family rather than diluting it; replay goes red.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "P2-07 audit (OVERTURNED to DEFECT OPEN): after the correction the reversal flag was False but the top-level reading still ended in \"(Simpson's paradox)\" and status stayed found; Pulse's _reversal_summary forwards that reading. correct_across now re-reads status (status_uncorrected kept, status_basis added) and rebuilds the reading against the corrected CMH and Breslow-Day p-values. The NaN alpha part was already closed on the base by the P2-06 wave (validate_alpha raises; pinned again here). Callers traced: stratified_disparity_screen, detector._stratified, Pulse stratified readings and _reversal_summary (reads pick['reading'], now corrected at source). Control: a single real reversal read with correction none stays found with the paradox sentence.",
+      "sabotage": "(S01) correct_across: status and reading re-read skipped (continue after the reversal basis) in evaluation/vfairness_metrics/stratified.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"withdrawn_by_the_correction\"` -> 1 failed, 86 deselected in 2.28s (tests/test_fix_p2_07_fairness_metrics.py::test_a_paradox_withdrawn_by_the_correction_is_not_still_asserted); restored byte-identical (SHA-256 prefix 01ed963ed834d072)",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity": {
+      "audit_attacks": [
+        "1: replay (== instead of matches_value) red",
+        "3: 2v2 separated in one stratum, 4v4 separated, all selected, yes/no with default favourable",
+        "5: reversal and reading built from the pooled interval"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: stratified_disparity([1,1,0,0], ['F','F','M','M'], ['a']*4, focal='F', reference='M') -> status not_shown (CMH p 0.083), pooled difference {'value': 1.0, 'ci': [1.0, 1.0], 'method': 'Wald'}, shortfall stratified ci [-2.0,-2.0] and pooled ci [-2.0,-2.0]; _reversal reads crude_shown True, within_shown False, so the reading is 'the pooled gap is not shown within strata (the strata account for it)' although the pool and the only stratum are the same table. Precedent: design_difference zero-width interval overturned to DEFECT OPEN in P2-07. Also: a yes/no decision with default favourable 1 is refused with the reason 'no row of either group was selected' (the value does not occur). st2 replay -> 1 failed test_a_text_decision_is_read_by_value_and_a_score_is_refused.",
+      "audit_overturned": true,
+      "audit_why": "The pooled Wald interval (and both shortfall intervals) collapse to zero width when the rates are 0 and 1: four rows give a pooled difference interval [1.0, 1.0], that interval counts as 'shown', and the reading then says 'the strata account for it' over a single stratum.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The pooled Wald interval (and both shortfall intervals) collapse to zero width when the rates are 0 and 1: four rows give a pooled difference interval [1.0, 1.0], that interval counts as 'shown', and the reading then says 'the strata account for it' over a single stratum.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity_screen": {
+      "audit_attacks": [
+        "1: replay (qcut on infinity) red",
+        "3: one readable and one unreadable candidate, only unreadable, empty candidate list, numeric candidate",
+        "5: top-level status vs candidates"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro (400 rows, F/M): stratified_disparity_screen(df, 'dec', 'g', ['dept', 'site'], focal='F', reference='M') where site equals the group (no stratum holds both groups) -> status 'not_shown', family_size 1, no top-level reason or not-checked count; candidates: dept found, site could_not_check. Whether site hides a reversal was never checked, yet the screen reports none shown. Library precedent: subgroup_robustness_audit returns None (could not check) when some subgroups were dropped and the rest cleared. candidates=['site'] -> status could_not_check with no 'reason' key; candidates=[] -> the same. st4 replay -> 2 failed (test_an_infinite_value_is_placed_not_raised, test_the_screen_survives_an_infinite_candidate_and_keeps_the_real_reversal).",
+      "audit_overturned": true,
+      "audit_why": "The headline status is two-state over the candidates that could be read: a candidate that could not be checked is silently left out and the screen still says not_shown. The screen also returns could_not_check with no reason at all.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The headline status is two-state over the candidates that could be read: a candidate that could not be checked is silently left out and the screen still says not_shown. The screen also returns could_not_check with no reason at all.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratum_labels": {
+      "audit_attacks": [
+        "1: replay (qcut accepted whatever its bins) red; infinity replay red",
+        "3: 95 zeros + 1..11, inf and -inf, NaN + inf, 50 inf + 11 values, 90% at the maximum, bins=1, bins=0, bool, nullable Int64"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Tied mass becomes its own stratum, infinities sit in the end bins, the basis states the real bin count; replays go red.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "P2-07 audit (OVERTURNED to DEFECT OPEN): 95 zeros plus 1..11 collapsed to one stratum under the basis 'cut into 5 quantile bins', and inf raised a cryptic qcut ValueError. When qcut does not give the asked bins (or inf is present) the column is cut at its distinct interior quantiles (tied mass becomes its own stratum, inf in the end bins) and the basis states the real count. Callers traced: stratified_disparity_screen, detector._stratified, decomposition (kitagawa); a healthy column keeps exactly the old labels and basis (control).",
+      "sabotage": "(S05) stratum_labels: qcut result accepted whatever its bin count in evaluation/vfairness_metrics/stratified.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"tied_values\"` -> 1 failed, 86 deselected in 1.68s (tests/test_fix_p2_07_fairness_metrics.py::test_tied_values_do_not_collapse_into_one_stratum_under_a_five_bin_basis); restored byte-identical (SHA-256 prefix 01ed963ed834d072) | (S06) stratum_labels: qcut run on a column holding infinity in evaluation/vfairness_metrics/stratified.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"infinite\"` -> 2 failed, 85 deselected, 1 warning in 2.09s (tests/test_fix_p2_07_fairness_metrics.py::test_an_infinite_value_is_placed_not_raised; tests/test_fix_p2_07_fairness_metrics.py::test_the_screen_survives_an_infinite_candidate_and_keeps_the_real_reversal); restored byte-identical (SHA-256 prefix 01ed963ed834d072)",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.visualization.get_available_styles": {
+      "audit_attacks": [
+        "NAM: ran it and stated the return",
+        "4 (informational): returning the registry key view stays green"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Executed: returns a plain list of six style names, a fresh list each call. No number, verdict or three-state value.",
+      "audited": true,
+      "first_examination": true,
+      "grade": "NOT A MEASUREMENT",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "grade-1",
+      "judgement": "EXECUTED the implementation directly: list(PALETTES.keys()), six styles, a fresh list each call rather than the registry's own key view. A lookup. Pinned against the package re-export so the two cannot drift, and against the palette registry so a style can never be offered that _get_palette would have to fall back for.",
+      "sabotage": "S25: 1 failed / 177 passed / 1 skipped.",
+      "test_file": "tests/test_bgl_grade1_g01_vfairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.visualization.plot_confidence_intervals": {
+      "audit_attacks": [
+        "1: unset-threshold replay red; inverted-interval replay red",
+        "3: thresholds NaN/None/str/bool, inverted, only bounds, only point, all NaN, empty present, unknown metric, pe outside interval, declared confidence_level",
+        "5: producer entry -> figure"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: FairnessAnalyzer(y_true, y_pred, g).get_report(include_ci=True, confidence_level=0.5, n_bootstrap=400, random_state=0) on 300 rows -> metrics_with_ci['demographic_parity_difference'] = {'confidence_level': 0.5, 'lower_bound': 0.046, 'upper_bound': 0.124, 'is_significant': True}; plot_confidence_intervals(rep) -> xlabel 'Metric Value (95% CI)', row colour #e9c46a, the 'Caution (significant)' legend colour. At confidence_level=0.95 the same data gives [0.0, 0.195], colour success. The level the entry carries is never read. Threshold handling is right: no/NaN/None/'0.1'/True threshold -> neutral with 'could not check: no usable threshold'. v1 replay -> 2 failed; v2 -> 1 failed.",
+      "audit_overturned": true,
+      "audit_why": "The axis always says 'Metric Value (95% CI)' and the legend calls an interval that excludes zero 'Caution (significant)', whatever level the producer used: a 50% interval is drawn and graded as a 95% one.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The axis always says 'Metric Value (95% CI)' and the legend calls an interval that excludes zero 'Caution (significant)', whatever level the producer used: a 50% interval is drawn and graded as a 95% one.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.visualization.save_fairness_plots": {
+      "audit_attacks": [
+        "1: _score_display 100% replay red",
+        "4: full report saved with a score the report lacks red; CI file not written stays green",
+        "3: single-group report, healthy report, metrics_with_ci present and empty",
+        "5: SVG text read back"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Saved artifacts carry NOT ASSESSABLE for a withheld score and the measured score otherwise; both the shared-display and the save-path sabotages go red.",
+      "audited": true,
+      "first_examination": false,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "grade-1",
+      "judgement": "Was SEMI-PROVEN: run and judged honest, with no test that failed when the behaviour regressed. The audit found the named tests never reached it and the one that did only weighed the files. The file-reading pins in test_bgl5_evaluation_1.py had never been sabotaged. Re-run 2026-11-28: the saved SVG of a single-group report carries NOT ASSESSABLE, no 'Score: <digit>', five marks and no NaN text; the total-gap report's file carries 'Score: 0%'. Sabotaged the shared score display and a save path that writes a score the report does not carry.",
+      "regrade_of": "SEMI-PROVEN, in grading wave 2026-09-27b",
+      "sabotage": "Each run as `python -m pytest -o addopts=\"\" -q -p no:cacheprovider <the pin files>` with the source edited in place, then restored byte for byte (SHA-256 prefix visualization.py fda82bde89ac387c). (1) viz: _score_display returns 100% for a withheld score: '3 failed, 116 passed in 16.64s' RED [tests/test_p3_pins_fairness_metrics.py::test_plot_fairness_metrics_withholds_the_score_and_every_bar_over_one_group; tests/test_bgl5_evaluation_1.py::TestPlotFairnessReportIsHonestOnBothHalves::test_the_withheld_score_is_not_borrowed_by_the_title; tests/test_bgl5_evaluation_1.py::TestSaveFairnessPlotsWritesWhatItDrew::test_the_saved_artifact_carries_the_could_not_check_state] (2) save_fairness_plots: full report saved with a score the report does not carry: '2 failed, 117 passed in 16.68s' RED [tests/test_bgl5_evaluation_1.py::TestSaveFairnessPlotsWritesWhatItDrew::test_the_saved_artifact_carries_the_could_not_check_state; tests/test_bgl5_evaluation_1.py::TestSaveFairnessPlotsWritesWhatItDrew::test_control_the_saved_artifact_carries_a_measured_score]",
+      "test_file": "tests/test_bgl5_evaluation_1.py::TestSaveFairnessPlotsWritesWhatItDrew",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_difference": {
+      "audit_attacks": [
+        "1: replay (se 0, ci [d,d]) red",
+        "3: one group constant, a 3-row constant group, maximal gap, same group, unknown group",
+        "5: _apply_design_to_disparity reads pvalue"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: y = 397 rows of group a (167 ones) + [1,1,1] for group b; est = design_group_rates(y, g); design_difference(est, 'b', 'a') -> value 0.579, se 0.0248 (group a's alone), ci [0.531, 0.628], pvalue 1.26e-120. Same output: est['groups']['b'] interval [0.4385, 1.0] (Wilson), so the difference CI excludes differences the group's own interval allows. Independent: scipy fisher_exact([[3,0],[167,230]]) p 0.0760; Wilson 3/3 (0.4385, 1.0). The docstring says a Wald interval and test need a positive variance; group b's is 0. Maximal gap (both constant) -> correctly None with reason. w3 replay -> 2 failed (one_cluster, zero_variance_difference_is_not_significant).",
+      "audit_overturned": true,
+      "audit_why": "Only a zero variance of the DIFFERENCE is refused. When one group's outcome is constant its variance is 0 and is treated as exact, so a group of 3 gives p 1e-120 where Fisher's exact test gives 0.076.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): Only a zero variance of the DIFFERENCE is refused. When one group's outcome is constant its variance is 0 and is treated as exact, so a group of 3 gives p 1e-120 where Fisher's exact test gives 0.076.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_group_rates": {
+      "audit_attacks": [
+        "1: replay (interval built on NaN variance) red",
+        "3: one cluster, constant group, 3-row constant group, scores as y, y in {0,1,2}, NaN group labels, NaN confidence",
+        "5: strict JSON; consumers design_difference / design_wald_test"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: design_group_rates(np.r_[ya(397 rows, 167 ones), 1, 1, 1], np.r_[['a']*397, ['b']*3]) -> groups['b'] = {'n': 3, 'rate': 1.0, 'se': 0.0, 'design_effect': None, 'interval': [0.4385, 1.0]}; that se is the 0 that makes design_difference report p 1.26e-120 (Fisher 0.076). Also, y is never checked for 0/1: probability scores give a 'rate' 0.527 with an interval, y in {0,1,2} gives rates 0.76 (callers in the package pass 0/1, so not counted). One cluster -> se/interval/covariance None with variance_reason (fixed). w2 replay -> 1 failed test_one_cluster_gives_no_variance_no_interval_and_no_bare_nan.",
+      "audit_overturned": true,
+      "audit_why": "A group whose outcome is constant gets se 0.0, a measured zero sampling error from as few as 3 rows. design_difference and design_wald_test read it as exact. The interval of the same group is honest (Wilson at the Kish size).",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): A group whose outcome is constant gets se 0.0, a measured zero sampling error from as few as 3 rows. design_difference and design_wald_test read it as exact. The interval of the same group is honest (Wilson at the Kish size).",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_wald_test": {
+      "audit_attacks": [
+        "1: replay (singular refusal removed) red",
+        "3: one constant group, 3-row constant group, maximal gap, one group, unknown reference, 3 clusters 3 groups",
+        "5: analyze_statistical_disparities path"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro: the 397 + 3 rows of design_difference -> design_wald_test(est) = {'statistic': 545.4, 'pvalue': 1.26e-120, 'df': [1], 'test': 'Wald chi-squared ...'}; Fisher exact on the same table p 0.076. Maximal gap -> 'singular covariance' with reason (fixed). One group -> all None with test None and no reason key. Unknown reference silently becomes names[0] (harmless for an omnibus test). w4 replay -> 3 failed (largest_disparity_is_not_read_as_no_difference[None, clusters1], weighted_audit_of_a_maximal_gap_is_not_ledgered_clean).",
+      "audit_overturned": true,
+      "audit_why": "The singular check names 'the outcome does not vary within some group' but only catches a fully singular covariance; one constant group still yields a test, p 1.26e-120 for a 3-row group.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The singular check names 'the outcome does not vary within some group' but only catches a fully singular covariance; one constant group still yields a test, p 1.26e-120 for a 3-row group.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.kish_effective_n": {
+      "audit_attacks": [
+        "1: replay (non-finite dropped) red",
+        "3: [], [0,0], inf, NaN, negative, numeric strings, 2-D, bool",
+        "3 control: [1,1,2,4] = 64/22"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Refuses inf, NaN and negative weights, measures healthy weights exactly; replay goes red.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "P2-07 audit (OVERTURNED to DEFECT OPEN): inf weights were dropped (2.0), all-NaN read 0.0 and negative weights returned a number. Each now raises ConfigurationError. Callers traced: design_group_rates, rake, _apply_design_to_representation all pass filtered positive finite weights. Control: [1,1,2,4] is 64/22, equal weights give n, empty gives 0.0.",
+      "sabotage": "(S09) kish_effective_n: non-finite weights dropped silently again in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"kish\"` -> 1 failed, 86 deselected in 1.64s (tests/test_fix_p2_07_fairness_metrics.py::test_kish_refuses_weights_it_cannot_read); restored byte-identical (SHA-256 prefix b4e514b59d4be388) | (S10) kish_effective_n: negative-weight refusal removed in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"kish\"` -> 1 failed, 86 deselected in 1.76s (tests/test_fix_p2_07_fairness_metrics.py::test_kish_refuses_weights_it_cannot_read); restored byte-identical (SHA-256 prefix b4e514b59d4be388)",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py",
+      "wave": "G2"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.poststratified_disparity": {
+      "audit_attacks": [
+        "1: replay (one-outcome refusal removed) red",
+        "3: one group all favourable, a ~20-row group all favourable, groups 0 and 1",
+        "5: sample vs population side, strict JSON"
+      ],
+      "audit_batch": "G2-03",
+      "audit_evidence": "Repro (400 rows, margins {'age': {'young': .3, 'old': .7}}, n_bootstrap=200): rows of group 'c' (about 20) all favourable -> population groups['c'] {'rate': 1.0, 'interval': [1.0, 1.0]} while the sample side gives [0.832, 1.0]. Group a all 0, group b all 1 -> population intervals [0.0,0.0] and [1.0,1.0], population difference ci [-1.0, -1.0], sample difference ci None (design_difference reason dropped from the comparison dict). w5 replay -> 1 failed test_poststratified_reads_a_float32_share_and_refuses_one_outcome.",
+      "audit_overturned": true,
+      "audit_why": "The one-outcome refusal covers only a column constant on EVERY row. A group whose outcome is constant gets a population interval [1.0, 1.0], and two constant groups give a population difference interval [-1.0, -1.0]: the 'certainty no sample gives' the P2-07 fix describes, one level down.",
+      "audited": true,
+      "claimed_grade": "PROVEN",
+      "first_examination": false,
+      "fixed": false,
+      "grade": "DEFECT OPEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "grade_note": "Overturned on G2 audit G2-03 (2026-12-01): PROVEN -> DEFECT OPEN. Fixed in surface-grading-2026-12-01-fix-g2-03.json, which is read later and supersedes this row.",
+      "judgement": "G2-03 audit finding (OVERTURNED to DEFECT OPEN): The one-outcome refusal covers only a column constant on EVERY row. A group whose outcome is constant gets a population interval [1.0, 1.0], and two constant groups give a population difference interval [-1.0, -1.0]: the 'certainty no sample gives' the P2-07 fix describes, one level down.",
+      "wave": "G2",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.rake": {
+      "audit_attacks": [
+        "1: replay (share check removed) red",
+        "3: max_iter 0, contradictory margins, share 0 for a present category, a category missing from the margin, tol NaN, NaN weights, Decimal share, Series margin",
+        "5: poststratified refuses converged False"
+      ],
+      "audit_batch": "G2-03",
+      "audit_overturned": false,
+      "audit_why": "Every share is read or refused, numeric categories match by value, absent categories refuse; non-convergence is disclosed in 'converged'. Replay goes red.",
+      "audited": true,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "audit-g2-03-2026-12-01",
+      "graded_by_wave": "fix-1",
+      "judgement": "P2-07 audit (OVERTURNED to DEFECT OPEN): _match_margins kept only Python int/float shares, dropping numpy, string and NaN shares silently and naming the dropped category an unmatched value; int keys against a float column were refused with a false reason. numpy numbers are shares, NaN/inf/negative/string/bool shares raise, and numeric categories match by value (value_key). Control: Python float shares rake all 400 rows to a 0.3 young share.",
+      "sabotage": "(S15) _match_margins: only Python int/float shares kept in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"numpy_shares\"` -> 1 failed, 86 deselected in 1.69s (tests/test_fix_p2_07_fairness_metrics.py::test_numpy_shares_are_shares_and_unreadable_ones_are_refused); restored byte-identical (SHA-256 prefix b4e514b59d4be388) | (S16) _match_margins: NaN/infinite share check removed in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"numpy_shares\"` -> 1 failed, 86 deselected in 1.63s (tests/test_fix_p2_07_fairness_metrics.py::test_numpy_shares_are_shares_and_unreadable_ones_are_refused); restored byte-identical (SHA-256 prefix b4e514b59d4be388) | (S17) _key: numeric categories matched by their text again in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_07_fairness_metrics.py -k \"numeric_margin\"` -> 1 failed, 86 deselected in 1.72s (tests/test_fix_p2_07_fairness_metrics.py::test_a_numeric_margin_matches_a_float_column); restored byte-identical (SHA-256 prefix b4e514b59d4be388)",
+      "test_file": "tests/test_fix_p2_07_fairness_metrics.py",
+      "wave": "G2"
+    }
+  }
+}

@@ -35,7 +35,17 @@ worth nothing without it:
     local_accuracy_ok
     attributions_measured      True / False / null, with
     attributions_measured_reason when it is not True
-    background_rows            how many rows the background holds
+    background_rows            how many rows the background holds, a seeded
+                               random sample of at most 50 (``background_seed``,
+                               default 0), never the head of the file
+    background_sample          that sample, in words
+    background_constant_features
+                               the columns with one value over the background;
+                               each attribution carries ``measured`` and these
+                               are False
+    background_distinct_rows   how many of them differ from one another
+    background_used            whether the method that ran attributes against
+                               the background (path-dependent TreeSHAP does not)
     background_available       whether len(csv) >= 10, on EVERY path
     background_is_the_explained_instance
 
@@ -248,15 +258,69 @@ def _json_ready(value: Any) -> Any:
     return value
 
 
-def _attribution_state(params: dict, background_is_instance: bool, n_background: int) -> tuple:
+def _uses_background(method: str, params: dict) -> bool:
+    """Did the explainer that ran attribute against the background rows?
+
+    P2 audit, 2026-11-29: the degenerate-background verdicts below were applied
+    to every method, but TreeExplainer in its path-dependent mode ignores the
+    background and reads its baseline off the trees. Measured on a random forest
+    in that mode, a 1-row CSV gave the same non-zero attributions as the 80-row
+    run (a -0.2102, b 0.5716, c 0.0015) and was published as
+    ``attributions_measured`` False with "every SHAP value is 0.0 by construction"
+    beside them. The tree adapter reports ``background_used`` when it attributes
+    against the background (interventional mode), so that flag decides; every
+    other method here (Linear, Kernel, LIME) always uses the background.
+    """
+    if "background_used" in params:
+        return bool(params["background_used"])
+    return method != "shap.TreeExplainer"
+
+
+#: The most rows the background holds: KernelSHAP's cost grows with it.
+_BACKGROUND_CAP = 50
+
+
+def _background_rows(n_rows: int, seed: int) -> np.ndarray:
+    """The row positions of the background: a seeded random sample of at most
+    ``_BACKGROUND_CAP`` rows, in file order, or every row when there are fewer."""
+    size = min(_BACKGROUND_CAP, n_rows)
+    return np.sort(np.random.default_rng(seed).choice(n_rows, size=size, replace=False))
+
+
+def _constant_columns(background: np.ndarray, cols: list) -> tuple:
+    """The columns that take one value over every background row (NaN equal to NaN)."""
+    import pandas as pd
+
+    frame = pd.DataFrame(background, columns=list(range(background.shape[1])))
+    return tuple(cols[j] for j in frame.columns if frame[j].nunique(dropna=False) == 1)
+
+
+def _distinct_rows(background: np.ndarray) -> int:
+    """How many different rows the background holds (NaN equal to NaN)."""
+    import pandas as pd
+
+    return int(len(pd.DataFrame(background).drop_duplicates()))
+
+
+def _attribution_state(
+    params: dict,
+    background_is_instance: bool,
+    n_background: int,
+    *,
+    uses_background: bool = True,
+    n_distinct: int | None = None,
+    at_reference: tuple = (),
+    constant_columns: tuple = (),
+) -> tuple:
     """(measured, reason): three states, and never two.
 
     ``True`` only when an adapter said every feature was attributed; ``False`` with
     a reason when something makes the contributions unreadable; ``None`` when
     nothing in this run establishes either, which is a could-not-check and not a
-    pass.
+    pass. The background verdicts apply only when ``uses_background``: an
+    explainer that never read the background cannot be degraded by it.
     """
-    if background_is_instance:
+    if uses_background and background_is_instance:
         # MEASURED 2026-09-27: a 1-row CSV makes background == the explained
         # instance (background = X[: min(50, len(X))]), so every SHAP value is
         # exactly 0.0 by construction and the envelope reported
@@ -276,6 +340,29 @@ def _attribution_state(params: dict, background_is_instance: bool, n_background:
         return False, (
             f"no SHAP value could be computed for {', '.join(str(f) for f in missing)}: "
             "those contributions are could-not-check, not small"
+        )
+    if uses_background and n_distinct == 1 and n_background > 1:
+        # P2 audit, 2026-11-29: 50 copies of one row as the background and an
+        # instance differing from it only in a gave LinearExplainer b 0.0 and c 0.0
+        # under attributions_measured True and background_rows 50. With one
+        # distinct reference row a feature whose value equals it is 0.0 by
+        # construction, whatever the model does with it.
+        equal = ", ".join(str(f) for f in at_reference) or "none"
+        return False, (
+            f"the background holds {n_background} rows but only one distinct row, so every "
+            f"SHAP value is measured against that single reference point, and the "
+            f"features whose value equals it ({equal}) are 0.0 by construction: that 0.0 "
+            "does not mean the feature did not matter"
+        )
+    if uses_background and constant_columns:
+        # G2-16 (2026-12-01): a column constant over the background is attributed
+        # against that one value. For an instance at it the SHAP value is 0.0 by
+        # construction, whatever the model does with the feature.
+        return False, (
+            f"the background holds a single value of {', '.join(str(f) for f in constant_columns)}, "
+            "so the SHAP value of each is measured against one reference point and is 0.0 by "
+            "construction for an instance at that value: those attributions are not measured "
+            "(each attribution's own measured flag says which of the others are)"
         )
     if complete is True:
         return True, None
@@ -315,7 +402,26 @@ def main() -> None:
         df = pd.read_csv(io.StringIO(payload["csv_data"]))
         cols = payload.get("feature_columns") or [str(c) for c in df.columns]
         X = df[cols].to_numpy().astype(float)
-        row_index = int(payload.get("row_index", 0))
+        raw_index = payload.get("row_index", 0)
+        # P2 audit, 2026-11-29: int(1.9) is 1, so row_index 1.9 silently explained
+        # row 1 under instance_id "row-1". A position that is not a whole number
+        # names no row; 1.0 (what a JSON encoder may write for 1) and the text "1"
+        # (which int() always accepted here) still do.
+        if isinstance(raw_index, str) and raw_index.strip().lstrip("-").isdigit():
+            raw_index = int(raw_index.strip())
+        if isinstance(raw_index, bool) or not (
+            isinstance(raw_index, int) or (isinstance(raw_index, float) and raw_index.is_integer())
+        ):
+            print(
+                json.dumps(
+                    {
+                        "success": False,
+                        "error": f"sidecar: row_index {raw_index!r} is not a whole row number",
+                    }
+                )
+            )
+            return
+        row_index = int(raw_index)
         if not (0 <= row_index < len(X)):
             print(
                 json.dumps(
@@ -324,7 +430,29 @@ def main() -> None:
             )
             return
         x = X[row_index]
-        background = X[: min(50, len(X))]  # cap background for KernelSHAP cost
+        # A SEEDED RANDOM SAMPLE OF THE ROWS, NOT THE FIRST 50 (G2-16, 2026-12-01).
+        # The cap is for KernelSHAP's cost; taking the head of the file made the
+        # background follow the file's order, so a CSV sorted by a column (a group
+        # flag, a common export order) held that column constant over the
+        # background, and an instance with the same value got SHAP 0.0 by
+        # construction under attributions_measured True. Measured: a feature with
+        # coefficient 1.99 read 0.0 on the sorted file and -0.757 on the same rows
+        # shuffled. `background_seed` makes the draw reproducible.
+        raw_seed = payload.get("background_seed", 0)
+        if isinstance(raw_seed, bool) or not isinstance(raw_seed, int) or raw_seed < 0:
+            print(
+                json.dumps(
+                    {
+                        "success": False,
+                        "error": (
+                            f"sidecar: background_seed {raw_seed!r} is not a whole number "
+                            "at or above 0"
+                        ),
+                    }
+                )
+            )
+            return
+        background = X[_background_rows(len(X), raw_seed)]
         # COMPUTED ABOVE THE DISPATCH, DELIBERATELY (2026-09-27). `len(X) >= 10` was
         # worked out further down and fed ONLY to route_explainer, and an explicit
         # payload['method'] skips the router entirely, so on that path nothing
@@ -338,6 +466,17 @@ def main() -> None:
         # with its own disclosure instead of relabelling it as a degenerate
         # background.
         background_is_instance = bool(n_background > 0 and np.all(background == x))
+        n_distinct = _distinct_rows(background)
+        # The features whose value equals the reference row, for the one-distinct-row
+        # verdict in _attribution_state. Exact comparison, as above.
+        at_reference = tuple(
+            c for j, c in enumerate(cols) if n_background > 0 and bool(background[0, j] == x[j])
+        )
+        # A column that takes ONE value over the whole background has a single
+        # reference point, so its SHAP value is 0.0 by construction for an instance
+        # at that value and is measured against one point otherwise. Named, and
+        # each such feature's attribution is marked not measured.
+        constant_columns = _constant_columns(background, cols) if n_background > 1 else ()
 
         model = (
             _load_model(
@@ -413,9 +552,34 @@ def main() -> None:
                     feature_names=cols,
                 )
                 params = dict(exp.params or {})
+                uses_background = _uses_background(str(exp.method), params)
                 measured, measured_reason = _attribution_state(
-                    params, background_is_instance, n_background
+                    params,
+                    background_is_instance,
+                    n_background,
+                    uses_background=uses_background,
+                    n_distinct=n_distinct,
+                    at_reference=at_reference,
+                    constant_columns=constant_columns,
                 )
+                unmeasured = set(constant_columns) if uses_background else set()
+                # ONE CONSTANT COLUMN SPEAKS FOR ITSELF ONLY (G2-R audit,
+                # 2026-12-01). Each attribution fell back to the envelope state, so
+                # a column d = 1.0 on every row marked a, b and c not measured too,
+                # although their values were those of the run without d. The other
+                # attributions take the state of everything EXCEPT the constant
+                # column(s); the envelope flag stays False because not every
+                # attribution was measured.
+                per_feature_measured = measured
+                if unmeasured:
+                    per_feature_measured, _ = _attribution_state(
+                        params,
+                        background_is_instance,
+                        n_background,
+                        uses_background=uses_background,
+                        n_distinct=n_distinct,
+                        at_reference=at_reference,
+                    )
                 explanation = {
                     "method": exp.method,
                     "scope": "local",
@@ -424,8 +588,17 @@ def main() -> None:
                     "units": exp.units,
                     "fidelity": exp.fidelity,
                     "stability": exp.stability,
+                    # `contribution` keeps the number the explainer returned (the
+                    # platform reads it); `measured` False beside it says a
+                    # constant background column made it 0.0 by construction.
                     "attributions": [
-                        {"feature": a.feature, "contribution": a.contribution}
+                        {
+                            "feature": a.feature,
+                            "contribution": a.contribution,
+                            "measured": (
+                                False if a.feature in unmeasured else per_feature_measured
+                            ),
+                        }
                         for a in exp.attributions
                     ],
                     "library_versions": exp.library_versions,
@@ -442,6 +615,14 @@ def main() -> None:
                     # the two surfaces must not find different amounts of it.
                     "params": params,
                     "background_rows": n_background,
+                    "background_sample": (
+                        f"a random sample of {n_background} of {len(X)} rows, seed {raw_seed}"
+                        if n_background < len(X)
+                        else f"all {len(X)} rows"
+                    ),
+                    "background_constant_features": list(constant_columns),
+                    "background_distinct_rows": n_distinct,
+                    "background_used": uses_background,
                     "background_available": background_available,
                     "background_is_the_explained_instance": background_is_instance,
                     "attributions_measured": measured,

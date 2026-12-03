@@ -682,7 +682,9 @@ class TestAThresholdBreachNeedsAComparisonThatHappened:
         payload = json.loads(
             _quiet(
                 _generator().generate_threshold_breach_report,
-                "dp",
+                # A name with a known direction (P2-02): "dp" has none, and a
+                # breach is now only reported where check_threshold finds one.
+                "demographic_parity_difference",
                 value,
                 0.10,
                 OutputFormat.JSON,
@@ -699,7 +701,7 @@ class TestAThresholdBreachNeedsAComparisonThatHappened:
         """
         report = _quiet(
             _generator().generate_threshold_breach_report,
-            "dp",
+            "demographic_parity_difference",  # a known direction, see above
             0.45,
             0.0,
             OutputFormat.MARKDOWN,

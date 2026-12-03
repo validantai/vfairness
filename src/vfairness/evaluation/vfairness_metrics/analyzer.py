@@ -29,6 +29,8 @@ With FairExplAIner:
 """
 
 import copy
+import math
+import numbers
 import re
 import warnings
 from dataclasses import dataclass, field, replace
@@ -114,10 +116,21 @@ class MetricResult:
         Coerces numpy scalars (np.float64, np.int64, np.bool_) to native
         Python types at this boundary: np.bool_/np.int64 are NOT json
         serializable, so json.dumps(result.to_dict()) crashed before.
+
+        A number that was not measured (NaN, an infinity, None, pd.NA, or a
+        value that is not a number at all) is written as None, the key kept:
+        the library's rule at a JSON boundary (P2 audit, 2026-11-29). The bare
+        NaN this wrote, for a healthy result's never-computed interval too, made
+        json.dumps(allow_nan=False) refuse the dict this method exists to make
+        serialisable, pd.NA raised TypeError, and the string '0.9' was written as
+        the value 0.9 beside assessable False.
         """
 
         def _float(x: Any) -> Optional[float]:
-            return None if x is None else float(x)
+            if not isinstance(x, (numbers.Real, np.number)):
+                return None
+            v = float(x)
+            return v if math.isfinite(v) else None
 
         return {
             "metric_name": self.metric_name,
@@ -487,16 +500,14 @@ class FairnessAnalyzer:
         >>> # Get structured report
         >>> report = analyzer.get_report(include_ci=True)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fairness_analysis. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1467,7 +1478,7 @@ class FairnessAnalyzer:
         (rendered "unknown" by ``_missing_data_clause`` and ``print_report``)
         rather than published as a number nobody can stand behind.
         """
-        from .report import _missing_data_clause
+        from .report import _dropped_groups_clause, _missing_data_clause
 
         info = report.get("data_info")
         if not isinstance(info, dict):
@@ -1562,6 +1573,21 @@ class FairnessAnalyzer:
         # get_report, so it carries its own call to the same helper right after it
         # is built. One helper, two call sites, never two copies of the logic.
         self._restate_provenance_in(report.get("assessment"), true_clause, stale_clause)
+
+        # THE HEADLINE RULE ON THE TRUE ACCOUNT (B1 re-check, 2026-11-30). The
+        # builder was handed arrays already cleaned, so a group that missing-data
+        # cleaning emptied never reached report._headline_score, and the headline
+        # stood over the surviving groups while this overlay published the group
+        # as dropped one key over. The same rule is applied here on that list;
+        # fairness_score_partial keeps the measured groups' fraction.
+        dropped = list(true_info.get("groups_dropped") or [])
+        assessment = report.get("assessment")
+        if dropped and isinstance(assessment, dict):
+            assessment["fairness_score"] = None  # type: ignore[typeddict-item]
+            summary = assessment.get("summary")
+            clause = _dropped_groups_clause(dropped)
+            if isinstance(summary, str) and clause not in summary:
+                assessment["summary"] = summary + clause
         return report
 
     @staticmethod

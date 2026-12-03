@@ -82,12 +82,18 @@ PP1-A9  ``ReweightingAnalyzer`` coerced labels with ``.astype(int)``, which turn
         asserted all 160 rows had been graded. Accuracy over the 120 labelled rows
         is 1.0.
 
-STILL OPEN, and deliberately not pinned as fixed here: PP1-A7, the reader-facing
-"3 constraint(s) are satisfiable within the threshold range" that
-``ThresholdAnalyzer.get_explanation`` prints above its own NOT ASSESSED line. The
-count is ``len(report.feasible_regions)`` inside
-``_explain_threshold_analysis`` in ``src/vfairness/explainer.py``, which this
-batch does not own. It stays a strict xfail in the bgl4 file.
+PP1-A7  ``ThresholdAnalyzer.get_explanation`` printed "3 constraint(s) are
+        satisfiable within the threshold range" above its own NOT ASSESSED line,
+        the count being ``len(report.feasible_regions)`` inside
+        ``_explain_threshold_analysis`` in ``src/vfairness/explainer.py``. That
+        file was not this batch's, so the finding was handed back and closed
+        there on 2026-09-28: every region is bucketed by ``_region_status()`` and
+        only the feasible ones are counted. The unit pin, its sabotage evidence
+        and its over-correction control are
+        ``tests/test_bgl5_threshold_explanation_counts_evaluations.py``; the
+        strict xfail in the bgl4 file is a plain assertion now. The section below
+        pins the same fix end to end through the analyzer, beside a healthy
+        sweep whose real feasible regions must still be counted.
 """
 
 from __future__ import annotations
@@ -300,7 +306,12 @@ class TestCalibrationVsErrorParityNeedsGroupsWorthComparing:
     def test_one_row_of_a_third_group_does_not_move_the_verdict(self):
         """Before: the two-group call answered conflict_exists False with
         base_rate_disparity 0.0, and appending ONE row of a group C answered
-        conflict_exists True with base_rate_disparity 0.5 and not_assessed []."""
+        conflict_exists True with base_rate_disparity 0.5 and not_assessed [].
+
+        G2-07 (2026-12-01): the excluded row no longer decides the verdict in
+        either direction. A "no conflict" over A and B alone is withheld (None),
+        because C took no part in the comparison, as impossibility_diagnostics
+        withholds "does not apply"; it never becomes the True one row made it."""
         y, p, g = self._two_hundred_rows_two_groups()
 
         with warnings.catch_warnings(record=True) as caught:
@@ -313,7 +324,7 @@ class TestCalibrationVsErrorParityNeedsGroupsWorthComparing:
             )
 
         assert two["conflict_exists"] is False
-        assert three["conflict_exists"] is False
+        assert three["conflict_exists"] is None
         assert three["base_rate_disparity"] == pytest.approx(two["base_rate_disparity"], abs=1e-12)
         # Excluded, and SAID so: silently dropping the row would answer the same
         # question with no way for a reader to know C was in the data.
@@ -402,7 +413,8 @@ class TestTheImpossibilityGateCountsMeasuredRates:
         assert not math.isfinite(diagnosis["base_rate_disparity"])
         assert diagnosis["base_rates_differ"] is None
         assert diagnosis["impossibility_applies"] is None
-        assert not math.isfinite(diagnosis["calibration_sacrifice_estimate"])
+        # None since the G2 consolidation (2026-12-01): never estimated.
+        assert diagnosis["calibration_sacrifice_estimate"] is None
         assert diagnosis["n_groups_compared"] == 1
         assert diagnosis["groups_without_measured_base_rate"] == ["B"]
         assert diagnosis["explanation"].startswith("NOT ASSESSED.")
@@ -433,7 +445,9 @@ class TestTheImpossibilityGateCountsMeasuredRates:
 
     def test_control_two_measured_base_rates_still_bind_the_theorem(self):
         """Over-correction control with the actual number: 0.6 against 0.2 is a
-        measured 0.4, the theorem applies, and the sacrifice estimate is 0.2."""
+        measured 0.4 and the theorem applies. The sacrifice "estimate" was 0.2,
+        half the gap by formula; since the G2 consolidation (2026-12-01) it is
+        None, because nothing estimated it."""
         y, p, g = _both_groups_labelled()
 
         with warnings.catch_warnings(record=True) as caught:
@@ -443,7 +457,7 @@ class TestTheImpossibilityGateCountsMeasuredRates:
         assert diagnosis["base_rate_disparity"] == pytest.approx(0.4, abs=1e-12)
         assert diagnosis["base_rates_differ"] is True
         assert diagnosis["impossibility_applies"] is True
-        assert diagnosis["calibration_sacrifice_estimate"] == pytest.approx(0.2, abs=1e-12)
+        assert diagnosis["calibration_sacrifice_estimate"] is None
         assert diagnosis["n_groups_compared"] == 2
         assert diagnosis["groups_without_measured_base_rate"] == []
         assert not _named(caught, "no base-rate comparison was made")
@@ -639,6 +653,73 @@ class TestTheThresholdAnalyzerRefusesAnUnscoredRow:
         violation = single.constraint_violations["demographic_parity"]
         assert violation.violation == pytest.approx(1.0, abs=1e-12)
         assert violation.group_metrics == {"A": pytest.approx(1.0), "B": pytest.approx(0.0)}
+
+
+# ===========================================================================
+# PP1-A7. A request counted as a satisfiable constraint, end to end.
+# ===========================================================================
+
+_ALL_CONSTRAINTS = ("demographic_parity", "equalized_odds", "equal_opportunity")
+
+
+def _two_identical_groups():
+    """Group B is a row-for-row copy of group A, so every between-group gap is
+    exactly 0.0 at every threshold and every requested constraint is feasible by
+    construction. The expected count is known without asking the analyzer."""
+    y, p, _ = _one_group_two_hundred()
+    g = np.array(["A"] * len(y) + ["B"] * len(y))
+    return np.concatenate([y, y]), np.concatenate([p, p]), g
+
+
+class TestTheExplanationCountsOnlySatisfiableConstraints:
+    def test_a_sweep_nobody_could_measure_reports_zero_and_names_all_three(self):
+        """Before: "Analysed 20 threshold(s). 3 constraint(s) are satisfiable
+        within the threshold range." at severity "info", on one group where every
+        searched threshold is could-not-check."""
+        y, p, g = _one_group_two_hundred()
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            out = ThresholdAnalyzer(y, p, g).get_explanation()
+
+        text = " ".join([out.summary, out.explanations[0].value, out.explanations[0].evaluation])
+        assert "3 constraint(s) are satisfiable" not in text, text
+        assert "0 constraint(s) are satisfiable" in out.summary, out.summary
+        assert "3 could not be evaluated" in out.summary, out.summary
+        assert "3 NOT ASSESSED" in out.explanations[0].value
+        # The unassessed state must not borrow the measured-infeasible verdict.
+        assert "retraining" not in out.explanations[0].evaluation
+        for name in _ALL_CONSTRAINTS:
+            assert name in out.summary, f"{name} is not named: {out.summary}"
+        assert out.severity == "medium"
+
+    @pytest.mark.parametrize(
+        "constraints,n_thresholds",
+        [
+            (["demographic_parity"], 10),
+            (["demographic_parity", "equal_opportunity"], 20),
+            (list(_ALL_CONSTRAINTS), 37),
+        ],
+    )
+    def test_control_real_feasible_regions_are_still_counted(self, constraints, n_thresholds):
+        """Over-correction control: a fix that always said zero would pass the
+        test above. Each requested constraint is feasible by construction, so the
+        count must equal the number requested, with no NOT ASSESSED clause."""
+        y, p, g = _two_identical_groups()
+        analyzer = ThresholdAnalyzer(y, p, g)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            report = analyzer.full_analysis(n_thresholds=n_thresholds, constraints=constraints)
+            out = analyzer.get_explanation(report)
+
+        n = len(constraints)
+        assert out.summary.startswith(f"Analysed {n_thresholds} threshold(s). "), out.summary
+        assert f"{n} constraint(s) are satisfiable" in out.summary, out.summary
+        assert f"{n} feasible region(s)" in out.explanations[0].value
+        assert "NOT ASSESSED" not in out.explanations[0].value
+        assert "could not be evaluated" not in out.summary
+        assert out.severity == "info"
 
 
 # ===========================================================================

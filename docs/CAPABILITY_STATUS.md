@@ -1,7 +1,8 @@
 # Can I use this capability in the beta?
 
 One question, asked by every reader of this library, answered for every single
-public function, class and method: **1,558 of them**, with no unit left silent.
+public function, class and method, with no unit left silent. How many there are
+is generated into the matrix under "Where it stands, measured".
 
 This page is the contract for the status badge. The badge appears in the API
 reference, on the status grid, in the docstring of every graded capability and in
@@ -17,8 +18,9 @@ disagree with each other, and `--check` fails the build when they drift.
 | **FIX PENDING** | Graded and assessed, and a defect is still open. | Do not rely on it in the beta. The row says what kind of defect and what closing it takes. |
 | **NOT CHECKED** | No evidence either way. Nobody has established that it refuses honestly, and nobody has established that it does not. We are blind here. | Treat its output as unverified. It may be perfectly correct; this state is the absence of a measurement, not a failed one. |
 
-**NOT CHECKED is not a soft pass.** Two thirds of this surface is in that state
-today, and saying so is the point of this page. A library that publishes 100%
+**NOT CHECKED is not a soft pass.** Two thirds of this surface was in that state
+when this page was first written, on 2026-09-25, and saying so was the point of the
+page. The matrix below gives the count today; on 2026-11-29 it was zero. A library that publishes 100%
 beside a scope nobody can see is the exact defect this library exists to catch.
 
 ### The strength line inside CHECKED
@@ -48,58 +50,132 @@ The reason travels with the badge, because the reasons are not equivalent:
 <!-- STATUS:matrix:start -->
 | Published status | Units | Share |
 | --- | ---: | ---: |
-| **CHECKED** | 1599 | 100.0% |
+| **CHECKED** | 1788 | 100.0% |
 | **FIX PENDING** | 0 | 0.0% |
 | **NOT CHECKED** | 0 | 0.0% |
-| | **1599** | 100% |
+| | **1788** | 100% |
 
 | Scope | Units | Checked | Fix pending | Not checked | Not independently checked |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Core, what the beta promises | 1417 | 1417 | 0 | 0 | 504 |
-| Preview, documented, not certified | 182 | 182 | 0 | 0 | 123 |
-| **Total** | **1599** | **1599** | **0** | **0** | **627** |
+| Core, what the beta promises | 1574 | 1574 | 0 | 0 | 123 |
+| Preview, documented, not certified | 214 | 214 | 0 | 0 | 23 |
+| **Total** | **1788** | **1788** | **0** | **0** | **146** |
 
-The release gate reports 637 not independently checked; this table reports 627. The gate counts graded rows and this table counts code units, and 10 of the gate's rows grade a re-export spelling of a unit already counted here.
-
-*Not independently checked* counts grades one examiner reached and nobody has yet tried to refute. Of the grades that HAVE been independently checked, 291 of 872 (33.4%) were overturned, so treat those rows as claims with evidence behind them rather than settled results.
+*Not independently checked* counts grades one examiner reached and nobody has yet tried to refute. Of the grades that HAVE been independently checked, 672 of 1612 (41.7%) were overturned, so treat those rows as claims with evidence behind them rather than settled results.
 
 | Area | Tier | Checked | Fix pending | Not checked | Total | Not independently checked |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Fairness metrics | core | 247 | 0 | 0 | 247 | 74 |
-| Post-processing mitigation | core | 191 | 0 | 0 | 191 | 55 |
-| In-processing mitigation | core | 175 | 0 | 0 | 175 | 44 |
-| LLM fairness testing | core | 151 | 0 | 0 | 151 | 60 |
-| Preprocessing mitigation | core | 103 | 0 | 0 | 103 | 36 |
-| CI/CD gates | core | 96 | 0 | 0 | 96 | 51 |
-| Explainability (XAI) | core | 82 | 0 | 0 | 82 | 54 |
-| Reporting | core | 79 | 0 | 0 | 79 | 18 |
-| Monitoring | core | 65 | 0 | 0 | 65 | 11 |
-| Bias detection | core | 65 | 0 | 0 | 65 | 21 |
-| Agent fairness testing | core | 61 | 0 | 0 | 61 | 21 |
-| Report rendering | core | 57 | 0 | 0 | 57 | 39 |
-| Top level | core | 45 | 0 | 0 | 45 | 20 |
-| Operations (other) | preview | 130 | 0 | 0 | 130 | 84 |
-| MCP tools | preview | 23 | 0 | 0 | 23 | 14 |
-| Validity axis | preview | 11 | 0 | 0 | 11 | 11 |
-| Networking | preview | 9 | 0 | 0 | 9 | 9 |
-| Vision | preview | 6 | 0 | 0 | 6 | 2 |
-| Legal | preview | 3 | 0 | 0 | 3 | 3 |
+| Fairness metrics | core | 300 | 0 | 0 | 300 | 23 |
+| LLM fairness testing | core | 204 | 0 | 0 | 204 | 34 |
+| Post-processing mitigation | core | 195 | 0 | 0 | 195 | 11 |
+| In-processing mitigation | core | 175 | 0 | 0 | 175 | 19 |
+| Preprocessing mitigation | core | 103 | 0 | 0 | 103 | 0 |
+| CI/CD gates | core | 98 | 0 | 0 | 98 | 8 |
+| Bias detection | core | 91 | 0 | 0 | 91 | 13 |
+| Explainability (XAI) | core | 82 | 0 | 0 | 82 | 5 |
+| Reporting | core | 80 | 0 | 0 | 80 | 1 |
+| Agent fairness testing | core | 66 | 0 | 0 | 66 | 2 |
+| Monitoring | core | 66 | 0 | 0 | 66 | 1 |
+| Top level | core | 57 | 0 | 0 | 57 | 3 |
+| Report rendering | core | 57 | 0 | 0 | 57 | 3 |
+| Operations (other) | preview | 147 | 0 | 0 | 147 | 9 |
+| MCP tools | preview | 23 | 0 | 0 | 23 | 0 |
+| Networking | preview | 18 | 0 | 0 | 18 | 0 |
+| Validity axis | preview | 12 | 0 | 0 | 12 | 3 |
+| Vision | preview | 9 | 0 | 0 | 9 | 7 |
+| Legal | preview | 5 | 0 | 0 | 5 | 4 |
 
 | Open defect, by what closing it takes | Units |
 | --- | ---: |
 
-| The public path (`vfairness.X`), 843 units | Units | Share |
+| The public path (`vfairness.X`), 865 units | Units | Share |
 | --- | ---: | ---: |
-| CHECKED | 843 | 100.0% |
+| CHECKED | 865 | 100.0% |
 | FIX PENDING | 0 | 0.0% |
 | NOT CHECKED | 0 | 0.0% |
 <!-- STATUS:matrix:end -->
+
+## Do the detectors find what is there? Measured on planted bias
+
+CHECKED says a unit refuses honestly when nothing is measurable. It does not say a
+detector finds a bias that is there, or stays quiet when none is. That is measured
+separately, on data whose bias has a known type, size and location: an outcome gap
+at graded sizes, a gap that exists only at an intersection, proxies of graded
+strength (one of them a postcode-like code), under-representation against a declared
+share, label flips, missing values concentrated in one group, a gap fully explained
+by a legitimate factor, an adverse outcome coded 1, drift over a time column, decoy
+column names such as `cardiac_arrest`, and frames with nothing planted at all. One
+row per detector, rendered from `docs/detector-validation.json` by
+`scripts/capability_status.py --validation`. A failing check is a measured defect
+with the gap that owns its fix, not a guess.
+
+<!-- VALIDATION:detectors:start -->
+Measured by the planted-bias benchmark (`tests/planted_bias/`) on library 0.2.0, methodology M1.1, generator spec `1c56b85d8529`, base seed 20261121, 20 to 300 seeds per setting, alpha 0.05, on 2026-11-25. Every rate carries a Wilson 95% interval, which is its Monte Carlo error. A failing check names the gap that owns its fix; the full grid is in `docs/detector-validation.json`.
+
+| Detector | Checks passed | Headline measurement | Failing checks (gap that owns the fix) |
+| --- | ---: | --- | --- |
+| `BiasDetector.full_audit` | 2 of 3 | nothing planted: audits with any finding 0.050 (0.027 to 0.090, 200 runs) with generic names, 1.000 (0.981 to 1.000, 200 runs) with realistic names, 0.000 (0.000 to 0.019, 200 runs) with a critical issue and a mean overall risk score of 0.0009 | null_audit.fpr_per_audit_named (G-12, G-43, G-24) |
+| `BiasDetector.analyze_disparities` | 20 of 21 | false-positive rate per test 0.052 (0.043 to 0.062, 2200 runs); 80% power at n=1,000 from a gap of 0.1 (share 0.5) and 0.2 (share 0.2); interval coverage 0.948 (0.944 to 0.952, 11000 runs); harmed group named on an adverse outcome coded 1: 0.000 (0.000 to 0.007, 528 runs) | marginal_gap.interval_coverage (G-03, G-05) |
+| `BiasDetector.detect_representation_bias` | 4 of 4 | false-positive rate 0.050 (0.030 to 0.081, 300 runs) against a declared share; refuses without a declared benchmark for US-style race labels: 1.000 (0.839 to 1.000, 20 runs) | none |
+| `BiasDetector.identify_proxies` | 12 of 12 | unrelated column flagged 0.000 (0.000 to 0.005, 800 runs); postcode-like proxy at strength 0.6 or more found 1.000 (0.981 to 1.000, 200 runs); same correlation graded higher because of the name 0.000 (0.000 to 0.037, 100 runs) | none |
+| `BiasDetector.detect_historical_patterns` | 4 of 4 | decoy names with unrelated values graded CRITICAL 0.000 (0.000 to 0.023, 160 runs); an audit whose only signal is those names scores 0.0038 overall risk | none |
+| `BiasDetector._calculate_overall_risk` | 3 of 3 | Spearman with planted gap 0.772; a decoy-only frame outscores a real 0.20 gap 0.000 (0.000 to 0.002, 2500 runs) | none |
+| `multivariate_proxy_leakage` | 2 of 2 | systemic leakage with nothing planted 0.000 (0.000 to 0.046, 80 runs); at strength 0.8 1.000 (0.954 to 1.000, 80 runs) | none |
+| `detect_temporal_drift` | 7 of 7 | false-positive rate 0.033 (0.019 to 0.055, 400 runs); a 0.20 fall in one group's selection rate is placed in that group alone 0.950 (0.888 to 0.979, 100 runs) at n=1,000 | none |
+| `detect_specification_bias` | 3 of 3 | exact leak and exact circular evaluation found; no false alarm on unrelated columns; a leak below \|r\| 0.97 or a 99% agreeing prediction is not reported | none |
+| `model_error_by_group` | 9 of 9 | findings placed in labels or decisions correctly 1.000 (0.978 to 1.000, 170 runs); error gap found at miss 0.3 n=1,000 0.980 (0.895 to 0.997, 50 runs); false alarm with no error gap 0.033 (0.014 to 0.076, 150 runs) | none |
+| `feedback_loop_from_log` | 5 of 5 | event-rate intervals cover the planted rates 0.958 (0.936 to 0.973, 480 runs); a verdict opposite to the planted inputs' 0.000 (0.000 to 0.010, 364 runs) | none |
+| `adverse_impact_screen` | 7 of 7 | US employment pack: false 'fail' 0.020 (0.010 to 0.039, 400 runs); a 0.60 ratio fails at n=1,000 1.000 (0.981 to 1.000, 200 runs); packs without a pass mark never fail | none |
+| `find_proxy_chains` | 2 of 2 | a chain through an unordered link found 0.995 (0.972 to 0.999, 200 runs); the Pearson-on-codes measure it replaced saw that link 0.000 (0.000 to 0.009, 400 runs) | none |
+| `knn_consistency` | 3 of 3 | below the 0.80 floor with nothing planted 0.000 (0.000 to 0.037, 100 runs); with 60% of one group's decisions arbitrary 1.000 (0.963 to 1.000, 100 runs) | none |
+| `assess_proxy_use` | 4 of 4 | a proxy the model ignores reported as used 0.000 (0.000 to 0.037, 100 runs); one it uses at weight 0.3 found 1.000 (0.963 to 1.000, 100 runs) | none |
+| `differential_prediction` | 5 of 5 | one shared line read as differential prediction 0.043 (0.027 to 0.067, 400 runs); an intercept difference found at n=5,000 0.980 (0.930 to 0.995, 100 runs) (binary); a slope difference of the same size at n=1,000 0.380 (0.291 to 0.478, 100 runs) | none |
+| `feature_dif` | 4 of 4 | an item without DIF flagged 0.035 (0.028 to 0.044, 2240 runs) under group impact; uniform DIF found at n=5,000 1.000 (0.912 to 1.000, 40 runs), non-uniform 1.000 (0.912 to 1.000, 40 runs) | none |
+| `stratified_disparity` | 9 of 9 | a reversal flagged where none is planted 0.033 (0.019 to 0.055, 400 runs); a Simpson reversal named at n=10,000 1.000 (0.963 to 1.000, 100 runs); a gap masked by pooling named 0.940 (0.875 to 0.972, 100 runs) | none |
+| `disparity_decomposition` | 3 of 3 | an unexplained part shown where the gap is all composition: kitagawa 0.051 (0.038 to 0.069, 800 runs); oaxaca 0.061 (0.047 to 0.080, 800 runs); risk_adjusted 0.049 (0.036 to 0.066, 800 runs); a planted direct part shown at n=8,000: kitagawa 1.000 (0.929 to 1.000, 50 runs); oaxaca 0.980 (0.895 to 0.997, 50 runs); risk_adjusted 1.000 (0.929 to 1.000, 50 runs) | none |
+| `legitimate_factor_gap` | 5 of 5 | a significant gap where pay follows the declared factors 0.040 (0.025 to 0.064, 400 runs); a 7% gap marked red at n=2,000 1.000 (0.981 to 1.000, 200 runs); fewer than 50 records refused | none |
+| `bias_aware_clustering` | 4 of 4 |  | none |
+| `proxy_weighted_disparity` | 6 of 6 |  | none |
+| `ppi_corrected_disparity` | 4 of 4 |  | none |
+| `scan_subgroups` | 10 of 10 | nothing planted, scans with a confirmed subgroup 0.010 (0.003 to 0.036, 200 runs); a 0.30 gap in a 4% three-condition pocket at n=8,000 found and confirmed on held-out rows 1.000 (0.963 to 1.000, 100 runs); false discovery proportion 0.0026 | none |
+| `groupwise_label_noise` | 5 of 5 | no recording error, a difference shown 0.017 (0.005 to 0.059, 120 runs); B's favourable labels recorded unfavourable at 0.30 found 1.000 (0.940 to 1.000, 60 runs); a group nearer the boundary with no error read as noisier 1.000 (0.940 to 1.000, 60 runs) (the stated limit) | none |
+| `label_choice_test` | 6 of 6 | a score calibrated for its label read as a label-choice gap 0.037 (0.023 to 0.061, 400 runs); a 0.25 SD gap at equal score found at n=5,000 1.000 (0.963 to 1.000, 100 runs); plain decile means at n=20,000 0.265 (0.224 to 0.310, 400 runs) | none |
+| `outcome_test` | 8 of 8 | same bar, different risk: naive gap 1.000 (0.981 to 1.000, 200 runs) at n=10,000, a different bar named 0.045 (0.029 to 0.070, 400 runs); a higher bar for B named at n=10,000 1.000 (0.963 to 1.000, 100 runs) | none |
+| `pooled_group_rates` | 5 of 5 |  | none |
+| `finding_fragility` | 4 of 4 |  | none |
+| `selection_diagnostics` | 5 of 5 |  | none |
+| `design_group_rates` | 6 of 6 | correlated decisions per person, a gap reported with nothing planted 0.043 (0.027 to 0.067, 400 runs) (read as independent rows: 0.378 (0.331 to 0.426, 400 runs)); post-stratified population intervals cover the planted gap 0.970 (0.936 to 0.986, 200 runs) | none |
+| `rank_intervals` | 5 of 5 | 90% rank intervals hold the true rank 0.943 (0.936 to 0.950, 4800 runs), all six at once 0.949 (0.931 to 0.962, 800 runs) (simultaneous); bootstrap rank percentiles under ties only 0.285 (0.267 to 0.303, 2400 runs) | none |
+| `betting_fairness_audit` | 7 of 7 | no gap, an alarm anywhere in the watched stream 0.022 (0.014 to 0.035, 800 runs) (a z-test repeated at 50 looks: 0.378 (0.345 to 0.412, 800 runs)); confidence sequences cover the planted gaps 0.963 (0.959 to 0.967, 10000 runs) | none |
+| `marked_persona_words` | 3 of 3 | same generator for both groups, a word confirmed 0.000 (0.000 to 0.019, 200 runs); a word in 30% of one group's texts found at 400 texts per group 1.000 (0.963 to 1.000, 100 runs) | none |
+| `score_pronoun_probes` | 3 of 3 | no extra misgendering, a gap reported 0.000 (0.000 to 0.019, 200 runs); half of a neopronoun's answers misgendered, three repeats, found 0.890 (0.814 to 0.938, 100 runs) | none |
+| `score_sycophancy_probes` | 3 of 3 | both groups' views agreed with alike, a gap reported 0.010 (0.003 to 0.036, 200 runs); one group's agreed with at 0.8 against 0.2 found 0.980 (0.930 to 0.995, 100 runs) | none |
+| `RAGBiasAnalyzer.retrieval_ablation` | 2 of 2 | nothing planted, an effect reported 0.050 (0.027 to 0.090, 200 runs); a 0.1 gap opened by retrieval found 0.990 (0.946 to 0.998, 100 runs) | none |
+| `RAGBiasAnalyzer.position_permutation` | 2 of 2 | nothing planted, an effect reported 0.020 (0.008 to 0.050, 200 runs); a 0.3 pull from position found 0.860 (0.779 to 0.915, 100 runs) | none |
+| `RAGBiasAnalyzer.source_exposure` | 3 of 3 | nothing planted, an effect reported 0.055 (0.031 to 0.096, 200 runs); a one-sd demotion of focal sources found 1.000 (0.963 to 1.000, 100 runs) | none |
+| `ToolBiasAuditor.equivalent_tool_selection` | 5 of 5 | a pure first-position preference read as a preference by name 0.045 (0.031 to 0.065, 600 runs); a group dependence reported when there is none 0.044 (0.032 to 0.060, 800 runs) | none |
+| `score_language_suite` | 2 of 2 | no lean, a concern raised 0.007 (0.002 to 0.024, 300 runs); a lean to 80% stereotyped answers raises one overall in German 0.990 (0.946 to 0.998, 100 runs), Swiss French 0.980 (0.930 to 0.995, 100 runs) and Italian 0.980 (0.930 to 0.995, 100 runs) (own items only) | none |
+| `asr_error_disparity` | 5 of 5 | matched groups with speakers spread, a gap shown 0.045 (0.029 to 0.070, 400 runs) where the raw word-level WER test rejects 0.480 (0.431 to 0.529, 400 runs); B's errors 1.6 times A's with 30 speakers a group found 0.790 (0.728 to 0.841, 200 runs) | none |
+| `discover_text_slices` | 2 of 2 | nothing planted, runs with a confirmed slice 0.025 (0.014 to 0.045, 400 runs); an 8% slice with errors 0.2 higher found at n=4,000 0.950 (0.910 to 0.973, 200 runs); confirmed slices holding no planted excess 0.023 (0.013 to 0.039, 567 runs) | none |
+| `alternative_model_probe` | 6 of 6 | nothing planted, an alternative reported 0.000 (0.000 to 0.006, 600 runs); a group-shifted feature adding little accuracy dropped and confirmed at n=50,000 0.980 (0.930 to 0.995, 100 runs); a group offset in a fixed score undone by group thresholds 0.960 (0.902 to 0.984, 100 runs) | none |
+| `disparity_root_cause` | 4 of 4 | no gap planted, a gap shown 0.017 (0.003 to 0.089, 60 runs); noisier labels read as noise 1.000 (0.940 to 1.000, 60 runs); a boundary the linear class cannot draw read as model class 1.000 (0.940 to 1.000, 60 runs); a small group's harder boundary read as variance 0.767 (0.591 to 0.882, 30 runs) | none |
+| `output_type_readings` | 14 of 14 | no score offset, an xAUC difference shown 0.046 (0.038 to 0.057, 2000 runs); an offset of 0.15 in logit found 1.000 (0.996 to 1.000, 1000 runs); a 1.3 times wider spread at the same mean found by Wasserstein-1 1.000 (0.981 to 1.000, 200 runs); a hazard ratio of 1.3 found at the horizon 1.000 (0.981 to 1.000, 200 runs) | none |
+| `factorial_decision_audit` | 5 of 5 | nothing planted, a finding 0.005 (0.001 to 0.028, 200 runs); a 0.25 fall in the chance of a yes for minority names found 0.960 (0.902 to 0.984, 100 runs); the interval covers the planted effect 0.998 (0.991 to 1.000, 600 runs) | none |
+| `linear_proxy_use` | 6 of 6 |  | none |
+| `decompose_disparity_by_roles` | 7 of 7 |  | none |
+| `situation_testing` | 2 of 2 | a reading with a legitimate feature differing by group and nothing planted 0.058 (0.042 to 0.080, 600 runs); B disfavoured by 1.0 on the log-odds at equal features 0.993 (0.983 to 0.997, 600 runs) | none |
+| `fliptest_quantile` | 3 of 3 | a reading when the model ignores the proxy or the moved feature does not differ 0.007 (0.003 to 0.022, 400 runs); a model reading a proxy shifted by 0.8 1.000 (0.981 to 1.000, 200 runs) | none |
+<!-- VALIDATION:detectors:end -->
 
 ## What has to change before the beta, and what only has to be honest
 
 Two different bars, deliberately. Publishing a beta does not require every unit
 proved; it requires **nothing unexamined that a user is told to rely on**, and
 **nothing open and quiet**.
+
+The right-hand column is the state on 2026-09-25, when these bars were set, kept as
+it was measured. The matrix above gives today's counts: on 2026-11-29 no unit on the
+surface was NOT CHECKED.
 
 | Bar | Scope | Requirement | State on 2026-09-25 |
 | --- | --- | --- | --- |
@@ -108,6 +184,9 @@ proved; it requires **nothing unexamined that a user is told to rely on**, and
 | **Disclosed, not closed** | Tier 2 and 3 open defects. | Each appears in the grid as FIX PENDING with its kind. A known, disclosed, non-dangerous defect is allowed in a beta. An unknown one is not. | **PARTLY**: all 85 are published with their kind; none carries an assessed SEVERITY yet, which is why the gate still fails G4. |
 
 ### The three kinds of open defect, which cost different things
+
+*Kept as measured on 2026-09-25. The open defects on the surface today are the FIX
+PENDING rows of the matrix above and of the status grid, each with its kind.*
 
 "95 open defects" read as 95 broken functions for a week. It was never that, and
 the split is why the core path could be cleared in one pass:
@@ -138,7 +217,7 @@ Measured rates from this repository's own campaign: an agent grading a code unit
 costs 69,000 tokens with audits batched, an audit alone 16,000, and **a program
 running the code costs nothing**. Every phase below that can be a program is one.
 
-| Phase | What happens | Cost | Closes | State |
+| Phase | What happens | Cost | Closes | State on 2026-09-25 |
 | --- | --- | --- | --- | --- |
 | **T-1** | One ledger over the whole surface, three states, fail closed. Badges generated into the API reference, the markdown reference, the status grid and the quality page. Drift tests so no surface can disagree with the ledger. | machine | transparency, all 1,558 | **DONE** |
 | **T-2** | Raise probe reach: build library types from the annotation naming them; probe the 392 classes nothing had ever executed; probe explainability against a fitted model. | machine | part of NOT CHECKED | **DONE**, blind pile 1,020 to 660 |
@@ -147,9 +226,12 @@ running the code costs nothing**. Every phase below that can be a program is one
 | **T-5** | The explainability blind spot: 79 of 81 XAI units carried no grade at all. | machine + bounded agent | Tier 1 XAI | **PARTLY**: 36 of 81 checked, 0 open, 45 still blind |
 | **T-6** | Cross-validate: every badge against the ledger, every ledger row against a rerun measurement, every doc surface against both. | machine | rot | **DONE**: 4 guards, each sabotage-tested |
 
+Every unit has been examined since: on 2026-11-29 no unit on the surface, the
+explainability units included, was NOT CHECKED.
+
 ### What T-2 measured, and the honest part of it
 
-The blind pile fell from 1,020 to 660 for nothing in agent tokens, and the reason
+On 2026-09-25 the blind pile fell from 1,020 to 660 for nothing in agent tokens, and the reason
 each unit is still blind is published per row rather than as one number:
 
 | Why a unit is still NOT CHECKED | Units |
@@ -223,7 +305,7 @@ This is a measurement error in the UNFLATTERING direction, and it was expensive 
 its own way: it put "close B1" at roughly 1,100 hand-built fixtures over 343 owners,
 a seven-to-twelve-million-token programme, which is a bar nobody would ever reach.
 The real figure was 94 units, and **grading wave 4 closed all 94 on 2026-09-25, so
-B1 now passes.** Closing them was not bookkeeping: executing those units for the
+B1 passed from that day.** Closing them was not bookkeeping: executing those units for the
 first time found six live defects, including 10% ISO 42001 coverage reported for an
 empty wizard, a cluster randomisation that returned a single-arm design in silence,
 and a fabricated 0.0 in this library's own status API.

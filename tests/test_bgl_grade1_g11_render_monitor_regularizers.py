@@ -975,6 +975,25 @@ def test_the_experimentation_renders_refuse_an_empty_call():
         assert metadata(svg)["severity"] != "info", (name, metadata(svg))
 
 
+@pytest.mark.parametrize("decision", ["absent", None, "", 0])
+def test_an_absent_decision_makes_no_recommendation_beside_real_metrics(decision):
+    """REFUSAL, held here on its own (G2-15 audit, 2026-12-01). The empty-call
+    pin above also passes on the empty metrics panel, so it stayed green with
+    ``decision_known`` forced True. Here the experiment metrics, the confidence
+    and the reasoning are all real and only the decision is missing: the canvas
+    must say nothing was recommended, in its own words."""
+    rec = {"confidence": 0.8, "reasoning": ["the effect is consistent"]}
+    if decision != "absent":
+        rec["decision"] = decision
+    svg = _render("experiment_recommendation_to_svg", rec, _EXP_RESULT)
+    shown = " ".join(visible_text(svg))
+    assert "No decision was supplied: this canvas recommends nothing" in shown, shown
+    assert "Review the experiment results carefully" not in shown, shown
+    assert "No decision was supplied to experiment_recommendation_to_svg" in desc(svg), desc(svg)
+    # The metrics that WERE supplied still render (the control half).
+    assert "+0.1200" in shown, shown
+
+
 def test_the_experimentation_renders_state_a_real_verdict_when_given_one():
     """The controls, so none of the refusals above can be satisfied by refusing
     everything."""
@@ -1185,8 +1204,15 @@ def test_a_monitor_config_says_so_when_it_cannot_monitor_anything():
     assert any("demographic_parity" in w and "no result can exceed it" in w for w in vacuous)
 
     # The MIRROR: a band no result can satisfy, so every window alerts.
+    # Since the G2 consolidation (2026-12-01) the ratio side is named too: a
+    # disparate_impact minimum of 5.0 is reached by no window either.
     always = warnings_for(alert_threshold=5.0)
-    assert len(always) == 1 and "True for every window" in always[0], always
+    assert len(always) == 2, always
+    assert any("True for every window" in w for w in always), always
+    assert any(
+        "disparate_impact" in w and "no result can reach it" in w and "fires for every window" in w
+        for w in always
+    ), always
 
     assert any("not a usable count" in w for w in warnings_for(window_size=0))
     assert any("not a usable count" in w for w in warnings_for(min_samples=0))
@@ -1244,7 +1270,7 @@ def test_a_drift_result_reports_a_shift_only_when_both_means_exist():
     for over in ({"reference_mean": float("nan")}, {"current_mean": float("nan")}):
         r = result(**over)
         assert math_isnan(r.mean_shift), over
-        assert math_isnan(r.to_dict()["mean_shift"]), over
+        assert r.to_dict()["mean_shift"] is None, over
 
     # worst_scale ranks by drift score and puts NaN scores LAST, so a scale
     # that could not be scored never outranks one that was.
@@ -1311,11 +1337,15 @@ def test_an_alert_payload_carries_its_own_unmeasured_fields_as_they_are():
     assert q.acknowledged is True and q.resolution is None
 
     # An unmeasurable score stays unmeasurable through the serialisation: a 0.0
-    # here would read as "no drift and the lowest priority".
+    # here would read as "no drift and the lowest priority". Since FU-06
+    # (2026-11-30, the rule of 29 Nov) the dict writes it as None with the key
+    # kept, so it is strict JSON, and the object keeps its NaN.
     nan = payload(priority_score=float("nan"), drift_score=float("nan"), mean_shift=float("nan"))
     d = nan.to_dict()
     for key in ("priority_score", "drift_score", "mean_shift"):
-        assert math_isnan(d[key]), (key, d[key])
+        assert key in d and d[key] is None, (key, d[key])
+        assert math_isnan(getattr(nan, key)), key
+    json.dumps(d, allow_nan=False)
     # Every field of the dataclass reaches the dict, EXCEPT the one whose
     # omission is ADJUDICATED with a reason in tests/test_serialiser_honesty.py.
     # That registry is the repo's disposition of this exact question and it
@@ -1571,7 +1601,6 @@ def test_regularizer_metrics_carries_its_third_state_through_the_dict():
     best possible finding.
     """
     import dataclasses
-    import math
 
     from vfairness.in_processing.regularizers.fairness_regularizers import RegularizerMetrics
 
@@ -1589,7 +1618,7 @@ def test_regularizer_metrics_carries_its_third_state_through_the_dict():
     )
     r = refused.to_dict()
     assert r["measured"] is False
-    assert math.isnan(r["dependence_measure"]), "a refusal may not become a clean 0.0"
+    assert r["dependence_measure"] is None, "a refusal may not become a clean 0.0"
     # The penalty value stays a real 0.0: it describes the tensor that WAS added
     # to the loss, which is a true statement about the optimisation step.
     assert r["regularization_value"] == 0.0
@@ -1729,7 +1758,7 @@ def test_calibration_state_defaults_its_global_error_to_nan_not_zero():
     bare = CalibrationState(method="temperature", parameters={"T": 1.2})
     assert math.isnan(bare.global_ece), "a default of 0.0 is a perfect calibration"
     assert bare.group_ece == {} and bare.group_ece_post == {}
-    assert math.isnan(bare.to_dict()["global_ece"])
+    assert bare.to_dict()["global_ece"] is None
 
     full = CalibrationState(
         method="temperature",
@@ -1939,8 +1968,9 @@ def test_the_legal_mappers_answer_absence_the_way_they_answer_none():
     assert map_jurisdiction("united states") == "us-federal"
     assert map_jurisdiction("EU") == "eu"
     assert map_jurisdiction("germany") == "de"
-    # An unknown but REAL string keeps its documented fallback.
-    assert map_domain_to_use_case("nonsense") == "generic"
+    # An unknown but REAL string is reported as not classified (P2-23): it is no
+    # longer folded into "generic", which applied cross-sector rules as covered.
+    assert map_domain_to_use_case("nonsense") == "unclassified"
     assert map_jurisdiction("nonsense") is None
 
     for absent in (None, "", "   ", float("nan"), pd.NA, pd.NaT, 123, True):
@@ -2031,7 +2061,6 @@ def test_the_text_fairness_records_carry_their_coverage_and_their_nans():
     key list in TextFairnessResult.to_dict.
     """
     import dataclasses
-    import math
 
     from vfairness.llm.text_fairness import GroupScore, TextFairnessResult
 
@@ -2046,7 +2075,7 @@ def test_the_text_fairness_records_carry_their_coverage_and_their_nans():
     empty = GroupScore(group="a", n=0, mean_score=float("nan"), gap_vs_overall=float("nan"))
     d = empty.to_dict()
     assert d["n"] == 0
-    assert math.isnan(d["mean_score"]) and math.isnan(d["gap_vs_overall"]), d
+    assert d["mean_score"] is None and d["gap_vs_overall"] is None, d
     for f in dataclasses.fields(GroupScore):
         assert f.name in d, f.name
 
@@ -2088,6 +2117,6 @@ def test_the_text_fairness_records_carry_their_coverage_and_their_nans():
         interpretation="y",
     )
     n = nothing.to_dict()
-    assert math.isnan(n["max_gap"]) and math.isnan(n["overall_mean"])
+    assert n["max_gap"] is None and n["overall_mean"] is None
     assert n["worst_group"] is None and n["p_value"] is None
     assert n["groups"] == []

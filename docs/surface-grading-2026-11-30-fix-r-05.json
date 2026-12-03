@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for re-audit batch R-05 (task P2-24). The second examiner overturned 6 grades to DEFECT OPEN (LinearShapExplainer.explain_local, Explanation.to_db_row, CausalFairnessGraph.discrimination_paths and summary, e_value_from_risk_ratio, with CounterfactualExplanation.to_db_row named beside to_db_row), named two pin gaps on held grades (SupabaseWriter credential refusal, runner.main exit status 4) and out-of-batch defects (ToolBiasAuditor.analyze_tool_calls bare TypeError, the feature-analysis explanation grading no screen 'info', np.int64 names in CausalFairnessGraph.summary). Every defect was reproduced on harden/p2-wave2, fixed, its callers traced, pinned in tests/test_fix_r_05_xai_causal.py with healthy controls, and sabotaged one at a time, each source file restored byte for byte (sha256 checked). audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.agents.tool_bias.ToolBiasAuditor.analyze_tool_calls": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 out-of-batch finding, fixed. A trace with tool None or NaN raised a bare TypeError from sorting the tool names, and a trace without a 'tool' key a bare KeyError. Both now raise InvalidDataError naming the list and position; tool names of mixed types are refused too (the bootstrap compared them as text, where 1 and '1' would merge). Not a fabrication (an error became a named error). Caller traced: compute_selection_disparity, which _compare_tool_distributions calls, carries the same check. Control: healthy traces, numpy text names mixed with str, give the hand-computed rates.",
+      "sabotage": "(S15) tool-name validation removed in src/vfairness/agents/tool_bias.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 13 failed, 103 passed in 6.06s (test_a_trace_with_no_tool_is_refused_by_name_and_position[a-None], test_a_trace_with_no_tool_is_refused_by_name_and_position[a-nan], test_a_trace_with_no_tool_is_refused_by_name_and_position[a-npnan]); restored byte for byte (sha256 8acd99b65aeb...); (S16) trace without a tool key read with t['tool'] in src/vfairness/agents/tool_bias.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 3 failed, 113 passed in 5.73s (test_a_trace_without_a_tool_key_is_refused_by_position[trace0], test_a_trace_without_a_tool_key_is_refused_by_position[approve], test_a_trace_without_a_tool_key_is_refused_by_position[None]); restored byte for byte (sha256 8acd99b65aeb...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.tool_bias.ToolBiasAuditor.compute_selection_disparity": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "Same finding as analyze_tool_calls, at the shared site: a None or NaN tool name raised a bare TypeError from sorting the names. Now InvalidDataError naming the list and position, and mixed name types are refused. Control: healthy tool lists measured as before.",
+      "sabotage": "(S15) tool-name validation removed in src/vfairness/agents/tool_bias.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 13 failed, 103 passed in 6.06s (test_a_trace_with_no_tool_is_refused_by_name_and_position[a-None], test_a_trace_with_no_tool_is_refused_by_name_and_position[a-nan], test_a_trace_with_no_tool_is_refused_by_name_and_position[a-npnan]); restored byte for byte (sha256 8acd99b65aeb...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.explainer.FairnessExplainer": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 out-of-batch finding, fixed in _explain_feature_analysis. A report carrying no proxy screen read '0 proxy variable(s) detected' at severity 'info' (reproduced on an object with no fields), and a real FeatureAnalysisReport whose screen skipped pairs (proxy_screen_complete False) was graded the same way. Both are now COULD NOT CHECK / NOT ASSESSED at the medium floor used for unknowns. Control: a complete screen keeps 'info', 'low' and 'high'.",
+      "sabotage": "(S17) not-assessed severity floor removed from _explain_feature_analysis in src/vfairness/explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 5.69s (test_a_report_with_no_proxy_screen_is_not_assessed_not_zero_proxies, test_a_screen_that_skipped_pairs_is_not_an_all_clear); restored byte for byte (sha256 0586f8a4e736...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.discrimination_paths": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed. not_assessable tested 'no edge into the outcome' with one any() over every outcome, so on a two-outcome graph a typo (gender -> salry) or a reversed edge (salary -> gender) that cut one outcome off returned [] with not_assessable [] and no warning (reproduced). Each isolated outcome is now named in not_assessable (the all-isolated sentence is unchanged) and a warning is raised; the outcomes that have parents are still traced, so a pathway found there is returned rather than hidden (no over-refusal). Path names are plain values in to_dict. No in-package caller (grep); summary and has_direct_discrimination read it. Controls: both outcomes traced keep 'info'/False and 'high'/True.",
+      "sabotage": "(S9) per-outcome reason off (back to any() over outcomes) in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 5 failed, 111 passed in 5.33s (test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[typo], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[reversed], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[elsewhere]); restored byte for byte (sha256 5eadb3d5105a...); (S10) early return restored: partly assessed graph traces nothing in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 4.96s (test_a_pathway_on_the_traced_outcome_is_still_reported, test_an_indirect_pathway_on_a_partly_traced_graph_is_not_graded_medium); restored byte for byte (sha256 5eadb3d5105a...); (S11) _plain_name returns numpy names unchanged in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 4 failed, 112 passed in 5.39s (test_a_numpy_integer_name_serialises[name0], test_a_numpy_integer_name_serialises[name1], test_a_numpy_integer_name_serialises[name2]); restored byte for byte (sha256 5eadb3d5105a...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.causal.graph.CausalFairnessGraph.summary": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed with discrimination_paths. The same two-outcome typo published severity 'info', has_direct_discrimination False, assessable True, not_assessable []. It now reads severity 'unknown', has_direct_discrimination None, assessable False and names the outcome; a direct or proxy pathway found on the traced outcome still reads 'high' and True. The out-of-batch np.int64 name that made json.dumps(summary()) raise TypeError is fixed (names normalised in paths and in the reason sentences, which also no longer sort mixed text and numeric names into a TypeError).",
+      "sabotage": "(S9) per-outcome reason off (back to any() over outcomes) in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 5 failed, 111 passed in 5.33s (test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[typo], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[reversed], test_an_outcome_cut_off_by_a_typo_is_not_read_as_traced_and_clean[elsewhere]); restored byte for byte (sha256 5eadb3d5105a...); (S10) early return restored: partly assessed graph traces nothing in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 4.96s (test_a_pathway_on_the_traced_outcome_is_still_reported, test_an_indirect_pathway_on_a_partly_traced_graph_is_not_graded_medium); restored byte for byte (sha256 5eadb3d5105a...); (S11) _plain_name returns numpy names unchanged in src/vfairness/operations/causal/graph.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 4 failed, 112 passed in 5.39s (test_a_numpy_integer_name_serialises[name0], test_a_numpy_integer_name_serialises[name1], test_a_numpy_integer_name_serialises[name2]); restored byte for byte (sha256 5eadb3d5105a...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.causal.graph_tests.e_value_from_risk_ratio": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed. r * (r - 1) overflowed for r above about 1.34e154, so 1e200, 1.4e154 and 1e-160 returned inf where the E-value is about 2r (reproduced), and e_value_for_estimate published e_value inf beside a finite risk_ratio on a well separated outcome. Now r + sqrt(r) * sqrt(r - 1), and None (not inf) for an E-value beyond float range (1e308, 5e-324). Callers traced: e_value_for_estimate (gets a reason when the E-value is None, and a reason instead of OverflowError when the standardised difference is past float range), role_decomposition._e_value (math.exp there can still raise OverflowError at extreme d; see report). Controls: 1.8 -> 3, 1.3, 0.5, 1.0 and 1e154 unchanged; undefined ratios None.",
+      "sabotage": "(S12) overflowing r*(r-1) restored in src/vfairness/operations/causal/graph_tests.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 9 failed, 107 passed in 5.55s (test_a_huge_risk_ratio_has_a_finite_e_value[1.4e+154], test_a_huge_risk_ratio_has_a_finite_e_value[1e+200], test_a_huge_risk_ratio_has_a_finite_e_value[3.3e+250]); restored byte for byte (sha256 46f8856dcb37...); (S13) infinite E-value returned instead of None in src/vfairness/operations/causal/graph_tests.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 3 failed, 113 passed in 5.12s (test_an_e_value_beyond_float_range_is_none_not_infinity[1e+308], test_an_e_value_beyond_float_range_is_none_not_infinity[1.7e+308], test_an_e_value_beyond_float_range_is_none_not_infinity[5e-324]); restored byte for byte (sha256 46f8856dcb37...); (S14) exponent range guard removed from e_value_for_estimate in src/vfairness/operations/causal/graph_tests.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.24s (test_a_standardised_difference_past_float_range_is_refused_with_a_reason); restored byte for byte (sha256 46f8856dcb37...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.shap_adapter.LinearShapExplainer.explain_local": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed. _one_instance reshaped a scalar or a one-value row to (1, 1) and shap broadcast it across every feature, so x=1.0, [1.0] or [[1.0]] against a 3-feature LogisticRegression published coef * (1.0 - background mean) for all three features with attributions_complete True (reproduced on harden/p2-wave2: income 4.30244, age 0.11860, zip -0.06825). The instance width is now checked against the model's feature count (n_features_in_, else coef_, else the background width) before shap is built and refused by name. Callers: explain_global (per row, same check), the sidecar and worker reach it through explain_local. Controls: a genuine one-feature model still takes a scalar, a full-width row is still attributed and equals coef * (x - mean). TreeShap with the same input raises inside shap (an error, not a value); KernelShap was not probed to the end (see report).",
+      "sabotage": "(S1) width check removed from LinearShapExplainer.explain_local in src/vfairness/xai/explainers/shap_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 28 failed, 88 passed in 5.37s (test_an_instance_of_the_wrong_width_is_refused_not_broadcast[scalar-logistic-3], test_an_instance_of_the_wrong_width_is_refused_not_broadcast[scalar-logistic-5], test_an_instance_of_the_wrong_width_is_refused_not_broadcast[scalar-linear-3]); restored byte for byte (sha256 252076a192dc...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.schemas.CounterfactualExplanation.to_db_row": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 finding (named with Explanation.to_db_row), fixed. The counterfactual list it adds to params carried an unmeasured proximity, feasibility or flipped-feature value as a bare NaN, failing strict JSON the same way; the inherited row now nulls them and so does the counterfactual list. The camelCase and params-collision refusals still raise, and through the writer are now refused by position while the healthy rows are written. Control: finite proximity and feasibility unchanged; the object keeps its NaN.",
+      "sabotage": "(S3) counterfactual list written raw in src/vfairness/xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.56s (test_a_counterfactual_row_writes_an_unmeasured_proximity_as_null); restored byte for byte (sha256 a9185cc5a579...); (S2) Explanation.to_db_row returns the raw row (NaN as a bare float) in src/vfairness/xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 10 failed, 106 passed in 5.11s (test_an_unscored_explanation_writes_null_and_keeps_nan_on_the_object, test_every_unmeasured_number_becomes_null_wherever_it_sits[nan], test_every_unmeasured_number_becomes_null_wherever_it_sits[np64]); restored byte for byte (sha256 a9185cc5a579...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.schemas.Explanation.to_db_row": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 audit finding (DEFECT OPEN), fixed. A could-not-check NaN (prediction, attribution, params) went into the row as a bare float; the transport (httpx encode_json, allow_nan=False) raised a raw ValueError and SupabaseWriter.write_explanations lost every healthy row of the bulk insert (reproduced). Unmeasured numbers (NaN, infinity, pd.NA, pd.NaT) are now null in the row, numpy values plain, and the object keeps its NaN; fidelity and stability None stay null, never 0.0 (the re-audit's S2b, which left 155 tests green, is now pinned as S4). The writer checks each row with the encoder's rule, writes the rows that pass and raises SupabaseWriterError naming each refused position, with written_ids. Callers traced: SupabaseWriter.write_explanations (the only one), sidecar_cli (no row use). Controls: finite numbers unchanged, healthy batch returns every id with no warning.",
+      "sabotage": "(S2) Explanation.to_db_row returns the raw row (NaN as a bare float) in src/vfairness/xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 10 failed, 106 passed in 5.11s (test_an_unscored_explanation_writes_null_and_keeps_nan_on_the_object, test_every_unmeasured_number_becomes_null_wherever_it_sits[nan], test_every_unmeasured_number_becomes_null_wherever_it_sits[np64]); restored byte for byte (sha256 a9185cc5a579...); (S4) fidelity None written as 0.0 in src/vfairness/xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.15s (test_an_unmeasured_fidelity_or_stability_is_null_never_zero[fidelity]); restored byte for byte (sha256 a9185cc5a579...); (S5) per-row strict JSON check removed from write_explanations in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.20s (test_a_row_the_encoder_refuses_is_isolated_and_named); restored byte for byte (sha256 08ba07cf803d...); (S6) refused rows dropped silently (no SupabaseWriterError) in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 5.44s (test_a_row_the_encoder_refuses_is_isolated_and_named, test_a_camelcase_collision_is_refused_by_position_through_the_writer); restored byte for byte (sha256 08ba07cf803d...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.schemas.FairnessDecomposition.to_db_row": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "Same rule as Explanation.to_db_row, found while tracing it: assert_identity covers total_disparity and per_feature only, so a NaN proxy score reached the row as a bare float and the strict transport refused it. Now null; finite values unchanged; the identity refusals still raise before any insert. The row is still the mapping built in the method, so the serialiser census keeps reading it.",
+      "sabotage": "(S8) FairnessDecomposition row written raw in src/vfairness/xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.25s (test_a_decomposition_row_writes_an_unmeasured_proxy_score_as_null); restored byte for byte (sha256 a9185cc5a579...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.storage.supabase_writer.SupabaseWriter": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 held grade SEMI-PROVEN (credential refusal unpinned: disabling it left 286 tests green, because the only constructor test accepts ImportError OR the refusal and runs without the extra). Pinned with a stub supabase module: no env, URL only, key only, both empty and key empty each raise SupabaseWriterError naming both variables and build no client; control: env credentials and constructor arguments reach create_client. Not a defect; no source change to the constructor.",
+      "sabotage": "(S7) credential refusal disabled (re-audit W5) in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 5 failed, 111 passed in 5.40s (test_the_writer_refuses_to_build_a_client_without_both_credentials[none], test_the_writer_refuses_to_build_a_client_without_both_credentials[url-only], test_the_writer_refuses_to_build_a_client_without_both_credentials[key-only]); restored byte for byte (sha256 08ba07cf803d...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.storage.supabase_writer.SupabaseWriter.write_explanations": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 finding (recorded under Explanation.to_db_row, where the NaN originated), fixed here too. The rows went to the transport as one bulk insert, so a single row strict JSON refused raised a raw ValueError from inside the client (not a SupabaseWriterError) and the healthy rows were lost with it (reproduced with [good, unscored]). Each row is now checked with the encoder's rule; the rows that pass are written and the call then raises SupabaseWriterError naming each refused position and reason, with the written ids on written_ids, so neither the healthy rows nor the refusal are lost. A data loss, not a fabricated value. Existing guards (shortfall, over-count, null id, missing key) unchanged and still pinned. Control: a healthy batch returns every id with no warning; [] returns [].",
+      "sabotage": "(S5) per-row strict JSON check removed from write_explanations in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.20s (test_a_row_the_encoder_refuses_is_isolated_and_named); restored byte for byte (sha256 08ba07cf803d...); (S6) refused rows dropped silently (no SupabaseWriterError) in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 2 failed, 114 passed in 5.44s (test_a_row_the_encoder_refuses_is_isolated_and_named, test_a_camelcase_collision_is_refused_by_position_through_the_writer); restored byte for byte (sha256 08ba07cf803d...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.worker.runner.main": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-05-2026-11-30",
+      "judgement": "R-05 pin gap on a CONFIRMED grade: narrowing the exit forwarding to status 3 stayed green, so EXIT_WORK_ALL_FAILED (4) through main was executed but unpinned. Pinned: both EXIT_NOTHING_MEASURED and EXIT_WORK_ALL_FAILED reach SystemExit with their own code. No source change.",
+      "sabotage": "(S18) exit forwarding narrowed to status 3 (re-audit M2) in src/vfairness/xai/worker/runner.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -W ignore::UserWarning tests/test_fix_r_05_xai_causal.py` -> RED: 1 failed, 115 passed in 5.34s (test_main_forwards_each_could_not_check_status_as_the_exit_code[EXIT_WORK_ALL_FAILED]); restored byte for byte (sha256 fe292e1786a5...)",
+      "test_file": "tests/test_fix_r_05_xai_causal.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-30",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

@@ -37,6 +37,9 @@ class StageResult(SerializableMixin):
             where this stage is perfectly measured and its PREDECESSOR is
             not: the marginal is a difference, and a difference against an
             unknown is unknown. It is never 0.0 and never a carry-forward.
+            The same holds when the configured stage before this one was
+            never recorded: the marginal is not taken against an earlier
+            stage across the gap.
     """
 
     stage_name: str
@@ -64,7 +67,7 @@ class PipelineTracker:
         >>> tracker.record_stage("reasoning", np.array([0.9, 0.8]), np.array([0.5, 0.4]))
         >>> results = tracker.compute_cumulative()
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -143,9 +146,20 @@ class PipelineTracker:
         no_p_value: List[str] = []
         unmeasurable: List[str] = []
         unmeasurable_contribution: List[str] = []
+        after_gap: List[str] = []
+        # P2 audit (2026-11-29). stage_contribution is this stage's disparity
+        # minus its PREDECESSOR's, and a configured stage that was never recorded
+        # used to be skipped as if it did not exist, so the next recorded stage
+        # was differenced against an earlier one and published as its own
+        # marginal. Measured on stages s1, s2, s3 with s2 never recorded, s1 at
+        # disparity 0.8 and s3 at 0.9: s3 read stage_contribution 0.1, a step
+        # across a stage nobody measured. Its predecessor is unknown, so its
+        # contribution is NaN, the same as after an unmeasurable stage.
+        predecessor_recorded = True
 
         for stage in self.stages:
             if stage not in self._stage_data:
+                predecessor_recorded = False
                 continue
 
             data = self._stage_data[stage]
@@ -218,8 +232,17 @@ class PipelineTracker:
                 untestable.append(f"{stage} (n_a={n_a}, n_b={n_b})")
 
             # Stage contribution is the change from previous stage.
-            stage_contribution = stage_bias - previous_bias
-            if not math.isfinite(stage_contribution) and math.isfinite(stage_bias):
+            if predecessor_recorded:
+                stage_contribution = stage_bias - previous_bias
+            else:
+                stage_contribution = float("nan")
+                after_gap.append(stage)
+            predecessor_recorded = True
+            if (
+                not math.isfinite(stage_contribution)
+                and math.isfinite(stage_bias)
+                and stage not in after_gap
+            ):
                 # This stage WAS measured; only its predecessor was not, so
                 # its marginal contribution is unknown. That is the case that
                 # hid the strongest stage in the pipeline: its own p_value is
@@ -291,6 +314,16 @@ class PipelineTracker:
         # a real measurement of what WAS recorded, so this discloses rather than
         # refuses.
         never_recorded = [s for s in self.stages if s not in self._stage_data]
+        if after_gap:
+            warnings.warn(
+                f"compute_cumulative: {len(after_gap)} recorded stage(s) follow a configured "
+                f"stage that was never recorded, so their stage_contribution and every later "
+                f"cumulative_bias are NaN: {', '.join(after_gap)}. A marginal against the "
+                f"last RECORDED stage would step across the missing one and is not this "
+                f"stage's contribution. Their own abs_disparity IS measured.",
+                UserWarning,
+                stacklevel=2,
+            )
         if never_recorded:
             warnings.warn(
                 f"compute_cumulative: {len(never_recorded)} of {len(self.stages)} "

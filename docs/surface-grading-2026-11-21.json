@@ -1,0 +1,43 @@
+{
+  "_what_this_is": "First examination of the three public units added on 21 Nov 2026: the licence route of the bundled benchmark items (load_upstream_benchmark) and bias detection stage 1 coverage (G-09 missing_demographic_bounds, G-50 BiasAuditReport.priority_summary). None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to do or measure may happen, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 3
+  },
+  "items": {
+    "vfairness.llm.upstream_benchmarks.load_upstream_benchmark": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-upstream-benchmarks-2026-11-21",
+      "judgement": "Run 2026-11-21 against served fixture files (no network). Healthy input: BBQ records get the stereotyped answer by question polarity (negative: the targeted group's option; non-negative: the other person's), BOLD prompts are grouped by domain and group, HolisticBias descriptors are flattened per axis with the plural templates kept, DecodingTrust keeps the benign stereotype records; each set runs through its runner and the result's validity names the upstream corpus and licence. The licence is printed once and files are cached. Degenerate input: accept_licence False, None, 'yes' or 1 fetches nothing and writes nothing; an unknown benchmark or file, half a HolisticBias set, or a plain-HTTP URL is refused; a BBQ record with no readable stereotyped answer is skipped and counted.",
+      "sabotage": "(1) the accept_licence refusal removed: 16 tests failed; (2) the polarity rule swapped: 2 tests failed; (3) the cache bypassed: 1 test failed; each restored byte-identical (SHA-256 prefix upstream_benchmarks 096918a13eeb037d), 42 of 42 pass",
+      "test_file": "tests/test_benchmark_licence_route.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.priority_summary": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stage1-coverage-2026-11-21",
+      "judgement": "Run 2026-11-21. Healthy input: two protected attributes, each with a significant selection gap, and their intersection: the aggregate shortfall equals the sum of the two single-attribute shortfalls, the worst finding is the larger one, the counts equal the finding lists and the coverage reads complete. Degenerate input: a report with no disparity finding returns aggregate_shortfall None (no number to add, not 0.0) and its coverage words, and an unrecorded ledger returns None.",
+      "sabotage": "(1) the aggregate averaged the shortfalls: 1 test failed; (2) the aggregate counted the intersection finding as well: 1 test failed; each restored byte-identical (SHA-256 prefix detector a1c49eae9856273b), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage1_coverage.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.statistical.missing_demographic_bounds": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stage1-coverage-2026-11-21",
+      "judgement": "Run 2026-11-21. Healthy input: 100 rows per group (60 and 45 selected) and 20 rows with no group (15 selected): the selection-rate and impact-ratio bounds equal the hand-computed least and most favourable allocations (45/105 to 60/115; 0.657 to 0.913) and the four-fifths reading is reported as changing. Degenerate input: an outcome whose favourable label is neither declared nor recognisable returns available False with a reason instead of a guessed direction; a missing column, a non-binary outcome and fewer than two known groups each return available False.",
+      "sabotage": "(1) the worst-case rate allocated the unknown SELECTIONS to the focal group instead of the unknown rejections: 1 test failed; (2) the best case ignored the unknown rows: 1 test failed; each restored byte-identical (SHA-256 prefix statistical 061135968359f102), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage1_coverage.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-21",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": [],
+  "wave": "grade-1"
+}

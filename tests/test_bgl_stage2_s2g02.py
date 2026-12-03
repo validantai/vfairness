@@ -84,7 +84,7 @@ def _assert_refused(comps, reason: str, messages) -> None:
     )
     assert comps.batch_metrics["fairness_penalty_assessed"] is False
     assert comps.batch_metrics["fairness_unassessable_reason"] == reason
-    assert _is_nan(comps.to_dict()["fairness_loss"])
+    assert comps.to_dict()["fairness_loss"] is None
     assert any("NOT MEASURED" in m for m in messages), messages
 
 
@@ -196,7 +196,7 @@ class TestFairRepresentationLoss:
         assert _is_nan(comps.regularization_loss)
         assert comps.batch_metrics["reconstruction_loss"] is None
         assert comps.batch_metrics["reconstruction_assessed"] is False
-        assert _is_nan(comps.to_dict()["regularization_loss"])
+        assert comps.to_dict()["regularization_loss"] is None
         assert any("reconstruction term is NOT MEASURED" in m for m in messages), messages
 
     def test_control_a_genuinely_perfect_reconstruction_is_a_measured_zero(self):

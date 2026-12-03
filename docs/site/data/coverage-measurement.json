@@ -1,14 +1,16 @@
 {
-  "coverage_pct": 81,
+  "coverage_pct": 92,
+  "coverage_pct_exact": 91.94,
   "kind": "line and branch combined",
-  "statements": 41685,
-  "branches": 15058,
-  "uncovered_statements": 6955,
-  "uncovered_branches": 2036,
-  "ci_floor_pct": 55,
+  "statements": 78975,
+  "branches": 30690,
+  "uncovered_statements": 5145,
+  "uncovered_branches": 3691,
+  "ci_floor_pct": 88,
   "diff_floor_pct": 80,
-  "as_of": "2026-09-11",
-  "commit": "8559dda",
-  "source": "https://github.com/validantai/vfairness/actions/runs/34574015532",
-  "note": "Measured by CI with pytest --cov across the full dependency matrix on three interpreters. It is not recomputed on every docs build, so it is published AS OF the date above rather than as a live figure. The fix for a stale number is a date, not a silent refresh."
+  "as_of": "2026-11-30",
+  "commit": "7cdbf00",
+  "source": null,
+  "source_note": "The full suite with coverage, Python 3.13 leg, in the development repository's CI; that repository is private, so the run has no public link. The figures are read from the run's coverage.xml.",
+  "note": "Measured by CI with pytest --cov on one interpreter (Python 3.13), with every optional extra the suite needs installed. It is not recomputed on every docs build, so it is published AS OF the date above rather than as a live figure. The fix for a stale number is a new measurement with its date, not a silent refresh."
 }

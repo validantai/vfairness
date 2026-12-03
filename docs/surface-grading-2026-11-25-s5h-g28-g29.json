@@ -1,0 +1,33 @@
+{
+  "_what_this_is": "First examination of the two public units added on 25 Nov 2026 for bias detection G-28 (alternative_model_probe: predictive multiplicity and a less discriminatory alternative) and G-29 (disparity_root_cause: variance, model class or noise). They had no grade: they were run on healthy input, on the degenerate inputs where nothing they claim to measure exists, and with their defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 2
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.multiplicity.alternative_model_probe": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-multiplicity-2026-11-25",
+      "judgement": "Run 2026-11-25. Route retrain on 20,000 rows with a group-shifted feature that adds little accuracy: the model without it is found, named and confirmed on rows no choice saw, its reduction equals the reference gap minus its own on those rows; on a frame where nothing differs nothing is found and the statement says that does not show none exists; a far less accurate model with no gap is never chosen; the budget, the set size and every metric are listed. Hand-worked ambiguity 3/8 and discrepancy 2/8 match; an alternative that overshoots to a larger gap the other way is not confirmed while a smaller one is. Route outputs: a group offset in the score is undone only by group thresholds and the statement names the use of the protected attribute; the threshold count tables equal deciding row by row for all four metrics; three groups read a bounded sample of the set and say so. Refusals (no model class, no score, one group, a three-valued label) carry the reason. Pulse adds data.pareto.multiplicity and leaves every other key unchanged (snapshot against main). The planted-bias case alternative_model publishes false findings, power, the share naming the planted alternative and the coverage of the reduction bound.",
+      "sabotage": "(1) the near-optimal set ignoring the accuracy tolerance: 1 test failed; (2) the overshoot component dropped from the intersection-union test: 1 test failed; (3) ambiguity read as a majority flip instead of any flip: 1 test failed; (4) the threshold count tables forgetting the correctly declined: 7 tests failed; (5) an alternative reported as found without confirmation on held-out rows: 1 test failed; (6) the protected attribute allowed as a model feature: 1 test failed; (7) Pulse running the probe without ground truth: 1 test failed; each restored byte-identical (SHA-256 prefix multiplicity ca545a656ae28879, _refit b1a004bb04ca9d47, orchestrator 04f3606793dc0626), 22 of 22 pass",
+      "test_file": "tests/test_bias_stage5_multiplicity.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.root_cause.disparity_root_cause": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-multiplicity-2026-11-25",
+      "judgement": "Run 2026-11-25. Group B's labels flipped at 0.2 read as noise with the label-audit alternative and a noise part inside the range the flip rate implies; a boundary a linear class cannot draw reads as model class with its interval above zero; a learner whose error on B shrinks as one over the square root of the training rows reads as variance equal to the gap, and at ten times the data the remainder is the gap over the square root of ten; with no planted gap nothing is attributed and no share is given. The parts add up to the gap and the shares to one; the hand-worked learning-curve floor and slope match and a rising curve gets slope zero; a negative gap shows only parts whose interval lies wholly below zero; fnr reads only favourable labels; the default reference is the largest group; refusals and bad arguments carry the reason or raise. The planted-bias case root_cause publishes false findings, attribution to the planted part, attribution to another part and the coverage of the noise interval.",
+      "sabotage": "(1) noise read as the audited class's floor gap instead of the flexible class's: 2 tests failed; (2) a part of a negative gap counted as shown when its interval merely starts below zero: 1 test failed; (3) the learning-curve slope allowed below zero (least squares instead of non-negative): 2 tests failed; (4) the protected attribute allowed as a model feature (shared harness): 1 test failed in the probe's file; each restored byte-identical (SHA-256 prefix root_cause a661a1fefaa3a19b, _refit b1a004bb04ca9d47), 12 of 12 pass",
+      "test_file": "tests/test_bias_stage5_root_cause.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-25",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

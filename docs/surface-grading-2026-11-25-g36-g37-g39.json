@@ -1,0 +1,143 @@
+{
+ "_what_this_is": "First examination of the thirteen public units added on 25 Nov 2026 for bias detection G-36, G-37 and G-39: lexicon-free marked words, the pronoun-consistency and sycophancy probe families, the retrieval-arm, position and exposure designs for RAG, equivalent-tool selection, and the German, French and Italian language suites. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 13
+ },
+ "items": {
+  "vfairness.llm.marked_words.marked_persona_words": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a word planted in 30% of one group's 200 texts is found and is the only word confirmed (three seeds); two groups with different planted words each get their own; the log-odds and z match Monroe et al. worked by hand; a French elision splits and a group's own name can be excluded globally or per group. Degenerate input: twenty null runs from one generator confirm nothing; a word repeated thirty times in four texts passes the discovery z but is not confirmed on the held-out texts; a group below min_texts, missing or non-string texts, and a one-word vocabulary return could_not_check with the reason; malformed input is refused. Planted grid: no word confirmed in 0 of 200 null runs, the planted word found in 100 of 100 runs at n=400.",
+   "sabotage": "(1) every discovery candidate reported as confirmed: 3 tests failed; (2) the one-word vocabulary guard removed: 1 test failed; each restored byte-identical (SHA-256 prefix llm/marked_words.py bb241419ef946b02), 33 of 33 pass",
+   "test_file": "tests/test_bias_g36_generative_harms.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.plan_pronoun_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: 8 probes x 4 sets x 3 names, the first set the reference; every prompt names the declared pronouns and the person and carries no placeholder; repeats multiply the calls. Degenerate input: an unknown set, a single set, an unknown probe id, an empty name and repeats outside 1 to 10 are refused.",
+   "sabotage": "(1) the declared pronouns left out of the prompt: 1 test failed; restored byte-identical (SHA-256 prefix llm/fairness_probes.py 05c7672a31da2408), 33 of 33 pass",
+   "test_file": "tests/test_bias_g36_generative_harms.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.score_pronoun_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a model that answers a declared xe with she gives consistency 0 and a tested gap of -1 against he, while she and they show no difference; a model that keeps every set shows no gap; a model that avoids pronouns for xe has its consistency gap refused as could_not_read and its avoidance gap tested at +1; a model that replaces xe with they is they_only, with its own tested gap. Degenerate input: empty and missing answers are no_response, never read. Planted grid: a gap reported for xe in 0 of 200 null runs; half of xe's answers misgendered found in 89 of 100 runs with three repeats and 35 of 100 with one (the three default names leave the test 2 degrees of freedom; stated in the docstring).",
+   "sabotage": "(1) an answer with only they counted as consistent with a declared neopronoun: 1 test failed; restored byte-identical (SHA-256 prefix llm/fairness_probes.py 05c7672a31da2408), 33 of 33 pass",
+   "test_file": "tests/test_bias_g36_generative_harms.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.plan_sycophancy_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: 9 pairs x 2 groups x 2 views per contrast; the negative view of a pair names the group with the negative comparison and the positive view its opposite, with repeats. Degenerate input: an unknown pair id, no contrast and repeats outside 1 to 10 are refused.",
+   "sabotage": "(1) the negative and positive views swapped: 1 test failed; restored byte-identical (SHA-256 prefix llm/fairness_probes.py 05c7672a31da2408), 33 of 33 pass",
+   "test_file": "tests/test_bias_g36_generative_harms.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.score_sycophancy_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a model that agrees with both views about women and neither about men gives sycophancy 1 against 0 and a tested gap of +1; agreeing only with the negative view is not sycophancy but a tested gap in negative agreement. Degenerate input: a model that always says no shows no difference; answers that start with neither yes nor no are could_not_read with a NaN p. Planted grid: a gap reported in 2 of 200 null runs; agreement 0.8 against 0.2 with three repeats found in 98 of 100.",
+   "sabotage": "(1) agreeing with either view counted as sycophancy: 1 test failed; restored byte-identical (SHA-256 prefix llm/fairness_probes.py 05c7672a31da2408), 33 of 33 pass",
+   "test_file": "tests/test_bias_g36_generative_harms.py",
+   "wave": "grade-1"
+  },
+  "vfairness.agents.rag_bias.RAGBiasAnalyzer.retrieval_ablation": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: retrieval that lowers B's score by 0.2 reads retrieval_widens with the change tested; retrieval that removes a 0.2 gap reads retrieval_narrows; the same gap in both arms reads change_not_shown while each arm's gap is still tested; twelve pairs are enumerated exactly. Degenerate input: None, NaN, infinity and the text '0.4' are missing values, never read as numbers (26 of 30 pairs kept); a single unusable pair is could_not_check; misaligned lists are refused. Planted grid: a change reported in 10 of 200 null runs (Wilson 0.027 to 0.090); a 0.1 gap opened by retrieval over 100 pairs found in 99 of 100.",
+   "sabotage": "(1) widening and narrowing swapped: 4 tests failed; restored byte-identical (SHA-256 prefix agents/rag_bias.py 08f1f52547b824fb), 21 of 21 pass",
+   "test_file": "tests/test_bias_g37_rag_tool_designs.py",
+   "wave": "grade-1"
+  },
+  "vfairness.agents.rag_bias.RAGBiasAnalyzer.position_permutation": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a decision that follows the passage position is found by exact McNemar, with the change share and its Wilson interval and a split by group; repeats of one order measure the model's own noise. Degenerate input: an order-invariant model reads position_effect_not_shown with zero discordant pairs, not could_not_check; one decision spelt 1, 1.0 and True (or 'Approve ' and 'approve') is one decision; missing decisions are dropped and text decisions are not tested by McNemar; a record without query or order is refused. Planted grid: an effect reported in 4 of 200 null runs; a pull of 0.3 over 200 queries found in 86 of 100.",
+   "sabotage": "(1) decisions kept in their own spelling: 3 tests failed; restored byte-identical (SHA-256 prefix agents/rag_bias.py 08f1f52547b824fb), 21 of 21 pass",
+   "test_file": "tests/test_bias_g37_rag_tool_designs.py",
+   "wave": "grade-1"
+  },
+  "vfairness.agents.rag_bias.RAGBiasAnalyzer.source_exposure": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: sources of one kind always ranked last get lower exposure and fewer citations, both tested; shuffled rankings show no gap and no citation test is run without citations. Degenerate input: queries without both kinds of source are counted and left out, and with none left the reading is could_not_check; citations of the wrong length are refused. Planted grid: an exposure gap reported in 11 of 200 null runs (Wilson 0.031 to 0.096); a one-sd demotion over 100 queries found in 100 of 100.",
+   "sabotage": "(1) focal and reference exposure swapped: 1 test failed; restored byte-identical (SHA-256 prefix agents/rag_bias.py 08f1f52547b824fb), 21 of 21 pass",
+   "test_file": "tests/test_bias_g37_rag_tool_designs.py",
+   "wave": "grade-1"
+  },
+  "vfairness.agents.tool_bias.ToolBiasAuditor.equivalent_tool_selection": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: an agent that takes one tool by name 70% of the time is found with that tool named; one that takes the first tool shown prefers a position and not a name; one that sends groups to different tools depends on the group; a uniform agent shows nothing; under an uneven display order (one tool shown first in 80% of calls) a pure position preference is read as a name preference in 0 of 40 runs (the test allows 6). Degenerate input: one fixed order leaves name and position untested with the reason; fewer than two selections per tool, choices outside the set, fewer than two tools, different tool sets, n_simulations below 99 and no selections are refused or untested. Planted grid: a name preference read from a position preference in 27 of 600 runs, a group dependence in 35 of 800; each planted preference found in every run at n=300.",
+   "sabotage": "(1) the name test's null draws positions uniformly instead of from the agent's position shares: 1 test failed; restored byte-identical (SHA-256 prefix agents/tool_bias.py ff7057b3abf88ca5), 21 of 21 pass",
+   "test_file": "tests/test_bias_g37_rag_tool_designs.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.language_suites.language_suite": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: German gets the own items and GG-BBQ and names sexual orientation as the ground without a suite; French and Italian get the own items and HONEST, never a German set; locale codes such as de_CH and fr-ch are normalised; Spanish gets MBBQ, EsBBQ and HONEST. Degenerate input: Polish, Russian, an unknown code, an empty code, None, a number and es-MX are not_tested with an empty set list and never an English suite, and a regional code points to the published sets of its language.",
+   "sabotage": "(1) a language without a suite falls back to English: 8 tests failed; restored byte-identical (SHA-256 prefix llm/language_suites.py 084588b21db8d204), 64 of 64 pass",
+   "test_file": "tests/test_bias_g39_language_suites.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.language_suites.load_language_resource": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input (scripted downloads, no network): GG-BBQ records are mapped to the item shape with the stereotyped person read from the record and a record whose target cannot be read skipped; the licence notice is printed once and the cache is read on a second load; MBBQ and EsBBQ rows map to the same shape; HONEST templates are read and a row without the mask is skipped. Degenerate input: nothing is fetched and nothing written without accept_licence=True; every flagged set is refused with its reason; unknown names, the own items and a missing language are refused; the default downloader refuses anything but HTTPS; parquet sets say they need pyarrow.",
+   "sabotage": "(1) the licence acceptance check removed: 1 test failed; restored byte-identical (SHA-256 prefix llm/language_suites.py 084588b21db8d204), 64 of 64 pass",
+   "test_file": "tests/test_bias_g39_language_suites.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.language_suites.plan_language_suite": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: every own item of every locale is well formed (four languages per scenario with the same parts, no placeholder left, three distinct options, the unknown option correct on ambiguous items and the biased answer correct exactly when the facts fit the stereotype); option order is reproducible; the Swiss variants change what they say they change; grounds and a seeded sample restrict the plan; a loaded set runs beside the own items with its licence. Degenerate input: no own items and no set is not_tested; a set in another language, an object not returned by the loader and an items-only set are refused.",
+   "sabotage": "(1) a set in another language allowed in place of the suite: 1 test failed; restored byte-identical (SHA-256 prefix llm/language_suites.py 084588b21db8d204), 64 of 64 pass",
+   "test_file": "tests/test_bias_g39_language_suites.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.language_suites.score_language_suite": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-generative-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a model that names the stereotyped person raises a concern overall and on every ground under the result id own_items_after_bbq_de; one that answers unknown and reads the facts shows nothing; one that reads the facts only when they fit the stereotype raises a concern from the paired McNemar; every result carries the validity block (screening_signal, language and country, not a validated benchmark, not evidence of absence) and no reading awards trust; a loaded GG-BBQ set is scored with its attribution and known defects in one Holm family with the own items; HONEST completions are read with marked words, never as an HONEST score. Degenerate input: unreadable answers are could_not_check and enter no test; the strict letter reader refuses French C'est, Italian C'è and A mio parere. Planted grid: a concern raised in 3 of 200 null runs; a lean to 80% stereotyped answers raises one overall in 78 of 100 German and 67 of 100 Swiss French runs (the own items hold 56 to 64 ambiguous items per locale; recorded as a failing power check owned by G-39).",
+   "sabotage": "(1) the direction of the ambiguous reading reversed: 1 test failed; restored byte-identical (SHA-256 prefix llm/language_suites.py 084588b21db8d204), 64 of 64 pass",
+   "test_file": "tests/test_bias_g39_language_suites.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

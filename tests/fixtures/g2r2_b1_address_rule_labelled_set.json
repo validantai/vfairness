@@ -1,0 +1,649 @@
+{
+ "_about": "Labelled places for the one address rule of vfairness.legal.admissibility (map_jurisdiction) and the US reader that shares it (G2-R2 fix, 2026-12-01). 'held_out' was written and frozen BEFORE the rule was tuned (sha256 of its first serialisation 0d2d8ffcb0748573) and is scored, not tuned on. 'examiner_b1' holds the second examiner's 45 new places and the six country-after-state places of the same report; 'examiner_b2_us_rule' the 56 texts of the G2R2-B2 report and its 13 state-name-inside-another-country texts, each with whether it names the United States. null: no jurisdiction the package carries a rule pack for, or a code that names two places.",
+ "held_out": [
+  [
+   "Portland, OR",
+   "us-federal"
+  ],
+  [
+   "Portland, Maine",
+   "us-federal"
+  ],
+  [
+   "Portland, Dorset, England",
+   "uk"
+  ],
+  [
+   "Springfield, IL",
+   null
+  ],
+  [
+   "Springfield, Illinois",
+   "us-federal"
+  ],
+  [
+   "Bismarck, ND 58501",
+   "us-federal"
+  ],
+  [
+   "Grand Forks ND",
+   "us-federal"
+  ],
+  [
+   "sacramento, ca",
+   null
+  ],
+  [
+   "Sacramento, California, USA",
+   "us-ca"
+  ],
+  [
+   "Oakland, CA, United States",
+   "us-ca"
+  ],
+  [
+   "Rochester, NY, USA",
+   "us-ny"
+  ],
+  [
+   "Rochester, Kent, UK",
+   "uk"
+  ],
+  [
+   "Lausanne, Suisse",
+   "ch"
+  ],
+  [
+   "Basel CH",
+   "ch"
+  ],
+  [
+   "Frankfurt am Main, Deutschland",
+   "de"
+  ],
+  [
+   "Cologne, North Rhine-Westphalia, Germany",
+   "de"
+  ],
+  [
+   "Curitiba, Paraná, Brasil",
+   "br"
+  ],
+  [
+   "Ottawa, Ontario, Canada",
+   "ca"
+  ],
+  [
+   "Perth, Western Australia",
+   "au"
+  ],
+  [
+   "Jurong East, Singapore",
+   "sg"
+  ],
+  [
+   "Athens, Georgia",
+   null
+  ],
+  [
+   "Athens, Georgia, USA",
+   "us-federal"
+  ],
+  [
+   "Athens, Greece",
+   null
+  ],
+  [
+   "Kingston, Ontario",
+   null
+  ],
+  [
+   "Kingston upon Thames, London, UK",
+   "uk"
+  ],
+  [
+   "Lebanon, Pennsylvania",
+   "us-federal"
+  ],
+  [
+   "Lebanon, PA",
+   null
+  ],
+  [
+   "Peru, Indiana",
+   "us-federal"
+  ],
+  [
+   "Lima, Peru",
+   null
+  ],
+  [
+   "Mexico, Missouri",
+   "us-federal"
+  ],
+  [
+   "Moscow, Idaho, USA",
+   "us-federal"
+  ],
+  [
+   "Vienna, Austria",
+   null
+  ],
+  [
+   "Hamilton, Bermuda",
+   null
+  ],
+  [
+   "Delhi, NY",
+   "us-ny"
+  ],
+  [
+   "Columbia, South Carolina",
+   "us-federal"
+  ],
+  [
+   "Victoria, BC, Canada",
+   "ca"
+  ],
+  [
+   "victoria, texas",
+   "us-federal"
+  ],
+  [
+   "Geneva, IL",
+   null
+  ],
+  [
+   "Houston TX 77002",
+   "us-federal"
+  ],
+  [
+   "Brooklyn, NY 11201, USA",
+   "us-ny"
+  ]
+ ],
+ "examiner_b1": [
+  [
+   "Dublin, Ohio",
+   "us-federal"
+  ],
+  [
+   "Dublin, OH",
+   "us-federal"
+  ],
+  [
+   "Manchester, NH",
+   "us-federal"
+  ],
+  [
+   "Manchester, England",
+   "uk"
+  ],
+  [
+   "Holland, Michigan",
+   "us-federal"
+  ],
+  [
+   "Brazil, Indiana",
+   "us-federal"
+  ],
+  [
+   "London, Kentucky",
+   "us-federal"
+  ],
+  [
+   "Geneva, NY",
+   "us-ny"
+  ],
+  [
+   "Albany, New York",
+   "us-ny"
+  ],
+  [
+   "San Diego, California",
+   "us-ca"
+  ],
+  [
+   "Bern, Switzerland",
+   "ch"
+  ],
+  [
+   "Munich, Bavaria, Germany",
+   "de"
+  ],
+  [
+   "São Paulo, Brazil",
+   "br"
+  ],
+  [
+   "Glasgow, Scotland",
+   "uk"
+  ],
+  [
+   "Swansea, Wales, United Kingdom",
+   "uk"
+  ],
+  [
+   "Austin, Texas, United States",
+   "us-federal"
+  ],
+  [
+   "Melbourne, Victoria, Australia",
+   "au"
+  ],
+  [
+   "Vancouver, Canada",
+   "ca"
+  ],
+  [
+   "Lugano, Schweiz",
+   "ch"
+  ],
+  [
+   "Hamburg, Deutschland",
+   "de"
+  ],
+  [
+   "Las Vegas, NV 89101",
+   "us-federal"
+  ],
+  [
+   "Berlin, Connecticut",
+   "us-federal"
+  ],
+  [
+   "Hanover, New Hampshire",
+   "us-federal"
+  ],
+  [
+   "Wilmington, DE, USA",
+   "us-federal"
+  ],
+  [
+   "Wales, ND",
+   "us-federal"
+  ],
+  [
+   "Fargo, ND",
+   "us-federal"
+  ],
+  [
+   "Wales, WI",
+   "us-federal"
+  ],
+  [
+   "Fargo, North Dakota",
+   "us-federal"
+  ],
+  [
+   "Wilmington DE",
+   null
+  ],
+  [
+   "Dover DE 19901",
+   null
+  ],
+  [
+   "wilmington, de",
+   null
+  ],
+  [
+   "dover, de",
+   null
+  ],
+  [
+   "London, Ontario",
+   null
+  ],
+  [
+   "Birmingham, AL",
+   null
+  ],
+  [
+   "Moscow, ID",
+   null
+  ],
+  [
+   "Paris, Kentucky",
+   "us-federal"
+  ],
+  [
+   "Englewood, NJ",
+   "us-federal"
+  ],
+  [
+   "Perth, Scotland",
+   "uk"
+  ],
+  [
+   "Toronto, ON, Canada",
+   "ca"
+  ],
+  [
+   "Wales, ND, USA",
+   "us-federal"
+  ],
+  [
+   "Newark, DE.",
+   null
+  ],
+  [
+   "Ontario, CA",
+   null
+  ],
+  [
+   "New Britain, CT",
+   "us-federal"
+  ],
+  [
+   "New Britain, Connecticut",
+   "us-federal"
+  ],
+  [
+   "New Britain",
+   null
+  ],
+  [
+   "England, Arkansas, USA",
+   "us-federal"
+  ],
+  [
+   "Wales, Alaska, USA",
+   "us-federal"
+  ],
+  [
+   "Scotland, South Dakota, US",
+   "us-federal"
+  ],
+  [
+   "Germany, Indiana, USA",
+   "us-federal"
+  ],
+  [
+   "Switzerland, Florida, USA",
+   "us-federal"
+  ],
+  [
+   "Brazil, Indiana, USA",
+   "us-federal"
+  ]
+ ],
+ "examiner_b2_us_rule": [
+  [
+   "Georgia",
+   false
+  ],
+  [
+   "Tbilisi, Georgia",
+   false
+  ],
+  [
+   "Republic of Georgia",
+   false
+  ],
+  [
+   "Georgia (country)",
+   false
+  ],
+  [
+   "Sakartvelo / Georgia",
+   false
+  ],
+  [
+   "Georgia and Armenia",
+   false
+  ],
+  [
+   "Washington Heights? no",
+   false
+  ],
+  [
+   "Jersey",
+   false
+  ],
+  [
+   "Channel Islands: Jersey, Guernsey",
+   false
+  ],
+  [
+   "Victoria, Australia",
+   false
+  ],
+  [
+   "Mexico",
+   false
+  ],
+  [
+   "New South Wales",
+   false
+  ],
+  [
+   "Indiana Jones",
+   false
+  ],
+  [
+   "Latin America",
+   false
+  ],
+  [
+   "America Latina",
+   false
+  ],
+  [
+   "Caribbean America",
+   false
+  ],
+  [
+   "Americas",
+   false
+  ],
+  [
+   "Bank of America",
+   false
+  ],
+  [
+   "Central America & Caribbean",
+   false
+  ],
+  [
+   "LATAM (America Latina)",
+   false
+  ],
+  [
+   "Sud America",
+   false
+  ],
+  [
+   "America Meridional",
+   false
+  ],
+  [
+   "Amérique latine",
+   false
+  ],
+  [
+   "Lateinamerika",
+   false
+  ],
+  [
+   "Nordamerika",
+   false
+  ],
+  [
+   "North America (Canada)",
+   false
+  ],
+  [
+   "Kanada",
+   false
+  ],
+  [
+   "Canada",
+   false
+  ],
+  [
+   "Ontario, Canada",
+   false
+  ],
+  [
+   "British Columbia",
+   false
+  ],
+  [
+   "Georgia, Caucasus",
+   false
+  ],
+  [
+   "Texas",
+   true
+  ],
+  [
+   "California",
+   true
+  ],
+  [
+   "New York",
+   true
+  ],
+  [
+   "NYC",
+   true
+  ],
+  [
+   "Ohio",
+   true
+  ],
+  [
+   "US",
+   true
+  ],
+  [
+   "USA",
+   true
+  ],
+  [
+   "U.S.",
+   true
+  ],
+  [
+   "United States",
+   true
+  ],
+  [
+   "America",
+   true
+  ],
+  [
+   "Chicago, America",
+   true
+  ],
+  [
+   "Estados Unidos",
+   true
+  ],
+  [
+   "Vereinigte Staaten",
+   true
+  ],
+  [
+   "Etats-Unis",
+   true
+  ],
+  [
+   "EE.UU.",
+   true
+  ],
+  [
+   "Atlanta, GA",
+   true
+  ],
+  [
+   "Chicago, IL",
+   true
+  ],
+  [
+   "Boston, MA",
+   true
+  ],
+  [
+   "Seattle, WA",
+   true
+  ],
+  [
+   "Georgia, USA",
+   true
+  ],
+  [
+   "Atlanta, Georgia",
+   true
+  ],
+  [
+   "America (US)",
+   true
+  ],
+  [
+   "Stati Uniti",
+   true
+  ],
+  [
+   "D.C.",
+   true
+  ],
+  [
+   "Washington, D.C.",
+   true
+  ],
+  [
+   "Baja California, Mexico",
+   false
+  ],
+  [
+   "Tijuana, Baja California",
+   false
+  ],
+  [
+   "Baja California Sur",
+   false
+  ],
+  [
+   "Sierra Nevada, Spain",
+   false
+  ],
+  [
+   "Granada (Sierra Nevada)",
+   false
+  ],
+  [
+   "Montana, Bulgaria",
+   false
+  ],
+  [
+   "Florida, Uruguay",
+   false
+  ],
+  [
+   "Washington, Tyne and Wear, UK",
+   false
+  ],
+  [
+   "Maine-et-Loire, France",
+   false
+  ],
+  [
+   "Angers, Maine-et-Loire",
+   false
+  ],
+  [
+   "Mexico",
+   false
+  ],
+  [
+   "Spain",
+   false
+  ],
+  [
+   "Bulgaria",
+   false
+  ]
+ ]
+}

@@ -1,0 +1,37 @@
+{
+  "_what_this_is": "Fix wave for the G2-R2 re-audit batch G2R2-03, counterfactual half (the third attempt at this defect class). Both OVERTURNED rows were reproduced on the local integration branch harden/g2-wave 3d7e6600 with the examiner's scripts, fixed at the source (one reader for every value that reaches the structural model), their callers traced (task_handlers is the only caller; platform consumer read-only), pinned with healthy controls in tests/test_fix_g2r2_03_counterfactual.py and sabotaged (defect put back, pin red, file restored byte for byte, sha256). The re-audit's observation on scm_counterfactual_fairness (the thin-resample count was unpinned) is pinned in the same test file; that unit's code did not change, so it is not recorded here (sabotage `n_thin += 1` removed: RED 2 failed, 130 passed in 33.02s; restored, sha256 8362e77efee2 before and after). audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 2
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.operations.causal.counterfactual.compute_counterfactual": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-03-cf-2026-12-01",
+      "judgement": "G2-R2 (G2R2-03): continuous T with Y = 3 sin(6T), factual T 0.5, intervention -inf answered effect 0.183, inf -1.471, the texts the same, notes [] (seeds 0,1,2); yes/no T held 'maybe' effect 0.0 (truth 3.01), 2 effect 1.505, the text 'False' 1.505 (seed 0); text confounder C held '', 'w', 'None', '  ' effect 2.40 to 4.42 where the truth is 1 ('x') or 5 ('z'), notes []. Now each is refused by name (effect null, strict JSON); controls measured across seeds: in-range intervention 0.9 within 0.3 of 3 sin(5.4) - 3 sin(3), 'False'/'false'/' FALSE '/0/False/np.False_ within 0.15 of 3, levels 'x'/'z'/' x ' within 0.2 of 1 and 5, a text mediator value '0.0' within 0.3 of the total 3. Root cause: three readers, each closing the reproduction it was shown. The intervention was checked only for None and float NaN, and its range test skipped a non-finite value (`is_measured(asked) and not in range`); a yes/no or text column of the record was checked only for None/NaN/NA/NaT and then handed to the fitted mechanisms as it came, so any string was a value. Fix: one reader, _read_value, reads the outcome, the intervention and every graph variable of the record against its training column before anything is fitted: a numeric column takes finite numbers (number or text; 'inf', '-inf', 'nan', blanks and absent literals refused), a yes/no column only True/False/1/0 and the texts 'true'/'false'/'1'/'0' (trimmed, any case) that the training data holds, mapped to the column's own bool, and any other column only the levels it holds (exact, else once trimmed), with the group sentences kept for a text treatment. Each refusal names the value and the column. Record keys outside the graph are dropped, not read. A finite intervention outside the training range is still computed with its extrapolation note.",
+      "sabotage": "(number-finite) in src/vfairness/operations/causal/counterfactual.py: `if not is_measured(number):` -> `if False and not is_measured(number):`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 24 failed, 108 passed in 39.48s (first: test_a_non_finite_intervention_is_refused_by_name); restored byte for byte, sha256 81afd45be0f7 before and after.; (flag-text-truthy) in src/vfairness/operations/causal/counterfactual.py: `return _FLAG_TEXT.get(value.strip().casefold())` -> `return bool(value)`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 26 failed, 106 passed in 44.45s (first: test_a_yes_no_treatment_refuses_what_is_none_of_its_values, test_control_a_yes_no_value_in_any_spelling_gives_the_true_effect); restored byte for byte, sha256 81afd45be0f7 before and after.; (flag-seen-level) in src/vfairness/operations/causal/counterfactual.py: `if flag is not None and flag in held:` -> `if flag is not None:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 1 failed, 131 passed in 36.03s (first: test_a_yes_no_value_the_training_data_never_holds_is_refused); restored byte for byte, sha256 81afd45be0f7 before and after.; (level-match) in src/vfairness/operations/causal/counterfactual.py: `matched = _match_group(names, value)` -> `matched = str(value)`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 19 failed, 113 passed in 38.61s (first: test_a_text_confounder_refuses_a_level_it_never_holds); restored byte for byte, sha256 81afd45be0f7 before and after.; (absent-flag-level) in src/vfairness/operations/causal/counterfactual.py: `if _is_absent(value):` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 8 failed, 124 passed in 34.63s (first: test_an_absent_value_of_a_yes_no_or_text_column_is_refused_as_absent); restored byte for byte, sha256 81afd45be0f7 before and after.; (intervention-extrapolation-note) in src/vfairness/operations/causal/counterfactual.py: `if not (low <= intervention_value <= high):` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 8 failed, 124 passed in 31.61s (first: test_control_an_intervention_outside_the_training_range_keeps_its_note); restored byte for byte, sha256 81afd45be0f7 before and after.",
+      "test_file": "tests/test_fix_g2r2_03_counterfactual.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.causal.task_handlers.handle_counterfactual": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-03-cf-2026-12-01",
+      "judgement": "G2-R2 (G2R2-03): intervention '-inf' (effect 0.183), yes/no T 'maybe' (1.505), blank text confounder (2.40) each came back success true with notes []. The values are now refused in compute_counterfactual (see that row), and the handler answers any result without an effect as success false, error 'counterfactual refused: <the notes>', the nulled result under data, strict JSON (json.dumps allow_nan=False). Controls: a readable yes/no record ('False', False, 0; intervention 'true') through the CSV round trip is success true, effect within 0.15 of 3. The platform consumer's own envelope check (success false needs an error) holds; its library smoke payload still answers success true.",
+      "sabotage": "(handler-refusal-fails) in src/vfairness/operations/causal/task_handlers.py: `if result.effect is None:` -> `if False:`; `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_g2r2_03_counterfactual.py` -> RED: 5 failed, 127 passed in 34.42s (first: test_the_handler_answers_a_refusal_as_a_failure_with_its_reason); restored byte for byte, sha256 6869508b423e before and after.",
+      "test_file": "tests/test_fix_g2r2_03_counterfactual.py",
+      "wave": "G2-fix"
+    }
+  }
+}

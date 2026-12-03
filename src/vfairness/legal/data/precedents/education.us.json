@@ -1,0 +1,34 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "education",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "pulse-education-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "case_law",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "education",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Students for Fair Admissions v. Harvard (US Supreme Court 2023): litigation record on admissions criteria and race",
+        "short": null,
+        "url": null,
+        "year": 2023,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Students for Fair Admissions v. Harvard (US Supreme Court 2023): litigation record on admissions criteria and race",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2023
+    }
+  ]
+}

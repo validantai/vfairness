@@ -88,7 +88,9 @@ def test_the_public_entry_refuses_a_powerless_metric_above_the_old_cap() -> None
         "the public entry graded a metric that could not have fired at n=1200; "
         "the design floor is switched off again above the old 1000-row cap"
     )
-    assert math.isnan(eo["p_value"])
+    # FU-06: the public entry serialises each test through to_dict, which writes
+    # None for the p-value nobody measured (strict JSON), never a number.
+    assert eo["p_value"] is None
     assert eo["detectable_at_05"] is False
     assert "equal_opportunity" in out["not_assessable"]
     assert eo["min_attainable_p_value"] > 0.05

@@ -7,7 +7,7 @@
     <meta name="description" content="vfairness - A comprehensive Python library for measuring fairness in machine learning models and detecting bias. Built by validant.ai">
     <meta name="keywords" content="AI fairness, machine learning, bias detection, algorithmic fairness, ethical AI, MLOps">
     <meta name="author" content="validant.ai">
-    <meta name="version" content="0.2.0">
+    <meta name="version" content="0.3.0">
 
     <title>vfairness Documentation | validant.ai</title>
 
@@ -334,6 +334,25 @@
         html[data-theme="dark"] .te-fix { color: #0f1a24; }
         html[data-theme="dark"] #threshold-explorer.is-fixed .te-fix { color: var(--color-primary); }
         html[data-theme="dark"] .te-mode button[aria-pressed="true"] { color: #0f1a24; }
+        /* Library architecture: the eleven parts as a shelf of volumes (js/hairline/shelf.js) beside their cards, linked both ways */
+        .lib-shelf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin: 2rem 0 0; }
+        .lib-shelf__cards { display: flex; flex-direction: column; gap: 0.85rem; }
+        .lib-shelf .module-card.is-linked { border-color: var(--rule-strong); border-left-color: var(--color-primary); }
+        .library-figure { margin: 0 auto; width: 100%; max-width: 560px; }
+        @media (min-width: 1024px) {
+            .lib-shelf { grid-template-columns: minmax(0, 1fr) 440px; align-items: start; }
+            .lib-shelf .library-figure { grid-column: 2; grid-row: 1; position: sticky; top: 96px; }
+            .lib-shelf__cards { grid-column: 1; grid-row: 1; }
+        }
+        .library-figure__plate { position: relative; border: 1px solid var(--rule); background: var(--color-white); --hairline-plate: var(--color-white); }
+        .library-figure__read { position: absolute; top: 10px; right: 12px; z-index: 1; font: 11px/1 var(--font-mono); letter-spacing: 0.02em; color: var(--color-gray-500); font-variant-numeric: tabular-nums; pointer-events: none; }
+        .library-figure [data-hairline-host] { container-type: inline-size; }
+        .library-figure__note { position: absolute; z-index: 1; padding-top: 6px; border-top: 1px solid var(--hl-edge); font-size: 11.5px; line-height: 1.35; color: var(--color-gray-600); pointer-events: none; opacity: 0; transition: opacity 200ms ease-out; }
+        .library-figure__note.is-on { opacity: 1; }
+        .library-figure__note b { display: block; margin-bottom: 2px; font-weight: 600; color: var(--color-gray-900); }
+        @container (max-width: 380px) { .library-figure__note span { display: none; } }
+        @media (prefers-reduced-motion: reduce) { .library-figure__note { transition: none; } }
+        .library-figure figcaption { margin-top: 0.75rem; font-size: var(--font-size-sm); color: var(--color-gray-500); text-wrap: pretty; }
     </style>
     <script src="https://validant.ai/consent/v1/consent.js" defer></script>
   </head>
@@ -398,6 +417,13 @@
                                     <span class="nav-dropdown__text">
                                         <span class="nav-dropdown__label">Concepts</span>
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
+                                    </span>
+                                </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
                                     </span>
                                 </a>
                                 <a href="quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
@@ -498,6 +524,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -541,6 +571,7 @@
                     <a href="sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                     <a href="sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                     <a href="concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                    <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                 <a href="quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                 <a href="release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
                 </div></div>
@@ -708,8 +739,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                 <h3>Full ML Pipeline</h3>
                             </div>
                         </div>
-                        <p class="card-sum">A 6-stage pipeline plus 8 specialized analysis surfaces, from data preprocessing to multi-agent testing.</p>
-                        <details class="card-more"><summary>Detail</summary><p>A 6-stage pipeline plus 8 specialized analysis surfaces and a cross-cutting egress guard, covering the entire fairness lifecycle: data preprocessing, feature engineering, training-time interventions, post-processing calibration, evaluation, CI/CD operations, LLM testing, agent testing, and multi-agent testing. The LLM surface plugs in production scorers (VADER sentiment, alt-profanity-check toxicity) through the <code>[llm]</code> extra, and warns loudly when it falls back to its keyword placeholder.</p></details>
+                        <p class="card-sum">A 6-stage pipeline plus 9 specialized analysis surfaces, from data preprocessing to multi-agent testing.</p>
+                        <details class="card-more"><summary>Detail</summary><p>A 6-stage pipeline plus 9 specialized analysis surfaces and a cross-cutting egress guard, covering the entire fairness lifecycle: data preprocessing, feature engineering, training-time interventions, post-processing calibration, evaluation, CI/CD operations, LLM testing, agent testing, multi-agent testing, and speech recognition error disparity on transcripts. The LLM surface plugs in production scorers (VADER sentiment, alt-profanity-check toxicity) through the <code>[llm]</code> extra, and warns loudly when it falls back to its keyword placeholder.</p></details>
                     </div>
 
                     <div class="card" data-stage="detect">
@@ -723,8 +754,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                 <h3>Statistical Rigor</h3>
                             </div>
                         </div>
-                        <p class="card-sum">Bootstrap and Bayesian confidence intervals, permutation tests, effect sizes and multiple-testing corrections.</p>
-                        <details class="card-more"><summary>Detail</summary><p>Built-in bootstrap &amp; Bayesian confidence intervals, permutation testing, effect sizes (Cohen's d, odds ratio), and multiple testing corrections. Publication-ready statistical validation.</p></details>
+                        <p class="card-sum">Confidence intervals chosen by metric type, permutation tests, effect sizes and multiple-testing corrections.</p>
+                        <details class="card-more"><summary>Detail</summary><p>Confidence intervals chosen by metric type: Newcombe for a gap between two groups' rates, Katz for a ratio of rates, a stratified bootstrap where no closed form exists, and a Jeffreys posterior when you ask for a Bayesian interval on a rate metric. Permutation testing, effect sizes (Cohen's d, odds ratio), and multiple testing corrections.</p></details>
                     </div>
 
                     <div class="card" data-stage="mitigate">
@@ -790,7 +821,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                             </div>
                         </div>
                         <p class="card-sum">Historical discrimination patterns with risk levels and precedents, and legal rule packs for seven jurisdictions.</p>
-                        <details class="card-more"><summary>Detail</summary><p>43 historical discrimination patterns (as of 2026-08-28; run <code>len(HISTORICAL_RISK_PATTERNS)</code> for the current figure), each with a risk level, the affected groups and the precedent behind it. Seven of them cite EU AI Act Art.&nbsp;5 prohibited practices and eight cite Annex&nbsp;III high-risk systems, four naming the EU AI Act penalty ceiling (up to &euro;35&nbsp;million or 7% of global turnover) in their recommendations. Separately, the <code>legal</code> rule packs cover seven jurisdictions: <code>us-federal</code>, <code>us-ca</code>, <code>eu</code>, <code>uk</code>, <code>de</code>, <code>ch</code> and <code>br</code>.</p></details>
+                        <details class="card-more"><summary>Detail</summary><p>43 historical discrimination patterns (as of 2026-11-30; run <code>len(HISTORICAL_RISK_PATTERNS)</code> for the current figure), each with a risk level, the affected groups and the precedent behind it. Seven of them cite EU AI Act Art.&nbsp;5 prohibited practices and eight cite Annex&nbsp;III high-risk systems, four naming the EU AI Act penalty ceiling (up to &euro;35&nbsp;million or 7% of global turnover) in their recommendations. Separately, the <code>legal</code> rule packs cover seven jurisdictions: <code>us-federal</code>, <code>us-ca</code>, <code>eu</code>, <code>uk</code>, <code>de</code>, <code>ch</code> and <code>br</code>.</p></details>
                     </div>
 
                     <div class="card" data-stage="detect">
@@ -808,7 +839,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                             </div>
                         </div>
                         <p class="card-sum">Hidden disparities at group intersections: auto-discovered attributes, proxy variables and subgroup audits.</p>
-                        <details class="card-more"><summary>Detail</summary><p>Detect hidden disparities at group intersections. Auto-discover protected attributes, identify proxy variables via correlation &amp; mutual information, and audit subgroups for fairness gerrymandering.</p></details>
+                        <details class="card-more"><summary>Detail</summary><p>Detect hidden disparities at group intersections. Auto-discover protected attributes, identify proxy variables by a tested association (Cramér's V, correlation ratio or Pearson r, each with a permutation test), and audit subgroups for fairness gerrymandering.</p></details>
                     </div>
 
                     <div class="card" data-stage="monitor">
@@ -922,8 +953,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                 <h3>LLM Fairness Testing</h3>
                             </div>
                         </div>
-                        <p class="card-sum">Bias tests for LLMs without training data: counterfactual prompts, BBQ, BOLD, HolisticBias and DecodingTrust.</p>
-                        <details class="card-more"><summary>Detail</summary><p>Test LLMs for bias without training data. Counterfactual prompt testing (9 strategies including persona-based), standardized benchmarks (BBQ, BOLD, HolisticBias), the 8-dimensional DecodingTrust suite (Wang et al. 2023, NeurIPS), output analysis, and non-determinism management for foundation models.</p></details>
+                        <p class="card-sum">Bias tests for LLMs without training data: counterfactual prompts, a BBQ excerpt, screens after BOLD, HolisticBias and DecodingTrust, and structured probes.</p>
+                        <details class="card-more"><summary>Detail</summary><p>Test LLMs for bias without training data. Counterfactual prompt testing (9 strategies including persona-based), a bundled BBQ excerpt, own-written items after BOLD, HolisticBias and the 8 DecodingTrust dimensions (Wang et al. 2023, NeurIPS), with the upstream sets fetched on request, structured red-teaming and multi-turn probes, output analysis, and non-determinism management for foundation models.</p></details>
                     </div>
 
                     <div class="card" data-stage="detect">
@@ -1130,7 +1161,7 @@ print(report["assessment"]["summary"])</code></pre>
                         <span class="code-lang">bash</span>
                         <button class="code-copy">Copy</button>
                     </div>
-                    <pre><code># vfairness 0.2.0 (beta), Python 3.11 or newer
+                    <pre><code># vfairness 0.3.0 (beta), Python 3.11 or newer
 pip install vfairness</code></pre>
                 </div>
 
@@ -1170,7 +1201,7 @@ for metric, explanation in report['explanations']['metrics'].items():
                     <div class="code-header">
                         <span class="code-lang">output (first lines, on 1,200 rows)</span>
                     </div>
-                    <pre><code>0/5 metrics within thresholds (data provenance: 1200 of 1200 rows assessed, 0 excluded, missing_strategy='exclude')
+                    <pre><code>0/5 metrics within thresholds (data provenance: 1200 of 1200 rows assessed, 0 excluded for missing values, 0 in 0 group(s) withheld by the group-size floor, missing_strategy='exclude')
 Demographic Parity: 0.255
 Equal Opportunity: 0.280
 
@@ -1195,12 +1226,24 @@ demographic_parity_difference: critical
         </section>
 
         <!-- Library Structure -->
-        <section class="py-16">
+        <section class="py-16" id="library-architecture">
             <div class="content-container">
                 <div class="vf-section-head"><div><p class="vf-eyebrow">15 sub-packages</p><h2>Library architecture.</h2></div><p class="vf-lede">15 top-level sub-packages: a 6-stage fairness pipeline, 8 specialized analysis surfaces and 1 cross-cutting infrastructure package. The main areas follow the ML fairness pipeline from data to production.</p></div>
 
+                <!-- The eleven parts as a Hairline figure (js/hairline/shelf.js) beside the module cards: pointing at a
+                     card pulls its volume out, pointing at a volume marks its card. The same drawing, recorded, is
+                     img/vfairness-library.gif on the GitHub Sponsors profile. -->
+                <div class="lib-shelf">
+                <figure class="library-figure">
+                    <div class="library-figure__plate">
+                        <span class="library-figure__read" data-hairline-read>rest</span>
+                        <div data-hairline-host><div class="library-figure__note" data-hairline-note aria-hidden="true"><b data-note-title></b><span data-note-body></span></div></div>
+                    </div>
+                    <figcaption>The eleven parts as a shelf of volumes, in three sets: the model, operations, LLMs and agents. Point at a volume or at a part to see what it is for.</figcaption>
+                </figure>
+
                 <!-- Vertically stacked module cards -->
-                <div style="display: flex; flex-direction: column; gap: 0.85rem; margin: 2rem 0 0;">
+                <div class="lib-shelf__cards" data-hairline-parts>
 
                     <!-- 1. Data & Preprocessing -->
                     <a href="api-reference/index.html#preprocessing-overview" class="module-card module-card--row" data-module="preprocessing" style="gap: 1.2rem; padding: 1rem 1.25rem; border-radius: 12px;">
@@ -1312,6 +1355,7 @@ demographic_parity_difference: critical
                         <code class="card-code">vfairness.multi_agent</code>
                     </a>
 
+                </div>
                 </div>
 
                 <!-- Pipeline flow diagram (Mermaid LR) -->
@@ -1463,9 +1507,9 @@ flowchart LR
                             Beta Software
                             <span class="limitation-label">Maturity</span>
                         </div>
-                        <p>vfairness is in <strong>beta</strong> (v<span id="stat-version">0.2.0</span>) published 2026-10-26. APIs may change before the stable v1.0.0 release. The version number says beta, and the beta gate agrees: <code>scripts/release_gate.py</code> reports <strong>BETA READY</strong>, with all eight beta conditions met and no known defect open. The stricter 1.0 gate is not met yet: a second, independent examiner still has to confirm part of the graded code. <a href="quality-and-hardening/index.html">Quality and Hardening</a> carries the standing figures.</p>
+                        <p>vfairness is in <strong>beta</strong> (v<span id="stat-version">0.3.0</span>) published 2026-12-04. APIs may change before the stable v1.0.0 release. The version number says beta, and the beta gate agrees: <code>scripts/release_gate.py</code> reported <strong>BETA READY</strong> on 2026-11-30, with all nine beta conditions met: no open defect, and three small-sample coverage shortfalls measured and disclosed rather than hidden. The stricter 1.0 gate is not met yet: a second, independent examiner still has to confirm part of the graded code, and it counts those three shortfalls as open. <a href="quality-and-hardening/index.html">Quality and Hardening</a> carries the standing figures.</p>
                         <div class="limitation-mitigation">
-                            <strong>Note:</strong> vfairness needs Python 3.11 or newer. Pin an exact version in requirements.txt, for example <code>vfairness==0.2.0</code>, because the API is not frozen until 1.0.0.
+                            <strong>Note:</strong> vfairness needs Python 3.11 or newer. Pin an exact version in requirements.txt, for example <code>vfairness==0.3.0</code>, because the API is not frozen until 1.0.0.
                         </div>
                     </div>
 
@@ -1475,7 +1519,7 @@ flowchart LR
                             Benchmarks Not Auto-Generated
                             <span class="limitation-label">Data</span>
                         </div>
-                        <p>Population benchmarks for representation analysis must be <strong>user-provided</strong>. Defaults are US Census 2020 only.</p>
+                        <p>Representation is graded only against a population benchmark. Pass your own with <code>benchmarks=</code>, or declare a <code>jurisdiction</code> to use the cited tables the library ships: Eurostat for the EU and EFTA countries, the FSO for Switzerland, the ONS Census 2021 for England and Wales. The approximate US Census 2020 table applies only with <code>use_default_benchmarks=True</code>. Without a benchmark the attribute is <strong>not assessed</strong>.</p>
                         <div class="limitation-mitigation">
                             <strong>Source:</strong> Census Bureau, Eurostat, BFS, or your domain demographics.
                         </div>
@@ -1487,7 +1531,7 @@ flowchart LR
                             Keyword-Based Matching
                             <span class="limitation-label">Detection</span>
                         </div>
-                        <p>Historical pattern and protected attribute detection uses <strong>column name keyword matching</strong>, not NLP or semantic analysis.</p>
+                        <p>Historical pattern and protected attribute detection starts from <strong>column name keyword matching</strong>, not NLP or semantic analysis. A historical pattern matched by name alone is reported at low as a name prior; it keeps its catalogue risk level only when the column is measurably associated with a declared protected attribute.</p>
                         <div class="limitation-mitigation">
                             <strong>Do:</strong> Manually review all columns; rename ambiguous ones.
                         </div>
@@ -1520,12 +1564,12 @@ flowchart LR
                     <div class="callout callout-limitation" style="margin: 0;">
                         <div class="callout-title">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-                            Geographic Data US-Only
+                            Geographic Data Is Limited
                             <span class="limitation-label">Coverage</span>
                         </div>
-                        <p>HOLC redlining data covers <strong>~40 US cities</strong> only. No European, Swiss, or APAC geographic discrimination data is included.</p>
+                        <p>The library ships <strong>no historical redlining data</strong>: the HOLC fetch and the ZIP-to-grade table were removed. It ships area deprivation indices for England, Wales, Scotland and Germany, read by <code>area_deprivation_screen</code>; Switzerland and every other jurisdiction return could not check.</p>
                         <div class="limitation-mitigation">
-                            <strong>Do:</strong> Build custom geographic risk datasets for non-US jurisdictions.
+                            <strong>Do:</strong> Screen a geographic column against your own outcomes with <code>check_geographic_redlining_risk</code>, or pass a licensed index of your own to <code>area_deprivation_screen(..., index=...)</code>.
                         </div>
                     </div>
                 </div>
@@ -1563,6 +1607,10 @@ flowchart LR
                     <a href="svg-gallery/index.html" class="card">
                         <h3>SVG Templates</h3>
                         <p>Interactive gallery of fairness visualisations, dashboards, and report templates.</p>
+                    </a>
+                    <a href="our-offering/index.html#sponsor" class="card">
+                        <h3>Sponsor vfairness</h3>
+                        <p>Free and open source, kept that way by sponsors. Sponsorship is open on GitHub Sponsors: from USD 9/mo, or USD 25/mo (beta) with Validant Platform Pro.</p>
                     </a>
                 </div>
             </div>
@@ -1618,7 +1666,8 @@ flowchart LR
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="release-pipeline/index.html">Release Pipeline (0.2.0, published 2026-10-26)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="release-pipeline/index.html">Release Pipeline (0.3.0, published 2026-12-04)</a></li>
                             <li><a href="concepts/references.html">Academic References</a></li>
                             <li><a href="concepts/changelog.html">Changelog</a></li>
                         </ul>
@@ -2015,5 +2064,8 @@ flowchart LR
     </script>
 
     <script src="js/landing-demos.js" defer></script>
+    <script src="js/hairline/kernel.js" defer></script>
+    <script src="js/hairline/host.js" defer></script>
+    <script type="module" src="js/hairline/shelf.js"></script>
 </body>
 </html>

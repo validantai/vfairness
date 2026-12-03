@@ -18,7 +18,7 @@ back rather than edited from here. That file now buckets every region by
 ``_region_status()`` and counts only the feasible ones, and the pin with its
 sabotage evidence is ``tests/test_bgl5_threshold_explanation_counts_evaluations.py``.
 
-Eight grades in that batch were overturned on 2026-09-27. Each number quoted
+Nine grades in that batch were overturned on 2026-09-27, PP1-A7 among them. Each number quoted
 below was printed by running the unit.
 
 PP1-A1  ``analyze_calibration_fairness_tradeoff`` (graded PROVEN) computes

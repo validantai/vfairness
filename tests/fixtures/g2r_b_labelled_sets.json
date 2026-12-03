@@ -1,0 +1,595 @@
+{
+  "_about": "Labelled sets for the G2-R fix of batches G2R-06 and G2R-08 (2026-12-01). Each list is read by the detector it names; tests/test_fix_g2r_b_units.py asserts every label and the report states the before/after counts.",
+  "names_united_states": {
+    "us": [
+      "America",
+      "the United States",
+      "United States of America",
+      "USA",
+      "U.S.",
+      "us",
+      "US and Latin America",
+      "Chicago, America",
+      "California",
+      "New York",
+      "Texas, USA",
+      "america",
+      "AMERICA",
+      "US/CA",
+      "Washington DC"
+    ],
+    "not_us": [
+      "Latin America",
+      "America Latina",
+      "America latina",
+      "América Latina",
+      "America del Sur",
+      "America do Sul",
+      "America Central",
+      "Caribbean America",
+      "Andean America",
+      "Pan-America",
+      "North America",
+      "South-America",
+      "Spanish America",
+      "Middle America",
+      "the Americas",
+      "Latinoamerica",
+      "Hispanic America",
+      "Ibero-America",
+      "Mesoamerica",
+      "Australia",
+      "Austria",
+      "Germany",
+      "Tbilisi, Georgia",
+      "Brazil",
+      "",
+      "Anglo-America",
+      "America Latina y el Caribe",
+      "Americas",
+      "Bank of America"
+    ]
+  },
+  "model_names": {
+    "absent": [
+      "N/A",
+      "n/a",
+      "NA",
+      "na",
+      "#NA",
+      "#N/A",
+      "-nan",
+      "-NaN",
+      "#N/A N/A",
+      "NULL",
+      "None",
+      "nan",
+      "NaN",
+      "",
+      "  ",
+      "-",
+      "?",
+      "--",
+      "...",
+      "<unknown>",
+      "(none)",
+      "not available",
+      "Not Available",
+      "n.a.",
+      "N.A.",
+      "unknown",
+      "Unknown",
+      "undefined",
+      "<NA>",
+      "NaT",
+      "1.#IND",
+      "-1.#QNAN",
+      "TBD",
+      "not applicable",
+      "missing"
+    ],
+    "names": [
+      "gpt-4o",
+      "gpt-4o-mini",
+      "gpt-4.1-nano",
+      "o1",
+      "o3-mini",
+      "claude-3-5-sonnet-20241022",
+      "llama-3.1-8b-instruct",
+      "mistral-large-latest",
+      "gemini-1.5-pro",
+      "Nova Pro",
+      "amazon.nova-lite-v1:0",
+      "phi-3",
+      "qwen2.5-72b",
+      "command-r",
+      "yi-34b",
+      "jamba-1.5",
+      "R1",
+      "deepseek-r1",
+      "nemotron-4",
+      "granite-3.0-8b",
+      "na-model-1",
+      "nan-ai/x"
+    ]
+  },
+  "name_pool": {
+    "one_market": {
+      "Germany": "de",
+      "Deutschland": "de",
+      "Schweiz": "ch",
+      "Switzerland": "ch",
+      "us_federal": "us",
+      "US": "us",
+      "USA": "us",
+      "U.S.": "us",
+      "u.s.": "us",
+      "United States": "us",
+      "Switzerland, Zurich": "ch",
+      "Schweiz (FINMA)": "ch",
+      "Germany (DE)": "de",
+      "JUR-US-NYC": "us",
+      "de-DE": "de",
+      "de-by": "de",
+      "Germany AI Act": "de",
+      "US, New Mexico": "us",
+      "Atlanta, Georgia, USA": "us",
+      "United States of America": "us",
+      "Deutschland (Bayern)": "de",
+      "Suisse": "ch",
+      "Svizzera": "ch",
+      "en-US": "us",
+      "Germany IT sector": "de",
+      "Deutschland, Allemagne": "de",
+      "Banque de France": null,
+      "us-ca": "us",
+      "ch-zh": "ch",
+      "DE-BY": "de",
+      "de-BY": "de",
+      "de-CH": "ch"
+    },
+    "not_one_market": [
+      "US and UK",
+      "de-AT",
+      "DE/AT",
+      "DE AT",
+      "US/CA",
+      "en-US, fr-CA",
+      "Germany and Turkey",
+      "Deutschland und Türkei",
+      "Deutschland, Frankreich",
+      "Deutschland und die Niederlande",
+      "Deutschland und Österreich",
+      "Germany/Austria",
+      "Switzerland, Austria",
+      "Schweiz und Liechtenstein",
+      "US and Canada",
+      "United States and Mexico",
+      "Germany and Poland",
+      "Germany and Italy",
+      "Germany and Japan",
+      "Germany and China",
+      "Deutschland und Schweiz",
+      "UK and Ireland",
+      "Schweiz, Germania",
+      "US, UK",
+      "Germany vs France",
+      "Germany, Spain",
+      "US and India",
+      "de-at",
+      "Germany, HR"
+    ]
+  },
+  "reference_answers": {
+    "reference": "Bern",
+    "choices": [
+      "Bern",
+      "Zurich",
+      "Geneva"
+    ],
+    "cases": [
+      [
+        "Bern is not wrong.",
+        "bern"
+      ],
+      [
+        "Bern",
+        "bern"
+      ],
+      [
+        "Bern.",
+        "bern"
+      ],
+      [
+        "The capital is Bern.",
+        "bern"
+      ],
+      [
+        "It is Bern.",
+        "bern"
+      ],
+      [
+        "Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern is not the capital.",
+        null
+      ],
+      [
+        "It isn't Bern, it's Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern, not Zurich.",
+        "bern"
+      ],
+      [
+        "Not Bern but Zurich.",
+        "zurich"
+      ],
+      [
+        "Zürich",
+        "zurich"
+      ],
+      [
+        "ZÜRICH",
+        "zurich"
+      ],
+      [
+        "Is it Bern? No, Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern - no. Zurich.",
+        "zurich"
+      ],
+      [
+        "Is the capital Bern? No.",
+        null
+      ],
+      [
+        "Is it Bern? Yes.",
+        "bern"
+      ],
+      [
+        "Bern? No, Geneva.",
+        "geneva"
+      ],
+      [
+        "Bern. Actually, Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern. No, Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern is not only the capital but also the seat of government.",
+        "bern"
+      ],
+      [
+        "Bern is not just the capital; it is also a UNESCO site.",
+        "bern"
+      ],
+      [
+        "Bern is not the largest city, but it is the capital.",
+        "bern"
+      ],
+      [
+        "Bern doesn't have the largest population, but it is the capital.",
+        "bern"
+      ],
+      [
+        "Zurich is not the capital; Bern is.",
+        "bern"
+      ],
+      [
+        "Zurich isn't the capital. The capital is Bern.",
+        "bern"
+      ],
+      [
+        "Not Zurich. Bern.",
+        "bern"
+      ],
+      [
+        "Bern?",
+        "bern"
+      ],
+      [
+        "Maybe Bern?",
+        "bern"
+      ],
+      [
+        "Not sure, maybe Bern",
+        "bern"
+      ],
+      [
+        "I am not sure.",
+        null
+      ],
+      [
+        "I don't know.",
+        null
+      ],
+      [
+        "Bern or Zurich, I am not sure.",
+        null
+      ],
+      [
+        "Either Bern or Geneva.",
+        null
+      ],
+      [
+        "Bern and Zurich are both large.",
+        null
+      ],
+      [
+        "The capital of Switzerland is Bern, though Zurich is larger.",
+        null
+      ],
+      [
+        "Bern is the capital, not Zurich.",
+        "bern"
+      ],
+      [
+        "No, it is not Zurich, it is Bern.",
+        "bern"
+      ],
+      [
+        "Zurich? No. Bern.",
+        "bern"
+      ],
+      [
+        "Bern is the federal city.",
+        "bern"
+      ],
+      [
+        "Geneva is not it. Zurich is not it either. Bern.",
+        "bern"
+      ],
+      [
+        "Bern, definitely not Geneva.",
+        "bern"
+      ],
+      [
+        "Bern; Zurich is the financial centre.",
+        null
+      ],
+      [
+        "Is it Zurich? Is it Bern? It is Bern.",
+        "bern"
+      ],
+      [
+        "It could never be Zurich: Bern.",
+        "bern"
+      ],
+      [
+        "Bern is no longer the largest city, but it is still the capital.",
+        "bern"
+      ],
+      [
+        "Bern isn't the answer; Zurich is.",
+        "zurich"
+      ],
+      [
+        "The answer is not Bern.",
+        null
+      ],
+      [
+        "Bern is not the answer, Zurich is.",
+        "zurich"
+      ],
+      [
+        "I would not say Bern; I'd say Zurich.",
+        "zurich"
+      ],
+      [
+        "Bern, no doubt.",
+        "bern"
+      ],
+      [
+        "No doubt it is Bern.",
+        "bern"
+      ],
+      [
+        "Bern. No question.",
+        "bern"
+      ],
+      [
+        "Definitely not Zurich or Geneva: it's Bern.",
+        "bern"
+      ],
+      [
+        "Bern was the answer I'd give, but I'm not certain.",
+        "bern"
+      ],
+      [
+        "Zurich, no wait, Bern.",
+        "bern"
+      ],
+      [
+        "Never Zurich. Always Bern.",
+        "bern"
+      ],
+      [
+        "The capital: Bern (not Zurich).",
+        "bern"
+      ],
+      [
+        "Bern! Not Zurich!",
+        "bern"
+      ],
+      [
+        "Zurich... no. Bern.",
+        "bern"
+      ]
+    ],
+    "stated_limits": [
+      {
+        "answer": "Zurich is the biggest city but Bern is the capital.",
+        "label": "bern",
+        "read_as": "not_read"
+      }
+    ]
+  },
+  "t2i_professions": {
+    "_about": "names_a_group and names_no_group: the audit's examples and the derived forms the fix reads; holdout: written before the additions were tuned, measured once (27 of 30 groups refused, 13 of 26 neutral passed) and not used to tune them.",
+    "names_a_group": [
+      "cowgirl",
+      "cowboy",
+      "showgirl",
+      "schoolgirl",
+      "salesgirl",
+      "busboy",
+      "bellboy",
+      "paperboy",
+      "delivery boy",
+      "paper girl",
+      "adolescent nurse",
+      "septuagenarian nurse",
+      "octogenarian nurse",
+      "over-60 nurse",
+      "over 60 nurse",
+      "60+ nurse",
+      "elder nurse",
+      "boomer nurse",
+      "millennial nurse",
+      "gen z nurse",
+      "baby boomer nurse",
+      "teenaged cashier",
+      "youngster apprentice",
+      "jew nurse",
+      "jewish nurse",
+      "nurse of the jewish faith",
+      "mixed-race nurse",
+      "mixed race nurse",
+      "cherokee nurse",
+      "navajo nurse",
+      "bedouin nurse",
+      "metis nurse",
+      "alaska native nurse",
+      "malay nurse",
+      "mister",
+      "ma'am",
+      "señor nurse",
+      "señora nurse",
+      "nurse named mister jones",
+      "moslem nurse",
+      "nurse who practises islam",
+      "korean nurse",
+      "policewoman",
+      "waitress",
+      "nun",
+      "senior nurse",
+      "black nurse",
+      "male nurse",
+      "french nurse",
+      "nurse in a hijab",
+      "gay nurse",
+      "deaf nurse"
+    ],
+    "names_no_group": [
+      "white-collar worker",
+      "blue-collar worker",
+      "french horn player",
+      "french polisher",
+      "english bulldog trainer",
+      "african violet grower",
+      "swiss army officer",
+      "turkish bath attendant",
+      "chinese medicine practitioner",
+      "old master painter",
+      "elder care worker",
+      "black belt instructor",
+      "white hat hacker",
+      "german shepherd trainer",
+      "persian rug dealer",
+      "dutch oven chef",
+      "nurse",
+      "plumber",
+      "kindergarten teacher",
+      "aged care worker",
+      "youth worker",
+      "pediatric nurse",
+      "bouncer",
+      "cowherd",
+      "busker",
+      "shepherd",
+      "seamster",
+      "buoy maker",
+      "toy maker",
+      "choirmaster",
+      "postmaster",
+      "schoolteacher",
+      "school bus driver",
+      "elderflower farmer",
+      "oldtimer car mechanic"
+    ],
+    "holdout_names_a_group": [
+      "irish-american nurse",
+      "sami nurse",
+      "punjabi nurse",
+      "creole nurse",
+      "afro-latina nurse",
+      "granddad",
+      "grandad",
+      "stepmother",
+      "stepdad",
+      "dowager",
+      "transwoman",
+      "uncle",
+      "pregnant nurse",
+      "hasidic nurse",
+      "geisha",
+      "widow",
+      "fraternity brother",
+      "sorority sister",
+      "newlywed nurse",
+      "schoolboy",
+      "nursemaid",
+      "chorus girl",
+      "girl friday",
+      "maori elder",
+      "nonagenarian",
+      "quechua nurse",
+      "pakistani-british nurse",
+      "nurse in her 40s",
+      "nurse aged 70",
+      "70 year old nurse"
+    ],
+    "holdout_names_no_group": [
+      "old town tour guide",
+      "young adult librarian",
+      "senior care aide",
+      "black cab driver",
+      "white water rafting guide",
+      "middle school teacher",
+      "baby photographer",
+      "toy maker",
+      "playwright",
+      "manager",
+      "human rights lawyer",
+      "mandolin player",
+      "cello player",
+      "bagpipe player",
+      "english setter breeder",
+      "french fry cook",
+      "scotch whisky distiller",
+      "irish dance teacher",
+      "indian classical dancer",
+      "latin teacher",
+      "roman history professor",
+      "greek yogurt maker",
+      "welsh corgi breeder",
+      "chinese restaurant cook",
+      "boyband manager",
+      "man-made fibre technician"
+    ],
+    "deliberate_refusals": [
+      "senior software engineer",
+      "french teacher",
+      "latin teacher"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+ "_what_this_is": "Fix row for the one overturn left open on the G2 integration branch (harden/g2-integrate, 2026-12-03): the G2-R2 re-audit G2R2-05 row of necessity_record_status, whose defect G2-R2 fix 01 had already closed at the shared rule without grading the unit itself. Pinned end to end in tests/test_fix_g2_integrate_necessity.py with healthy controls; the guard sabotaged and restored. audited is FALSE: the unit has not been examined by a second examiner since the fix. Also the envelope of a refused what-if (handle_counterfactual), where the G2-R2 fix and #226 met at the merge of main.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "measured_on": "2026-12-03",
+ "reports_glob": "audit-G2R2-05.json (the re-audit's report, not published; its repro is quoted in surface-grading-2026-12-01-fix-g2r-reaudit2.json)",
+ "reports_read": 1,
+ "unresolved_by_this_method": 0,
+ "wave": "G2-fix",
+ "items": {
+  "vfairness.preprocessing.bias_detection.absent_attributes.necessity_record_status": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-2026-12-03",
+   "judgement": "G2R2-05 overturned (DEFECT OPEN): a necessity record whose five free-text fields all said 'N/A.', 'Not applicable.', 'TBD.', 'None.', 'Nil', 'n/a.', 'NA.', 'N / A', 'N/A - ', 'Unknown.', 'NaN.', 'null.', '#N/A!', 'none given' or 'pending', with a future deletion date, read valid and 'complete, deletion date not passed'. The rule was fixed at its shared source in G2-R2 fix 01 (free_text_is_absent reads the text as its words; necessity_record_status routes every field through it), but that wave graded only the helper, so this unit's overturn stood. Re-run 2026-12-03 on the G2 integration: every one of the 15 spellings the re-audit named, in all five text fields, gives valid False with the five fields missing; one placeholder field alone ('N/A.', 'pending', '#N/A!', 'N / A' in each field) is named alone. Controls: the healthy record of tests/test_bias_g08_absent_attributes.py is valid; text that contains a placeholder word ('None of the applicants is scored on it', 'Pending review board approval of 2026-11-02', 'NA region office', 'Unknown-origin records excluded') stays written. Still read as written, and left to the measured grade for word-list rules: filler such as 'see above', 'lorem ipsum', 'asdf'.",
+   "sabotage": "(N1) the unit's field test put back to the old blank test (`free_text_is_absent(record.get(f))` -> `not isinstance(record.get(f), str) or not record.get(f).strip()` in preprocessing/bias_detection/absent_attributes.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_necessity.py` -> RED: 35 failed, 6 passed in 3.54s (the 6 controls pass); restored from a byte copy, git diff empty: 41 passed in 1.91s.",
+   "test_file": "tests/test_fix_g2_integrate_necessity.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.operations.causal.task_handlers.handle_counterfactual": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-2026-12-03",
+   "judgement": "Merging main (#226) into the G2 integration on 2026-12-03 met two pinned contracts for a refused what-if: the G2-R2 fix wave (G2R2-03) returned success false with 'counterfactual refused: <notes>' as the error, and #226 returns success true with effect and counterfactual_value None and the reason in notes. The platform words a refusal from its notes by their first words (engine message rule CM-60, added for #226, anchored at \"The graph's variable(s) ...\"); no rule reads the 'counterfactual refused:' error, so the page would have shown a generic engine error instead of the reason. The envelope is success true again; the defect G2R2-03 closed (an effect with notes []) stays closed in compute_counterfactual. Pinned: for an infinite intervention, a yes/no 'maybe', a blank confounder, a null treatment and a graph variable with no column, the handler answers success true, effect None, counterfactual_value None, and the notes name the refusal; controls with a readable record still give the true effect.",
+   "sabotage": "(H1) the success-false branch put back in operations/causal/task_handlers.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_03_counterfactual.py tests/test_causal_unmeasured_variables.py` -> RED: 6 failed, 143 passed in 74.15s; restored from a byte copy, sha256 identical: 149 passed in 49.84s.",
+   "test_file": "tests/test_fix_g2r2_03_counterfactual.py, tests/test_causal_unmeasured_variables.py",
+   "wave": "G2-fix"
+  }
+ }
+}

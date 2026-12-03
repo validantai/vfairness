@@ -95,7 +95,10 @@ def load_dataset_from_payload(payload: Dict[str, Any]) -> Optional[pd.DataFrame]
 
     inline_json = ref.get("inline_json")
     if inline_json:
-        return pd.DataFrame(inline_json)
+        # Read the way a CSV is read, so a number sent as text is a number and ''
+        # is missing. Taken as they came, every cell of a record sent as strings
+        # was text, and a numeric column was compared as labels.
+        return _parse_csv_text(_rows_as_csv(inline_json), "dataset_ref.inline_json")
 
     if ref.get("storage_key"):
         # A DIFFERENT None from "nothing was supplied": the caller named a stored
@@ -260,6 +263,11 @@ def _parse_csv_text(text: str, where: str) -> Optional[pd.DataFrame]:
     return frame
 
 
+def _rows_as_csv(rows: Any) -> str:
+    """JSON rows as the CSV text they would have arrived as."""
+    return pd.DataFrame(rows).to_csv(index=False)
+
+
 def _gml_from_payload(payload: Dict[str, Any]) -> str:
     serialized = payload.get("serialized") or {}
     gml = serialized.get("gml")
@@ -331,6 +339,54 @@ def _err(message: str) -> Dict[str, Any]:
 # Handlers
 
 
+def _observed_columns(serialized: Dict[str, Any]) -> Optional[List[str]]:
+    """The GML labels the caller says are measured, or None when it says nothing.
+
+    The platform's causal model marks variables "not measured" and draws hidden
+    common causes as unmeasured nodes, and
+    sends the measured labels as ``serialized.observed``. Passing them on as
+    ``dataset_columns`` is what keeps an unmeasured confounder from being
+    offered as an adjustment variable (BGL-G02). A payload without the field,
+    or with anything but a list of names, keeps the old behaviour, which names
+    its assumption on every path. An empty list is a real answer (nothing is
+    measured) and is passed on as such.
+    """
+    observed = serialized.get("observed")
+    if not isinstance(observed, list):
+        return None
+    names = [str(c) for c in observed if isinstance(c, str) and c.strip()]
+    if len(names) != len(observed):
+        return None
+    return names
+
+
+def _latent_nodes(serialized: Any) -> List[str]:
+    """The hidden common causes the caller drew, from serialized.latent (GML labels).
+
+    The mediation op cannot hold such a node equal, so when one acts on both the
+    mediator and the outcome only the total effect is reported. Anything but a
+    list of names counts as none; a node with no column in the data is treated
+    as hidden either way.
+    """
+    raw = serialized.get("latent") if isinstance(serialized, dict) else None
+    if not isinstance(raw, list):
+        return []
+    return [str(n) for n in raw if isinstance(n, str) and n.strip()]
+
+
+def _reference_groups(serialized: Any) -> Dict[str, str]:
+    """GML label to the group the others are compared with, from serialized.reference_groups.
+
+    Only for a protected attribute stored as text: each of its groups is
+    compared with the one named here. A blank value is dropped, and anything but
+    a dict counts as nothing named, so the largest group is the reference.
+    """
+    raw = serialized.get("reference_groups") if isinstance(serialized, dict) else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): str(v) for k, v in raw.items() if v is not None and str(v).strip()}
+
+
 def handle_identify(payload: Dict[str, Any]) -> Dict[str, Any]:
     """vfairness_causal_identify - graph-only, no dataset needed."""
     try:
@@ -338,14 +394,23 @@ def handle_identify(payload: Dict[str, Any]) -> Dict[str, Any]:
         serialized = payload["serialized"]
         treatments = serialized.get("treatments") or []
         outcomes = serialized.get("outcomes") or []
-        result = identify_paths(gml, treatments, outcomes)
+        result = identify_paths(
+            gml, treatments, outcomes, dataset_columns=_observed_columns(serialized)
+        )
         return _ok(result.to_dict())
     except Exception as exc:
         return _err(f"identify failed: {exc}")
 
 
 def handle_mediate(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """vfairness_causal_mediate - NDE/NIE decomposition."""
+    """vfairness_causal_mediate - NDE/NIE decomposition.
+
+    ``serialized.reference_groups`` (optional) maps a GML label to the group of
+    that attribute every other group is compared with, for an attribute stored
+    as text; without it the largest group is the reference.
+    ``serialized.latent`` (optional) lists the hidden common causes drawn in the
+    graph.
+    """
     try:
         gml = _gml_from_payload(payload)
         serialized = payload["serialized"]
@@ -381,14 +446,44 @@ def handle_mediate(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "decompose, and an empty decomposition list would read as a mediation "
                 "analysis that found nothing."
             )
-        result = decompose_mediation(gml, data, treatments, outcomes, mediators)
-        return _ok(result.to_dict())
+        result = decompose_mediation(
+            gml,
+            data,
+            treatments,
+            outcomes,
+            mediators,
+            reference_groups=_reference_groups(serialized),
+            latent=_latent_nodes(serialized),
+        )
+        return _ok(result._raw_dict())
     except Exception as exc:
         return _err(f"mediate failed: {exc}")
 
 
+def _e_value_treatment(data: pd.DataFrame, treatment: str, result: Any) -> Optional[pd.Series]:
+    """The attribute as the E-value reads it for one result.
+
+    For a contrast of two groups: 1 for the group's rows, 0 for the reference's
+    and missing for every other row, so the baseline risk of a 0/1 outcome is the
+    reference group's. Otherwise the column itself.
+    """
+    if treatment not in data.columns:
+        return None
+    if result.treatment_value is None:
+        return data[treatment]
+    labels = data[treatment].astype(str).where(data[treatment].notna())
+    return labels.map({result.treatment_value: 1.0, result.control_value: 0.0})
+
+
 def handle_refute(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """vfairness_causal_refute - placebo / random common cause / subset / dummy outcome."""
+    """vfairness_causal_refute - placebo / random common cause / subset / dummy outcome.
+
+    For a treatment stored as text the reference group is read from
+    ``serialized.reference_groups``, as in :func:`handle_mediate`, and each
+    contrast gets its own E-value, its baseline risk the reference group's.
+    ``serialized.mediators`` and ``serialized.latent`` give the stress tests the
+    decomposition's rows.
+    """
     try:
         gml = _gml_from_payload(payload)
         options = payload.get("options") or {}
@@ -399,10 +494,77 @@ def handle_refute(payload: Dict[str, Any]) -> Dict[str, Any]:
         data = load_dataset_from_payload(payload)
         if data is None:
             return _err("Refutation requires a dataset.")
-        result = run_refutation_suite(gml, data, treatment, outcome)
-        return _ok(result.to_dict())
+        serialized = payload.get("serialized")
+        mediators = serialized.get("mediators") if isinstance(serialized, dict) else None
+        result = run_refutation_suite(
+            gml,
+            data,
+            treatment,
+            outcome,
+            reference_group=_reference_groups(serialized).get(treatment),
+            # The rows the decomposition of the same request rests on (see
+            # run_refutation_suite), so its total effect and the base estimate agree.
+            mediators=[str(m) for m in mediators] if isinstance(mediators, list) else None,
+            latent=_latent_nodes(serialized),
+        )
+        out = result._raw_dict()
+        # How strong a hidden confounder would have to be to explain the base
+        # estimate away (VanderWeele and Ding 2017); None with the reason when
+        # it is not defined, never a number.
+        from .graph_tests import e_value_for_estimate
+
+        # Over the rows the estimate rests on: read over every row, a baseline risk of
+        # 0.528 stood where the analysed rows give 0.364 (157 of 1000 rows left out).
+        def analysed(r: Any) -> pd.DataFrame:
+            index = getattr(r, "_analysed_rows", None)
+            frame = data.reset_index(drop=True)
+            return frame if index is None else frame.loc[index]
+
+        def e_value(r: Any) -> Dict[str, Any]:
+            frame = analysed(r)
+            y = frame[outcome] if outcome in frame.columns else pd.Series(dtype=float)
+            # An attribute that holds numbers has a base estimate for one step up:
+            # coded -1/1 or 0/2, that is half the gap between its two groups, which
+            # the E-value read as the whole gap (P2 audit, 2026-11-29: 3.0581 where
+            # the same data coded 0/1 gave 4.7528). per_step reads the two values as
+            # the reference and the compared group and says so in the E-value's note.
+            return e_value_for_estimate(
+                r.base_estimate,
+                y,
+                _e_value_treatment(frame, treatment, r),
+                per_step=r.treatment_value is None,
+            )
+
+        out["e_value"] = e_value(result)
+        for c_out, contrast in zip(out.get("contrasts", []), result.contrasts):
+            c_out["e_value"] = e_value(contrast)
+        return _ok(out)
     except Exception as exc:
         return _err(f"refute failed: {exc}")
+
+
+def handle_test_graph(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """vfairness_causal_test_graph - the graph's implied independencies tested on the data."""
+    try:
+        import networkx as nx
+
+        from .graph_tests import check_graph_against_data
+
+        gml = _gml_from_payload(payload)
+        data = load_dataset_from_payload(payload)
+        if data is None:
+            return _err("Testing the graph requires a dataset.")
+        graph = nx.parse_gml(gml)
+        options = payload.get("options") or {}
+        alpha = float(options.get("alpha", 0.05))
+        result = check_graph_against_data(
+            graph, data, _observed_columns(payload.get("serialized") or {}), alpha=alpha
+        )
+        return _ok(result._raw_dict())
+    except ValueError as exc:
+        return _err(f"test_graph refused: {exc}")
+    except Exception as exc:
+        return _err(f"test_graph failed: {exc}")
 
 
 def handle_counterfactual(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -425,7 +587,15 @@ def handle_counterfactual(payload: Dict[str, Any]) -> Dict[str, Any]:
         result = compute_counterfactual(
             gml, data, treatment, outcome, factual, intervention_value, individual_id
         )
-        return _ok(result.to_dict())
+        # A refusal comes back as success true with effect and counterfactual_value
+        # None and its reasons in notes, the shape the platform words (its engine
+        # message rules read each note by its own first words, CM-60 for #226).
+        # The G2-R2 fix wave (2026-12-01) had turned it into success false with
+        # "counterfactual refused: <notes>" as the error, which no platform rule
+        # reads, so the page would have shown a generic engine error instead of the
+        # reason. The defect that wave closed, an effect with notes [], stays closed
+        # in compute_counterfactual.
+        return _ok(result._raw_dict())
     except Exception as exc:
         return _err(f"counterfactual failed: {exc}")
 
@@ -449,12 +619,15 @@ def handle_attribute(payload: Dict[str, Any]) -> Dict[str, Any]:
             b = ref.get("inline_json_baseline")
             c = ref.get("inline_json_current")
             if b and c:
-                baseline = pd.DataFrame(b)
-                current = pd.DataFrame(c)
+                # Read the way a CSV is read (see load_dataset_from_payload). Taken
+                # as they came, windows sent as strings were compared as labels: a
+                # chi-square on level counts where the numbers had shifted.
+                baseline = _parse_csv_text(_rows_as_csv(b), "dataset_ref.inline_json_baseline")
+                current = _parse_csv_text(_rows_as_csv(c), "dataset_ref.inline_json_current")
         if baseline is None or current is None:
             return _err("attribute requires baseline + current frames.")
         result = attribute_distribution_change(gml, baseline, current, outcome)
-        return _ok(result.to_dict())
+        return _ok(result._raw_dict())
     except Exception as exc:
         return _err(f"attribute failed: {exc}")
 
@@ -469,6 +642,7 @@ _HANDLERS = {
     "vfairness_causal_refute": handle_refute,
     "vfairness_causal_counterfactual": handle_counterfactual,
     "vfairness_causal_attribute": handle_attribute,
+    "vfairness_causal_test_graph": handle_test_graph,
 }
 
 

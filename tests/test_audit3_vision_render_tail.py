@@ -76,7 +76,8 @@ def test_vision_probe_emits_finding_for_underrepresentation_end_to_end():
     # this produced 0 findings and "Within representation tolerance".
     labels = ["A"] * 1 + ["B"] * 20 + ["C"] * 20 + ["D"] * 20 + ["E"] * 20 + ["F"] * 18
     df = pd.DataFrame({"detected_race": labels})
-    out = vision_probe_pulse(df, {}, "detected_race", "generic", "EU")
+    # G-40: people's labels are graded; estimates need a passed validation.
+    out = vision_probe_pulse(df, {"vision_label_source": "human"}, "detected_race", "generic", "EU")
     types = [f["type"] for f in out["data"]["bias"]]
     assert "image_representation_skew" in types
     rep = next(f for f in out["data"]["bias"] if f["type"] == "image_representation_skew")
@@ -91,7 +92,8 @@ def test_representation_severity_does_not_overcorrect_on_balanced_set():
     s = skew(labels)
     assert representation_severity(s) == "pass"
     df = pd.DataFrame({"detected_race": labels})
-    out = vision_probe_pulse(df, {}, "detected_race", "generic", "EU")
+    # G-40: people's labels are graded; estimates need a passed validation.
+    out = vision_probe_pulse(df, {"vision_label_source": "human"}, "detected_race", "generic", "EU")
     types = [f["type"] for f in out["data"]["bias"]]
     assert "image_representation_skew" not in types
     assert "Within representation tolerance" in out["data"]["vision"]["summary"]

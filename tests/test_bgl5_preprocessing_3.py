@@ -64,6 +64,13 @@ from vfairness.preprocessing.protected_binning import (  # noqa: E402
 )
 
 
+def _requested(entries):
+    """Components that were requested and could not be assessed. Since G-44 a
+    component nobody asked for is listed as well, with the reason 'not
+    requested', so these pins filter it out."""
+    return [e for e in entries if not e["reason"].startswith("not requested")]
+
+
 def _caught(fn, *args, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -131,11 +138,18 @@ class TestRedliningNeedsTwoObservedGeographicUnits:
         assert df.loc[df["approved"].notna(), "zip"].nunique() == 1
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["assessment_coverage"] == "partial"
-        assert [e["component"] for e in result["components_not_assessed"]] == ["outcome_disparity"]
+        assert [e["component"] for e in _requested(result["components_not_assessed"])] == [
+            "outcome_disparity"
+        ]
         assert "finite over 1 of 60" in result["components_not_assessed"][0]["reason"]
         # The fabricated number is gone from the surface that held it.
         assert result["outcome_analysis"]["outcome_range"] is None
@@ -145,23 +159,32 @@ class TestRedliningNeedsTwoObservedGeographicUnits:
 
     def test_two_observed_units_of_two_hundred_is_a_range_but_partial_coverage(self):
         """Measured on the same 600 rows with 30 of 60 ZIPs observed: the range
-        IS a comparison, and it is taken over half the geography, so the score
-        stays 0.4 and the coverage says partial rather than complete.
+        IS a comparison, and it is taken over half the geography, so the
+        coverage says partial rather than complete.
         """
         df = _zip_frame()
         first_half = sorted(df["zip"].unique())[:30]
         df.loc[~df["zip"].isin(first_half), "approved"] = np.nan
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["assessment_coverage"] == "partial"
-        assert result["components_not_assessed"] == []
+        assert _requested(result["components_not_assessed"]) == []
         assert [e["component"] for e in result["components_partially_assessed"]] == [
             "outcome_disparity"
         ]
-        assert result["redlining_risk_score"] == pytest.approx(0.4)
+        # The 30 observed ZIPs all approve at 0.9; the 23% gap the unshrunk
+        # 3-row units show is sampling noise (between-unit F test p 0.69), so
+        # since G2-R2 (2026-12-01) it is not a finding, and it says why.
+        assert result["redlining_risk_score"] == pytest.approx(0.0)
+        assert "do not measurably differ" in result["outcome_analysis"]["gap_not_a_finding"]
         assert result["outcome_analysis"]["n_geographic_units_with_a_finite_mean"] == 30
         assert _said(messages, "measured over PART of the geography")
 
@@ -172,7 +195,12 @@ class TestRedliningNeedsTwoObservedGeographicUnits:
         df = pd.DataFrame({"zip": ["10001"] * 200, "approved": [1] * 100 + [0] * 100})
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         assert result["outcome_analysis"]["outcome_range"] is None
@@ -183,11 +211,16 @@ class TestRedliningNeedsTwoObservedGeographicUnits:
 
     def test_control_a_fully_observed_geography_still_scores_its_disparity(self):
         result, messages = _caught(
-            check_geographic_redlining_risk, _zip_frame(), "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            _zip_frame(),
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
-        assert result["assessment_coverage"] == "complete"
-        assert result["components_not_assessed"] == []
+        assert result["assessment_coverage"] == "partial"  # demographic not requested (G-44)
+        assert _requested(result["components_not_assessed"]) == []
         assert result["components_partially_assessed"] == []
         assert result["redlining_risk_score"] == pytest.approx(0.4)
         assert result["outcome_analysis"]["outcome_range"] == pytest.approx(1.0)
@@ -409,18 +442,22 @@ class TestRepresentationRatioTellsALabelMissApartFromAnAbsentGroup:
         """
         df = pd.DataFrame({"sex": np.array([1.0] * 150 + [0.0] * 150)})
 
-        result, messages = _caught(calculate_representation_ratio, df, "sex", 1, 0.5)
-
-        assert result["actual_proportion"] is None
-        assert result["representation_ratio"] is None
-        assert result["deficit_count"] is None
-        assert result["is_underrepresented"] is None
-        assert result["measurement_status"] == "could_not_measure"
-        assert result["label_status"] == "did_not_match_any_level"
-        assert result["observed_levels"] == ["0.0", "1.0"]
-        assert _said(messages, "matches 150 of 300 row(s)")
-        # And the float spelling of the same label still finds the group.
+        # Since G2-R2 (2026-12-01) a label matches BY VALUE, so the integer 1 IS
+        # the float level 1.0 and the group is measured, not refused. Since G2-R3
+        # (2026-12-01) a non-integral number is matched by value too, at float32
+        # precision, so "0.50" IS the level 0.5 of a 0.5 / 1.5 column: measured
+        # at 150 rows where it used to be refused as a label spelt differently.
+        measured = calculate_representation_ratio(df, "sex", 1, 0.5)
+        assert measured["actual_count"] == 150
+        assert measured["representation_ratio"] == pytest.approx(1.0)
+        assert measured["label_status"] == "matched"
         assert calculate_representation_ratio(df, "sex", 1.0, 0.5)["actual_count"] == 150
+
+        halves = pd.DataFrame({"sex": np.array([0.5] * 150 + [1.5] * 150)})
+        result = calculate_representation_ratio(halves, "sex", "0.50", 0.5)
+        assert result["actual_count"] == 150
+        assert result["representation_ratio"] == pytest.approx(1.0)
+        assert result["label_status"] == "matched"
 
     def test_a_sample_below_min_group_size_is_unassessed_not_underrepresented(self):
         """``_analyze_single_attribute`` in this module refuses anything below

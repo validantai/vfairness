@@ -30,12 +30,19 @@ from typing import Any, Callable, ClassVar, Dict, Iterable, List, Literal, Optio
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._names import _is_missing
 from vfairness._triage import is_measured
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
+from vfairness.evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
+    vacuous_bound_reason,
+)
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     coerce_to_array,
+    read_as_numbers,
+    read_binary,
 )
 from vfairness.exceptions import ConfigurationError
 
@@ -224,6 +231,133 @@ def _unlabelled_rows(y_true: ArrayLike) -> int:
     measured verdict.
     """
     return _rows_with_no_value(y_true)
+
+
+def _with_infinite_as_absent(values: np.ndarray) -> np.ndarray:
+    """``values`` with +-inf read as an absent row, the way the counters above read it."""
+    if values.dtype.kind == "f":
+        return np.where(np.isinf(values), np.nan, values)
+    return values
+
+
+def _labels_as_zero_one(y_true: np.ndarray, constraint_type: str) -> np.ndarray:
+    """The label column as 0.0/1.0 (NaN where a row has no label), or a refusal.
+
+    A RATE CONDITIONED ON THE WRONG CLASS IS NOT A RATE (P2 audit, 2026-11-29).
+    The TPR and FPR arms select their rows with ``y_true == 1`` and
+    ``y_true == 0``. Labels coded {1, 2} put every negative into the "positives"
+    and leave no negatives at all, so equal opportunity measured the rate at
+    which the NEGATIVE class was approved and called it a TPR gap: measured on
+    60 rows whose scores match the labels exactly, EqualOpportunityConstraint
+    answered overall_violation 0.0 and is_satisfied True with zero warnings, and
+    reductions.ThresholdOptimizer reported a satisfied constraint on the same
+    coding. Labels {-1, 1} lose every negative the same way. ``read_binary`` is
+    the library's one reader for a 0/1 column (``"1"``, ``True`` and ``1.0`` are
+    one value); anything else is refused with the rows it found.
+    """
+    labels, problem = read_binary(_with_infinite_as_absent(np.asarray(y_true)), "y_true")
+    if problem is not None:
+        raise ValueError(
+            f"{constraint_type}: {problem}. This constraint selects positives as "
+            f"y_true == 1 and negatives as y_true == 0, so any other coding measures the "
+            f"rate of the wrong class and reports it as a fairness gap."
+        )
+    return labels
+
+
+def _zero_one_coding_mismatch(
+    decisions: np.ndarray, y_true: np.ndarray, *, thresholded: bool
+) -> Optional[str]:
+    """Why the 0-1 loss would compare two different label codings, or None.
+
+    A column is read as 0/1-CODED when every present value is 0 or 1 and either
+    it holds a 0 or it came from thresholded scores (which can only be 0 or 1);
+    it is OTHER-CODED when it holds a number outside {0, 1}. A column of 1s alone
+    is ambiguous and decides nothing, and a non-numeric column is left to the
+    loss: two string codings compare as themselves.
+    """
+
+    def coding(values: np.ndarray, from_scores: bool) -> Optional[str]:
+        nums = read_as_numbers(_with_infinite_as_absent(np.asarray(values)))
+        present = nums[np.isfinite(nums)]
+        if present.size == 0:
+            return None
+        if not bool(np.isin(present, (0.0, 1.0)).all()):
+            return "other"
+        if from_scores or bool((present == 0.0).any()):
+            return "01"
+        return None
+
+    pred_coding = coding(decisions, thresholded)
+    label_coding = coding(y_true, False)
+    if pred_coding == "01" and label_coding == "other":
+        return "the decisions are 0/1 while " + str(
+            read_binary(_with_infinite_as_absent(np.asarray(y_true)), "y_true")[1]
+        )
+    if pred_coding == "other" and label_coding == "01":
+        return "y_true is 0/1 while " + str(
+            read_binary(_with_infinite_as_absent(np.asarray(decisions)), "the predictions")[1]
+        )
+    return None
+
+
+def _is_thresholded(y_pred: np.ndarray) -> bool:
+    """Whether this file reads ``y_pred`` as scores to threshold at 0.5."""
+    return bool(y_pred.dtype == np.float64 or y_pred.dtype == np.float32)
+
+
+def _refuse_scores_outside_unit_interval(y_pred: np.ndarray, constraint_type: str) -> None:
+    """Refuse a float column that cannot be a probability before it meets ``>= 0.5``.
+
+    G2 audit, 2026-12-01. Every constraint here thresholds a float column at 0.5
+    as if it held P(y=1), and a decision_function output does not. Measured on 120
+    rows whose rates differ by 0.30 between the groups, coded as margins (0.3 for
+    an acceptance, -2.0 for a rejection): every value is below 0.5, so every row
+    read as a rejection, and demographic parity, equal opportunity, equalized odds
+    and FPR parity each answered violation 0.0 and is_satisfied True in silence.
+    BoundedGroupLossConstraint did the opposite: a classifier with no error in
+    margin units (positives at 0.4, negatives at -3.0) was reported group losses
+    1.0 and 0.57, a measured breach of 0.138. Non-finite rows are counted and
+    disclosed by :func:`_unscored_rows`, so only finite values are judged here.
+    """
+    finite = y_pred[np.isfinite(y_pred)]
+    if finite.size == 0:
+        return
+    lo, hi = float(finite.min()), float(finite.max())
+    if lo < 0.0 or hi > 1.0:
+        raise ValueError(
+            f"{constraint_type}: y_pred holds scores from {lo:.4g} to {hi:.4g}, outside "
+            f"[0, 1], so they are not probabilities (a decision_function margin or a "
+            f"logit looks like this). The constraint thresholds y_pred at 0.5 as P(y=1), "
+            f"and a margin read that way turns acceptances into rejections and reports a "
+            f"fairness verdict about decisions the model did not make. Pass "
+            f"predict_proba(X)[:, 1] or 0/1 predictions."
+        )
+
+
+def _decisions(y_pred: np.ndarray, constraint_type: str) -> np.ndarray:
+    """``y_pred`` as the 0/1 decisions every rate in this file is a mean of.
+
+    A float column is read as probabilities and thresholded at 0.5 (refused when
+    it holds values outside [0, 1]); any other column must already be a 0/1
+    coding, read by ``read_binary`` so ``True`` and ``"1"`` count as 1 and an
+    absent row stays NaN for the counters above. G2 audit, 2026-12-01: this was
+    ``y_pred`` used as it came, so a {-1, 1} column gave group "selection rates"
+    of 0.1 and -0.5 and a TPR of -0.5, and {1, 2} gave rates of 1.55 and 1.25,
+    published as rates and fed to the optimiser as pushes, with no warning.
+    """
+    if _is_thresholded(y_pred):
+        _refuse_scores_outside_unit_interval(y_pred, constraint_type)
+        return (y_pred >= 0.5).astype(int)
+    labels, problem = read_binary(_with_infinite_as_absent(np.asarray(y_pred)), "y_pred")
+    if problem is not None:
+        raise ValueError(
+            f"{constraint_type}: {problem}. Every rate here is the share of rows decided "
+            f"1, so a prediction coded any other way ({{-1, 1}}, {{1, 2}}, text) is "
+            f"averaged as though it were that share and published as a rate. Code the "
+            f"predictions 0/1, or pass probabilities in [0, 1]."
+        )
+    return labels
 
 
 def _warn_unlabelled(constraint_type: str, n_unlabelled: int, n_rows: int) -> None:
@@ -563,13 +697,19 @@ class ConstraintViolation:
         v = self.overall_violation
         return v is None or v != v
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
             "constraint_type": self.constraint_type,
             "overall_violation": self.overall_violation,
             "group_violations": self.group_violations,
-            "is_satisfied": self.is_satisfied,
+            # null, not false, when nothing was evaluated (G2 audit, 2026-12-01).
+            # The object keeps its fail-closed False for the optimiser; the JSON
+            # form is read by people and reports, and false there reads as a
+            # measured breach. The post-processing ConstraintViolation writes null
+            # for the same state.
+            "is_satisfied": None if self.could_not_evaluate else self.is_satisfied,
             "tolerance": self.tolerance,
             "details": self.details,
             # The third state travels with the object, so a consumer that only
@@ -577,6 +717,13 @@ class ConstraintViolation:
             # measured breach from one nobody could evaluate.
             "could_not_evaluate": self.could_not_evaluate,
         }
+
+
+def _null_if_unmeasured(value: Any) -> Optional[float]:
+    """A number as a float for a to_dict payload, or None when it was not measured."""
+    if value is None or not is_measured(value):
+        return None
+    return float(value)
 
 
 def _reported_constraint(
@@ -632,16 +779,38 @@ class OptimizationResult:
     final_weights: Optional[np.ndarray] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary."""
+        """Convert to dictionary.
+
+        An unmeasured number is written as None (JSON null), never as a bare
+        NaN or infinity: ``json.dumps(..., allow_nan=False)`` refuses those, and
+        a lenient encoder writes ``NaN``, which most JSON readers reject or read
+        as a string. ``final_violation`` is NaN for a constraint nobody could
+        evaluate (a single-group fit) and ``best_gap`` stays at its seed of
+        infinity when no iterate was measurable, so both are the third state
+        and both leave as null. The same rule covers each entry of
+        ``violation_history`` and ``loss_history``.
+
+        ``converged`` follows the same rule (G2 audit, 2026-12-01). Both
+        reductions decide it from the final constraint verdict, so a fit whose
+        final violation nobody could measure (one group) wrote ``converged:
+        false`` beside ``final_violation: null`` and ``best_gap: null``: a
+        measured non-convergence that was never measured. It leaves as null
+        then; the object keeps its False.
+        """
         return {
-            "converged": self.converged,
+            "converged": (
+                None
+                if self.final_violation is None or not is_measured(self.final_violation)
+                else self.converged
+            ),
             "n_iterations": self.n_iterations,
-            "final_violation": self.final_violation,
-            "best_gap": self.best_gap,
+            "final_violation": _null_if_unmeasured(self.final_violation),
+            "best_gap": _null_if_unmeasured(self.best_gap),
             "lambda_history": self.lambda_history,
-            "loss_history": self.loss_history,
-            "violation_history": self.violation_history,
+            "loss_history": [_null_if_unmeasured(v) for v in self.loss_history],
+            "violation_history": [_null_if_unmeasured(v) for v in self.violation_history],
             "final_weights": self.final_weights.tolist()
             if self.final_weights is not None
             else None,
@@ -678,6 +847,13 @@ class BaseFairnessConstraint(ABC):
     #: The bound(s) this class's compute_violation actually implements. A
     #: subclass that implements another one widens this; nothing else does.
     supported_bound_types: ClassVar[Tuple[str, ...]] = ("difference",)
+
+    #: The metric name, in the range registry of ``_metric_direction``, of the
+    #: per-group RATE GAP this class's difference bound is compared against, or
+    #: None for a class whose violation is not such a gap (bounded group loss
+    #: carries its own vacuity rule). Read by ``__init__`` to refuse a tolerance
+    #: no gap can exceed.
+    rate_gap_metric: ClassVar[Optional[str]] = None
 
     def __init__(
         self,
@@ -750,6 +926,29 @@ class BaseFairnessConstraint(ABC):
                 f"can satisfy a negative maximum, so the constraint would report a "
                 f"breach for a model with perfect parity. Pass a nonnegative tolerance."
             )
+        # AND A BOUND NO GAP CAN EXCEED (P2 audit, 2026-11-29). The two guards
+        # above refuse a tolerance that is not a number or is negative, and a
+        # finite tolerance of 1.0 or more on a difference of rates sailed past
+        # both: every rate lies in [0, 1], so no gap can exceed it and every
+        # model is graded as satisfying the constraint. Measured through
+        # FairnessTrainingAnalyzer(tolerance=2.0) on a disparity of 1.0:
+        # evaluate_baseline answered constraint_satisfied True, every compared
+        # method passed at violations of 0.8 to 1.0, and generate_recommendation
+        # put "Achieves fairness constraint with best accuracy" at HIGH priority.
+        # The threshold optimisers refuse that exact tolerance through
+        # vacuous_bound_reason; this is the same rule, above the subclass
+        # selection for the reason the guards above are, and it reaches
+        # create_constraint, the sklearn wrappers and the reductions alike.
+        metric = type(self).rate_gap_metric
+        if bound_type == "difference" and metric is not None:
+            reason = vacuous_bound_reason(metric, float(tolerance), BoundRole.THRESHOLD)
+            if reason is not None:
+                raise ConfigurationError(
+                    f"tolerance={tolerance!r} cannot grade {metric!r}: {reason}. The "
+                    f"constraint would report is_satisfied=True for every model, including "
+                    f"one at the largest disparity a rate gap can express, so it would "
+                    f"constrain nothing while reading as met. Pass a tolerance below 1.0."
+                )
         self.tolerance = tolerance
         self.bound_type = bound_type
 
@@ -847,19 +1046,21 @@ class DemographicParityConstraint(BaseFairnessConstraint):
         >>> constraint = DemographicParityConstraint(tolerance=0.05)
         >>> violation = constraint.compute_violation(y_pred, y_true, sensitive_attr)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: demographic_parity_constraint. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+
+    rate_gap_metric: ClassVar[Optional[str]] = "demographic_parity"
 
     def compute_violation(
         self,
@@ -882,10 +1083,9 @@ class DemographicParityConstraint(BaseFairnessConstraint):
         n_unscored = _unscored_rows(y_pred)
 
         # Threshold probabilities if needed
-        if y_pred.dtype == np.float64 or y_pred.dtype == np.float32:
-            y_pred_binary = (y_pred >= 0.5).astype(int)
-        else:
-            y_pred_binary = y_pred
+        # Probabilities in [0, 1] or a 0/1 coding, refused otherwise: see
+        # _decisions (G2 audit, 2026-12-01).
+        y_pred_binary = _decisions(y_pred, "demographic_parity")
 
         gm = GroupManager(sensitive_attr)
         overall_rate = np.mean(y_pred_binary)
@@ -986,19 +1186,21 @@ class EqualizedOddsConstraint(BaseFairnessConstraint):
         >>> constraint = EqualizedOddsConstraint(tolerance=0.05)
         >>> violation = constraint.compute_violation(y_pred, y_true, sensitive_attr)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: equalized_odds_constraint. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+
+    rate_gap_metric: ClassVar[Optional[str]] = "equalized_odds"
 
     def compute_violation(
         self,
@@ -1008,17 +1210,17 @@ class EqualizedOddsConstraint(BaseFairnessConstraint):
     ) -> ConstraintViolation:
         """Compute equalized odds violation."""
         y_pred = coerce_to_array(y_pred, "y_pred")
-        y_true = coerce_to_array(y_true, "y_true")
+        # Read as 0/1 before any `== 1` / `== 0` below: see _labels_as_zero_one.
+        y_true = _labels_as_zero_one(coerce_to_array(y_true, "y_true"), "equalized_odds")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         # Before the binarisation below, which turns a NaN into a confident
         # rejection. See _unscored_rows.
         n_unscored = _unscored_rows(y_pred)
 
-        if y_pred.dtype == np.float64 or y_pred.dtype == np.float32:
-            y_pred_binary = (y_pred >= 0.5).astype(int)
-        else:
-            y_pred_binary = y_pred
+        # Probabilities in [0, 1] or a 0/1 coding, refused otherwise: see
+        # _decisions (G2 audit, 2026-12-01).
+        y_pred_binary = _decisions(y_pred, "equalized_odds")
 
         gm = GroupManager(sensitive_attr)
 
@@ -1215,19 +1417,21 @@ class EqualOpportunityConstraint(BaseFairnessConstraint):
         >>> constraint = EqualOpportunityConstraint(tolerance=0.05)
         >>> violation = constraint.compute_violation(y_pred, y_true, sensitive_attr)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: equal_opportunity_constraint. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+
+    rate_gap_metric: ClassVar[Optional[str]] = "equal_opportunity"
 
     def compute_violation(
         self,
@@ -1237,17 +1441,17 @@ class EqualOpportunityConstraint(BaseFairnessConstraint):
     ) -> ConstraintViolation:
         """Compute equal opportunity violation."""
         y_pred = coerce_to_array(y_pred, "y_pred")
-        y_true = coerce_to_array(y_true, "y_true")
+        # Read as 0/1 before any `== 1` / `== 0` below: see _labels_as_zero_one.
+        y_true = _labels_as_zero_one(coerce_to_array(y_true, "y_true"), "equal_opportunity")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         # Before the binarisation below, which turns a NaN into a confident
         # rejection. See _unscored_rows.
         n_unscored = _unscored_rows(y_pred)
 
-        if y_pred.dtype == np.float64 or y_pred.dtype == np.float32:
-            y_pred_binary = (y_pred >= 0.5).astype(int)
-        else:
-            y_pred_binary = y_pred
+        # Probabilities in [0, 1] or a 0/1 coding, refused otherwise: see
+        # _decisions (G2 audit, 2026-12-01).
+        y_pred_binary = _decisions(y_pred, "equal_opportunity")
 
         gm = GroupManager(sensitive_attr)
 
@@ -1347,19 +1551,21 @@ class FalsePositiveRateParityConstraint(BaseFairnessConstraint):
         >>> constraint = FalsePositiveRateParityConstraint(tolerance=0.05)
         >>> violation = constraint.compute_violation(y_pred, y_true, sensitive_attr)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: false_positive_rate_parity_constraint. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
     (end Beta Go-Live proof status)
     """
+
+    rate_gap_metric: ClassVar[Optional[str]] = "fpr_parity"
 
     def compute_violation(
         self,
@@ -1369,17 +1575,17 @@ class FalsePositiveRateParityConstraint(BaseFairnessConstraint):
     ) -> ConstraintViolation:
         """Compute FPR parity violation."""
         y_pred = coerce_to_array(y_pred, "y_pred")
-        y_true = coerce_to_array(y_true, "y_true")
+        # Read as 0/1 before any `== 1` / `== 0` below: see _labels_as_zero_one.
+        y_true = _labels_as_zero_one(coerce_to_array(y_true, "y_true"), "fpr_parity")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         # Before the binarisation below, which turns a NaN into a confident
         # rejection. See _unscored_rows.
         n_unscored = _unscored_rows(y_pred)
 
-        if y_pred.dtype == np.float64 or y_pred.dtype == np.float32:
-            y_pred_binary = (y_pred >= 0.5).astype(int)
-        else:
-            y_pred_binary = y_pred
+        # Probabilities in [0, 1] or a 0/1 coding, refused otherwise: see
+        # _decisions (G2 audit, 2026-12-01).
+        y_pred_binary = _decisions(y_pred, "fpr_parity")
 
         gm = GroupManager(sensitive_attr)
 
@@ -1479,16 +1685,14 @@ class BoundedGroupLossConstraint(BaseFairnessConstraint):
         >>> constraint = BoundedGroupLossConstraint(tolerance=0.1)
         >>> violation = constraint.compute_violation(y_pred, y_true, sensitive_attr)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: bounded_group_loss_constraint. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1543,6 +1747,39 @@ class BoundedGroupLossConstraint(BaseFairnessConstraint):
         # unlabelled row can fabricate a pass for. See _unlabelled_rows for the
         # measured before and after.
         n_unlabelled = _unlabelled_rows(y_true)
+
+        # TWO CODINGS OF ONE LABEL ARE NOT A LOSS (P2 audit, 2026-11-29). The
+        # default 0-1 loss is `decision != y_true`, and its decisions are 0/1
+        # (thresholded scores, or 0/1 predictions). Against labels coded {-1, 1}
+        # every negative is a miss whatever the model did: measured on 60 rows
+        # whose scores match the labels exactly, group losses {a: 0.5, b: 0.1},
+        # overall_violation 0.17, is_satisfied False and could_not_evaluate
+        # False, a PERFECT classifier reported as a measured breach in silence,
+        # and signed_constraint_value pushed the optimiser 0.17 on it. A custom
+        # loss_fn owns its own coding and is not second-guessed here.
+        if self.loss_fn is self._zero_one_loss:
+            thresholded = _is_thresholded(y_pred)
+            # A margin is not a probability, and the 0-1 loss thresholds it as
+            # one: see _refuse_scores_outside_unit_interval (G2 audit,
+            # 2026-12-01). A custom loss_fn owns its own scale.
+            if thresholded:
+                _refuse_scores_outside_unit_interval(y_pred, "bounded_group_loss")
+            decisions = (
+                # An unscored row is counted and disclosed above; it is no
+                # decision of either coding, so it is left absent here.
+                np.where(np.isfinite(y_pred), (y_pred >= 0.5).astype(float), np.nan)
+                if thresholded
+                else y_pred
+            )
+            mismatch = _zero_one_coding_mismatch(decisions, y_true, thresholded=thresholded)
+            if mismatch is not None:
+                raise ValueError(
+                    f"bounded_group_loss: {mismatch}. The default 0-1 loss counts "
+                    f"`decision != y_true`, so two codings of one outcome score every "
+                    f"row of the other class as a miss and a perfect classifier as a "
+                    f"breach. Code y_true and the predictions the same way (0/1), or "
+                    f"pass a loss_fn that reads your coding."
+                )
 
         gm = GroupManager(sensitive_attr)
 
@@ -1740,16 +1977,14 @@ def create_constraint(
     Example:
         >>> constraint = create_constraint('demographic_parity', tolerance=0.05)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: create_constraint. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

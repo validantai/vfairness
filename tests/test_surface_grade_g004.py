@@ -99,7 +99,10 @@ class TestTrendWithNoTimeAxis:
 
         assert direction == "not_assessed"
         assert math.isnan(slope)
-        assert any("no variance" in m and "undefined" in m for m in warned), warned
+        # Since the P2-04 fix (2026-11-29) the readers count calendar days, so
+        # fourteen rows on one date are one day and the five-day floor refuses
+        # them before the zero-variance guard is reached.
+        assert any("1 calendar day(s), 5 needed" in m for m in warned), warned
 
     def test_the_summary_does_not_publish_the_fabricated_slope(self):
         summary, _ = _caught(lambda: self._same_day().get_metric_summary(METRIC))
@@ -108,7 +111,9 @@ class TestTrendWithNoTimeAxis:
         assert math.isnan(summary["trend_slope"])
         # The descriptive statistics ARE measurable over those rows and must
         # survive: refusing them too would throw away real evidence.
-        assert summary["n_days"] == 14
+        # One calendar date holding fourteen readings (P2-04, 2026-11-29).
+        assert summary["n_days"] == 1
+        assert summary["n_rows"] == 14
         assert summary["min"] == pytest.approx(0.01)
         assert summary["max"] == pytest.approx(0.14)
         assert summary["mean"] == pytest.approx(np.mean(self.SAME_DAY_VALUES))
@@ -175,7 +180,9 @@ class TestWeekdayCheckNeedsTwoWeekdays:
 
         assert degraded is None
         assert math.isnan(worst)
-        assert any("distinct weekday" in m for m in warned), warned
+        # Fourteen rows on one date are one calendar day since P2-04 (2026-11-29),
+        # so the fourteen-day floor refuses before the weekday-slot guard.
+        assert any("1 calendar day(s) of data" in m for m in warned), warned
 
     def test_control_a_real_bad_friday_is_still_found_exactly(self):
         # OVER-CORRECTION CONTROL. 28 consecutive days from a Monday: Fridays at

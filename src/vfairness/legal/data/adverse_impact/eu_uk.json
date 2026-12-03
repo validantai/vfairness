@@ -1,0 +1,16 @@
+{
+  "name": "eu_uk",
+  "title": "EU and UK: indirect discrimination, read in context",
+  "jurisdictions": ["eu", "uk"],
+  "domains": [],
+  "pass_mark": null,
+  "severe_ratio": null,
+  "pass_mark_qualified_by_significance": false,
+  "report_standard_deviations": false,
+  "tone_mode": "ratio_is_heuristic",
+  "reading": "Indirect discrimination asks whether a provision puts persons of a protected group at a particular disadvantage compared with others; no fixed ratio decides it. The ratio is reported with its interval and its comparator group, and read in context together with any objective justification.",
+  "citations": [
+    "Directive 2000/43/EC Art. 2(2)(b); Directive 2000/78/EC Art. 2(2)(b); Directive 2006/54/EC Art. 2(1)(b)",
+    "Equality Act 2010 (UK) s. 19"
+  ]
+}

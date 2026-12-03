@@ -12,6 +12,7 @@ EVERY FIGURE IS READ, NONE IS TYPED:
   docs/capability-status.json  the per-unit ledger (scripts/capability_status.py)
   docs/site/data/library-stats.json  tests, coverage, grading (scripts/library_kpis.py)
   docs/readiness-history.json  the dated milestones, a record that must not move
+  setup.cfg [mutmut], docs/audits/mutation-*.json  the mutation-testing scope
 
 A missing input is stated on the page as missing, never rendered as a pass.
 
@@ -51,6 +52,7 @@ PLAIN = {
     "B1b": "Each unit's state published where it is documented",
     "B2": "No open defect in code that returns a fairness number",
     "B2b": "Every finding of the second audit closed",
+    "B2c": "No defect the test suite records as still live",
     "B3": "Every open defect ranked by severity",
     "B4": "Every grade confirmed by a second, independent examiner",
     "B5": "All 215 capabilities examined, none open",
@@ -68,8 +70,8 @@ HEAT_HELP = (
     (
         "Re-checked by a second examiner",
         "A second, independent reviewer tries to prove the first grade wrong. Amber or red "
-        "means NOT YET re-checked, not failed. Where a re-check did happen, about one in "
-        "three first grades was overturned, so a grade not yet re-checked is evidence, not proof.",
+        "means NOT YET re-checked, not failed. Where a re-check did happen, {rate} first "
+        "grades were overturned, so a grade not yet re-checked is evidence, not proof.",
     ),
     (
         "Open defects",
@@ -278,6 +280,53 @@ def _measured(c: dict, unconfirmed: int, examined: int) -> str:
     return str(c["measured"])
 
 
+def _mutation_scope() -> str:
+    """What mutation testing covers, read from the weekly scope and the run records.
+
+    This sentence was typed as "mutation testing covers one module" and stayed that way
+    on 2026-11-30 after four more modules had been mutated and their records published.
+    It is read now: the weekly scope from setup.cfg, every other run from its record in
+    docs/audits, including what each run left unmutated.
+    """
+    import configparser
+
+    cfg = configparser.ConfigParser()
+    try:
+        cfg.read(ROOT / "setup.cfg", encoding="utf-8")
+        weekly = cfg.get("mutmut", "paths_to_mutate").strip()
+    except Exception:  # noqa: BLE001 - stated on the page
+        weekly = ""
+    weekly_txt = (
+        f"the weekly run mutates <code>{html.escape(Path(weekly).name)}</code> only"
+        if weekly and "," not in weekly
+        else "the weekly run's scope could not be read"
+    )
+    records = [
+        r for p in sorted((ROOT / "docs" / "audits").glob("mutation-*.json")) if (r := _read(p))
+    ]
+    if not records:
+        return f"mutation testing: {weekly_txt}, and no other run is recorded."
+    newest = max(str(r.get("date", "")) for r in records)
+    # A record whose after-run still has survivors, or does not say, is not "all killed".
+    all_killed = all(r.get("after", {}).get("survived") == 0 for r in records)
+    partial = sorted(Path(str(r.get("target", "?"))).name for r in records if r.get("not_done"))
+    n = len(records)
+    text = (
+        f"mutation testing: {weekly_txt}. Beyond that run, {n} more "
+        f"{'module was' if n == 1 else 'modules were'} mutated once, last on {_date(newest)}, "
+        + (
+            "and every non-equivalent mutant there was killed after new tests"
+            if all_killed
+            else "and some mutants there survived"
+        )
+    )
+    if partial:
+        names = [f"<code>{html.escape(p)}</code>" for p in partial]
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        text += f"; large parts of {listed} were not mutated at all"
+    return text + "."
+
+
 def _q(text: str, left: bool = False) -> str:
     """A "?" marker whose explanation shows on hover, focus or tap."""
     cls = "rd-q rd-q--left" if left else "rd-q"
@@ -305,8 +354,12 @@ def _cell(
     return f'<td class="{cls}" title="{html.escape(tip)}">{num:,} / {den:,}</td>'
 
 
-def _heatmap(led: dict, unaudited: set, c1: dict, c2: dict, S) -> str:
-    """One row per area, one column per condition, coloured by how far it is done."""
+def _heatmap(led: dict, unaudited: set, c1: dict, c2: dict, S, rate: str = "") -> str:
+    """One row per area, one column per condition, coloured by how far it is done.
+
+    ``rate`` is the measured overturn rate, as "560 of 1,196". The column help said
+    "about one in three" for weeks after the measured rate had passed two in five.
+    """
     from vfairness._registry import CAPABILITY_REGISTRY
 
     units = led["units"]
@@ -379,7 +432,8 @@ def _heatmap(led: dict, unaudited: set, c1: dict, c2: dict, S) -> str:
     head = (
         "<thead><tr><th>Area</th>"
         + "".join(
-            f"<th>{title}{_q(text, left=i >= 3)}</th>" for i, (title, text) in enumerate(HEAT_HELP)
+            f"<th>{title}{_q(text.format(rate=rate or 'some'), left=i >= 3)}</th>"
+            for i, (title, text) in enumerate(HEAT_HELP)
         )
         + "</tr></thead>"
     )
@@ -460,6 +514,42 @@ def render() -> str:
         )
 
     c1_ok = c1.get("state") == "ran"
+    # OPEN DEFECTS COME FROM THE LEDGER AND THE GATE, not from the capability census.
+    # The census count is about the 215 capabilities only, and on 2026-11-30 this tile
+    # said "0 known defects open. Every defect proved by running the code is fixed"
+    # beside a gate that was blocked by two open defects (B2) and eight shortfalls the
+    # suite records as live (B2c). Both are counted here, by name of what they are.
+    b2c = next((c for c in beta if c["id"] == "B2c"), None)
+    pinned_live = 0
+    if b2c is not None and not b2c["passes"]:
+        found = re.findall(r"\d+", str(b2c["measured"]))
+        pinned_live = int(found[0]) if found else 0
+    # DISCLOSED LIMITATIONS are not defects in B2c's reading (2026-11-30), and they
+    # are not nothing either: a measured coverage shortfall the library states in a
+    # warning and in its result. The tile and the Open column say so, by count and by
+    # figure, so the "0 open" never stands alone beside them.
+    disclosed = list((b2c or {}).get("disclosed") or [])
+    if n_fix == 0 and pinned_live == 0 and defects_open == 0:
+        defect_tile = (
+            "0",
+            "known defects open. Every defect proved by running the code is fixed"
+            + (
+                f"; {len(disclosed)} measured coverage "
+                f"{'limitation is' if len(disclosed) == 1 else 'limitations are'} disclosed"
+                if disclosed
+                else ""
+            ),
+            1.0,
+        )
+    else:
+        label = f"code {'unit' if n_fix == 1 else 'units'} with a known defect open"
+        if pinned_live:
+            label += (
+                f", and {pinned_live} statistical "
+                f"{'shortfall' if pinned_live == 1 else 'shortfalls'} the test suite records as "
+                "still live"
+            )
+        defect_tile = (f"{n_fix:,}", label, 0)
     tiles = [
         (
             f"{c1['agree']}<small> / {c1['with_reference']}</small>" if c1_ok else "not run",
@@ -471,11 +561,7 @@ def render() -> str:
             "capabilities that measure refuse to invent a number when the data cannot support one",
             honest / entries if entries else 0,
         ),
-        (
-            f"{defects_open if defects_open is not None else '?'}",
-            "known defects open. Every defect proved by running the code is fixed",
-            1.0 if defects_open == 0 else 0,
-        ),
+        defect_tile,
         (
             f"{tests:,}" if isinstance(tests, int) else "?",
             f"automated tests, reaching {cov}% of lines and branches" if cov else "automated tests",
@@ -505,6 +591,10 @@ def render() -> str:
         if i in ("B2", "B3"):
             n = _ints(m)
             return f"{n[0]:,} open" if n else "?"
+        if i == "B2c":
+            n = _ints(m)
+            shown = f"{n[0]:,} open" if n else "?"
+            return shown + (f", {len(c['disclosed'])} disclosed" if c.get("disclosed") else "")
         if i == "B2b":
             n = _ints(m)
             return f"{n[0]:,} of {n[1]:,} open" if len(n) >= 2 else "?"
@@ -597,10 +687,21 @@ def render() -> str:
             if overturned and audited_ever
             else ""
         )
+        # The grading record counts GRADES, and a few grades sit on helpers that are
+        # not public code units. On 2026-11-30 this list said 868 while the record
+        # further down said 878, and nothing on the page said why. The ten are named
+        # by count here so the two figures reconcile where a reader meets them.
+        off_surface = sum(1 for q in unaudited if q not in units)
+        reconcile = (
+            f" The grading record further down counts {len(unaudited):,} unaudited grades: "
+            f"the other {off_surface:,} sit on helpers that are not public code units."
+            if off_surface
+            else ""
+        )
         open_items.append(
             f"<strong>{n_unconfirmed:,} of {len(examined_units):,} examined code units have not "
             f"had a second, independent check</strong>{rate}. Treat those grades as evidence, "
-            "not proof."
+            f"not proof.{reconcile}"
         )
     never = sum(1 for r in units.values() if r["status"] == S.NOT_CHECKED and not r.get("grade"))
     unreached = n_unchecked - never
@@ -616,6 +717,22 @@ def render() -> str:
         )
     if n_fix:
         open_items.append(f"<strong>{n_fix} code units</strong> have a known fix pending.")
+    if disclosed:
+        figures = []
+        for d in disclosed:
+            for key, cov in d["coverage"].items():
+                lo, hi = min(cov.values()), max(cov.values())
+                figures.append(
+                    f"{html.escape(key)} {lo:.3f}" + (f" to {hi:.3f}" if hi != lo else "")
+                )
+        open_items.append(
+            f"<strong>{len(disclosed)} small-sample coverage "
+            f"{'shortfall is' if len(disclosed) == 1 else 'shortfalls are'} measured and "
+            "disclosed, not fixed.</strong> A nominal 95% interval covers less in these "
+            f"regimes: {', '.join(figures)}. The function warns and writes the figure into "
+            "its result when the data look like the regime; a sample whose tail was not "
+            "drawn can look healthy and get no warning."
+        )
     # The release state is READ from the top CHANGELOG heading (undated while
     # unreleased, dated by the internal release-cut script, which is not part of
     # the public repository), the same source tests/test_release_tense.py reads,
@@ -626,13 +743,18 @@ def render() -> str:
             f"<strong>Not yet published.</strong> Version {version} has never been released to "
             "PyPI; the release pipeline is built and gated but has not run."
         )
+    # CodeQL is not in this list any more: it runs weekly on the public repository
+    # (checked 2026-11-30). This item said both scanners waited for a public
+    # repository for two months after it went public.
     open_items += [
-        "<strong>Some checks have not produced a result yet</strong>: code scanning (CodeQL, "
-        "OpenSSF Scorecard) waits for the public repository, and mutation testing covers one "
-        "module.",
+        "<strong>Two checks are narrower than their names</strong>: the OpenSSF Scorecard "
+        "has not produced a result (the public repository does not carry that workflow, "
+        "and the development repository's copy skips itself because that repository is "
+        f"private), and {_mutation_scope()}",
     ]
 
-    heat = _heatmap(led, unaudited, c1, c2, S)
+    rate_of = f"{overturned:,} of {audited_ever:,}" if overturned and audited_ever else ""
+    heat = _heatmap(led, unaudited, c1, c2, S, rate_of)
     recheck_sentence = (
         f"of the {audited_ever:,} grades re-checked so far, {overturned:,} were overturned, "
         f"about one in {round(audited_ever / overturned)}. The first examiner had sometimes "
@@ -729,6 +851,16 @@ def render() -> str:
     number, the last two beta conditions already re-check it by running it, which is stronger
     than a second opinion. For the rest (rendering, tooling, plumbing) a second examiner is still
     owed, and it is listed here and in the heat map until it is done.</p>
+    <p>Decided on 3 Dec 2026: a rule that reads text through a word list (language detection,
+    spellings of absence, domain and place names, profession words) is graded by measurement,
+    because each new examiner's cases broke such rules again and the re-check rounds did not
+    converge. Its error rates on a sealed blind set, written by a separate examiner and never used
+    to tune it, are published, and it may read at most about 2% of foreign or wrong-field text as
+    valid. Exact code keeps the full second-examiner bar.</p>
+    <p>The 1.0 release also needs no open defect anywhere in the library and a severity for
+    every one. Decided on 1 Dec 2026: a measured coverage limitation that the library states in a
+    warning and in its result, and that carries an assessed severity, counts there as it does for
+    the beta, listed with its figure and never counted as open.</p>
     <table class="rd-conds"><tbody>{later_rows}</tbody></table>
   </div>
 
@@ -780,8 +912,8 @@ def render() -> str:
       <td>A second, independent reviewer tried to prove the first grade wrong.</td>
       <td>Grades re-checked and upheld, out of all examined units. The rest are not yet
       re-checked; that is different from failing a re-check.</td>
-      <td>A grade not yet re-checked is one examiner's judgement, and first grades were
-      overturned about one time in three when re-checked, so an amber or red area may still
+      <td>A grade not yet re-checked is one examiner's judgement, and {rate_of or "some"} first
+      grades were overturned when re-checked, so an amber or red area may still
       hold problems nobody has found.</td>
       <td>For decisions with consequences, prefer green areas, or verify the result on your
       own data.</td></tr>
@@ -838,7 +970,8 @@ def render() -> str:
   <p class="rd-note">{noref_list}</p></details>
 
   <h2 id="story">How it got here</h2>
-  <p class="rd-note">Weeks of work, in five steps. The figures are as measured on each date.</p>
+  <p class="rd-note">The hardening work, one dated step at a time. The figures are as measured
+  on each date and are not updated afterwards.</p>
   <ul class="rd-time">{timeline}</ul>
 
   <h2 id="full-record-link">The full record</h2>

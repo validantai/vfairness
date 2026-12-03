@@ -172,7 +172,13 @@ def test_ratio_metric_lower_bound_is_not_clamped_to_zero():
     y_true = np.zeros_like(y_pred)
     attr = np.array(["A"] * n + ["B"] * n)
     fair = disparate_impact_ratio_with_ci(y_true, y_pred, attr, n_bootstrap=400, random_state=1)
-    assert fair.method == "stratified_bootstrap_percentile"
+    # The Katz interval since 2026-11-16; on the bootstrap path the percentile.
+    assert fair.method == "katz_log"
+    boot = disparate_impact_ratio_with_ci(
+        y_true, y_pred, attr, n_bootstrap=400, random_state=1, method="bootstrap"
+    )
+    assert boot.method == "stratified_bootstrap_percentile"
+    assert boot.lower_bound > 0.5
     assert fair.lower_bound > 0.5, "fair model's DI lower bound was clamped toward 0"
 
     y_bad = np.concatenate([rng.binomial(1, 0.2, n), rng.binomial(1, 0.6, n)])
@@ -223,7 +229,16 @@ def test_sprt_llr_matches_wald_formula_including_unequal_arms():
       equal-weight mixture of +d and -d, ``log(cosh(t)) - c``, which is symmetric
       in the arms. The old one-sided value is asserted against, so the previous
       formula cannot come back.
+    * THE NOISE (P4, 2026-11-29). The variance of the standardised difference is
+      now its measured Welch variance in pooled units, and the t statistic is
+      mapped to the normal score with the same tail before it enters the LLR
+      (a pooled, known-variance reading broke the type I error under repeated
+      looks; tests/test_statistical_validity_coverage_2.py). The expected value
+      below is recomputed that way; with equal spreads it is within a few
+      percent of ``1/n_a + 1/n_b``, the scale this test was written for.
     """
+    from scipy import stats
+
     rng = np.random.default_rng(21)
     for n_a, n_b in [(200, 200), (150, 250)]:
         a = rng.normal(0, 1, n_a)
@@ -232,9 +247,18 @@ def test_sprt_llr_matches_wald_formula_including_unequal_arms():
         pooled = np.sqrt((a.var(ddof=1) * (n_a - 1) + b.var(ddof=1) * (n_b - 1)) / (n_a + n_b - 2))
         obs = (b.mean() - a.mean()) / pooled
         var_obs = 1.0 / n_a + 1.0 / n_b
-        t = 0.2 * obs / var_obs
-        correct = float(np.logaddexp(t, -t) - np.log(2.0) - 0.2**2 / (2.0 * var_obs))
+        se2 = a.var(ddof=1) / n_a + b.var(ddof=1) / n_b
+        df = se2**2 / (
+            (a.var(ddof=1) / n_a) ** 2 / (n_a - 1) + (b.var(ddof=1) / n_b) ** 2 / (n_b - 1)
+        )
+        t_stat = (b.mean() - a.mean()) / np.sqrt(se2)
+        z = np.copysign(stats.norm.isf(stats.t.sf(abs(t_stat), df)), t_stat)
+        var_welch = se2 / pooled**2
+        t = 0.2 * z / np.sqrt(var_welch)
+        correct = float(np.logaddexp(t, -t) - np.log(2.0) - 0.2**2 / (2.0 * var_welch))
         assert r["logLikelihoodRatio"] == pytest.approx(correct, abs=1e-4)
+        # Still the 1/n_a + 1/n_b scale, not the doubled one, when spreads agree.
+        assert var_welch == pytest.approx(var_obs, rel=0.1)
 
         one_sided = (0.2 * obs - 0.2**2 / 2.0) / var_obs
         assert r["logLikelihoodRatio"] != pytest.approx(one_sided, abs=1e-4)

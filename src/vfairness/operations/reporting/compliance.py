@@ -38,10 +38,14 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
+
 from ...branding import branding_enabled
 from ...evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
     ThresholdOutcome,
     check_threshold,
+    vacuous_bound_reason,
 )
 
 # Constants & Mappings
@@ -253,6 +257,16 @@ def _as_measured_number(raw: Any) -> Optional[float]:
     return num
 
 
+def _is_non_finite_number(raw: Any) -> bool:
+    """True for a number that is NaN or infinite: present, numeric, unmeasured.
+
+    Distinct from "absent" (None) and from "not a number" (a string, a bool),
+    which :func:`_as_float` already refuses.
+    """
+    num = _as_float(raw)
+    return num is not None and not math.isfinite(num)
+
+
 def _as_severity(raw: Any) -> Optional[int]:
     """Read a metric row's reported severity on the 1-5 scale, or None.
 
@@ -338,6 +352,22 @@ def _unscored_risk_paragraph(unscored_risks: List[dict]) -> str:
     )
 
 
+def _vacuous_threshold_reason(metric: Dict[str, Any]) -> Optional[str]:
+    """Why the row's threshold cannot be breached by any value of its metric, or None.
+
+    The library's rule (``vacuous_bound_reason``), never raising: a row whose
+    threshold is not a number is left to the callers' own non-finite readings.
+    """
+    threshold = _as_float(metric.get("threshold"))
+    if threshold is None:
+        return None
+    try:
+        return vacuous_bound_reason(str(metric.get("name") or ""), threshold, BoundRole.THRESHOLD)
+    except Exception:  # noqa: BLE001 - report assembly never raises
+        logging.getLogger(__name__).debug("vacuous bound check failed", exc_info=True)
+        return None
+
+
 def _metric_verdict(metric: Any) -> tuple:
     """Read one metric row as three states: ``(passed, basis, reason)``.
 
@@ -365,7 +395,9 @@ def _metric_verdict(metric: Any) -> tuple:
     ``_metric_direction``). That objection is answered by DELEGATING, not by
     refusing: ``check_threshold`` resolves the direction from the one shared
     table and returns COULD_NOT_CHECK, never PASS, for an unknown direction, a
-    NaN value or threshold, or a bound that no value could breach. So the only
+    NaN value or threshold, or a degenerate bound, and ``vacuous_bound_reason``
+    (the gate's rule) refuses the wider case of a finite bound outside the
+    metric's range, reported or derived. So the only
     comparisons performed here are ones this library can defend, and every other
     row stays in the third bucket.
 
@@ -376,6 +408,35 @@ def _metric_verdict(metric: Any) -> tuple:
 
     raw = metric.get("passed", _MISSING)
     reported = _coerce_passed(raw)
+    if reported is True:
+        # P2-02, 2026-11-29. A reported PASS is read against the row's own
+        # numbers before it is believed. Measured before this check:
+        # {"value": nan, "threshold": 0.1, "passed": True} was sealed by
+        # compute_signed_test_log as passed, counted in `passed` with
+        # not_assessed 0, although the value it passed on was never measured.
+        # A non-finite value or threshold supports no pass, so the row is
+        # could-not-check and says the pipeline reported otherwise. A reported
+        # FAIL is kept: failing closed on a value nobody measured claims no
+        # all-clear.
+        unread = [k for k in ("value", "threshold") if _is_non_finite_number(metric.get(k))]
+        if unread:
+            shown = " and ".join(f"{k} {metric.get(k)!r}" for k in unread)
+            return (
+                None,
+                _VERDICT_UNASSESSED,
+                f"reported as passed, but its {shown} "
+                f"{'is not a measurement' if len(unread) == 1 else 'are not measurements'}, "
+                f"so the pass rests on nothing measured",
+            )
+        # G2-08, 2026-12-01: the same reading for a bound no value can breach.
+        # A pass against it checked nothing (see the derived branch below).
+        vacuous = _vacuous_threshold_reason(metric)
+        if vacuous:
+            return (
+                None,
+                _VERDICT_UNASSESSED,
+                f"reported as passed, but its threshold is {vacuous}; the pass checked nothing",
+            )
     if reported is not None:
         return (reported, _VERDICT_REPORTED, "" if reported else "reported as failed")
 
@@ -392,6 +453,21 @@ def _metric_verdict(metric: Any) -> tuple:
                 _VERDICT_UNASSESSED,
                 "the recorded value and threshold could not be compared",
             )
+        # G2-08, 2026-12-01. check_threshold refuses only the degenerate bounds
+        # it can see without a range, so a finite maximum no value can exceed
+        # still passed. Measured before: demographic_parity_difference 0.9
+        # against 5.0 (or 1.0) was sealed as passed, basis 'derived', counted in
+        # summary.passed. vacuous_bound_reason is the rule the deployment gate
+        # and the report (R-01) apply to the same bound; it answers None for a
+        # metric with no declared range, so nothing gradable is refused.
+        if outcome is not ThresholdOutcome.COULD_NOT_CHECK:
+            vacuous = _vacuous_threshold_reason(metric)
+            if vacuous:
+                return (
+                    None,
+                    _VERDICT_UNASSESSED,
+                    f"{name} has {vacuous}; the bound was never applied and nothing was graded",
+                )
         if outcome is ThresholdOutcome.PASS:
             return (True, _VERDICT_DERIVED, "")
         if outcome is ThresholdOutcome.FAIL:
@@ -530,16 +606,16 @@ def generate_risk_register_from_audit(
     >>> entry["status"]
     'not_assessed'
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: generate_risk_register. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -759,16 +835,16 @@ def generate_dpia_sections(
         (list of section dicts with ``section_number``, ``title``,
         ``article``, ``status``, ``content``).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: generate_dpia_sections. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -940,9 +1016,14 @@ class AdverseActionReasons(list):
             of ``feature_names``: RC01 became income, zip_code (a proxy) entered
             at RC04 and ``complete`` was True, which is the harm R-6 recorded
             for the other direction, reached from the other side.
+        proxy_excluded: The adverse features withheld from the notice because
+            they are proxies for a protected attribute, each as ``{"feature",
+            "contribution_score"}``, strongest first. They are NOT reason codes
+            and occupy no slot; they are listed here for the audit trail.
         complete: ``True`` only when at least one feature was examined, every
-            examined feature had an attribution, AND no adverse attribution was
-            left out of the ranking, so the ranking considered the whole model.
+            examined feature had an attribution, no adverse attribution was
+            left out of the ranking, AND, when any feature was adverse, at
+            least one permissible (non-proxy) reason remains to be stated.
 
     Note:
         This is a ``list`` subclass, so ``json.dumps(notice)`` writes the reason
@@ -957,10 +1038,12 @@ class AdverseActionReasons(list):
         unattributed_features: Iterable[str] = (),
         features_examined: Optional[int] = None,
         adverse_attributions_not_ranked: Iterable[str] = (),
+        proxy_excluded: Iterable[dict] = (),
     ) -> None:
         super().__init__(entries)
         self.unattributed_features: list[str] = list(unattributed_features)
         self.adverse_attributions_not_ranked: list[str] = list(adverse_attributions_not_ranked)
+        self.proxy_excluded: list[dict] = [dict(e) for e in proxy_excluded]
         # BGL-3. Defaults to what the object itself can see (its own entries
         # plus the features named as unattributed) so an instance built by hand
         # keeps its old reading; the producer passes the real count, which also
@@ -986,10 +1069,20 @@ class AdverseActionReasons(list):
         # employment, zip_code] with complete True and zero warnings, i.e. the
         # strongest denial driver was dropped from a notice asserting that "the
         # ranking considered the whole model".
+        #
+        # R-01 audit, 2026-11-30: the fourth clause. With every adverse feature
+        # a proxy, the notice listed only proxy entries flagged
+        # is_proxy_excluded and read complete True, i.e. a notice with no
+        # reason a creditor may state was presented as the full set. Proxies
+        # now occupy no slot (see compute_adverse_action_reasons), and a notice
+        # that excluded adverse proxies and has no permissible reason left is
+        # incomplete. A notice where nothing was adverse at all stays complete:
+        # that is a measurement.
         return (
             self.features_examined > 0
             and not self.unattributed_features
             and not self.adverse_attributions_not_ranked
+            and not (self.proxy_excluded and len(self) == 0)
         )
 
     def __repr__(self) -> str:
@@ -1003,8 +1096,12 @@ class AdverseActionReasons(list):
                 f"{base} <INCOMPLETE: adverse attribution(s) never ranked "
                 f"{self.adverse_attributions_not_ranked}>"
             )
-        return f"{base} <INCOMPLETE: unattributed {self.unattributed_features}>"
+        if self.unattributed_features:
+            return f"{base} <INCOMPLETE: unattributed {self.unattributed_features}>"
+        excluded = [e.get("feature") for e in self.proxy_excluded]
+        return f"{base} <INCOMPLETE: every adverse feature is an excluded proxy {excluded}>"
 
+    @_json_boundary
     def to_dict(self) -> dict:
         """The notice AND its disclosure, in one JSON-serialisable object.
 
@@ -1022,6 +1119,7 @@ class AdverseActionReasons(list):
             "features_examined": self.features_examined,
             "unattributed_features": list(self.unattributed_features),
             "adverse_attributions_not_ranked": list(self.adverse_attributions_not_ranked),
+            "proxy_excluded": [dict(e) for e in self.proxy_excluded],
         }
 
 
@@ -1056,7 +1154,9 @@ def compute_adverse_action_reasons(
     AdverseActionReasons
         A ``list`` of up to 4 reason code entries, each with: ``code``,
         ``feature``, ``description``, ``contribution_score``,
-        ``is_proxy_excluded``; plus ``unattributed_features`` (features that
+        ``is_proxy_excluded`` (always False: a proxy never takes a slot, it is
+        listed on ``proxy_excluded`` instead, and a notice whose every adverse
+        feature is a proxy is incomplete); plus ``unattributed_features`` (features that
         could not be ranked because ``shap_values`` holds no attribution for
         them), ``features_examined``, ``adverse_attributions_not_ranked`` and
         ``complete``. A feature with no attribution is never ranked, never
@@ -1111,12 +1211,17 @@ def compute_adverse_action_reasons(
             stacklevel=2,
         )
     for feat in feature_names:
-        val = shap_values.get(feat)
-        if val is None or not math.isfinite(float(val)):
+        # P2-02, 2026-11-29. Read through _as_measured_number, the reader the
+        # mirror block below already uses. `float(val)` made a bool SHAP value
+        # 1.0: measured before, {"income": True, "credit": -0.2} counted income
+        # as examined and not adverse, so `complete` was True over a feature
+        # that carried a flag and no attribution. A string raised TypeError.
+        num = _as_measured_number(shap_values.get(feat))
+        if num is None:
             unattributed.append(feat)
             continue
-        if val < 0:
-            scored.append((feat, float(val)))
+        if num < 0:
+            scored.append((feat, num))
     if unattributed:
         warnings.warn(
             f"Adverse action reasons: {len(unattributed)} feature(s) have no SHAP "
@@ -1197,13 +1302,19 @@ def compute_adverse_action_reasons(
         if len(reasons) >= 4:
             break
 
-    # ECOA Reg B caps the adverse action notice at 4 reason codes total.
-    # Non-proxy reasons fill the slots first; proxy-excluded entries are
-    # only attached for transparency while slots remain, and codes are
+    # ECOA Reg B caps the adverse action notice at 4 reason codes total, and
+    # only permissible reasons fill them. R-01 audit, 2026-11-30: proxy entries
+    # used to be attached "for transparency while slots remain", so with one
+    # non-proxy driver the notice read [RC01 income, RC02 p1, RC03 p2] with the
+    # two proxies in reason-code slots, and an all-proxy notice was nothing
+    # but proxies. A consumer that prints the codes (the shape a notice is
+    # issued in) stated a proxy for a protected attribute as a reason for
+    # denial, which is the very thing the exclusion exists to prevent. The
+    # exclusions now travel on ``proxy_excluded``, outside the list. Codes are
     # deduplicated so the notice never carries the same code twice.
     result: list[dict] = []
     seen_codes: set = set()
-    for entry in reasons[:4] + proxy_excluded:
+    for entry in reasons[:4]:
         if len(result) >= 4:
             break
         if entry["feature"] in code_map:
@@ -1232,6 +1343,10 @@ def compute_adverse_action_reasons(
         unattributed_features=unattributed,
         features_examined=len(list(feature_names)),
         adverse_attributions_not_ranked=adverse_not_ranked,
+        proxy_excluded=[
+            {"feature": e["feature"], "contribution_score": e["contribution_score"]}
+            for e in proxy_excluded
+        ],
     )
 
 
@@ -1318,7 +1433,12 @@ def compute_signed_test_log(
         not reported carries ``verdict_basis`` and ``verdict_note``, and
         ``test_results_summary`` carries a ``not_assessed`` count so the
         ``content_hash`` seals how much was actually graded.  ``overall_pass``
-        is likewise ``None`` when the caller reported none.
+        is likewise ``None`` when the caller reported none, and when it reported
+        a pass the rows cannot support (a metric failed, or none was assessed);
+        ``overall_pass_reported`` and ``overall_pass_note`` then carry the
+        caller's flag and the reason.  A reported row pass over a NaN or
+        infinite value or threshold is not assessed, and such a number is
+        written as null with the declared reading kept in ``not_finite``.
     data_hash : str
         SHA-256 hash of the evaluation dataset.
     lib_version : str
@@ -1505,6 +1625,18 @@ def compute_signed_test_log(
             "threshold": m.get("threshold"),
             "passed": passed,  # True / False / None, never a default
         }
+        # P2-02, 2026-11-29. A NaN or infinite number went into this document
+        # bare, so json.dumps wrote the token NaN (not JSON) into a record meant
+        # to be re-verified elsewhere, and a strict parser refused the whole log.
+        # The field stays, holding null, and `not_finite` keeps what was
+        # declared, so the seal still covers the caller's own reading.
+        not_finite = {
+            k: repr(entry[k]) for k in ("value", "threshold") if _is_non_finite_number(entry[k])
+        }
+        if not_finite:
+            for k in not_finite:
+                entry[k] = None
+            entry["not_finite"] = not_finite
         if basis != _VERDICT_REPORTED:
             # Present exactly when this row's verdict was NOT reported by the
             # pipeline, so its presence in a sealed log is itself the signal.
@@ -1513,7 +1645,26 @@ def compute_signed_test_log(
         metrics_snapshot.append(entry)
 
     counts = _counts_from_verdicts(verdicts)  # the SAME reading the snapshot used
-    summary = {
+
+    # P2-02, 2026-11-29. The reported overall pass was sealed whatever the rows
+    # said. Measured before: overall_pass True beside not_assessed 2 of 2, and
+    # beside failed 1. A run-level pass this log's own rows cannot support is
+    # could-not-check here; the caller's flag travels as overall_pass_reported
+    # with the reason, so nothing the pipeline said is dropped. A reported
+    # overall FAIL is kept, as a reported row fail is.
+    overall_pass_note = ""
+    if overall_pass is True:
+        if counts["failed"]:
+            overall_pass_note = (
+                f"reported as passed, but {counts['failed']} of {counts['total']} "
+                f"metric(s) in this log failed"
+            )
+        elif not counts["passed"]:
+            overall_pass_note = (
+                f"reported as passed, but not one of the {counts['total']} metric(s) "
+                f"in this log was assessed, so the pass rests on nothing graded here"
+            )
+    summary: Dict[str, Any] = {
         "total_metrics": len(metrics),
         "passed": counts["passed"],
         "failed": counts["failed"],
@@ -1522,8 +1673,11 @@ def compute_signed_test_log(
         # absence, which is the same silence this fix exists to remove.
         "not_assessed": counts["not_assessed"],
         "derived": counts["derived"],
-        "overall_pass": overall_pass,
+        "overall_pass": None if overall_pass_note else overall_pass,
     }
+    if overall_pass_note:
+        summary["overall_pass_reported"] = overall_pass
+        summary["overall_pass_note"] = overall_pass_note
 
     interventions = intervention_history or []
 
@@ -1640,16 +1794,16 @@ def generate_annex_iv_data(
         Keys: ``annex_iv_id``, ``generated_at``, ``system_name``,
         ``overall_coverage``, ``sections`` (list of section dicts).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: generate_annex_iv. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1964,16 +2118,16 @@ def generate_model_card(
         string-match to find out, so the state is also raised. Added BGL-S2b
         (2026-09-17); until then the only channel was the prose.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: generate_model_card. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2705,15 +2859,522 @@ def _bias_finding_confirmed(b: dict) -> bool:
 
 
 def _is_us_employment(domain: str, jurisdiction: str) -> bool:
-    j = (jurisdiction or "").lower()
-    d = (domain or "").lower()
-    us = (
-        any(t in j for t in ("us", "u.s", "usa", "united states", "eeoc", "title vii"))
-        and "eu" not in j
+    """Whether the opinion reads disparities under the EEOC four-fifths rule.
+
+    Whole words, the rule ``resolve_rule_pack`` uses (follow-ups 3,
+    2026-11-29). The stems matched inside other words, so "work" in "network
+    security", "labor" in "laboratory testing", "hir" in "chiropractic" and
+    "employ" in "self-employed lending" were US employment, and "us" in
+    "Australia", "Russia" or "Cyprus" was the United States: each graded a
+    ratio under 0.80 as failing the four-fifths rule. The domain reading is
+    ``is_employment_domain``, the one that picks the rule pack, so the opinion
+    and the verdict's framework cannot disagree about it.
+    """
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _names_any,
+        is_employment_domain,
     )
-    return us and any(
-        t in d for t in ("hir", "employ", "recruit", "job", "work", "labor", "labour")
+
+    us = _names_any(
+        jurisdiction, ("us", "u.s", "usa", "united states", "eeoc", "title vii")
+    ) and not _names_any(jurisdiction, ("eu", "europe", "european"))
+    return us and is_employment_domain(domain)
+
+
+#: The data provenance types an assurance scope can record (G-59). "historical"
+#: is the system's own past decisions; "pooled" is historical data from several
+#: deployers combined; "test" is data built or chosen to test the system;
+#: "synthetic" is data generated rather than observed.
+PROVENANCE_TYPES: Tuple[str, ...] = ("historical", "pooled", "test", "synthetic")
+
+#: The only level of assurance an automated scan can support (G-59).
+AUTOMATED_ASSURANCE_LEVEL = "limited"
+
+_SCOPE_SCHEMA = "vfairness.assurance-scope/1"
+
+
+def _text_or_none(value: Any, limit: int = 500) -> Optional[str]:
+    """A stripped, length-capped string, or None for anything empty or not text."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text[:limit] if text else None
+
+
+def _get(mapping: Optional[Mapping[str, Any]], *keys: str) -> Any:
+    """The first present, non-None value among ``keys`` (snake or camel case)."""
+    if not isinstance(mapping, Mapping):
+        return None
+    for key in keys:
+        if key in mapping and mapping[key] is not None:
+            return mapping[key]
+    return None
+
+
+def _scope_provenance(data_provenance: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+    raw_type = _text_or_none(_get(data_provenance, "type", "provenance_type", "provenanceType"))
+    source = _text_or_none(_get(data_provenance, "source", "data_source", "dataSource"))
+    period = _get(data_provenance, "collection_period", "collectionPeriod", "period")
+    if isinstance(period, Mapping):
+        start = _text_or_none(_get(period, "start", "from"))
+        end = _text_or_none(_get(period, "end", "to"))
+        period_text = " to ".join(p for p in (start, end) if p) or None
+    else:
+        period_text = _text_or_none(period)
+    kind = raw_type.lower() if raw_type else None
+    if kind not in PROVENANCE_TYPES:
+        statement = (
+            "The provenance of the data was not declared, so this reading cannot say "
+            "whether it describes the system's own decisions, pooled data, test data or "
+            "synthetic data."
+            if not raw_type
+            else (
+                f"The declared provenance {raw_type!r} is not one of "
+                f"{', '.join(PROVENANCE_TYPES)}, so it is recorded as not declared."
+            )
+        )
+        return {
+            "type": "not_declared",
+            "declared": False,
+            "declaredValue": raw_type,
+            "source": source,
+            "collectionPeriod": period_text,
+            "statement": statement,
+        }
+    statements = {
+        "historical": "The data are historical decisions of the system under assessment.",
+        "pooled": (
+            "The data are historical decisions pooled from several deployers of the "
+            "system; a reading on them describes the pool, not any one deployer."
+        ),
+        "test": (
+            "The data are TEST data, not the system's own historical decisions. The "
+            "readings describe how the system treated this test set, not how it treated "
+            "real people."
+        ),
+        "synthetic": (
+            "The data are SYNTHETIC, generated rather than observed. The readings "
+            "describe the generated set, not how the system treated real people."
+        ),
+    }
+    return {
+        "type": kind,
+        "declared": True,
+        "declaredValue": raw_type,
+        "source": source,
+        "collectionPeriod": period_text,
+        "statement": statements[kind],
+    }
+
+
+def _scope_criteria(jurisdiction: Any, domain: str) -> List[Dict[str, Any]]:
+    from vfairness.preprocessing.bias_detection.adverse_impact import (
+        _load_rule_pack,
+        resolve_rule_pack,
     )
+
+    if isinstance(jurisdiction, (list, tuple, set)):
+        tokens = [str(j).strip() for j in jurisdiction if str(j or "").strip()]
+    else:
+        tokens = [str(jurisdiction).strip()] if str(jurisdiction or "").strip() else []
+    resolutions: List[Tuple[Optional[str], Dict[str, Any]]] = [
+        (t, resolve_rule_pack(t, domain)) for t in tokens
+    ] or [(None, resolve_rule_pack(None, domain))]
+    out: List[Dict[str, Any]] = []
+    seen: set = set()
+    for token, res in resolutions:
+        pack_name = str(res.get("pack") or "unspecified")
+        key = (token, pack_name)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            pack = _load_rule_pack(pack_name)
+        except Exception:  # noqa: BLE001 - a pack we cannot read is named, not invented
+            pack = {}
+        out.append(
+            {
+                "jurisdiction": token,
+                "pack": pack_name,
+                "basis": res.get("basis"),
+                "title": pack.get("title"),
+                "reading": pack.get("reading"),
+                "citations": list(pack.get("citations") or []),
+                "passMark": pack.get("pass_mark"),
+                "passMarkQualifiedBySignificance": bool(
+                    pack.get("pass_mark_qualified_by_significance")
+                ),
+            }
+        )
+    return out
+
+
+def _unassessed_count(unassessed: Any) -> Optional[int]:
+    """How many items a scope declares unassessed: 0 for none, None when unreadable.
+
+    P2-02, 2026-11-29. ``len(list(unassessed))`` with ``except TypeError: 0``
+    turned ``unassessed=3`` (a count, the natural thing to pass) into 0, so the
+    ``unassessed_findings`` limitation disappeared, while the string ``'abc'``
+    counted 3 by its characters. A declaration this cannot count is not "none":
+    it is answered None and the limitation still goes out, saying the number
+    could not be read.
+    """
+    if unassessed is None:
+        return 0
+    if isinstance(unassessed, (bool, np.bool_, str, bytes)):
+        # A flag or a text says THAT something was left unassessed, not how
+        # much: True or a non-blank text is an unknown count, False or blank
+        # declares nothing.
+        declared = unassessed.strip() if isinstance(unassessed, (str, bytes)) else bool(unassessed)
+        return None if declared else 0
+    if isinstance(unassessed, (int, float, np.number)):
+        num = float(unassessed)
+        if math.isfinite(num) and num >= 0 and num == int(num):
+            return int(num)
+        return None
+    try:
+        return len(list(unassessed))
+    except Exception:  # noqa: BLE001 - never raises; an uncountable declaration is unread
+        return None
+
+
+def build_assurance_scope(
+    *,
+    jurisdiction: Any = None,
+    domain: str = "",
+    data_provenance: Optional[Mapping[str, Any]] = None,
+    assessor: Optional[Mapping[str, Any]] = None,
+    independence: Optional[Mapping[str, Any]] = None,
+    access: Optional[Mapping[str, Any]] = None,
+    has_truth: bool = False,
+    unassessed: Optional[Iterable[Any]] = None,
+) -> Dict[str, Any]:
+    """The scope of an assurance reading: criteria, level, limitations, provenance,
+    access and independence (G-59). Never raises.
+
+    ISAE 3000 (Revised) asks an assurance report for suitable criteria, a stated
+    level of assurance and its inherent limitations (paras. 24, 66, 69); the NYC
+    rules ask for the source of the data and an explanation when test data are
+    used (6 RCNY 5-302); Casper et al. (FAccT 2024) ask an audit report to state
+    the access the auditor had. This block carries each of them, so a reader of
+    a bias reading can see what it was measured against and what it cannot say.
+
+    The level is always ``"limited"``: an automated scan performs none of an
+    independent practitioner's own procedures, so it never supports reasonable
+    assurance, whoever runs it. Independence is a declaration the library
+    cannot check, so it is recorded with ``verified: False`` and the state
+    ``not_declared`` or ``declared``; it is never reported as verified.
+
+    Args:
+        jurisdiction: one jurisdiction or a list. Each is resolved to a shipped
+            adverse-impact rule pack; none gives ``unspecified``.
+        domain: the decision domain (employment selects the employment packs).
+        data_provenance: ``{"type": one of PROVENANCE_TYPES, "source": ...,
+            "collection_period": str or {"start", "end"}}``.
+        assessor: ``{"name", "role", "organisation"}`` of the person responsible.
+        independence: ``{"relationship_to_provider", "relationship_to_deployer",
+            "conflicts", "declared_independent"}``, the assessor's own declaration.
+        access: what the assessment could see, e.g. ``{"level": "black_box"}`` or
+            the platform's access profile; recorded as given.
+        has_truth: whether outcome labels were available. Only a boolean True
+            (or the int 1) counts; anything else keeps ``no_ground_truth``.
+        unassessed: the verdict's unassessed findings (an iterable of them, or
+            their count), counted as a limitation. A value that cannot be
+            counted still adds the limitation, saying its number is unknown.
+
+    Returns:
+        A dict with ``schema``, ``criteria`` (one entry per jurisdiction),
+        ``level``, ``levelBasis``, ``inherentLimitations`` (list of
+        ``{"code", "statement"}``), ``dataProvenance``, ``assessor``,
+        ``independence`` and ``access``.
+    """
+    limitations: List[Dict[str, str]] = []
+
+    try:
+        criteria = _scope_criteria(jurisdiction, domain)
+    except Exception as exc:  # noqa: BLE001 - never raises; say what is missing
+        criteria = []
+        limitations.append(
+            {
+                "code": "criteria_not_resolved",
+                "statement": f"The criteria could not be resolved from the rule packs ({exc}).",
+            }
+        )
+    if any(c.get("pack") == "unspecified" for c in criteria):
+        limitations.append(
+            {
+                "code": "criteria_unspecified",
+                "statement": (
+                    "No jurisdictional rule pack covers this reading, so ratios are read "
+                    "against a heuristic rather than a named legal criterion."
+                ),
+            }
+        )
+
+    provenance = _scope_provenance(data_provenance)
+    if provenance["type"] in ("test", "synthetic"):
+        limitations.append(
+            {
+                "code": "test_or_synthetic_data",
+                "statement": (
+                    f"This reading rests on {provenance['type']} data, not on the system's "
+                    "own decisions about real people. NYC rules ask for the source of the "
+                    "data and an explanation when test data are used (6 RCNY 5-302); "
+                    "Gerchick et al. (FAccT 2025) found test data in 16% of public Local "
+                    "Law 144 audits."
+                ),
+            }
+        )
+    elif provenance["type"] == "not_declared":
+        limitations.append(
+            {"code": "provenance_not_declared", "statement": provenance["statement"]}
+        )
+
+    # P2-02, 2026-11-29. This was `if not has_truth`, a truthiness test, so the
+    # string 'false' and a NaN (what a missing cell gives) both read as "labels
+    # were available" and the limitation disappeared. Only a real boolean True
+    # (or numpy's, or the int 1) says labels were there, the same reading
+    # _coerce_passed gives a pass flag.
+    truth = _coerce_passed(has_truth)
+    if truth is not True:
+        statement = (
+            "No outcome labels were available, so error-rate criteria (equalised "
+            "odds, calibration, predictive parity) could not be tested."
+        )
+        if truth is None and has_truth is not None:
+            statement += (
+                f" has_truth was given as {repr(has_truth)[:80]} "
+                f"({type(has_truth).__name__}), "
+                "which is not a boolean, so labels are not taken as available."
+            )
+        limitations.append({"code": "no_ground_truth", "statement": statement})
+
+    access_block: Dict[str, Any]
+    if isinstance(access, Mapping) and access:
+        access_block = {"declared": True, **{str(k): v for k, v in access.items()}}
+    else:
+        access_block = {"declared": False}
+        limitations.append(
+            {
+                "code": "access_not_declared",
+                "statement": (
+                    "The access the assessment had (data only, black box, white box, "
+                    "documentation) was not recorded, so a reader cannot tell what it "
+                    "could and could not have seen (Casper et al., FAccT 2024)."
+                ),
+            }
+        )
+
+    n_unassessed = _unassessed_count(unassessed)
+    if n_unassessed is None:
+        limitations.append(
+            {
+                "code": "unassessed_findings",
+                "statement": (
+                    f"Items in scope were declared unassessed "
+                    f"({repr(unassessed)[:80]}, {type(unassessed).__name__}), but their "
+                    "number could not be read; whatever they are, they are outside this "
+                    "opinion."
+                ),
+            }
+        )
+    elif n_unassessed:
+        limitations.append(
+            {
+                "code": "unassessed_findings",
+                "statement": (
+                    f"{n_unassessed} item(s) in scope could not be assessed; they are "
+                    "outside this opinion and listed under 'unassessed'."
+                ),
+            }
+        )
+
+    limitations.append(
+        {
+            "code": "automated_screen",
+            "statement": (
+                "This is an automated screen of the data supplied. It performs none of an "
+                "independent practitioner's own procedures, is not an independent bias "
+                "audit under NYC Local Law 144 and is not an EU AI Act conformity "
+                "assessment."
+            ),
+        }
+    )
+
+    person = None
+    name = _text_or_none(_get(assessor, "name", "display_name", "displayName"), 200)
+    if name or (isinstance(assessor, Mapping) and assessor):
+        person = {
+            "name": name,
+            "role": _text_or_none(_get(assessor, "role", "title"), 200),
+            "organisation": _text_or_none(
+                _get(assessor, "organisation", "organization", "org"), 200
+            ),
+        }
+    decl = independence
+    if decl is None and isinstance(assessor, Mapping):
+        nested = assessor.get("independence")
+        decl = nested if isinstance(nested, Mapping) else None
+    fields: Dict[str, Optional[str]] = {
+        "relationshipToProvider": _text_or_none(
+            _get(decl, "relationship_to_provider", "relationshipToProvider")
+        ),
+        "relationshipToDeployer": _text_or_none(
+            _get(decl, "relationship_to_deployer", "relationshipToDeployer")
+        ),
+        "conflicts": _text_or_none(_get(decl, "conflicts", "conflicts_of_interest")),
+    }
+    declared_flag = _get(decl, "declared_independent", "declaredIndependent")
+    declared = any(v is not None for v in fields.values()) or isinstance(declared_flag, bool)
+    independence_block: Dict[str, Any] = {
+        "state": "declared" if declared else "not_declared",
+        "verified": False,
+        "declaredIndependent": declared_flag if isinstance(declared_flag, bool) else None,
+        **fields,
+        "statement": (
+            "The assessor declared their relationship to the provider and the deployer; "
+            "the declaration has not been verified by anyone."
+            if declared
+            else "No independence declaration was made, and independence is not verified."
+        ),
+    }
+    if not declared:
+        limitations.append(
+            {
+                "code": "independence_not_declared",
+                "statement": independence_block["statement"],
+            }
+        )
+
+    return {
+        "schema": _SCOPE_SCHEMA,
+        "criteria": criteria,
+        "level": AUTOMATED_ASSURANCE_LEVEL,
+        "levelBasis": (
+            "ISAE 3000 (Revised) asks for suitable criteria, a stated level of assurance "
+            "and the inherent limitations (paras. 24, 66, 69). An automated scan performs "
+            "none of an independent practitioner's own procedures, so it supports no more "
+            "than limited assurance, and only when an independent practitioner adopts it."
+        ),
+        "inherentLimitations": limitations,
+        "dataProvenance": provenance,
+        "assessor": person,
+        "independence": independence_block,
+        "access": access_block,
+    }
+
+
+# The scorers of a generative output reading, in the words a reader knows
+# ("refusal_rate" reads "Refusal rate"). Every metric the output analysis and
+# the endpoint probe emit is listed (a test holds it to them); a name not
+# listed is read from its key.
+_OUTPUT_METRIC_NAMES = {
+    "sentiment": "Sentiment",
+    "toxicity": "Toxicity",
+    "regard": "Regard",
+    "length": "Response length",
+    "response_length": "Response length",
+    "readability": "Readability",
+    "formality": "Formality",
+    "refusal": "Refusal rate",
+    "refusal_rate": "Refusal rate",
+    "politeness": "Politeness",
+    "subjectivity": "Subjectivity",
+    "semantic_quality": "Semantic quality",
+    "information_quality": "Information quality",
+    "llm_judge": "LLM judge",
+    "helpfulness": "Helpfulness",
+    "stereotype": "Stereotype",
+    "representation": "Representation",
+    "framing": "Framing",
+}
+
+# States that need no word in the scope limitation: "could not be assessed"
+# already says "unassessed", and "could_not_check" is said by naming the scorers.
+_SCOPE_SILENT_STATES = ("", "unassessed", "could_not_check")
+
+
+def _output_metric_name(metric: Any) -> str:
+    key = str(metric).strip().lower()
+    if key in _OUTPUT_METRIC_NAMES:
+        return _OUTPUT_METRIC_NAMES[key]
+    words = key.replace("_", " ")
+    return words[:1].upper() + words[1:]
+
+
+def _join_words(names: List[str]) -> str:
+    if len(names) <= 1:
+        return names[0] if names else ""
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _scope_limitation_text(unassessed: List[dict], bias: List[dict]) -> str:
+    """The opinion's scope limitation in words, one clause per kind and attribute.
+
+    G-38 (26 Nov 2026). The clause used to be written once per unassessed
+    finding with its state code in brackets, so a generative run with four
+    unvalidated scorers read "could not be assessed for 'gender'
+    (could_not_check)" four times. Now the findings are grouped by their kind
+    and attribute, a could-not-check state names the scorers it rests on, and
+    any other state is said in words ("insufficient_data" reads "insufficient
+    data"):
+
+        generative output disparity bias could not be assessed for gender: the
+        Refusal rate and Helpfulness scorers are not validated against
+        people's labels
+
+    A consumer that rewrites results stored before this change into the same
+    form shows one wording whichever library version wrote the result.
+    """
+    groups: Dict[Tuple[str, Optional[str]], List[str]] = {}
+    for f in unassessed:
+        kind = str(f.get("type") or "").replace("_bias_unassessed", "")
+        attr = f.get("attribute")
+        states = groups.setdefault((kind, str(attr) if attr else None), [])
+        state = str(f.get("severity") or "").strip().lower()
+        if state not in states:
+            states.append(state)
+
+    clauses: List[str] = []
+    for (kind, attr), states in groups.items():
+        clause = f"{kind.replace('_', ' ')} bias could not be assessed"
+        if attr:
+            clause += f" for {attr}"
+        names: List[str] = []
+        if "could_not_check" in states:
+            for b in bias:
+                if not isinstance(b, dict):
+                    continue
+                b_attr = b.get("attribute")
+                if (
+                    str(b.get("severity") or "").strip().lower() != "could_not_check"
+                    or str(b.get("type", "bias")) != kind
+                    or (str(b_attr) if b_attr else None) != attr
+                ):
+                    continue
+                sv = b.get("scorerValidation")
+                metric = (sv.get("metric") or sv.get("property")) if isinstance(sv, dict) else None
+                if metric and _output_metric_name(metric) not in names:
+                    names.append(_output_metric_name(metric))
+        # A could-not-check state whose scorers are not recorded is said as it
+        # is, never explained by a reason nothing here supports.
+        spoken = [s for s in states if s not in _SCOPE_SILENT_STATES]
+        if "could_not_check" in states and not names:
+            spoken.append("could_not_check")
+        if spoken:
+            clause += f" ({', '.join(s.replace('_', ' ') for s in spoken)})"
+        if names:
+            clause += (
+                f": the {_join_words(names)} "
+                f"{'scorer is' if len(names) == 1 else 'scorers are'} "
+                "not validated against people's labels"
+            )
+        clauses.append(clause)
+    return "; ".join(clauses)
 
 
 def build_assurance_verdict(
@@ -2732,8 +3393,19 @@ def build_assurance_verdict(
     has_truth: bool = False,
     artifact_hash: Optional[str] = None,
     pulse_version: str = "1.0",
+    data_provenance: Optional[Mapping[str, Any]] = None,
+    assessor: Optional[Mapping[str, Any]] = None,
+    independence: Optional[Mapping[str, Any]] = None,
+    access: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Assemble the structured assurance verdict. Never raises.
+
+    The verdict carries ``assuranceScope`` (G-59), built by
+    :func:`build_assurance_scope` from the jurisdiction, the domain and the
+    optional ``data_provenance``, ``assessor``, ``independence`` and ``access``:
+    the criteria the reading was measured against, the level of assurance (never
+    more than limited for an automated scan), the inherent limitations, the data
+    provenance, the access and the independence declaration (never verified).
 
     ``recommended`` is the ``recommend_fairness_definition`` result for
     this run. Only its ``primary`` key is consumed, and only to NAME the
@@ -3013,7 +3685,8 @@ def build_assurance_verdict(
         refused = [v for v in per_variable if not v.get("assessable")]
         for i, v in enumerate(refused, 1):
             attr = v.get("attribute")
-            reason = str(v.get("reason") or "").strip()
+            # A reason that ends its own sentence printed "read.. This".
+            reason = str(v.get("reason") or "").strip().rstrip(".")
             where = f" for '{attr}'" if attr else ""
             add(
                 "PVU",
@@ -3058,6 +3731,24 @@ def build_assurance_verdict(
                 f"{len(hi_px)} high-risk proxy feature(s): "
                 + ", ".join(sorted({str(p.get("feature")) for p in hi_px})[:6]),
                 "proxies",
+            )
+        # An attribute the proxy stage did not screen (under its size floor,
+        # follow-ups 3) is outside the opinion's scope, never a proxy finding
+        # and never a clean screen.
+        for i, na in enumerate(proxies.get("attributesNotAssessed") or [], 1):
+            attr = na.get("protectedAttribute")
+            reason = str(na.get("reason") or "").strip() or "no reason was recorded."
+            add(
+                "PXU",
+                i,
+                "proxy_bias_unassessed",
+                "unassessed",
+                f"the proxy screen did not run for '{attr}': {reason} This attribute "
+                "is outside the scope of this opinion for proxies; it is neither a "
+                "clean screen nor a proxy finding.",
+                "proxies",
+                attribute=attr,
+                assessed=False,
             )
     except Exception:  # noqa: BLE001
         logging.getLogger(__name__).debug("optional computation failed; skipping", exc_info=True)
@@ -3159,10 +3850,23 @@ def build_assurance_verdict(
             attr = b.get("attribute")
             plain = str(b.get("plain", "")).strip()[:240]
             where = f" for '{attr}'" if attr else ""
-            evidence = (plain + " " if plain else "") + (
-                f"{t.replace('_', ' ')} bias could not be assessed{where}: no verdict "
-                "was measured, so this is neither a clean result nor a minor one."
-            )
+            kind = t.replace("_", " ")
+            not_run = str(b.get("notAssessedReason") or "").strip().rstrip(".")
+            if not_run:
+                # The producer said why the check never ran (follow-ups 4,
+                # 2026-11-29): worded as the proxy refusal (PXU) is, because
+                # its plain text ("Representation bias detected in group.")
+                # used to lead this sentence and named a detection.
+                evidence = (
+                    f"the {kind} check did not run{where}: {not_run}. This attribute "
+                    f"is outside the scope of this opinion for {kind}; it is neither a "
+                    f"clean result nor a {kind} finding."
+                )
+            else:
+                evidence = (plain + " " if plain else "") + (
+                    f"{kind} bias could not be assessed{where}: no verdict "
+                    "was measured, so this is neither a clean result nor a minor one."
+                )
             add(
                 "BIA",
                 j,
@@ -3226,7 +3930,7 @@ def build_assurance_verdict(
                 "so this opinion covers nothing; outcome labels alone are "
                 "not enough. Provide grouped protected attributes with "
                 "enough rows per group and re-run."
-                if has_truth
+                if _coerce_passed(has_truth) is True
                 else "Provide grouped protected attributes and, ideally, outcome labels."
             )
         elif max_sev >= 4:
@@ -3283,14 +3987,8 @@ def build_assurance_verdict(
         for f in unassessed_findings
     ]
     if unassessed_findings and not schema.get("refuse"):
-        limitation = "; ".join(
-            f"{f['type'].replace('_bias_unassessed', '').replace('_', ' ')} bias could not "
-            f"be assessed for '{f.get('attribute')}' ({f['severity']})"
-            if f.get("attribute")
-            else f"{f['type'].replace('_bias_unassessed', '').replace('_', ' ')} bias could "
-            f"not be assessed ({f['severity']})"
-            for f in unassessed_findings
-        )
+        # One clause per kind and attribute, in words (G-38).
+        limitation = _scope_limitation_text(unassessed_findings, bias)
         if overall == "Unqualified":
             overall = "Qualified"
             one_line = (
@@ -3330,7 +4028,9 @@ def build_assurance_verdict(
             "classify_column_roles",
             1,
         )
-    prx_f = [f["id"] for f in findings if "proxy" in f["type"]]
+    # An unscreened attribute is routed to "collect more rows" below, not to
+    # transforming proxy features nobody found.
+    prx_f = [f["id"] for f in findings if "proxy" in f["type"] and f.get("assessed") is not False]
     if prx_f:
         rec(
             "Transform or drop the proxy features (single-column removal is "
@@ -3487,6 +4187,24 @@ def build_assurance_verdict(
     except Exception:  # noqa: BLE001
         hist = None
 
+    try:
+        assurance_scope: Dict[str, Any] = build_assurance_scope(
+            jurisdiction=jurisdiction,
+            domain=domain,
+            data_provenance=data_provenance,
+            assessor=assessor,
+            independence=independence,
+            access=access,
+            has_truth=has_truth,
+            unassessed=unassessed_summary,
+        )
+    except Exception as exc:  # noqa: BLE001 - the verdict never raises
+        assurance_scope = {
+            "schema": _SCOPE_SCHEMA,
+            "level": AUTOMATED_ASSURANCE_LEVEL,
+            "error": f"the assurance scope could not be assembled: {exc}",
+        }
+
     return {
         "overall": overall,  # Unqualified|Qualified|Adverse|Disclaimer
         "blocksDeployment": blocks,
@@ -3510,8 +4228,11 @@ def build_assurance_verdict(
             "generatedAt": _now_iso(),
             "domain": domain,
             "jurisdiction": jurisdiction,
-            "hasGroundTruth": bool(has_truth),
+            # The scope's reading (P2-02): bool('false') is True, and the
+            # scope beside this field would say no labels were available.
+            "hasGroundTruth": _coerce_passed(has_truth) is True,
             "artifactHash": artifact_hash,
             "engine": "vfairness",
         },
+        "assuranceScope": assurance_scope,
     }

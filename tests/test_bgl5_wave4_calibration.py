@@ -210,11 +210,12 @@ class TestTheDisparityChartMarksTheGroupItCouldNotMeasure:
             result = calibration_disparity(y, prob, groups, min_group_size=30)
             figure = calibration_plots.plot_calibration_disparity(result)
 
-        # The premise, asserted rather than assumed: B is NOT size-excluded, and
-        # its MCE really does arrive as a fabricated 0.0 rather than a NaN.
+        # The premise, asserted rather than assumed: B is NOT size-excluded. Its
+        # MCE arrived as a fabricated 0.0 until P2-10 (2026-11-29) made
+        # maximum_calibration_error answer NaN for an unlabelled group.
         assert list(result.excluded_groups) == [], result.excluded_groups
         assert not np.isfinite(result.group_ece["B"])
-        assert result.group_mce["B"] == 0.0, result.group_mce
+        assert not np.isfinite(result.group_mce["B"]), result.group_mce
 
         drawn = _figure_texts(figure)
         assert "Calibration not measured: B" in drawn, drawn
@@ -387,10 +388,17 @@ class TestNearNullCannotBeMeasuredWithoutAPointEstimate:
 
         assert a["ece"] == pytest.approx(0.288161868435946, rel=1e-9), a
         assert a["noise_floor"] == pytest.approx(0.08189304670859397, rel=1e-9), a
-        assert a["ci_lower"] == pytest.approx(0.2795819670754449, rel=1e-9), a
-        assert a["ci_upper"] == pytest.approx(0.2956275520764294, rel=1e-9), a
+        # The bounds were the percentile interval [0.2796, 0.2956] (unstable
+        # False) until 2026-11-30; the L1 projection around the ECE is wider and
+        # is recomputed here independently.
+        from tests.test_statistical_validity_coverage import ece_l1_interval
+
+        mask = np.asarray(groups) == "A"
+        _, lower, upper = ece_l1_interval(y[mask], prob[mask], 60, 0)
+        assert a["ci_lower"] == pytest.approx(lower, abs=1e-12), a
+        assert a["ci_upper"] == pytest.approx(upper, abs=1e-12), a
         assert a["not_assessed"] is None, a
-        assert a["unstable"] is False, a
+        assert a["unstable"] is (upper - lower > 0.05), a
         # A REAL verdict, by identity, and the one its numbers imply: the ECE is
         # 3.5x the noise floor, so it is NOT indistinguishable from noise.
         assert a["near_null"] is False, a
@@ -716,8 +724,13 @@ class TestTheImpossibilityExclusionWarningIsTrueByConstruction:
         assert "C" not in diagnosis["base_rates"], diagnosis["base_rates"]
         assert diagnosis["n_groups_compared"] == 2, diagnosis
         assert diagnosis["base_rate_disparity"] == pytest.approx(0.0)
-        assert diagnosis["base_rates_differ"] is False
-        assert diagnosis["impossibility_applies"] is False
+        # G2-07 (2026-12-01): "the base rates do not differ" over A and B alone is
+        # withheld like the verdict beside it, never the True C used to force.
+        assert diagnosis["base_rates_differ"] is None
+        # Leftovers wave (2026-11-30): a "does not apply" that rests on A and B
+        # while C took no part is withheld (None), never the True C used to force.
+        assert diagnosis["impossibility_applies"] is None
+        assert diagnosis["explanation"].startswith("NOT ASSESSED."), diagnosis["explanation"]
 
         # The warning is now TRUE: "the verdict rests on the 2 that remain".
         exclusion = [
@@ -741,10 +754,16 @@ class TestTheImpossibilityExclusionWarningIsTrueByConstruction:
             )
             with_c = impossibility_diagnostics(y, prob, groups, {"A": 0.5, "B": 0.5, "C": 0.0})
 
+        # Leftovers wave (2026-11-30): the verdict is a key that may move, and
+        # only from the clean False to None (not assessed for every group), never
+        # to the True the excluded group used to force. G2-07 (2026-12-01): the
+        # same holds for base_rates_differ beside it.
+        assert without_c["impossibility_applies"] is False
+        assert with_c["impossibility_applies"] is None
+        assert without_c["base_rates_differ"] is False
+        assert with_c["base_rates_differ"] is None
         for key in (
             "base_rate_disparity",
-            "base_rates_differ",
-            "impossibility_applies",
             "n_groups_compared",
         ):
             assert with_c[key] == without_c[key] or (
@@ -922,9 +941,13 @@ class TestAnUnlabelledTextRowIsNotAGroundTruthNegative:
         column raised before any count was reached.
 
         The distinct-label test now runs on the normalised strings, so this input
-        travels the normal path. It carries every count, and because fewer than two
-        of its values are recognisable labels it says out loud that no label was
-        read, rather than leaving labelAware=False to read as "none was supplied".
+        travels the normal path and carries every count.
+
+        G2-07 (2026-12-01): "yes" is ONE class and still ground truth, so the
+        column is read rather than dropped (it used to fall back to labelAware
+        False). B's 100 None rows carry no label and are excluded and counted, as
+        an unlabelled numeric row is, which leaves one measurable group: the
+        normal-path refusal, naming the 100 unlabelled rows.
         """
         labels = np.array(["yes"] * 100 + [None] * 100, dtype=object)
         with warnings.catch_warnings(record=True) as caught:
@@ -934,12 +957,10 @@ class TestAnUnlabelledTextRowIsNotAGroundTruthNegative:
         assert "Trade-off unavailable" not in result.get("reason", ""), result
         for key in ("nRowsUnscored", "nRowsUnlabelled", "nGroups", "nGroupsMeasurable"):
             assert result[key] is not None, (key, result)
-        assert result["labelAware"] is False, result
-
-        messages = " ".join(str(w.message) for w in caught)
-        assert "mitigation_pareto" in messages, messages
-        assert "NOT treated as a negative outcome" in messages, messages
-        assert "labelAware=False" in messages, messages
+        assert result["available"] is False, result
+        assert result["nRowsUnlabelled"] == 100, result
+        assert "100 row(s) carry no finite label and are excluded" in result["reason"]
+        assert not any("generic" in str(w.message) or "raised" in str(w.message) for w in caught)
 
     def test_the_disclosure_counts_are_present_on_the_except_path(self):
         """And when something genuinely does raise, the counts are still KEYS, held

@@ -7,7 +7,7 @@ data dict expected by the corresponding Jinja2 SVG template.
 
 import math
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .._triage import is_flag
 from .engine import render_svg
@@ -669,12 +669,42 @@ def _intersect_cell_style(value: float, global_max: float):
     return "#ecfdf5", "#065f46", "#047857"
 
 
+def _intersection_grid(intersectional_results: Any) -> Tuple[List[Any], List[Any], Dict[Any, Any]]:
+    """The rows, the columns and the matrix a heatmap draws (at most 6 x 6)."""
+    results = intersectional_results if isinstance(intersectional_results, dict) else {}
+    matrix = results.get("matrix", {})
+    matrix = matrix if isinstance(matrix, dict) else {}
+    y_labels = list(matrix.keys())[:6]
+    x_labels: List[Any] = []
+    for yl in y_labels:
+        row = matrix.get(yl)
+        for xl in row if isinstance(row, dict) else {}:
+            if xl not in x_labels:
+                x_labels.append(xl)
+    return y_labels, x_labels[:6], matrix
+
+
+def _intersection_abs_max(intersectional_results: Any) -> Optional[float]:
+    """The largest |rate| over the cells a heatmap draws, or None when it draws none."""
+    y_labels, x_labels, matrix = _intersection_grid(intersectional_results)
+    best: Optional[float] = None
+    for yl in y_labels:
+        row = matrix.get(yl)
+        row = row if isinstance(row, dict) else {}
+        for xl in x_labels:
+            v = _finite_number(row.get(xl))
+            if v is not None and (best is None or abs(v) > best):
+                best = abs(v)
+    return best
+
+
 def intersectional_analysis_to_svg(
     intersectional_results: Dict[str, Any],
     feature: str,
     *,
     explanation: Optional[str] = None,
     save_path: Optional[str] = None,
+    scale_from: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Render intersectional analysis heatmap as SVG.
 
@@ -686,6 +716,11 @@ def intersectional_analysis_to_svg(
         The feature being analysed.
     save_path : str, optional
         If provided, write the SVG to this file.
+    scale_from : list of dict, optional
+        The results of other heatmaps drawn beside this one, for example one
+        per pair of protected attributes. The colour scale then runs from 0 to
+        the largest rate in any of them, so the same colour means the same rate
+        on every heatmap. The scale is never smaller than this heatmap needs.
 
     Returns
     -------
@@ -734,6 +769,18 @@ def intersectional_analysis_to_svg(
             if v is not None:
                 all_vals.append(abs(v))
     global_max = max(all_vals) if all_vals else 1
+    # A shared scale: the largest rate of every heatmap drawn beside this one.
+    n_sharing = 0
+    # The list may hold this heatmap's own results too; it is not counted as another.
+    for other in scale_from or []:
+        if other is intersectional_results:
+            continue
+        other_max = _intersection_abs_max(other)
+        if other_max is None:
+            continue
+        n_sharing += 1
+        if all_vals:
+            global_max = max(global_max, other_max)
 
     rows = []
     measured_cells = []  # (value, y_label, x_label) for the populated cells only
@@ -826,6 +873,10 @@ def intersectional_analysis_to_svg(
         "n_unmeasured": n_unmeasured,
         "n_measured": len(measured_cells),
         "n_cells": len(y_labels) * len(x_labels),
+        # The colour scale's top, printed on the legend, and how many other
+        # heatmaps it is shared with. None when no cell was measured.
+        "color_max": global_max if all_vals else None,
+        "n_scale_shared": n_sharing if all_vals else 0,
     }
 
     # No cell means no intersection was populated, so max(...) - min(...) was

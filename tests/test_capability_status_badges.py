@@ -209,11 +209,13 @@ def test_the_grid_publishes_every_unit(ledger):
         assert state in text
 
 
+@pytest.mark.generated_file
 def test_the_ledger_is_not_stale():
     r = _run("capability_status.py", "--check")
     assert r.returncode == 0, f"ledger stale:\n{r.stdout}{r.stderr}"
 
 
+@pytest.mark.generated_file
 def test_the_pages_are_not_stale():
     r = _run("stamp_status_badges.py", "--check")
     assert r.returncode == 0, f"pages stale:\n{r.stdout}{r.stderr}"
@@ -333,3 +335,73 @@ def test_the_shipped_ledger_carries_preview_so_code_can_ask():
     )
     assert shipped.get("preview_units"), "the wheel ships no preview list"
     assert "not yet fully covered" in (shipped.get("preview_note") or "")
+
+
+def _grid_headline(led: dict) -> str:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import stamp_status_badges as S
+
+    page = S.grid_html(led)
+    start = page.index("none of them silent.")
+    return page[start : page.index("</p>", start)]
+
+
+def _tiny_ledger(measured_on, evidence_dates, newest=None) -> dict:
+    unit = {"status": CHECKED, "area": "metrics", "kind": "function", "detail": "d"}
+    led = {
+        "units": {"vfairness.x.f": dict(unit), "vfairness.x.g": dict(unit)},
+        "counts": {CHECKED: 2},
+        "measured_on": measured_on,
+        "evidence_dates": list(evidence_dates),
+        "tier1_areas": ["metrics"],
+    }
+    if newest is not None:
+        led["newest_evidence"] = newest
+    return led
+
+
+def test_the_grid_dates_its_surface_by_the_newest_evidence():
+    """The grid headline moves when the evidence moves, and not before.
+
+    Until 2026-11-30 it printed the census date (measured_on, 2026-09-11) as the
+    date the whole surface was measured, over rows re-graded in late November, so
+    the live status page read "measured on 2026-09-11" for eleven weeks while every
+    count under it changed. Each date below is different so that the clause cannot
+    pass by quoting a constant: the census date, two later waves, and a ledger that
+    publishes newest_evidence explicitly.
+    """
+    old = _grid_headline(_tiny_ledger("2026-09-11", ["2026-09-11", "2026-10-03"], "2026-10-03"))
+    new = _grid_headline(
+        _tiny_ledger("2026-09-11", ["2026-09-11", "2026-10-03", "2026-11-29"], "2026-11-29")
+    )
+    assert "2026-10-03" in old and "2026-11-29" not in old
+    assert "2026-11-29" in new and "2026-10-03" not in new, (
+        "a later wave did not move the date the grid gives its surface"
+    )
+    # The census date stays, named for what it is, never as the measurement date.
+    assert "first measured as a whole on 2026-09-11" in new
+    assert "measured on 2026-09-11" not in new.replace("as a whole on 2026-09-11", "")
+
+    # A ledger written before newest_evidence existed still dates by its newest
+    # evidence date rather than falling back to the census.
+    derived = _grid_headline(_tiny_ledger("2026-09-11", ["2026-09-11", "2026-11-02"]))
+    assert "2026-11-02" in derived
+
+    # Healthy control: when the only evidence IS the census, one date is stated once.
+    single = _grid_headline(_tiny_ledger("2026-09-11", ["2026-09-11"], "2026-09-11"))
+    assert "measured on 2026-09-11" in single and "first measured" not in single
+
+    # No date anywhere is a could-not-check, said in words, never a blank or "None".
+    blind = _grid_headline(_tiny_ledger(None, []))
+    assert "None" not in blind and "no evidence date recorded" in blind
+
+
+def test_the_published_grid_carries_the_ledgers_newest_evidence(ledger):
+    text = GRID.read_text(encoding="utf-8")
+    newest = ledger.get("newest_evidence")
+    assert newest, "the ledger publishes no newest_evidence date"
+    head = text[text.index("none of them silent.") :]
+    head = head[: head.index("</p>")]
+    assert newest in head, (
+        f"the status grid does not date its surface by the newest evidence ({newest})"
+    )

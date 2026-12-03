@@ -64,6 +64,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.operations.cicd.gate import (
     FairnessReportCard,
     GateConfig,
@@ -211,7 +212,9 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
         'baseline_value': nan, 'improvement': nan}, check 'success'."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.02}, baseline_metrics={METRIC: NAN})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.02}), baseline_metrics={METRIC: NAN}
+        )
 
         assert decision.approved is False
         assert decision.status is GateStatus.BLOCKED
@@ -225,7 +228,7 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
         decision = gate.evaluate_from_metrics(
-            {METRIC: 0.02}, baseline_metrics={METRIC: float("inf")}
+            **exact_evidence({METRIC: 0.02}), baseline_metrics={METRIC: float("inf")}
         )
 
         assert decision.approved is False
@@ -238,7 +241,9 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
         makes an unmeasurable baseline a could-not-check."""
         gate = _gate(allow_degradation_margin=0.0)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.09}, baseline_metrics={METRIC: NAN})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.09}), baseline_metrics={METRIC: NAN}
+        )
 
         assert decision.approved is False
         assert any("baseline" in r for r in decision.blocking_reasons)
@@ -257,7 +262,9 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
             )
         )
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.02}, baseline_metrics={METRIC: NAN})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.02}), baseline_metrics={METRIC: NAN}
+        )
 
         assert decision.approved is True
         assert decision.status is GateStatus.CONDITIONAL
@@ -270,7 +277,9 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
         reported, as a warning beside it."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.9}, baseline_metrics={METRIC: NAN})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.9}), baseline_metrics={METRIC: NAN}
+        )
 
         assert decision.approved is False
         assert "exceeds threshold" in decision.blocking_reasons[0]
@@ -297,7 +306,9 @@ class TestTheGateRefusesABaselineItCouldNotMeasure:
         baseline of 0.021 improves by 0.001, under the 0.01 margin."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.02}, baseline_metrics={METRIC: 0.021})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.02}), baseline_metrics={METRIC: 0.021}
+        )
 
         assert decision.approved is False
         assert any("did not improve" in r for r in decision.blocking_reasons)
@@ -447,7 +458,7 @@ class TestAnUncheckedSmallSampleListSaysThatItIsUnchecked:
         y_true, y_pred, protected = _fair_arrays()
 
         checked = gate.evaluate(y_true, y_pred, protected).to_dict()
-        never_checked = gate.evaluate_from_metrics({METRIC: 0.02}).to_dict()
+        never_checked = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.02})).to_dict()
 
         assert checked["small_sample_warnings"] == []
         assert never_checked["small_sample_warnings"] == []
@@ -457,7 +468,9 @@ class TestAnUncheckedSmallSampleListSaysThatItIsUnchecked:
     def test_the_markdown_report_names_the_check_that_did_not_run(self):
         """The markdown is what create_github_check publishes as output.text, so
         the distinction has to be legible there too, not only in JSON."""
-        report = _gate().evaluate_from_metrics({METRIC: 0.02}).to_markdown_report()
+        report = (
+            _gate().evaluate_from_metrics(**exact_evidence({METRIC: 0.02})).to_markdown_report()
+        )
 
         assert "## Small-Sample Check" in report
         assert "NOT RUN" in report

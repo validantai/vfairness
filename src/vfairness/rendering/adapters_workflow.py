@@ -810,20 +810,24 @@ def _report_card_from_decision(decision, *, model_name, title, explanation, save
     """
     # Imported in the function body: `rendering` is imported by parts of
     # `operations`, so a module-level import here would close a cycle.
-    from ..operations.cicd.gate import _ROW_UNMEASURED, _metric_row_state
+    from ..operations.cicd.gate import _ROW_INCONCLUSIVE, _ROW_UNMEASURED, _metric_row_state
 
     metrics_data = []
     has_baseline = False
     for ev in decision.metric_evaluations:
         if ev.baseline_value is not None:
             has_baseline = True
-        ungraded = _metric_row_state(ev) == _ROW_UNMEASURED
+        state = _metric_row_state(ev)
+        ungraded = state == _ROW_UNMEASURED
         metrics_data.append(
             {
                 "name": ev.metric_name,
                 "value": ev.value,
                 "threshold": ev.threshold,
                 "passed": None if ungraded else ev.passed,
+                # Graded and not passed, and not a FAIL either (2026-11-16): the
+                # interval reaches across the bound. Its own pill on the card.
+                "inconclusive": state == _ROW_INCONCLUSIVE,
                 "is_blocking": ev.is_blocking,
                 "baseline": ev.baseline_value,
             }

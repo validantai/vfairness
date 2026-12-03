@@ -107,7 +107,7 @@ class TestCouldNotCheck:
         payload = result.to_dict()
 
         assert payload["gerrymandering_detected"] is None
-        assert np.isnan(payload["worst_disparity"])
+        assert payload["worst_disparity"] is None
         assert payload["n_subgroups_too_small"] == 2
         assert "n_subgroups_unmeasurable" in payload
 

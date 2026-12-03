@@ -1,15 +1,23 @@
 """
 D. Proxy Variable Identification
 
-Detects features that serve as proxies for protected attributes, enabling
-indirect discrimination even when protected attributes are removed.
+Screens features for association with protected attributes, the signal
+that a feature could carry a protected attribute into a model even when the
+attribute itself is removed.
 
 Key capabilities:
-- Multiple correlation measures (Pearson, Cramér's V, mutual information)
-- Risk scoring for potential proxy discrimination
-- Causal proxy detection (direct vs indirect proxies)
-- Proxy chain analysis (A -> B -> C where B is protected)
+- A name-pattern and correlation screen: one type-aware association per pair
+  (bias-corrected Cramér's V, correlation ratio or absolute Pearson r) with a
+  permutation p-value, corrected over the pairs of a call
+- Risk bands on the measured association; a name match only marks a pair for
+  review
+- Proxy chain search (A -> B -> protected attribute)
+- Multivariate leakage: how well all other features together reconstruct a
+  protected attribute, against a label-permutation null
 - Recommendations for proxy handling
+
+It measures association. It does not establish that a feature causes, or
+stands in for, a protected attribute, nor that a model uses it.
 
 References:
     - Barocas & Selbst (2016): Big Data's Disparate Impact
@@ -17,7 +25,7 @@ References:
     - Kilbertus et al. (2017): Avoiding Discrimination through Causal Reasoning
 """
 
-import logging
+import math
 import warnings
 from dataclasses import dataclass, field
 from enum import Enum
@@ -25,10 +33,24 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
-from vfairness._names import name_tokens, resolve_attribute_key
+from vfairness import _association as _assoc
+from vfairness._json_boundary import _json_boundary
+from vfairness._names import name_token_list, name_tokens, resolve_attribute_key, tokens_contain
+from vfairness._not_assessed import warn_not_assessed
 from vfairness._triage import is_measured
+from vfairness.preprocessing.protected_binning import _postcode_rollup_for_screen
+
+from ._encoding import (
+    OOF_TARGET_ENCODING_AUC,
+    _attribute_values,
+    _complete_rows,
+    _feature_codes,
+    _fold_target_encoding,
+    _numbers_held_as_text,
+    _target_encoding_screen,
+    _unlearnable_reason,
+)
 
 # Column names that unambiguously denote the prediction target / decision.
 # Used only to INFER the outcome column when the caller does not pass one
@@ -52,11 +74,11 @@ _OUTCOME_NAME_HINTS = {
 class ProxyRiskLevel(Enum):
     """Risk levels for proxy variables."""
 
-    CRITICAL = "critical"  # Very high correlation (>0.7), direct proxy
-    HIGH = "high"  # High correlation (0.5-0.7)
-    MEDIUM = "medium"  # Moderate correlation (0.3-0.5)
-    LOW = "low"  # Weak correlation (0.1-0.3)
-    NEGLIGIBLE = "negligible"  # Very weak correlation (<0.1)
+    CRITICAL = "critical"  # measured association >= 0.7 (library convention)
+    HIGH = "high"  # measured association 0.5-0.7 (Cohen's "large")
+    MEDIUM = "medium"  # measured association 0.3-0.5 (Cohen's "medium")
+    LOW = "low"  # 0.1-0.3, or a name match whose association was not shown
+    NEGLIGIBLE = "negligible"  # measured association below 0.1
 
 
 class ProxyType(Enum):
@@ -81,17 +103,24 @@ class ProxyVariableResult:
     Attributes:
         feature: Feature identified as potential proxy
         protected_attribute: Protected attribute it correlates with
-        correlation: Correlation coefficient
-        correlation_type: Type of correlation measure used
-        risk_level: Assessed risk level
-        proxy_type: Type of proxy relationship
-        mutual_information: Mutual information score (if computed)
-        cramers_v: Cramér's V statistic (for categorical variables)
-        pvalue: P-value for correlation significance
+        correlation: The measured association in [0, 1] (the estimator is in
+            ``correlation_type`` and ``evidence["estimator"]``)
+        correlation_type: The estimator: "Cramér's V", "Correlation ratio
+            (eta)" or "|Pearson r|"
+        risk_level: Assessed risk level, from the measured association only
+        proxy_type: Type of proxy relationship, read from the column names
+        mutual_information: No longer computed by the screen; always None
+        cramers_v: The bias-corrected Cramér's V when that is the estimator
+        pvalue: Permutation p-value of the association (None when not tested)
         sample_size: Sample size used for computation
         affected_groups: Groups that may be affected
         recommendations: Suggested actions
         evidence: Additional evidence supporting the finding
+        adjusted_pvalue: ``pvalue`` corrected over every pair of the call
+        correction_method: The correction applied to ``adjusted_pvalue``
+        family_size: How many tested pairs the correction ran over
+        evidence_kind: "measured_association", or "name_prior" for a pair
+            reported only because its name matches a known proxy pattern
     """
 
     feature: str
@@ -107,7 +136,12 @@ class ProxyVariableResult:
     affected_groups: List[str]
     recommendations: List[str]
     evidence: Dict[str, Any] = field(default_factory=dict)
+    adjusted_pvalue: Optional[float] = None
+    correction_method: Optional[str] = None
+    family_size: Optional[int] = None
+    evidence_kind: str = "measured_association"
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -124,6 +158,10 @@ class ProxyVariableResult:
             "affected_groups": self.affected_groups,
             "recommendations": self.recommendations,
             "evidence": self.evidence,
+            "adjusted_pvalue": self.adjusted_pvalue,
+            "correction_method": self.correction_method,
+            "family_size": self.family_size,
+            "evidence_kind": self.evidence_kind,
         }
 
 
@@ -287,6 +325,112 @@ KNOWN_PROXY_PATTERNS = {
 }
 
 
+#: Association bands for a MEASURED association (bias-corrected Cramér's V,
+#: correlation ratio or absolute Pearson r). 0.1, 0.3 and 0.5 are Cohen's
+#: (1988) conventions for a small, medium and large effect (r, and w for a
+#: contingency table, which equals Cramér's V when the smaller margin has two
+#: levels). 0.7 is this library's own convention for "near-redundant". None of
+#: the four is an empirically calibrated threshold for proxy discrimination,
+#: and a name match never moves a pair from one band to another.
+#:
+#: Cohen, J. (1988). Statistical Power Analysis for the Behavioral Sciences
+#: (2nd ed.). Lawrence Erlbaum, chapters 3 and 7.
+PROXY_ASSOCIATION_BANDS = {"critical": 0.7, "high": 0.5, "medium": 0.3, "low": 0.1}
+
+#: The value of ``evidence["evidence_kind"]`` / ``ProxyVariableResult.evidence_kind``
+#: for a pair reported because its NAME matches a known proxy pattern while the
+#: measured association did not clear the threshold or the test. It marks the
+#: pair for review; it is never a finding of proxy discrimination.
+NAME_PRIOR = "name_prior"
+MEASURED_ASSOCIATION = "measured_association"
+
+_LEGACY_KEY = {
+    _assoc.CRAMERS_V: "cramers_v",
+    _assoc.CORRELATION_RATIO: "correlation_ratio",
+    _assoc.ABS_PEARSON: "abs_pearson",
+}
+
+_ESTIMATOR_LABEL = {
+    _assoc.CRAMERS_V: "Cramér's V",
+    _assoc.CORRELATION_RATIO: "Correlation ratio (eta)",
+    _assoc.ABS_PEARSON: "|Pearson r|",
+    OOF_TARGET_ENCODING_AUC: (
+        "Somers' D (2 AUC - 1) of out-of-fold target encoding, cross-validated"
+    ),
+}
+
+#: How a high-cardinality nominal feature is treated by the proxy screen and
+#: the leakage test: ``"encode"`` (the default) rolls a postcode-like column up
+#: by prefix and target-encodes any other one out of fold; ``"skip"`` leaves it
+#: out and records it as not testable, as before G-10.
+HIGH_CARDINALITY_MODES = ("encode", "skip")
+
+#: The correction family every pair of one ``identify_proxy_variables`` call
+#: belongs to. Named so a caller that pools families across modules can tell
+#: where an adjusted p-value came from.
+PROXY_FAMILY = "proxy_screen"
+
+
+class _ProxyScreenResult(List[ProxyVariableResult]):
+    """The proxy findings, plus a row for every pair the screen attempted.
+
+    Subclasses ``list`` so every existing consumer keeps working, while a
+    caller that needs coverage reads ``test_ledger``: one dict per (protected
+    attribute, feature) pair with the keys ``subject`` (the protected
+    attribute), ``outcome`` (the feature), ``test``, ``n_per_group``,
+    ``status`` (``finding``, ``clean``, ``not_testable``,
+    ``below_minimum_size`` or ``failed``), ``reason``, ``family`` and
+    ``family_size``. A pair that could not be measured used to leave no trace
+    at all when an exception was swallowed inside the screen.
+    """
+
+    test_ledger: List[Dict[str, Any]]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.test_ledger = []
+
+    @property
+    def not_assessed(self) -> List[Dict[str, Any]]:
+        """The ledger rows of pairs that were NOT measured, with the reason."""
+        return [
+            row
+            for row in self.test_ledger
+            if row["status"] in ("not_testable", "below_minimum_size", "failed")
+        ]
+
+
+def _ledger_row(
+    attr: str,
+    feature: str,
+    *,
+    status: str,
+    reason: str,
+    test: str = "permutation test of a type-aware association",
+    n_per_group: Optional[Dict[str, int]] = None,
+) -> Dict[str, Any]:
+    return {
+        "subject": str(attr),
+        "outcome": str(feature),
+        "test": test,
+        "n_per_group": n_per_group or {},
+        "status": status,
+        "reason": reason,
+        "family": PROXY_FAMILY,
+        "family_size": None,
+    }
+
+
+def _n_per_group(attr_values: pd.Series, attr_numeric: bool) -> Dict[str, int]:
+    """Rows per level of a nominal attribute, or the row count of a numeric one."""
+    if attr_numeric:
+        return {"all": int(len(attr_values))}
+    counts = attr_values.astype("object").value_counts()
+    if len(counts) > 50:
+        return {"all": int(len(attr_values)), "levels": int(len(counts))}
+    return {str(k): int(v) for k, v in counts.items()}
+
+
 def identify_proxy_variables(
     df: pd.DataFrame,
     protected_attributes: List[str],
@@ -294,17 +438,40 @@ def identify_proxy_variables(
     feature_columns: Optional[List[str]] = None,
     outcome_column: Optional[str] = None,
     correlation_threshold: float = 0.3,
-    include_mutual_information: bool = True,
+    include_mutual_information: Optional[bool] = None,
     include_known_patterns: bool = True,
     min_sample_size: int = 100,
     max_cardinality: int = 50,
     significance_level: float = 0.05,
+    nominal_columns: Optional[List[str]] = None,
+    n_permutations: int = 199,
+    correction: str = "benjamini_hochberg",
+    random_state: Optional[int] = 0,
+    high_cardinality: str = "encode",
 ) -> List[ProxyVariableResult]:
     """
-    Identify features that may serve as proxies for protected attributes.
+    Screen features for association with protected attributes.
 
-    Uses multiple correlation measures and pattern matching to detect
-    features that could enable indirect discrimination.
+    A name-pattern and association screen. Each (protected attribute, feature)
+    pair is measured with one type-aware estimator,
+    :func:`vfairness.evaluation.vfairness_metrics.discovery.association_strength`
+    (bias-corrected Cramér's V for two nominal columns, the correlation ratio
+    for a numeric and a nominal one, absolute Pearson r for two numeric ones),
+    tested against a permutation null of that same statistic, and the p-values
+    of every pair in the call are corrected as one family. A pair is a finding
+    when its association reaches ``correlation_threshold`` and its adjusted
+    p-value is below ``significance_level``. The risk level comes from
+    :data:`PROXY_ASSOCIATION_BANDS` and nothing else.
+
+    A feature whose NAME matches a known proxy pattern for the attribute
+    (whole-token match, see ``KNOWN_PROXY_PATTERNS``) but whose association did
+    not qualify is still returned, at ``ProxyRiskLevel.LOW`` with
+    ``evidence_kind == "name_prior"``: named like a known proxy, association not
+    shown. A name never makes a pair CRITICAL and never produces the removal
+    recommendation; only a measured association does.
+
+    This screen measures association, not causation, and it does not establish
+    that a model uses the feature.
 
     Args:
         df: DataFrame to analyze
@@ -317,20 +484,57 @@ def identify_proxy_variables(
             None and feature_columns is None, columns whose names
             unambiguously denote a target (see _OUTCOME_NAME_HINTS) are
             excluded with a warning.
-        correlation_threshold: Minimum correlation to flag as proxy
-        include_mutual_information: Whether to compute mutual information
-        include_known_patterns: Whether to check against known proxy patterns
-        min_sample_size: Minimum sample size for reliable computation
-        max_cardinality: Maximum unique values for a feature column. Columns
-            with more unique values (e.g., IDs, timestamps) are skipped to
-            avoid inflated Cramér's V on sparse contingency tables. Also
-            skips columns where unique-to-rows ratio > 0.5.
-        significance_level: P-value threshold for statistical significance.
-            Only features with p-value < this threshold are flagged (default
-            0.05). Set to 1.0 to disable p-value gating.
+        correlation_threshold: Minimum association to report a measured finding.
+        include_mutual_information: Deprecated and ignored. The screen no longer
+            publishes binned mutual information, Pearson on category codes or
+            Spearman beside its one estimator; passing it warns.
+        include_known_patterns: Whether to mark name matches for review.
+        min_sample_size: Minimum aligned rows for a pair to be measured.
+        max_cardinality: Maximum unique values for a nominal feature column
+            to be measured directly. A nominal column with more unique values,
+            or with a distinct value for more than half its rows, would make a
+            sparse contingency table and is treated as ``high_cardinality``
+            says.
+        significance_level: Threshold for the ADJUSTED permutation p-value
+            (default 0.05). Set to 1.0 to disable p-value gating.
+        nominal_columns: Columns to read as categories whatever their dtype,
+            such as integer-coded race, ZIP or occupation codes. Applies to
+            features and protected attributes alike. A text feature with more
+            distinct values than a contingency table holds, whose values almost
+            all read as numbers in one format ("53211.47", "$53,211.47",
+            "53.211,47 €", with absence markers such as "unknown" read as
+            missing), is read as numbers with a warning, unless it is named
+            here; one that holds numbers it cannot read safely is not_testable.
+            A code with a leading zero, a code or postcode name, a postcode
+            format, or blocks of one width with wide gaps stays text.
+        n_permutations: The fewest permutation draws per pair (default 199).
+            Raised to ``ceil(2 m / significance_level)`` for a family of ``m``
+            measured pairs (``ceil(2 / significance_level)`` uncorrected), so
+            an adjusted p-value below the gate is attainable at all; the count
+            used is ``evidence["n_permutations"]``. 0 skips the test;
+            ``pvalue`` is then None, the gate is not applied, and
+            ``evidence["pvalue_status"]`` says so.
+        correction: Multiple-testing correction over every pair of the call:
+            ``"benjamini_hochberg"`` (default), ``"fdr"``, ``"bonferroni"`` or
+            ``"none"``. Anything else raises ``ConfigurationError``.
+        random_state: Seed of the permutation draws.
+        high_cardinality: ``"encode"`` (default) or ``"skip"``. With
+            ``"encode"`` a high-cardinality nominal feature is screened, not
+            skipped: a postcode-like column (Swiss, German, US and UK formats,
+            or fixed-length digit codes) is rolled up by prefix to the finest
+            unit within ``max_cardinality`` and measured like any nominal
+            column; any other one (or a postcode whose coarsest unit is still
+            too fine) gets out-of-fold target encoding of the attribute, read
+            as Somers' D (``2 AUC - 1``) of the cross-validated AUC and tested
+            against a refit label-permutation null. The encoding is recorded
+            in ``evidence["encoding"]`` and in the ledger row; the column's
+            values are never returned. ``"skip"`` keeps the behaviour before
+            G-10: the column is left out and recorded as not testable.
 
     Returns:
-        List of ProxyVariableResult objects, sorted by risk level
+        A list of ProxyVariableResult, sorted by risk level, which also carries
+        ``test_ledger`` (one row per pair attempted, including every pair that
+        could not be measured and why) and ``not_assessed``.
 
     Example:
         >>> results = identify_proxy_variables(
@@ -340,25 +544,76 @@ def identify_proxy_variables(
         ... )
         >>> for r in results:
         ...     print(f"{r.feature} -> {r.protected_attribute}:")
-        ...     print(f"  Correlation: {r.correlation:.3f}")
-        ...     print(f"  Risk: {r.risk_level.value}")
+        ...     print(f"  Association: {r.correlation:.3f} ({r.correlation_type})")
+        ...     print(f"  Risk: {r.risk_level.value}, adjusted p: {r.adjusted_pvalue}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: identify_proxy_variables. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
-    results = []
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        apply_multiple_testing_correction,
+        validate_parameter,
+    )
+    from vfairness.exceptions import ConfigurationError
+
+    # R-03 (2026-11-30). A finding needs `value >= correlation_threshold`, which is
+    # False for every pair against NaN: a NaN threshold returned an empty screen,
+    # measured on 500 rows where income is a critical proxy for race (r about
+    # 0.96), with no warning. An association lies in [0, 1], so a threshold
+    # outside it grades nothing either.
+    correlation_threshold = validate_parameter(
+        correlation_threshold,
+        "correlation_threshold",
+        low=0.0,
+        high=1.0,
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="identify_proxy_variables",
+    )
+    # A NaN row floor read every pair (len < NaN is False).
+    validate_parameter(
+        min_sample_size,
+        "min_sample_size",
+        low=1.0,
+        high=None,
+        low_inclusive=True,
+        fn="identify_proxy_variables",
+    )
+    if correction not in ("benjamini_hochberg", "fdr", "bonferroni", "none"):
+        raise ConfigurationError(
+            f"identify_proxy_variables: unknown correction {correction!r}; use "
+            f"'benjamini_hochberg', 'fdr', 'bonferroni' or 'none'."
+        )
+    if high_cardinality not in HIGH_CARDINALITY_MODES:
+        raise ConfigurationError(
+            f"identify_proxy_variables: high_cardinality must be 'encode' or 'skip', "
+            f"got {high_cardinality!r}"
+        )
+    if include_mutual_information is not None:
+        warnings.warn(
+            "identify_proxy_variables: include_mutual_information is deprecated and "
+            "ignored. The screen reports one type-aware association with a "
+            "permutation p-value; binned mutual information is no longer computed.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+    nominal = set(nominal_columns or [])
+    ledger: List[Dict[str, Any]] = []
+    # Every measured pair, before the family correction decides which of them
+    # are findings.
+    measured: List[Dict[str, Any]] = []
 
     if feature_columns is None:
         feature_columns = [c for c in df.columns if c not in protected_attributes]
@@ -382,15 +637,9 @@ def identify_proxy_variables(
     if outcome_column is not None:
         feature_columns = [c for c in feature_columns if c != outcome_column]
 
-    # The feature-level twin of the attribute disclosure below, checked once here
-    # rather than inside the loop so it is not repeated per attribute. A caller
-    # who names a column that is not in the frame gets it dropped by the
-    # `feature not in df.columns` continue in the loop, which is silent, so a
-    # config listing five features to screen could screen four and report the
-    # result as if it had screened five. Auto-detected feature lists are taken
-    # from df.columns and can never reach this. The sibling lane already refuses
-    # the same mistake outright (cicd.validator.validate raises on an unknown
-    # feature column); a warning is the non-breaking form of that here.
+    # A caller who names a column that is not in the frame gets it dropped, so
+    # a config listing five features could screen four and report the result as
+    # if it had screened five. Warned once here, and recorded in the ledger.
     unknown_features = [c for c in feature_columns if c not in df.columns]
     if unknown_features:
         warnings.warn(
@@ -402,18 +651,66 @@ def identify_proxy_variables(
             stacklevel=2,
         )
 
+    # NUMBERS HELD AS TEXT ARE READ AS NUMBERS (G2-R2 re-audit, 2026-12-01). An
+    # income stored as two-decimal text was a category by dtype, too fine for a
+    # contingency table, so it was target-encoded: 229 levels seen two or three
+    # times each taught the encoding almost nothing and a 0.56 proxy read
+    # "clean" with no warning. A text feature past the cardinality a table holds
+    # whose values almost all read as finite numbers is read as numbers
+    # (_encoding._numbers_held_as_text); one named in nominal_columns is not.
+    # G2-R3 re-audit (2026-12-01): "$20.53", "20,53" and text with 8% "unknown"
+    # went back to the encoding and read clean. The reader now parses units,
+    # separators and absence markers by a stated rule, and a column that holds
+    # numbers it cannot read safely is NOT TESTABLE, never a category.
+    numbers_from_text: Dict[str, Dict[str, Any]] = {}
+    text_not_read: Dict[str, str] = {}
+    for feature in feature_columns:
+        if (
+            feature not in df.columns
+            or feature in nominal
+            or feature in protected_attributes
+            or pd.api.types.is_numeric_dtype(df[feature])
+        ):
+            continue
+        n_unique = int(df[feature].nunique())
+        n_rows = int(df[feature].notna().sum())
+        if not (n_unique > max_cardinality or (n_rows > 0 and n_unique / n_rows > 0.5)):
+            continue
+        read = _numbers_held_as_text(str(feature), df[feature])
+        if read is None:
+            continue
+        if read.numbers is None:
+            text_not_read[feature] = str(read.reason)
+            continue
+        if not numbers_from_text:
+            df = df.copy()
+        df[feature] = read.numbers
+        numbers_from_text[feature] = read.summary()
+    if numbers_from_text:
+        warnings.warn(
+            f"identify_proxy_variables: {len(numbers_from_text)} text column(s) hold numbers "
+            f"and were read as numbers: {list(numbers_from_text)[:10]} (format, absence "
+            f"markers read as missing, and values that did not read, read as missing: "
+            f"{numbers_from_text}). Name a column in nominal_columns to read it as categories "
+            f"instead.",
+            UserWarning,
+            stacklevel=2,
+        )
+    if text_not_read:
+        warnings.warn(
+            f"identify_proxy_variables: {len(text_not_read)} text column(s) hold numbers that "
+            f"could not be read safely and were NOT screened: {text_not_read}. These are "
+            f"UNASSESSED, not clean. Convert the column to numbers, or name it in "
+            f"nominal_columns to read it as categories.",
+            UserWarning,
+            stacklevel=2,
+        )
+
     for attr in protected_attributes:
         if attr not in df.columns:
-            # An attribute that is not a column of the frame was never SCREENED,
-            # and this `continue` used to be completely silent. The function
-            # returns a LIST, so "screened and found nothing" and "never looked"
-            # are the same empty list; the only thing that can separate them is
-            # this warning. Measured 2026-09-17:
-            # identify_proxy_variables(df, ['gender', 'age']) on a frame whose
-            # column is spelled 'sex' returned [] with no warning of any kind,
-            # i.e. a clean proxy report for two attributes nothing was measured
-            # about. The too-few-samples gate directly below has always said
-            # UNASSESSED out loud; this sibling had not.
+            # "Screened and found nothing" and "never looked" must not be the
+            # same empty list. Measured 2026-09-17: a frame whose column is
+            # spelled 'sex' returned [] with no warning for 'gender'.
             warnings.warn(
                 f"Protected attribute '{attr}' is not a column of the frame "
                 f"(columns: {sorted(str(c) for c in df.columns)[:20]}), so NO "
@@ -422,13 +719,18 @@ def identify_proxy_variables(
                 UserWarning,
                 stacklevel=2,
             )
+            ledger.append(
+                _ledger_row(
+                    attr,
+                    "*",
+                    status="not_testable",
+                    reason="the protected attribute is not a column of the frame",
+                )
+            )
             continue
 
         attr_series = df[attr].dropna()
         if len(attr_series) < min_sample_size:
-            # Loud, not silent: an empty result must not read as 'no
-            # proxies'. Below this floor even a literal copy of the
-            # protected attribute would go unreported.
             warnings.warn(
                 f"Too few samples to assess proxies for '{attr}' "
                 f"(n={len(attr_series)} < min_sample_size={min_sample_size}). "
@@ -436,15 +738,22 @@ def identify_proxy_variables(
                 UserWarning,
                 stacklevel=2,
             )
+            ledger.append(
+                _ledger_row(
+                    attr,
+                    "*",
+                    status="below_minimum_size",
+                    reason=(
+                        f"{len(attr_series)} observed value(s), below min_sample_size="
+                        f"{min_sample_size}"
+                    ),
+                )
+            )
             continue
 
-        attr_encoded = _encode_for_correlation(attr_series)
-        if attr_encoded is None:
-            # Same silent-skip class as the missing-column branch above.
-            # _encode_for_correlation returns None for any column it cannot turn
-            # into numbers (an object column holding lists, for instance), and
-            # every feature then goes unscreened against this attribute while
-            # the caller receives an ordinary empty list.
+        if _encode_for_correlation(attr_series) is None:
+            # A column the screen cannot read at all (an object column holding
+            # lists, for instance): every feature would go unscreened.
             warnings.warn(
                 f"Protected attribute '{attr}' could not be encoded for "
                 f"correlation (dtype={df[attr].dtype}), so NO feature was "
@@ -453,58 +762,172 @@ def identify_proxy_variables(
                 UserWarning,
                 stacklevel=2,
             )
+            ledger.append(
+                _ledger_row(
+                    attr,
+                    "*",
+                    status="not_testable",
+                    reason=f"the attribute could not be encoded (dtype {df[attr].dtype})",
+                )
+            )
             continue
+
+        for feature in unknown_features:
+            ledger.append(
+                _ledger_row(
+                    attr, feature, status="not_testable", reason="not a column of the frame"
+                )
+            )
 
         skipped_small = []
         skipped_cardinality = []
+        not_encoded: List[str] = []
+        failed: List[str] = []
         for feature in feature_columns:
             if feature not in df.columns or feature == attr:
                 continue
-
-            # Track features skipped for lack of overlapping samples so the
-            # skip is reported, not silent (mirrors the attribute-level gate).
-            n_overlap = len(df[[feature, attr]].dropna())
-            if n_overlap < min_sample_size:
-                skipped_small.append(feature)
+            if feature in text_not_read:
+                ledger.append(
+                    _ledger_row(
+                        attr,
+                        feature,
+                        status="not_testable",
+                        reason=(
+                            "the column holds numbers written as text that could not be read "
+                            f"safely: {text_not_read[feature]}"
+                        ),
+                    )
+                )
                 continue
 
-            # High-cardinality filter: skip ID-like CATEGORICAL columns (e.g.,
-            # applicant_id, timestamps) whose high unique-value count produces
-            # sparse contingency tables and inflated Cramér's V values. This
-            # applies ONLY to non-numeric features: a continuous feature
-            # naturally has ~n unique values, and blanket-filtering it here
-            # discarded the textbook continuous proxy (income/credit-score of
-            # a categorical protected attribute) before it could be measured
-            # by the correlation ratio, which is not inflated by cardinality.
-            if not pd.api.types.is_numeric_dtype(df[feature]):
+            overlap, n_inf = _complete_pair(df[[feature, attr]])
+            n_overlap = len(overlap)
+            if n_overlap < min_sample_size:
+                skipped_small.append(feature)
+                ledger.append(
+                    _ledger_row(
+                        attr,
+                        feature,
+                        status="below_minimum_size",
+                        reason=(
+                            f"{n_overlap} aligned non-null row(s), below "
+                            f"min_sample_size={min_sample_size}"
+                            + (
+                                f" ({n_inf} row(s) holding an infinite value were left out)"
+                                if n_inf
+                                else ""
+                            )
+                        ),
+                    )
+                )
+                continue
+
+            # High-cardinality filter, for NOMINAL features only: a sparse
+            # contingency table inflates Cramér's V, while a continuous feature
+            # naturally has ~n unique values and is measured by the correlation
+            # ratio, which is not inflated by cardinality.
+            feature_nominal = feature in nominal or not pd.api.types.is_numeric_dtype(df[feature])
+            if feature_nominal:
                 n_unique = df[feature].nunique()
                 n_rows = len(df[feature].dropna())
-                if n_unique > max_cardinality or (n_rows > 0 and n_unique / n_rows > 0.5):
-                    # Collected, not dropped in silence: the last of the four
-                    # skips in this function that left an unscreened feature
-                    # indistinguishable from a feature measured below the
-                    # threshold. The exclusion is deliberate and correct (a
-                    # sparse contingency table inflates Cramér's V), but the
-                    # consequence is that this column carries NO proxy verdict,
-                    # and only a warning can say so. Reported once per attribute
-                    # with a count, exactly as skipped_small below.
+                too_many = n_unique > max_cardinality or (n_rows > 0 and n_unique / n_rows > 0.5)
+                if too_many and high_cardinality == "encode":
+                    try:
+                        encoded, why_not = _measure_encoded(
+                            df,
+                            feature,
+                            attr,
+                            attr_nominal=attr in nominal,
+                            max_cardinality=max_cardinality,
+                            random_state=random_state,
+                        )
+                    except Exception as exc:  # noqa: BLE001 (recorded, never swallowed)
+                        failed.append(feature)
+                        ledger.append(
+                            _ledger_row(
+                                attr,
+                                feature,
+                                status="failed",
+                                reason=f"encoding the column raised {type(exc).__name__}: {exc}",
+                            )
+                        )
+                        continue
+                    if encoded is None:
+                        not_encoded.append(feature)
+                        ledger.append(
+                            _ledger_row(
+                                attr,
+                                feature,
+                                status="not_testable",
+                                reason=(
+                                    f"{n_unique} distinct values exceed max_cardinality="
+                                    f"{max_cardinality} or half the rows, and the encoded "
+                                    f"column could not be tested: {why_not}"
+                                ),
+                            )
+                        )
+                        continue
+                    measured.append(encoded)
+                    continue
+                if too_many:
                     skipped_cardinality.append(feature)
+                    ledger.append(
+                        _ledger_row(
+                            attr,
+                            feature,
+                            status="not_testable",
+                            reason=(
+                                f"{n_unique} distinct values exceed max_cardinality="
+                                f"{max_cardinality} or half the rows"
+                            ),
+                        )
+                    )
                     continue
 
-            result = _analyze_proxy_relationship(
-                df,
-                feature,
-                attr,
-                attr_encoded,
-                correlation_threshold=correlation_threshold,
-                include_mutual_information=include_mutual_information,
-                include_known_patterns=include_known_patterns,
-                min_sample_size=min_sample_size,
-                significance_level=significance_level,
-            )
+            try:
+                # The association only; the permutation count depends on how
+                # many pairs are measured, so the tests run after the loop.
+                record = _measure_pair(
+                    df,
+                    feature,
+                    attr,
+                    feature_nominal=feature in nominal,
+                    attr_nominal=attr in nominal,
+                    n_permutations=0,
+                    random_state=random_state,
+                )
+            except Exception as exc:  # noqa: BLE001 (recorded, never swallowed)
+                failed.append(feature)
+                ledger.append(
+                    _ledger_row(
+                        attr,
+                        feature,
+                        status="failed",
+                        reason=f"{type(exc).__name__}: {exc}",
+                    )
+                )
+                continue
 
-            if result:
-                results.append(result)
+            if not np.isfinite(record["value"]):
+                warnings.warn(
+                    f"proxy screen for '{feature}' vs '{attr}': the "
+                    f"{_ESTIMATOR_LABEL[record['estimator']]} association could not be "
+                    f"computed on this data, so the pair is NOT SCREENED. This is a "
+                    f"could-not-check, not a finding that the feature is clean.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                ledger.append(
+                    _ledger_row(
+                        attr,
+                        feature,
+                        status="not_testable",
+                        reason="the association is not defined on this data",
+                        n_per_group=record["n_per_group"],
+                    )
+                )
+                continue
+            measured.append(record)
 
         if skipped_small:
             warnings.warn(
@@ -528,6 +951,114 @@ def identify_proxy_variables(
                 stacklevel=2,
             )
 
+        if not_encoded:
+            # Said out loud (G2-R re-audit, 2026-12-01): an encoded column that
+            # could not be tested sat in the ledger only, with no warning, so a
+            # 0.87 proxy held as text read like a clean screen to a caller who
+            # looked at the findings.
+            warnings.warn(
+                f"{len(not_encoded)} high-cardinality feature(s) could not be screened "
+                f"through an encoding against '{attr}': {not_encoded[:10]}. These are "
+                f"UNASSESSED, not clean; result.test_ledger gives each reason (a numeric "
+                f"column stored as text is one: pass it as numbers).",
+                UserWarning,
+                stacklevel=2,
+            )
+
+        if failed:
+            warn_not_assessed(
+                "identify_proxy_variables",
+                measured=0,
+                total=len(failed),
+                unit=f"feature(s) that raised while being measured against '{attr}'",
+                requirement="a pair that raises cannot be screened",
+                reporting="a 'failed' row for each in result.test_ledger",
+                instead_of="dropping the pair without a trace",
+            )
+
+    # The permutation tests, with enough draws for the family (see
+    # _family_permutations): 199 draws over 31 pairs left a single proxy of
+    # eta 0.78 on 500 rows at adjusted p 0.155, below the gate by construction.
+    if n_permutations >= 1 and measured:
+        n_draws = _family_permutations(
+            len(measured),
+            significance_level,
+            n_permutations,
+            correction,
+            "identify_proxy_variables",
+        )
+        for r in measured:
+            if "_permutation" in r:
+                # A target-encoded pair: the whole cross-fit is repeated on
+                # shuffled labels (see _encoding._target_encoding_screen).
+                r["pvalue"], r["n_permutations"] = r["_permutation"](n_draws)
+                continue
+            # A rolled-up postcode is tested on the rolled-up column it was
+            # measured on, read as nominal.
+            pair = r.get("_frame")
+            if pair is None:
+                pair, _n_inf = _complete_pair(df[[r["feature"], r["attr"]]])
+            r["pvalue"], r["n_permutations"] = _assoc.permutation_pvalue(
+                pair[r["feature"]],
+                pair[r["attr"]],
+                a_nominal=r["feature"] in nominal or "_frame" in r,
+                b_nominal=r["attr"] in nominal,
+                n_permutations=n_draws,
+                random_state=random_state,
+            )
+    for r in measured:
+        r.pop("_permutation", None)
+        r.pop("_frame", None)
+
+    # One correction family over every pair of the call.
+    tested = [r for r in measured if r["pvalue"] is not None]
+    family_size = len(tested)
+    if tested:
+        mt = apply_multiple_testing_correction(
+            np.array([r["pvalue"] for r in tested], dtype=float),
+            method=correction,  # type: ignore[arg-type]
+            alpha=significance_level,
+        )
+        for r, adj in zip(tested, mt.adjusted_p_values):
+            r["adjusted_pvalue"] = float(adj) if np.isfinite(adj) else None
+    for r in measured:
+        r.setdefault("adjusted_pvalue", None)
+
+    results = _ProxyScreenResult()
+    for r in measured:
+        result, status = _classify_pair(
+            r,
+            correlation_threshold=correlation_threshold,
+            significance_level=significance_level,
+            include_known_patterns=include_known_patterns,
+            correction=correction,
+            family_size=family_size,
+        )
+        row = dict(
+            _ledger_row(
+                r["attr"],
+                r["feature"],
+                status=status,
+                reason=_ledger_reason(r, status, correlation_threshold, significance_level),
+                test=_ledger_test(r),
+                n_per_group=r["n_per_group"],
+            ),
+            pvalue=r["pvalue"],
+            adjusted_pvalue=r["adjusted_pvalue"],
+            association=r["value"],
+        )
+        if r.get("encoding") is not None:
+            row["encoding"] = dict(r["encoding"])
+        if r["feature"] in numbers_from_text:
+            row["feature_read_as"] = "numbers held as text, read as numbers"
+            row["text_read"] = dict(numbers_from_text[r["feature"]])
+        ledger.append(row)
+        if result is not None:
+            results.append(result)
+
+    for row in ledger:
+        row["family_size"] = family_size
+
     risk_order = {
         ProxyRiskLevel.CRITICAL: 0,
         ProxyRiskLevel.HIGH: 1,
@@ -536,520 +1067,299 @@ def identify_proxy_variables(
         ProxyRiskLevel.NEGLIGIBLE: 4,
     }
     results.sort(key=lambda x: (risk_order[x.risk_level], -abs(x.correlation)))
-
+    results.test_ledger = ledger
     return results
 
 
-def _analyze_proxy_relationship(
+#: The most permutation draws a pair is given, whatever the family size.
+_MAX_FAMILY_PERMUTATIONS = 9999
+
+
+def _family_permutations(m: int, alpha: float, requested: int, correction: str, where: str) -> int:
+    """Permutation draws per test, so that the family can reach ``alpha``.
+
+    A permutation p-value is never below ``1 / (B + 1)``, so in a family of
+    ``m`` tests under Benjamini-Hochberg or Bonferroni a single real effect can
+    only pass when ``m / (B + 1) < alpha``. A fixed ``B`` therefore makes the
+    gate unreachable once the family is large enough, and a strong association
+    is reported clean by construction. The draws are raised to
+    ``ceil(2 m / alpha)`` (``ceil(2 / alpha)`` uncorrected), so the smallest
+    attainable adjusted p-value is half of alpha and one chance exceedance does
+    not push a real effect over the gate; never below what the caller asked
+    for, and capped at ``_MAX_FAMILY_PERMUTATIONS`` with a warning when the cap
+    leaves the gate out of reach. The sequential stop in
+    ``_association.permutation_pvalue`` keeps a null pair cheap: only a strong
+    association uses the full count.
+    """
+    if not 0.0 < alpha < 1.0:
+        return int(requested)
+    k = 1 if correction == "none" else max(1, int(m))
+    needed = int(math.ceil(2 * k / alpha))
+    draws = max(int(requested), needed)
+    if draws > _MAX_FAMILY_PERMUTATIONS:
+        draws = _MAX_FAMILY_PERMUTATIONS
+        if k / (draws + 1) >= alpha:
+            warnings.warn(
+                f"{where}: {m} tests in one family need more than "
+                f"{_MAX_FAMILY_PERMUTATIONS} permutation draws each for an adjusted "
+                f"p-value below {alpha} to be attainable at all, so no pair can pass "
+                f"the significance gate. A clean result here is NOT evidence of no "
+                f"association; screen fewer columns.",
+                UserWarning,
+                stacklevel=3,
+            )
+    return draws
+
+
+def _measure_pair(
     df: pd.DataFrame,
     feature: str,
-    protected_attr: str,
-    attr_encoded: np.ndarray,
+    attr: str,
+    *,
+    feature_nominal: bool,
+    attr_nominal: bool,
+    n_permutations: int,
+    random_state: Optional[int],
+) -> Dict[str, Any]:
+    """One pair's association, its estimator and its permutation p-value."""
+    from vfairness.evaluation.vfairness_metrics.discovery import association_strength
+
+    pair, _n_inf = _complete_pair(df[[feature, attr]])
+    f_vals, a_vals = pair[feature], pair[attr]
+    f_num = _assoc.is_numeric_side(f_vals, feature_nominal)
+    a_num = _assoc.is_numeric_side(a_vals, attr_nominal)
+    estimator = _assoc.estimator_for(f_num, a_num)
+    value = association_strength(f_vals, a_vals, a_nominal=feature_nominal, b_nominal=attr_nominal)
+    pvalue: Optional[float] = None
+    n_perm = 0
+    if np.isfinite(value):
+        pvalue, n_perm = _assoc.permutation_pvalue(
+            f_vals,
+            a_vals,
+            a_nominal=feature_nominal,
+            b_nominal=attr_nominal,
+            n_permutations=n_permutations,
+            random_state=random_state,
+        )
+    return {
+        "feature": feature,
+        "attr": attr,
+        "value": float(value),
+        "estimator": estimator,
+        "pvalue": pvalue,
+        "n_permutations": n_perm,
+        "n": int(len(pair)),
+        "n_per_group": _n_per_group(a_vals, a_num),
+        "feature_cardinality": int(f_vals.nunique()),
+        "attr_cardinality": int(a_vals.nunique()),
+        "type_basis": {
+            "feature": "declared nominal" if feature_nominal else "from dtype",
+            "protected_attribute": "declared nominal" if attr_nominal else "from dtype",
+        },
+    }
+
+
+def _measure_encoded(
+    df: pd.DataFrame,
+    feature: str,
+    attr: str,
+    *,
+    attr_nominal: bool,
+    max_cardinality: int,
+    random_state: Optional[int],
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Measure a high-cardinality nominal feature through an encoding (G-10).
+
+    A postcode-like column is rolled up by prefix; when the rolled-up column
+    fits a contingency table it is measured like any nominal column. Anything
+    else is target-encoded out of fold. Returns ``(record, None)`` or
+    ``(None, reason)``; the record carries the private keys ``_frame`` (the
+    rolled-up pair) or ``_permutation`` (the target-encoding permutation test),
+    which the caller removes.
+    """
+    pair, _n_inf = _complete_pair(df[[feature, attr]])
+    f_vals, a_vals = pair[feature], pair[attr]
+    a_num = _assoc.is_numeric_side(a_vals, attr_nominal)
+    roll = _postcode_rollup_for_screen(str(feature), f_vals, max_cardinality)
+    encoding: Dict[str, Any] = {}
+    series = f_vals
+    if roll is not None:
+        encoding = {
+            "method": "prefix_rollup",
+            "scheme": roll["scheme"],
+            "scheme_basis": roll["scheme_basis"],
+            "level": roll["level"],
+            "levels_before": roll["levels_before"],
+            "levels_after": roll["levels_after"],
+            "unreadable_rows": roll["unreadable"],
+        }
+        series = roll["series"]
+        if roll["fits"]:
+            sub = pd.DataFrame({feature: series.astype("object"), attr: a_vals}).dropna()
+            if len(sub) < 10:
+                return None, "too few rows could be read in the postcode format"
+            record = _measure_pair(
+                sub,
+                feature,
+                attr,
+                feature_nominal=True,
+                attr_nominal=attr_nominal,
+                n_permutations=0,
+                random_state=random_state,
+            )
+            record["type_basis"] = dict(record["type_basis"], feature="rolled up by prefix")
+            record["encoding"] = encoding
+            record["_frame"] = sub
+            if not np.isfinite(record["value"]):
+                return None, "the association is not defined on the rolled-up column"
+            return record, None
+    screen = _target_encoding_screen(
+        series, a_vals, attr_nominal=attr_nominal, random_state=random_state
+    )
+    target: Dict[str, Any] = {
+        "method": "oof_target_encoding",
+        "folds": screen["folds"],
+        "smoothing": screen["smoothing"],
+        "class_basis": screen["class_basis"],
+        "classes_not_assessed": screen["classes_not_assessed"],
+        "auc": screen["auc"],
+        "levels_before": int(f_vals.nunique()),
+        "repeated_level_share": screen.get("repeated_level_share"),
+    }
+    if encoding:
+        target["after"] = encoding
+    if screen["reason"] is not None or not np.isfinite(screen["value"]):
+        return None, screen["reason"] or "the cross-validated AUC is not defined on this data"
+    record = {
+        "feature": feature,
+        "attr": attr,
+        "value": float(screen["value"]),
+        "estimator": OOF_TARGET_ENCODING_AUC,
+        "pvalue": None,
+        "n_permutations": 0,
+        "n": int(screen["n"]),
+        "n_per_group": _n_per_group(a_vals, a_num),
+        "feature_cardinality": int(f_vals.nunique()),
+        "attr_cardinality": int(a_vals.nunique()),
+        "type_basis": {
+            "feature": "high-cardinality nominal, target-encoded out of fold",
+            "protected_attribute": "declared nominal" if attr_nominal else "from dtype",
+        },
+        "encoding": target,
+        "_permutation": screen["permutation"],
+    }
+    return record, None
+
+
+def _ledger_test(r: Dict[str, Any]) -> str:
+    """The ledger's test text, naming the encoding a feature went through."""
+    label = _ESTIMATOR_LABEL[r["estimator"]]
+    enc = r.get("encoding") or {}
+    if enc.get("method") == "prefix_rollup":
+        return f"permutation test of {label} on the {enc['level']}"
+    if enc.get("method") == "oof_target_encoding":
+        return f"refit label-permutation test of the {label}"
+    return f"permutation test of {label}"
+
+
+def _ledger_reason(r: Dict[str, Any], status: str, threshold: float, alpha: float) -> str:
+    label = _ESTIMATOR_LABEL[r["estimator"]]
+    p = r["adjusted_pvalue"]
+    p_text = "not tested" if p is None else f"{p:.3g}"
+    if status == "finding":
+        return f"{label} {r['value']:.3f} >= {threshold} with adjusted p {p_text} < {alpha}"
+    return f"{label} {r['value']:.3f}, adjusted p {p_text}: below the threshold or not significant"
+
+
+def _classify_pair(
+    r: Dict[str, Any],
     *,
     correlation_threshold: float,
-    include_mutual_information: bool,
+    significance_level: float,
     include_known_patterns: bool,
-    min_sample_size: int,
-    significance_level: float = 0.05,
-) -> Optional[ProxyVariableResult]:
-    """Analyze potential proxy relationship between feature and protected attribute."""
-    try:
-        feature_series = df[feature].dropna()
-        if len(feature_series) < min_sample_size:
-            return None
+    correction: str,
+    family_size: int,
+) -> Tuple[Optional[ProxyVariableResult], str]:
+    """Decide what a measured pair is. Returns (result or None, ledger status)."""
+    feature, attr, value = r["feature"], r["attr"], r["value"]
+    adj = r["adjusted_pvalue"]
+    gate_applies = adj is not None and significance_level < 1.0
+    significant = (adj < significance_level) if gate_applies else True
+    measured_finding = value >= correlation_threshold and significant
+    name_match = _check_known_patterns(feature, attr) if include_known_patterns else None
 
-        common_idx = feature_series.index.intersection(df[protected_attr].dropna().index)
-        if len(common_idx) < min_sample_size:
-            return None
+    if not measured_finding and name_match is None:
+        return None, "clean"
 
-        feature_aligned = feature_series[common_idx]
-        attr_aligned = attr_encoded[df[protected_attr].dropna().index.get_indexer(common_idx)]
-
-        try:
-            feature_is_numeric = pd.api.types.is_numeric_dtype(feature_aligned)
-        except (TypeError, AttributeError):
-            feature_is_numeric = False
-
-        try:
-            attr_is_numeric = pd.api.types.is_numeric_dtype(df[protected_attr])
-        except (TypeError, AttributeError):
-            attr_is_numeric = False
-
-        feature_encoded = _encode_for_correlation(feature_aligned)
-        if feature_encoded is None:
-            return None
-
-        correlation_results = _compute_all_correlations(
-            feature_encoded,
-            attr_aligned,
-            feature_aligned,
-            df[protected_attr][common_idx],
-            feature_is_numeric,
-            attr_is_numeric,
-            include_mutual_information,
-        )
-
-        if feature_is_numeric and attr_is_numeric:
-            correlation = correlation_results.get("pearson", float("nan"))
-            correlation_type = "Pearson"
-            # pvalue already set by Pearson
-        elif feature_is_numeric != attr_is_numeric:
-            # Continuous vs categorical: use the correlation ratio (eta), not
-            # Cramér's V. Treating a continuous feature as categorical makes
-            # every distinct value its own level, so the bias-corrected
-            # Cramér's V collapses to 0 and a near-perfect continuous proxy
-            # of a categorical protected attribute is missed. The ANOVA-based
-            # eta p-value replaces the degenerate chi-square p-value.
-            correlation = correlation_results.get("correlation_ratio", float("nan"))
-            correlation_type = "Correlation ratio (eta)"
-            if "eta_pvalue" in correlation_results:
-                correlation_results["pvalue"] = correlation_results["eta_pvalue"]
-            else:
-                # eta was measured but its ANOVA p-value could not be. The
-                # Pearson p sitting in results is computed on arbitrary
-                # CATEGORY CODES and is not a substitute, so it is removed
-                # rather than reused: the significance gate below is then
-                # skipped and the finding is reported with pvalue=None
-                # (could-not-check), never deleted by a p that was never
-                # about eta.
-                correlation_results.pop("pvalue", None)
-        else:
-            correlation = correlation_results.get("cramers_v", float("nan"))
-            correlation_type = "Cramér's V"
-            # Use chi-squared p-value for Cramér's V (more appropriate
-            # than the Pearson p-value on encoded category codes)
-            if "chi2_pvalue" in correlation_results:
-                correlation_results["pvalue"] = correlation_results["chi2_pvalue"]
-
-        # A correlation that could not be MEASURED is not a correlation of zero.
-        # Each of the three branches above reads its statistic out of a dict that
-        # only carries the key when the statistic came out finite: eta, for
-        # instance, is written `if np.isfinite(eta)` and is simply absent
-        # otherwise. With a `0` default an unmeasurable association scored 0.0,
-        # fell below `correlation_threshold`, and the pair was dropped by the
-        # `return None` below with no trace at all, so the screen reported a
-        # feature it could not assess exactly as it reports a clean one. That is
-        # the defect this whole campaign exists to remove, sitting inside the
-        # proxy detector itself.
-        if not np.isfinite(correlation):
-            warnings.warn(
-                f"proxy screen for '{feature}' vs '{protected_attr}': the "
-                f"{correlation_type} association could not be computed on this "
-                f"data, so the pair is NOT SCREENED. This is a could-not-check, "
-                f"not a finding that the feature is clean.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return None
-
-        abs_corr = abs(correlation)
-
-        if abs_corr < correlation_threshold:
-            if include_known_patterns:
-                pattern_risk = _check_known_patterns(feature, protected_attr)
-                if pattern_risk is None:
-                    return None
-            else:
-                return None
-
-        # P-value gating: reject features where the correlation is not
-        # statistically significant.  This prevents false positives from
-        # sparse contingency tables or small-sample noise.
-        pvalue = correlation_results.get("pvalue")
-        if pvalue is not None and significance_level < 1.0:
-            if pvalue >= significance_level:
-                return None
-
-        risk_level = _determine_risk_level(
-            abs_corr, feature, protected_attr, include_known_patterns
-        )
-
-        proxy_type = _determine_proxy_type(feature, protected_attr)
-
-        attr_key = _attr_catalogue_key(protected_attr)
-        affected_groups = _get_affected_groups(protected_attr)
-
+    label = _ESTIMATOR_LABEL[r["estimator"]]
+    attr_key = _attr_catalogue_key(attr)
+    p_text = "not tested" if adj is None else f"{adj:.3g}"
+    if measured_finding:
+        risk_level = _determine_risk_level(value, feature, attr, False)
+        evidence_kind = MEASURED_ASSOCIATION
         recommendations = _generate_proxy_recommendations(
-            feature, protected_attr, risk_level, abs_corr
+            feature, attr, risk_level, value, measure=f"{label} {value:.2f}, adjusted p {p_text}"
         )
+    else:
+        risk_level = ProxyRiskLevel.LOW
+        evidence_kind = NAME_PRIOR
+        recommendations = [
+            f"REVIEW: '{feature}' is named like a known proxy for '{attr}', but the "
+            f"association was not shown ({label} {value:.2f}, adjusted p {p_text}). "
+            f"This is a prior from the column name, not a finding; check what the "
+            f"column holds before acting on it."
+        ]
 
-        evidence = {
-            "correlation_measures": correlation_results,
-            "feature_cardinality": int(feature_aligned.nunique()),
-            "attr_cardinality": int(df[protected_attr][common_idx].nunique()),
-            "attribute_catalogue_key": attr_key,
-            "pvalue_status": (
-                "computed" if correlation_results.get("pvalue") is not None else "could_not_compute"
-            ),
-        }
-        if attr_key is None:
-            # Disclose the could-not-check WHERE A READER SEES IT. The empty
-            # affected_groups list was previously indistinguishable from a
-            # catalogue entry with no groups.
-            recommendations.append(_unmapped_attribute_note(protected_attr))
+    evidence = {
+        "evidence_kind": evidence_kind,
+        "estimator": r["estimator"],
+        "name_match": name_match,
+        "type_basis": r["type_basis"],
+        "n_permutations": r["n_permutations"],
+        "feature_cardinality": r["feature_cardinality"],
+        "attr_cardinality": r["attr_cardinality"],
+        "attribute_catalogue_key": attr_key,
+        "risk_bands": dict(PROXY_ASSOCIATION_BANDS),
+        "risk_band_basis": "Cohen (1988) conventions at 0.1/0.3/0.5; 0.7 a library convention",
+        "pvalue_status": "computed" if r["pvalue"] is not None else "not_computed",
+    }
+    if r.get("encoding") is not None:
+        evidence["encoding"] = dict(r["encoding"])
+    if attr_key is None:
+        recommendations.append(_unmapped_attribute_note(attr))
 
-        return ProxyVariableResult(
-            feature=feature,
-            protected_attribute=protected_attr,
-            correlation=correlation,
-            correlation_type=correlation_type,
-            risk_level=risk_level,
-            proxy_type=proxy_type,
-            mutual_information=correlation_results.get("mutual_information"),
-            cramers_v=correlation_results.get("cramers_v"),
-            pvalue=correlation_results.get("pvalue"),
-            sample_size=len(common_idx),
-            affected_groups=affected_groups,
-            recommendations=recommendations,
-            evidence=evidence,
-        )
-
-    except Exception:
-        return None
+    result = ProxyVariableResult(
+        feature=feature,
+        protected_attribute=attr,
+        correlation=value,
+        correlation_type=label,
+        risk_level=risk_level,
+        proxy_type=_determine_proxy_type(feature, attr),
+        mutual_information=None,
+        cramers_v=value if r["estimator"] == _assoc.CRAMERS_V else None,
+        pvalue=r["pvalue"],
+        sample_size=r["n"],
+        affected_groups=_get_affected_groups(attr),
+        recommendations=recommendations,
+        evidence=evidence,
+        adjusted_pvalue=adj,
+        correction_method=correction if r["pvalue"] is not None else None,
+        family_size=family_size if r["pvalue"] is not None else None,
+        evidence_kind=evidence_kind,
+    )
+    return result, ("finding" if measured_finding else "clean")
 
 
 def _encode_for_correlation(series: pd.Series) -> Optional[np.ndarray]:
-    """Encode series for correlation computation."""
+    """Encode a series as floats, or None when it cannot be read at all."""
     try:
         # pd.api.types, not np.issubdtype: pandas 3 string columns carry an
-        # Arrow-backed extension dtype that np.issubdtype cannot interpret
-        # (TypeError), which the except swallowed -- silently skipping every
-        # string protected attribute and returning an empty proxy report.
+        # Arrow-backed extension dtype that np.issubdtype cannot interpret.
         if pd.api.types.is_numeric_dtype(series):
             return pd.to_numeric(series, errors="coerce").to_numpy(dtype=float)
         return pd.Categorical(series).codes.astype(float)
     except Exception:
         return None
-
-
-def _compute_all_correlations(
-    feature_encoded: np.ndarray,
-    attr_encoded: np.ndarray,
-    feature_original: pd.Series,
-    attr_original: pd.Series,
-    feature_is_numeric: bool,
-    attr_is_numeric: bool,
-    include_mutual_information: bool,
-) -> Dict[str, float]:
-    """Compute multiple correlation measures."""
-    results = {}
-
-    try:
-        if feature_is_numeric or True:  # Always try Pearson on encoded data
-            mask = ~(np.isnan(feature_encoded) | np.isnan(attr_encoded))
-            if mask.sum() >= 10:
-                # The mask drops NaN, not inf, so an inf cell reaches pearsonr.
-                # Recent scipy answers (nan, nan) for that; scipy before 1.11
-                # RAISES ValueError ("array must not contain infs or NaNs") from
-                # its finite-checked norm. Measured at the declared scipy floor:
-                # the raise escaped to the outer except below and took Cramer's V
-                # and the eta block with it, so ONE inf cell erased a CRITICAL
-                # race proxy (test_readiness6_names). Pearson is undefined on
-                # that input either way; record it as nan and keep screening.
-                try:
-                    corr, pvalue = stats.pearsonr(feature_encoded[mask], attr_encoded[mask])
-                except ValueError:
-                    corr, pvalue = float("nan"), float("nan")
-                results["pearson"] = float(corr)
-                results["pvalue"] = float(pvalue)
-
-        if mask.sum() >= 10:
-            spearman_corr, _ = stats.spearmanr(feature_encoded[mask], attr_encoded[mask])
-            results["spearman"] = float(spearman_corr)
-
-        # Cramér's V: bias-corrected (Bergsma 2013)
-        # The naïve formula V = sqrt(χ²/(n·min(r,c)-1)) is inflated for
-        # sparse contingency tables.  The corrected version subtracts the
-        # expected inflation under H₀ and clamps to zero.
-        try:
-            contingency = pd.crosstab(
-                pd.Categorical(feature_original), pd.Categorical(attr_original)
-            )
-            if contingency.size > 0:
-                chi2, chi2_pval, dof, _ = stats.chi2_contingency(contingency)
-                n = contingency.sum().sum()
-                r, k = contingency.shape
-                min_dim = min(r, k) - 1
-                if min_dim > 0 and n > 0:
-                    # Bias-corrected ϕ² (Bergsma 2013)
-                    phi2 = chi2 / n
-                    phi2_corr = float(np.maximum(0.0, phi2 - ((r - 1) * (k - 1)) / (n - 1)))
-                    r_corr = r - ((r - 1) ** 2) / (n - 1)
-                    k_corr = k - ((k - 1) ** 2) / (n - 1)
-                    min_corr = min(r_corr, k_corr) - 1
-                    undefined_because = ""
-                    if min_corr > 0:
-                        cramers_v = np.sqrt(phi2_corr / min_corr)
-                    else:
-                        # THE THIRD COPY OF THIS DEFECT. `else: cramers_v = 0.0`
-                        # published NO ASSOCIATION for a table the corrected
-                        # statistic is not defined on: min_corr <= 0 means the
-                        # bias correction consumed the whole dimension, which
-                        # happens on a sparse or degenerate contingency table,
-                        # and it is exactly when a small sample makes the
-                        # question unanswerable. 0.0 there says the feature is
-                        # clean. The guarded version in
-                        # feature_engineering/correlation.py:1322 already
-                        # refuses; this copy had drifted from it.
-                        cramers_v = float("nan")
-                        undefined_because = (
-                            f"proxy screen: Cramer's V for this pair is not defined "
-                            f"(bias-corrected min dimension {min_corr:.3g} <= 0 on a "
-                            f"{r}x{k} table of {n} rows), so the association was NOT "
-                            f"measured. This is a could-not-check, not a finding that "
-                            f"the feature is clean."
-                        )
-                    results["cramers_v"] = float(cramers_v)
-                    # Store chi-squared p-value for the contingency test.
-                    # This is the correct p-value for Cramér's V and
-                    # should take priority over the Pearson p-value
-                    # when Cramér's V is the primary correlation measure.
-                    results["chi2_pvalue"] = float(chi2_pval)
-                    if "pvalue" not in results:
-                        results["pvalue"] = float(chi2_pval)
-                    # The warning goes out AFTER the keys are written, and the
-                    # order is load-bearing. Under `-W error::UserWarning` the
-                    # warn RAISES, the enclosing `except Exception` swallowed
-                    # it, and `cramers_v` and `chi2_pvalue` then vanished from
-                    # the dict entirely: measured 2026-09-17, the dict came
-                    # back as ['pearson', 'pvalue', 'spearman']. A disappearing
-                    # key is not a third state a caller can read. The twin
-                    # `_cramers_v_with_pvalue` hands back (nan, nan) whatever
-                    # the warning filter says, and now so does this one.
-                    if undefined_because:
-                        warnings.warn(undefined_because, UserWarning, stacklevel=2)
-        except Exception:
-            logging.getLogger(__name__).debug(
-                "optional computation failed; skipping", exc_info=True
-            )
-
-        # Correlation ratio (eta) for the mixed continuous-vs-categorical
-        # case. Cramér's V above needs BOTH sides categorical; a continuous
-        # feature treated as categorical drives the bias-corrected V to 0 and
-        # hides a continuous proxy of a categorical protected attribute
-        # (Datta et al. 2017; Barocas & Selbst 2016). eta is the right
-        # measure and _analyze_proxy_relationship uses it for this case.
-        if feature_is_numeric != attr_is_numeric:
-            try:
-                if feature_is_numeric:
-                    eta, eta_pval = _correlation_ratio_with_pvalue(feature_original, attr_original)
-                else:
-                    eta, eta_pval = _correlation_ratio_with_pvalue(attr_original, feature_original)
-                if np.isfinite(eta):
-                    results["correlation_ratio"] = float(eta)
-                    # Only when the ANOVA actually produced a p-value; a NaN
-                    # here must not be published as though it were measured.
-                    if np.isfinite(eta_pval):
-                        results["eta_pvalue"] = float(eta_pval)
-            except Exception:
-                logging.getLogger(__name__).debug(
-                    "optional computation failed; skipping", exc_info=True
-                )
-
-        if include_mutual_information:
-            try:
-                mi = _compute_mutual_information(feature_encoded[mask], attr_encoded[mask])
-                results["mutual_information"] = float(mi)
-            except Exception:
-                logging.getLogger(__name__).debug(
-                    "optional computation failed; skipping", exc_info=True
-                )
-
-    except Exception:
-        logging.getLogger(__name__).debug("optional computation failed; skipping", exc_info=True)
-
-    return results
-
-
-def _compute_mutual_information(x: np.ndarray, y: np.ndarray) -> float:
-    """Compute mutual information between two arrays."""
-    n_bins = min(10, len(np.unique(x)), len(np.unique(y)))
-    if n_bins < 2:
-        return 0.0
-
-    x_binned = pd.cut(x, bins=n_bins, labels=False, duplicates="drop")
-    y_binned = pd.cut(y, bins=n_bins, labels=False, duplicates="drop")
-
-    # Handle NaN from binning
-    mask = ~(pd.isna(x_binned) | pd.isna(y_binned))
-    if mask.sum() < 10:
-        return 0.0
-
-    x_binned = x_binned[mask].astype(int)
-    y_binned = y_binned[mask].astype(int)
-
-    joint = pd.crosstab(x_binned, y_binned, normalize=True)
-    px = joint.sum(axis=1)
-    py = joint.sum(axis=0)
-
-    mi = 0.0
-    for i in joint.index:
-        for j in joint.columns:
-            pxy = joint.loc[i, j]
-            if pxy > 0:
-                mi += pxy * np.log2(pxy / (px[i] * py[j]))
-
-    return max(0, mi)
-
-
-def _correlation_ratio_with_pvalue(values: pd.Series, categories: pd.Series) -> Tuple[float, float]:
-    """Correlation ratio eta in [0,1] for a CONTINUOUS variable across the
-    levels of a CATEGORICAL grouping, with a one-way ANOVA F-test p-value.
-
-    This is the correct association measure for the mixed
-    continuous-vs-categorical case. Cramér's V requires BOTH sides to be
-    categorical; a continuous feature treated as categorical makes every
-    distinct value its own level, so the Bergsma (2013) bias correction
-    drives V to exactly 0 and a continuous proxy of a categorical protected
-    attribute (income / credit-score proxying for race, the textbook proxy
-    case) is silently missed (Datta et al. 2017; Barocas & Selbst 2016).
-    eta (Fisher/Pearson correlation ratio) with a one-way ANOVA p-value
-    recovers it. Returns (nan, nan) when it cannot be computed.
-
-    Non-finite values (inf/-inf as well as NaN) are dropped before the sums.
-    Measured 2026-09-10, when only NaN was dropped: a single inf in the
-    continuous column made grand_mean and ss_total non-finite, ss_between
-    NaN, and then the builtin ``max(0.0, nan)`` returned 0.0 -- Python's max
-    keeps its FIRST argument when the comparison is False, and every
-    comparison against NaN is False. eta therefore read as a clean,
-    measured 0.0 and the ANOVA's NaN p-value was forced to 1.0, so both
-    gates in the caller (the correlation threshold and the significance
-    test) rejected in silence: a CRITICAL race proxy at r=0.9993,
-    p=3.5e-283 went from one reported finding to ZERO. The clamp now uses
-    np.maximum, which propagates NaN, and an ANOVA that cannot be computed
-    returns NaN rather than a confident 1.0. A genuinely measured 0.0 is a
-    real answer and is still returned as one (ss_total == 0 below).
-
-    ONE ROW PER LEVEL IS NOT A MEASUREMENT (BGL-final d02, 2026-09-17). eta is
-    the share of the continuous variable's variance that lies BETWEEN the
-    levels, so it needs variation WITHIN a level to have anything to compare
-    against. When every observation is its own group, ``ss_between`` equals
-    ``ss_total`` identically and eta is sqrt(1) = 1.0 for ANY numbers at all.
-
-    THE GUARD WAS APPLIED TO ONE OF TWO COPIES. The twin of this function in
-    ``feature_engineering.correlation`` got it on 2026-09-16; this copy did
-    not, and it is the one the proxy DETECTOR calls. Measured at the public
-    entry before this change, 120 rows, ``race`` holding one distinct label per
-    row and ``age`` drawn from ``default_rng(0).normal(45, 12, 120)``::
-
-        identify_proxy_variables(df, ["race"], min_sample_size=100)
-          -> correlation=1.0, risk_level='critical', pvalue=None,
-             "CRITICAL: 'age' is a strong proxy for 'race' (correlation: 1.00).
-              Removing this feature is strongly recommended."
-
-    A perfect CRITICAL proxy, manufactured out of the PARTITION rather than the
-    data: the same 1.00 comes back for any age column at all. The caller
-    already treats a non-finite correlation as NOT SCREENED and says so in a
-    warning, so the refusal reaches a reader instead of being silently dropped.
-    """
-    try:
-        cat_name = getattr(categories, "name", None)
-        vals = pd.to_numeric(pd.Series(values).reset_index(drop=True), errors="coerce")
-        cats = pd.Series(np.asarray(categories)).reset_index(drop=True)
-        # np.isfinite, not ~isna: inf is NOT NaN and survived the old mask.
-        mask = np.isfinite(vals.to_numpy(dtype=float))
-        vals = vals[mask]
-        cats = cats[mask]
-        if len(vals) < 10:
-            return float("nan"), float("nan")
-
-        grand_mean = vals.mean()
-        ss_total = float(((vals - grand_mean) ** 2).sum())
-        if ss_total <= 0:
-            # ZERO VARIANCE IS NOT "NO ASSOCIATION" (2026-09-25). Fixed here and in
-            # the second copy of this function in
-            # preprocessing/feature_engineering/correlation.py, because the two
-            # disagreed: the same undefined quantity returned nan there (after the
-            # fix) and a confident 0.0 / 1.0 here, and a caller cannot be asked to
-            # know which module answered.
-            #
-            # eta is ss_between / ss_total, so with ss_total == 0 it is 0/0, and the
-            # 1.0 is a p-value for an ANOVA that cannot run: scipy's f_oneway returns
-            # nan for all-identical input, as pearsonr does for a constant array.
-            # A constant column cannot be a proxy, so nothing downstream changes
-            # (nan fails every >= threshold gate exactly as 0.0 did); what changes is
-            # that the matrix stops asserting a measurement nobody took.
-            #
-            # A GENUINELY MEASURED ZERO IS UNAFFECTED, which is the distinction the
-            # over-correction control in tests/test_readiness6_names.py exists to
-            # protect: when the continuous variable HAS variance and the group means
-            # happen to coincide, ss_total > 0, this branch is not taken, and eta is
-            # a real, measured 0.0 with p = 1.0.
-            warnings.warn(
-                "correlation ratio (eta) COULD NOT BE MEASURED: the continuous "
-                "variable has zero variance, so eta is 0/0 and undefined. Returning "
-                "nan, not a correlation of 0.0. A constant column carries no "
-                "information and cannot be a proxy, but that is a property of the "
-                "column, not a measured association.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return float("nan"), float("nan")
-
-        groups = [g.to_numpy() for _, g in vals.groupby(cats.to_numpy())]
-        groups = [g for g in groups if len(g) > 0]
-        if len(groups) < 2:
-            return float("nan"), float("nan")
-
-        # eta is not identified without within-level variation. Two ways it
-        # can be missing, both of which make the result an artefact of the
-        # PARTITION rather than of the data:
-        #   (a) no level holds two observations, so ss_between == ss_total
-        #       identically and eta is exactly 1.0 whatever the numbers are;
-        #   (b) the levels outnumber the pairs, so the between-level degrees
-        #       of freedom dominate the residual ones and eta is inflated
-        #       towards 1.0 by the same mechanism, just not all the way.
-        # Refuse both. nan fails every downstream `>= threshold` gate and is
-        # caught by the caller's explicit `np.isfinite(correlation)` check,
-        # which warns and records the pair as NOT SCREENED.
-        _largest_level = max(len(g) for g in groups)
-        _too_many_levels = len(groups) > len(vals) / 2
-        if _largest_level < 2 or _too_many_levels:
-            _why = (
-                "no level holds more than one observation, so the correlation ratio is "
-                "exactly 1.0 by arithmetic and says nothing about the data"
-                if _largest_level < 2
-                else (
-                    f"{len(groups)} levels over {len(vals)} observations leaves too "
-                    "little variation within a level for the correlation ratio to be "
-                    "identified"
-                )
-            )
-            warnings.warn(
-                f"correlation ratio (eta) COULD NOT BE MEASURED against categorical "
-                f"column {cat_name!r}: {_why}. Returning nan, not a correlation. "
-                f"A high-cardinality identifier column is not a proxy finding; drop it "
-                f"or bucket it before reading this screen.",
-                UserWarning,
-                stacklevel=2,
-            )
-            return float("nan"), float("nan")
-
-        ss_between = float(sum(len(g) * (g.mean() - grand_mean) ** 2 for g in groups))
-        # np.maximum, NOT the builtin max: max(0.0, nan) is 0.0, which turns
-        # an uncomputable eta into a confident, clean-looking zero.
-        eta = float(np.sqrt(np.maximum(0.0, ss_between) / ss_total))
-        if not np.isfinite(eta):
-            return float("nan"), float("nan")
-
-        # One-way ANOVA F-test: is the between-group variation significant?
-        # This is the correct significance test for eta and replaces the
-        # degenerate chi-square p-value of a continuous-as-categorical table
-        # (which read ~0.48, non-significant, and dropped real proxies).
-        # An ANOVA that cannot be computed returns NaN: a forced 1.0 is a
-        # measurement claim ("definitely not significant") the data does not
-        # support, and it silently deleted findings at the caller's gate.
-        try:
-            _, pval = stats.f_oneway(*groups)
-            pval = float(pval)
-            if not np.isfinite(pval):
-                pval = float("nan")
-        except Exception:
-            pval = float("nan")
-
-        return eta, pval
-    except Exception:
-        return float("nan"), float("nan")
 
 
 def _attr_catalogue_key(protected_attr: str) -> Optional[str]:
@@ -1079,8 +1389,17 @@ def _unmapped_attribute_note(protected_attr: str) -> str:
 
 
 def _check_known_patterns(feature: str, protected_attr: str) -> Optional[str]:
-    """Check if feature matches known proxy patterns for THIS attribute."""
-    feature_lower = feature.lower()
+    """Whether the feature is NAMED like a known proxy for THIS attribute.
+
+    Whole-token matching through :func:`vfairness._names.tokens_contain`, never
+    substring: 'zip' does not match 'unzipped_size' and 'name' does not match
+    'username'. When several keywords match, the most specific one (most tokens,
+    then longest) decides the tier, so 'job_title' reads as the medium-risk
+    'job_title' and not as the high-risk 'title'.
+
+    Returns "high", "medium" or None. A match is a prior from the column name
+    and only marks a pair for review; it never raises a risk level.
+    """
     attr_key = _attr_catalogue_key(protected_attr)
     if attr_key is None:
         # No catalogue entry means no attribute-keyed evidence. The old
@@ -1090,14 +1409,15 @@ def _check_known_patterns(feature: str, protected_attr: str) -> Optional[str]:
         return None
 
     patterns = KNOWN_PROXY_PATTERNS[attr_key]
-    for keyword in patterns.get("high_risk", []):
-        if keyword in feature_lower:
-            return "high"
-    for keyword in patterns.get("medium_risk", []):
-        if keyword in feature_lower:
-            return "medium"
-
-    return None
+    tokens = name_token_list(feature)
+    candidates = [(kw, "high") for kw in patterns.get("high_risk", [])] + [
+        (kw, "medium") for kw in patterns.get("medium_risk", [])
+    ]
+    hits = [(kw, tier) for kw, tier in candidates if tokens_contain(tokens, kw)]
+    if not hits:
+        return None
+    hits.sort(key=lambda h: (-len(name_token_list(h[0])), -len(h[0])))
+    return hits[0][1]
 
 
 def _determine_risk_level(
@@ -1106,19 +1426,23 @@ def _determine_risk_level(
     protected_attr: str,
     check_patterns: bool,
 ) -> ProxyRiskLevel:
-    """Determine risk level based on correlation and patterns."""
-    if check_patterns:
-        pattern_risk = _check_known_patterns(feature, protected_attr)
-        if pattern_risk == "high" and correlation >= 0.3:
-            return ProxyRiskLevel.CRITICAL
+    """Risk level from the measured association alone.
 
-    if correlation >= 0.7:
+    The bands are :data:`PROXY_ASSOCIATION_BANDS`. ``feature``,
+    ``protected_attr`` and ``check_patterns`` are kept for callers and are no
+    longer read: a name match used to promote a 0.3 association to CRITICAL
+    and attach "Removing this feature is strongly recommended" to it, so a
+    column called ``zip`` with a medium association got the strongest verdict
+    the screen has on the strength of its name.
+    """
+    bands = PROXY_ASSOCIATION_BANDS
+    if correlation >= bands["critical"]:
         return ProxyRiskLevel.CRITICAL
-    elif correlation >= 0.5:
+    elif correlation >= bands["high"]:
         return ProxyRiskLevel.HIGH
-    elif correlation >= 0.3:
+    elif correlation >= bands["medium"]:
         return ProxyRiskLevel.MEDIUM
-    elif correlation >= 0.1:
+    elif correlation >= bands["low"]:
         return ProxyRiskLevel.LOW
     else:
         return ProxyRiskLevel.NEGLIGIBLE
@@ -1177,8 +1501,6 @@ def _determine_proxy_type(feature: str, protected_attr: str) -> ProxyType:
         a "could not determine", not a low-risk verdict: the correlation and
         the risk level are reported independently of it.
     """
-    feature_lower = feature.lower()
-
     # The feature names the protected attribute itself (gender -> gender_code).
     attr_tokens = _name_tokens(protected_attr)
     if attr_tokens and (attr_tokens & _name_tokens(feature)):
@@ -1200,13 +1522,16 @@ def _determine_proxy_type(feature: str, protected_attr: str) -> ProxyType:
         "college",
         "credit_score",
     ]
+    # Whole tokens, as everywhere else in this module: 'zip' must not match
+    # 'unzipped' and 'name' must not match 'username'.
+    feature_tokens = name_token_list(feature)
     for kw in historical_keywords:
-        if kw in feature_lower:
+        if tokens_contain(feature_tokens, kw):
             return ProxyType.HISTORICAL
 
     direct_keywords = ["name", "surname", "title", "salutation"]
     for kw in direct_keywords:
-        if kw in feature_lower:
+        if tokens_contain(feature_tokens, kw):
             return ProxyType.DIRECT
 
     # Known proxy for this attribute, but of no recognised kind. The risk is
@@ -1236,14 +1561,22 @@ def _generate_proxy_recommendations(
     protected_attr: str,
     risk_level: ProxyRiskLevel,
     correlation: float,
+    *,
+    measure: Optional[str] = None,
 ) -> List[str]:
-    """Generate recommendations for handling proxy variable."""
+    """Recommendations for a MEASURED association at ``risk_level``.
+
+    Only called for pairs whose association cleared the threshold and the test,
+    so the CRITICAL text, which recommends removing the feature, can only be
+    reached by a measurement.
+    """
     recommendations = []
+    measure = measure or f"association {correlation:.2f}"
 
     if risk_level == ProxyRiskLevel.CRITICAL:
         recommendations.append(
-            f"CRITICAL: '{feature}' is a strong proxy for '{protected_attr}' "
-            f"(correlation: {correlation:.2f}). Removing this feature is strongly recommended."
+            f"CRITICAL: '{feature}' is strongly associated with '{protected_attr}' "
+            f"({measure}). Removing this feature is strongly recommended."
         )
         recommendations.append(
             "If the feature is necessary, apply strict fairness constraints or "
@@ -1276,89 +1609,81 @@ def compute_proxy_correlations(
     df: pd.DataFrame,
     feature: str,
     protected_attribute: str,
+    *,
+    nominal_columns: Optional[List[str]] = None,
+    n_permutations: int = 199,
+    random_state: Optional[int] = 0,
 ) -> Dict[str, Any]:
     """
-    Compute all correlation measures between a feature and protected attribute.
+    Measure the association between one feature and one protected attribute.
 
-    Convenience function for detailed proxy analysis of a single pair.
+    Convenience function for one pair, with the estimator and the permutation
+    test :func:`identify_proxy_variables` uses (no family correction, since
+    there is one pair).
 
     Args:
         df: DataFrame to analyze
         feature: Potential proxy feature
         protected_attribute: Protected attribute
+        nominal_columns: Columns to read as categories whatever their dtype.
+        n_permutations: Permutation draws for the p-value (0 skips the test).
+        random_state: Seed of the permutation draws.
 
     Returns:
-        Dictionary with all correlation measures and metadata
+        Dictionary with the association, its estimator, its p-value and
+        metadata. ``all_correlations`` now holds that one estimator and its
+        p-value; Pearson on category codes, Spearman and binned mutual
+        information are no longer published.
     """
+    from vfairness.evaluation.vfairness_metrics.discovery import association_strength
+
     if feature not in df.columns or protected_attribute not in df.columns:
         return {"error": "Column not found"}
 
-    feature_series = df[feature].dropna()
-    attr_series = df[protected_attribute].dropna()
-
-    common_idx = feature_series.index.intersection(attr_series.index)
-    if len(common_idx) < 10:
+    # The shared reader: an infinite cell is no value (G2-R2 re-audit,
+    # 2026-12-01); sample_size counted those rows though the association was
+    # read without them.
+    pair, n_inf = _complete_pair(df[[feature, protected_attribute]])
+    if len(pair) < 10:
         return {"error": "Insufficient overlapping samples"}
-
-    feature_aligned = feature_series[common_idx]
-    attr_aligned = attr_series[common_idx]
-
-    feature_encoded = _encode_for_correlation(feature_aligned)
-    attr_encoded = _encode_for_correlation(attr_aligned)
-
-    if feature_encoded is None or attr_encoded is None:
+    if _encode_for_correlation(pair[feature]) is None or (
+        _encode_for_correlation(pair[protected_attribute]) is None
+    ):
         return {"error": "Could not encode variables"}
 
-    try:
-        feature_is_numeric = pd.api.types.is_numeric_dtype(feature_aligned)
-    except (TypeError, AttributeError):
-        feature_is_numeric = False
-
-    try:
-        attr_is_numeric = pd.api.types.is_numeric_dtype(attr_aligned)
-    except (TypeError, AttributeError):
-        attr_is_numeric = False
-
-    correlations = _compute_all_correlations(
-        feature_encoded,
-        attr_encoded,
-        feature_aligned,
-        attr_aligned,
-        feature_is_numeric,
-        attr_is_numeric,
-        include_mutual_information=True,
+    nominal = set(nominal_columns or [])
+    f_nom, a_nom = feature in nominal, protected_attribute in nominal
+    f_num = _assoc.is_numeric_side(pair[feature], f_nom)
+    a_num = _assoc.is_numeric_side(pair[protected_attribute], a_nom)
+    estimator = _assoc.estimator_for(f_num, a_num)
+    primary_type = _ESTIMATOR_LABEL[estimator]
+    primary = float(
+        association_strength(
+            pair[feature], pair[protected_attribute], a_nominal=f_nom, b_nominal=a_nom
+        )
     )
 
-    # NaN, not 0: a statistic that is ABSENT from this dict was never measured,
-    # and 0.0 is the value of "no association at all". `_compute_all_correlations`
-    # writes `correlation_ratio` only `if np.isfinite(eta)`, and it writes
-    # `pearson` even when scipy returned NaN on a constant input, so BOTH the
-    # missing key and the present-but-NaN key have to be caught: `.get(key,
-    # default)` does not fire for the second. `_analyze_proxy_relationship`
-    # already refuses this case behind its own np.isfinite guard; this
-    # convenience wrapper was the sibling that still carried the defect.
-    # Measured 2026-09-17, one categorical protected attribute with a single
-    # level and a continuous feature: eta was never computed at all, and this
-    # function returned {'primary_correlation': 0, 'risk_level': 'negligible'},
-    # a confident clean bill for a pair nothing was measured about.
-    if feature_is_numeric and attr_is_numeric:
-        primary = float(correlations.get("pearson", float("nan")))
-        primary_type = "Pearson"
-    elif feature_is_numeric != attr_is_numeric:
-        # Continuous vs categorical: correlation ratio (eta), not Cramér's V.
-        primary = float(correlations.get("correlation_ratio", float("nan")))
-        primary_type = "Correlation ratio (eta)"
-    else:
-        primary = float(correlations.get("cramers_v", float("nan")))
-        primary_type = "Cramér's V"
-
+    # NaN, not 0: an association that could not be measured is not an
+    # association of zero. Measured 2026-09-17, a single-level attribute and a
+    # continuous feature returned {'primary_correlation': 0, 'risk_level':
+    # 'negligible'} before this guard.
     measured = bool(np.isfinite(primary))
-    if not measured:
+    pvalue: Optional[float] = None
+    if measured:
+        pvalue, _n = _assoc.permutation_pvalue(
+            pair[feature],
+            pair[protected_attribute],
+            a_nominal=f_nom,
+            b_nominal=a_nom,
+            n_permutations=n_permutations,
+            random_state=random_state,
+        )
+    else:
         warnings.warn(
             f"proxy correlation for '{feature}' vs '{protected_attribute}': the "
-            f"{primary_type} association could not be computed on this data, so "
-            f"the pair is NOT SCREENED. This is a could not check, not a finding "
-            f"that the feature is clean.",
+            f"{primary_type} association is not defined on this data, so the pair "
+            f"is NOT SCREENED. This is a could not check, not a finding that the "
+            f"feature is clean.",
             UserWarning,
             stacklevel=2,
         )
@@ -1366,15 +1691,21 @@ def compute_proxy_correlations(
     return {
         "feature": feature,
         "protected_attribute": protected_attribute,
-        "sample_size": len(common_idx),
+        "sample_size": int(len(pair)),
+        "n_rows_infinite_left_out": n_inf,
         "primary_correlation": primary,
         "primary_correlation_type": primary_type,
+        "estimator": estimator,
+        "pvalue": pvalue,
         # Three states on the surface a reader actually reads, so the caller
         # never has to infer "unmeasurable" from a number that looks measured.
         "measurement_status": "measured" if measured else "could_not_measure",
-        "all_correlations": correlations,
+        # One estimator under its long-standing key ("cramers_v",
+        # "correlation_ratio"; "abs_pearson" is new, the old "pearson" was
+        # signed), NaN when it is not defined, and its permutation p-value.
+        "all_correlations": {_LEGACY_KEY[estimator]: primary, "pvalue": pvalue},
         "risk_level": (
-            _determine_risk_level(abs(primary), feature, protected_attribute, True).value
+            _determine_risk_level(primary, feature, protected_attribute, False).value
             if measured
             else None
         ),
@@ -1403,19 +1734,116 @@ class _ProxyChainScanResult(List[Dict[str, Any]]):
             and came in under the threshold: those are a finding.
         protected_attribute_present: False when the named attribute is not a
             column of the frame, in which case nothing was examined at all.
+        n_chains_found: How many chains passed, of which the list holds the
+            strongest ``MAX_CHAINS_RETURNED``; ``truncated`` says whether any
+            were left out.
+        link_family_sizes: How many links were permutation-tested in each
+            correction family (``direct``: feature to protected attribute;
+            ``second``: feature to a direct proxy).
     """
 
     pairs_not_computed: List[Tuple[str, str, str]]
     protected_attribute_present: bool
+    n_chains_found: int
+    link_family_sizes: Dict[str, int]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.pairs_not_computed = []
         self.protected_attribute_present = True
+        self.n_chains_found = 0
+        self.link_family_sizes = {"direct": 0, "second": 0}
+
+    @property
+    def truncated(self) -> bool:
+        """True when more chains were found than the list holds."""
+        return self.n_chains_found > len(self)
 
 
 #: Aligned non-null rows a link needs before its association is measured.
 CHAIN_MIN_SAMPLES = 30
+
+#: How many chains the result lists; ``n_chains_found`` counts them all.
+MAX_CHAINS_RETURNED = 20
+
+
+def _complete_pair(pair: pd.DataFrame) -> Tuple[pd.DataFrame, int]:
+    """The rows of ``pair`` where every column holds a value, and how many held an infinity.
+
+    An infinite cell is no more a value than an empty one: ``dropna`` keeps it,
+    so a feature infinite on 451 of 500 rows passed a 100-row floor on row count
+    and was measured from its 49 finite rows (G2 audit, 2026-12-01; the R-06
+    audit found the same in the chain search). One rule for the screen and the
+    chain search, so the two never count rows differently.
+    """
+    rows, n_inf, _by_column = _complete_rows(pair)
+    return rows, n_inf
+
+
+def _measure_link(a: pd.Series, b: pd.Series) -> Tuple[Optional[float], Optional[str]]:
+    """One link's association, or None and the reason it has none."""
+    from vfairness.evaluation.vfairness_metrics.discovery import association_strength
+
+    # An infinite cell is no more a value than an empty one (R-06 audit,
+    # 2026-11-30). dropna kept it, so 400 rows with 97% of one side infinite
+    # passed the 30-row floor on row count and were measured from 11 finite
+    # rows (0.7226), and the chain search then read as complete.
+    pair, n_inf = _complete_pair(pd.DataFrame({"a": a, "b": b}))
+    if len(pair) < CHAIN_MIN_SAMPLES:
+        return (
+            None,
+            f"only {len(pair)} aligned non-null row(s), the link needs {CHAIN_MIN_SAMPLES}"
+            + (f" ({n_inf} row(s) holding an infinite value were left out)" if n_inf else ""),
+        )
+    corr = association_strength(pair["a"], pair["b"])
+    if corr is None or not np.isfinite(corr):
+        # NaN is association_strength saying it could not measure this pair.
+        # Comparing it with the threshold answers False and the column silently
+        # leaves the scan, so it is recorded instead.
+        return (
+            None,
+            "the association is not defined on this data (see the warning "
+            "association_strength raised for the pair)",
+        )
+    return float(corr), None
+
+
+def _passing_links(
+    links: Dict[Any, Tuple[float, Optional[float]]],
+    *,
+    threshold: float,
+    alpha: float,
+) -> Tuple[Dict[Any, Tuple[float, Optional[float], Optional[float]]], int]:
+    """The links whose association reaches ``threshold`` and whose
+    Benjamini-Hochberg adjusted permutation p-value is below ``alpha``.
+
+    Every measured link with a p-value is in the family, not only those above
+    the threshold, so the threshold does not select the family. A link
+    without a p-value (no test was asked for) passes on the threshold alone.
+    Returns ``({name: (association, p, adjusted p)}, family size)``.
+    """
+    tested = [k for k, (_c, p) in links.items() if p is not None]
+    adjusted: Dict[Any, float] = {}
+    if tested:
+        from vfairness.evaluation.vfairness_metrics._statistics import (
+            apply_multiple_testing_correction,
+        )
+
+        mt = apply_multiple_testing_correction(
+            np.array([links[k][1] for k in tested], dtype=float),
+            method="benjamini_hochberg",
+            alpha=alpha,
+        )
+        adjusted = {k: float(a) for k, a in zip(tested, mt.adjusted_p_values)}
+    passing: Dict[Any, Tuple[float, Optional[float], Optional[float]]] = {}
+    for k, (corr, p) in links.items():
+        adj = adjusted.get(k)
+        if corr < threshold:
+            continue
+        if p is not None and not (adj is not None and adj < alpha):
+            continue
+        passing[k] = (corr, p, adj)
+    return passing, len(tested)
 
 
 def find_proxy_chains(
@@ -1424,28 +1852,61 @@ def find_proxy_chains(
     *,
     max_chain_length: int = 2,
     correlation_threshold: float = 0.3,
+    significance_level: float = 0.05,
+    n_permutations: int = 199,
+    random_state: Optional[int] = 0,
 ) -> List[Dict[str, Any]]:
     """
     Find chains of proxy relationships (A -> B -> Protected).
 
-    Identifies indirect proxies where a feature is correlated with another
-    feature that is itself a proxy for the protected attribute.
+    Identifies indirect proxies where a feature is associated with another
+    feature that is itself a proxy for the protected attribute. Every link is
+    measured with the type-aware ``association_strength`` and tested against
+    a permutation null of that same statistic (G-24): a link counts when its
+    association reaches ``correlation_threshold`` AND its Benjamini-Hochberg
+    adjusted p-value is below ``significance_level``, the correction running
+    over every measured link of its stage (direct links, then second links).
 
     Args:
         df: DataFrame to analyze
         protected_attribute: Protected attribute to trace proxies for
         max_chain_length: Maximum length of proxy chains to find
-        correlation_threshold: Minimum correlation for chain links
+        correlation_threshold: Minimum association for chain links
+        significance_level: Threshold for each link's adjusted p-value
+        n_permutations: The fewest permutation draws per link (default 199),
+            raised where the family needs more for an adjusted p-value below
+            ``significance_level`` to be attainable. 0 skips the test, and
+            links then pass on the threshold alone with ``link_pvalues`` of
+            None.
+        random_state: Seed of the permutation draws.
 
     Returns:
         A ``_ProxyChainScanResult``: still a list of proxy chain dictionaries
-        for every existing caller, carrying ``pairs_not_computed`` and
-        ``protected_attribute_present`` so an empty result can be told apart
+        (the strongest ``MAX_CHAINS_RETURNED``) for every existing caller, each
+        with ``link_pvalues`` and ``link_adjusted_pvalues`` beside
+        ``correlations``, and carrying ``n_chains_found`` (the full count),
+        ``truncated``, ``link_family_sizes``, ``pairs_not_computed`` and
+        ``protected_attribute_present``, so an empty result can be told apart
         from a scan that could not look. A link whose association is NaN is
         recorded there and never compared with the threshold: ``nan >= 0.3``
         is False, which is how a could-not-check turns itself back into a
         clean bill of health.
     """
+    from vfairness.evaluation.vfairness_metrics._statistics import validate_parameter
+
+    # The R-03 threshold check, here too (G2 audit, 2026-12-01). It was added to
+    # identify_proxy_variables only: a NaN, negative or above-one threshold
+    # returned an empty chain list with nothing in pairs_not_computed and no
+    # warning, on data where 0.3 finds A -> B -> race.
+    correlation_threshold = validate_parameter(
+        correlation_threshold,
+        "correlation_threshold",
+        low=0.0,
+        high=1.0,
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="find_proxy_chains",
+    )
     chains: List[Dict[str, Any]] = []
     not_computed: List[Tuple[str, str, str]] = []
 
@@ -1466,93 +1927,73 @@ def find_proxy_chains(
     # categories and silently missed high-cardinality proxy chains
     # (e.g. zip -> school -> race). One source of truth with the
     # univariate proxy screen.
-    from vfairness.evaluation.vfairness_metrics.discovery import association_strength
-
-    direct_proxies = {}
-    prot = df[protected_attribute]
-
-    for col in df.columns:
-        if col == protected_attribute:
-            continue
-        try:
-            pair = pd.DataFrame({"c": df[col], "p": prot}).dropna()
-            if len(pair) < CHAIN_MIN_SAMPLES:
-                not_computed.append(
-                    (
-                        str(col),
-                        str(protected_attribute),
-                        f"only {len(pair)} aligned non-null row(s), the link needs "
-                        f"{CHAIN_MIN_SAMPLES}",
-                    )
-                )
+    def _measure_all(links: List[Tuple[Any, Any]]) -> Dict[Any, Tuple[float, Optional[float]]]:
+        """Associations first, then one permutation test per measured link
+        with enough draws for the family (``_family_permutations``)."""
+        values: Dict[Any, float] = {}
+        for col, target in links:
+            try:
+                corr, why = _measure_link(df[col], df[target])
+            except Exception as exc:  # noqa: BLE001 (recorded, never swallowed)
+                not_computed.append((str(col), str(target), f"{type(exc).__name__}: {exc}"))
                 continue
-            corr = association_strength(pair["c"], pair["p"])
-            if corr is None or not np.isfinite(corr):
-                # NaN is association_strength saying it could not measure this
-                # pair. Comparing it with the threshold answers False and the
-                # column silently leaves the scan, so it is recorded instead.
-                not_computed.append(
-                    (
-                        str(col),
-                        str(protected_attribute),
-                        "the association is not defined on this data (see the warning "
-                        "association_strength raised for the pair)",
-                    )
-                )
+            if corr is None:
+                not_computed.append((str(col), str(target), str(why)))
                 continue
-            if corr >= correlation_threshold:
-                direct_proxies[col] = corr
-        except Exception as exc:
-            not_computed.append(
-                (str(col), str(protected_attribute), f"{type(exc).__name__}: {exc}")
+            values[(col, target)] = corr
+        measured: Dict[Any, Tuple[float, Optional[float]]] = {}
+        draws = (
+            _family_permutations(
+                len(values), significance_level, n_permutations, "fdr", "find_proxy_chains"
             )
-            continue
+            if n_permutations >= 1
+            else 0
+        )
+        for (col, target), corr in values.items():
+            p: Optional[float] = None
+            if draws:
+                pair, _n_inf = _complete_pair(df[[col, target]])
+                p, _n = _assoc.permutation_pvalue(
+                    pair[col], pair[target], n_permutations=draws, random_state=random_state
+                )
+            measured[(col, target)] = (corr, p)
+        return measured
 
-    if max_chain_length >= 2:
-        for proxy, proxy_corr in direct_proxies.items():
-            for col in df.columns:
-                if col in [protected_attribute, proxy]:
-                    continue
-                if col in direct_proxies:
-                    continue  # Already a direct proxy
+    direct_measured = {
+        col: value
+        for (col, _t), value in _measure_all(
+            [(c, protected_attribute) for c in df.columns if c != protected_attribute]
+        ).items()
+    }
+    direct_proxies, direct_family = _passing_links(
+        direct_measured, threshold=correlation_threshold, alpha=significance_level
+    )
 
-                try:
-                    pair = pd.DataFrame({"c": df[col], "p": df[proxy]}).dropna()
-                    if len(pair) < CHAIN_MIN_SAMPLES:
-                        not_computed.append(
-                            (
-                                str(col),
-                                str(proxy),
-                                f"only {len(pair)} aligned non-null row(s), the link "
-                                f"needs {CHAIN_MIN_SAMPLES}",
-                            )
-                        )
-                        continue
-                    corr = association_strength(pair["c"], pair["p"])
-                    if corr is None or not np.isfinite(corr):
-                        not_computed.append(
-                            (
-                                str(col),
-                                str(proxy),
-                                "the association is not defined on this data (see the "
-                                "warning association_strength raised for the pair)",
-                            )
-                        )
-                        continue
-
-                    if corr >= correlation_threshold:
-                        chains.append(
-                            {
-                                "chain": [col, proxy, protected_attribute],
-                                "correlations": [corr, proxy_corr],
-                                "indirect_correlation": corr * proxy_corr,
-                                "chain_length": 2,
-                            }
-                        )
-
-                except Exception as exc:
-                    not_computed.append((str(col), str(proxy), f"{type(exc).__name__}: {exc}"))
-                    continue
+    second_family = 0
+    if max_chain_length >= 2 and direct_proxies:
+        second_measured = _measure_all(
+            [
+                (c, proxy)
+                for proxy in direct_proxies
+                for c in df.columns
+                if c not in (protected_attribute, proxy) and c not in direct_proxies
+            ]
+        )
+        passing_second, second_family = _passing_links(
+            second_measured, threshold=correlation_threshold, alpha=significance_level
+        )
+        for (col, proxy), (corr, p, adj) in passing_second.items():
+            proxy_corr, proxy_p, proxy_adj = direct_proxies[proxy]
+            chains.append(
+                {
+                    "chain": [col, proxy, protected_attribute],
+                    "correlations": [corr, proxy_corr],
+                    "link_pvalues": [p, proxy_p],
+                    "link_adjusted_pvalues": [adj, proxy_adj],
+                    "indirect_correlation": corr * proxy_corr,
+                    "chain_length": 2,
+                }
+            )
 
     chains.sort(key=lambda x: x["indirect_correlation"], reverse=True)
 
@@ -1569,8 +2010,10 @@ def find_proxy_chains(
             stacklevel=2,
         )
 
-    result = _ProxyChainScanResult(chains[:20])
+    result = _ProxyChainScanResult(chains[:MAX_CHAINS_RETURNED])
     result.pairs_not_computed = not_computed
+    result.n_chains_found = len(chains)
+    result.link_family_sizes = {"direct": direct_family, "second": second_family}
     return result
 
 
@@ -1579,12 +2022,11 @@ def find_proxy_chains(
 # Univariate proxy detection asks "does feature X correlate with attribute A?".
 # It misses *collective* leakage: features that are each only mildly
 # correlated with A but together reconstruct it (e.g. zip + university tier +
-# photo score jointly recovering race). The canonical test (Barocas & Selbst
-# 2016; Datta et al. 2017) is: train a model on ALL non-protected features to
-# predict A and measure held-out AUC. AUC well above chance means the protected
-# attribute is *redundantly encoded* -- removing individual proxies will not
-# protect the model. Shared by Pulse, the Navigator proxy handler, and the
-# Bias-Detection module so all three report identical leakage figures.
+# photo score jointly recovering race). The test: train a model on ALL
+# non-protected features to predict A, measure the held-out AUC, and compare it
+# with the AUC the same procedure reaches when A is shuffled. Shared by Pulse,
+# the Navigator proxy handler, and the Bias-Detection module so all three
+# report identical leakage figures.
 
 
 #: Severity of a leakage test that never ran. It is not a band on the AUC
@@ -1597,6 +2039,37 @@ def find_proxy_chains(
 #: "negligible", False). Two prose fields did disclose it, and no scorecard
 #: reads prose.
 LEAKAGE_NOT_ASSESSED = "not_assessed"
+
+#: AUC bands behind ``severity``. They are CONVENTIONS taken from the
+#: platform's Pulse specification, not thresholds calibrated against any
+#: outcome or cited from the literature. Read the AUC, its interval and its
+#: permutation p-value; the band word is a label for them.
+LEAKAGE_SEVERITY_BANDS = {"severe": 0.85, "high": 0.75, "medium": 0.65, "low": 0.55}
+
+#: AUC at or above which ``systemic_leakage`` can be True (also a convention of
+#: the Pulse specification). The permutation test must also reject.
+SYSTEMIC_LEAKAGE_AUC = 0.70
+
+LEAKAGE_SEVERITY_BASIS = (
+    "convention: AUC bands 0.55/0.65/0.75/0.85 and the 0.70 systemic line come from "
+    "the platform's Pulse specification; they are not calibrated or cited thresholds"
+)
+
+#: Column roles that are never predictors in the leakage test.
+LEAKAGE_EXCLUDED_ROLES = frozenset(
+    {
+        "target",
+        "outcome",
+        "label",
+        "prediction",
+        "probability",
+        "score",
+        "id",
+        "identifier",
+        "exclude",
+        "excluded",
+    }
+)
 
 
 @dataclass
@@ -1616,21 +2089,52 @@ class MultivariateProxyResult:
     # confused with.
     auc: Optional[float]  # held-out CV AUC (macro OVR if multiclass)
     chance_auc: float  # 0.5 baseline reference
-    severity: str  # negligible|low|medium|high|severe|not_assessed
+    severity: str  # negligible|low|medium|high|severe|not_assessed (convention bands)
     # None when no test ran. NOT False: False is the positive statement "this
     # attribute was tested and is not systemically leaked".
-    systemic_leakage: Optional[bool]  # auc >= 0.70 (spec threshold)
+    systemic_leakage: Optional[bool]  # auc >= 0.70 and the permutation test rejects
     n_features_used: int
     n_samples: int
     n_classes: int
     method: str
     top_contributors: List[Dict[str, Any]]  # [{feature, importance}]
     interpretation: str
-    # Default None, not 0.5. These two used to default to chance and the three
+    # Default None, not 0.5. These used to default to chance and the three
     # fallback branches never overwrote them, so to_dict() published a
     # chance-level AUC on both for a test that never ran.
     macro_auc: Optional[float] = None  # avg OVR AUC over all groups
-    worst_group_auc: Optional[float] = None  # most-identifiable single group
+    #: DEPRECATED alias of ``max_class_auc``, kept for one release. The name
+    #: said "worst group" while the value is the HIGHEST one-vs-rest AUC of any
+    #: single class, i.e. the most identifiable class.
+    worst_group_auc: Optional[float] = None
+    #: Highest one-vs-rest AUC of any single class with at least 50 rows on
+    #: each side (the most identifiable class). Diagnostic only.
+    max_class_auc: Optional[float] = None
+    #: Permutation p-value of ``auc`` against the label-permutation null named
+    #: in ``null_method``. None when no permutation test ran.
+    auc_pvalue: Optional[float] = None
+    #: 95 percent percentile bootstrap interval of ``auc`` over rows, holding
+    #: the out-of-fold scores fixed. None when not computed.
+    auc_ci: Optional[Tuple[float, float]] = None
+    #: The AUC of each cross-validation fold, so the fold spread can be read.
+    fold_aucs: List[float] = field(default_factory=list)
+    null_method: Optional[str] = None
+    n_permutations: int = 0
+    #: Classes of the attribute left out of the test because they had too few
+    #: rows, each ``{"class", "n", "reason"}``. They are NOT assessed.
+    classes_not_assessed: List[Dict[str, Any]] = field(default_factory=list)
+    severity_basis: str = LEAKAGE_SEVERITY_BASIS
+    #: High-cardinality nominal predictors brought into the model by an
+    #: encoding (G-10), each ``{"column", "method", ...}``: ``prefix_rollup``
+    #: (a postcode rolled up to a real unit) or ``oof_target_encoding``
+    #: (encoded out of fold inside each cross-validation fold). No values.
+    encoded_columns: List[Dict[str, Any]] = field(default_factory=list)
+    #: Predictors left out of the model, each ``{"column", "reason"}``. They
+    #: are NOT part of the test.
+    columns_not_used: List[Dict[str, Any]] = field(default_factory=list)
+    #: Rows left out because their attribute value is infinite: an infinity
+    #: is no class of the attribute (G2-R3 re-audit, 2026-12-01).
+    n_rows_non_finite_attribute: int = 0
 
     def was_assessed(self) -> bool:
         """Whether a leakage test actually ran for this attribute.
@@ -1653,18 +2157,31 @@ class MultivariateProxyResult:
         """
         return is_measured(self.auc)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "protected_attribute": self.protected_attribute,
             "auc": self.auc,
             "macro_auc": self.macro_auc,
+            "max_class_auc": self.max_class_auc,
+            # Deprecated alias of max_class_auc, kept for one release.
             "worst_group_auc": self.worst_group_auc,
             "chance_auc": self.chance_auc,
+            "auc_pvalue": self.auc_pvalue,
+            "auc_ci": list(self.auc_ci) if self.auc_ci is not None else None,
+            "fold_aucs": list(self.fold_aucs),
+            "null_method": self.null_method,
+            "n_permutations": self.n_permutations,
             "severity": self.severity,
+            "severity_basis": self.severity_basis,
             "systemic_leakage": self.systemic_leakage,
             "n_features_used": self.n_features_used,
             "n_samples": self.n_samples,
             "n_classes": self.n_classes,
+            "classes_not_assessed": list(self.classes_not_assessed),
+            "encoded_columns": [dict(c) for c in self.encoded_columns],
+            "columns_not_used": [dict(c) for c in self.columns_not_used],
+            "n_rows_non_finite_attribute": self.n_rows_non_finite_attribute,
             "method": self.method,
             "top_contributors": self.top_contributors,
             "interpretation": self.interpretation,
@@ -1672,16 +2189,47 @@ class MultivariateProxyResult:
 
 
 def _leakage_severity(auc: float) -> str:
-    """AUC -> severity. Thresholds per the Pulse spec (0.65/0.75/0.85)."""
-    if auc >= 0.85:
+    """AUC -> severity word, on the convention bands in LEAKAGE_SEVERITY_BANDS."""
+    bands = LEAKAGE_SEVERITY_BANDS
+    if auc >= bands["severe"]:
         return "severe"
-    if auc >= 0.75:
+    if auc >= bands["high"]:
         return "high"
-    if auc >= 0.65:
+    if auc >= bands["medium"]:
         return "medium"
-    if auc >= 0.55:
+    if auc >= bands["low"]:
         return "low"
     return "negligible"
+
+
+def _rank_auc_parts(y: np.ndarray, scores: np.ndarray, n_classes: int) -> Tuple[np.ndarray, Any]:
+    """Within-class ranks of the scores, and a function from labels to the AUC.
+
+    The AUC is the Mann-Whitney form, so it equals ``roc_auc_score`` (binary:
+    the score of class 1; multiclass: the unweighted mean of one-vs-rest AUCs,
+    sklearn's ``multi_class="ovr", average="macro"``). Holding the scores
+    fixed, a relabelling only changes which ranks are summed, which makes a
+    label-permutation null cheap.
+    """
+    from scipy.stats import rankdata
+
+    n = len(y)
+    if n_classes == 2:
+        ranks = rankdata(scores[:, 1]).reshape(-1, 1)
+    else:
+        ranks = np.column_stack([rankdata(scores[:, k]) for k in range(n_classes)])
+
+    def auc_of(labels: np.ndarray) -> float:
+        counts = np.bincount(labels, minlength=n_classes).astype(float)
+        if n_classes == 2:
+            n1 = counts[1]
+            s1 = float(ranks[labels == 1, 0].sum())
+            return (s1 - n1 * (n1 + 1) / 2) / (n1 * (n - n1))
+        sums = np.bincount(labels, weights=ranks[np.arange(n), labels], minlength=n_classes)
+        per = (sums - counts * (counts + 1) / 2) / (counts * (n - counts))
+        return float(np.mean(per))
+
+    return ranks, auc_of
 
 
 def multivariate_proxy_leakage(
@@ -1690,20 +2238,36 @@ def multivariate_proxy_leakage(
     *,
     feature_columns: Optional[List[str]] = None,
     exclude_columns: Optional[List[str]] = None,
+    column_roles: Optional[Dict[str, str]] = None,
     max_rows: int = 5000,
     max_cardinality: int = 50,
     cv: int = 5,
     random_state: int = 0,
+    permutation_null: str = "oof_scores",
+    n_permutations: Optional[int] = None,
+    n_bootstrap: int = 200,
+    alpha: float = 0.05,
+    high_cardinality: str = "encode",
 ) -> List[MultivariateProxyResult]:
     """Systemic-leakage test: can each protected attribute be reconstructed
     from all the *non-protected* features together?
 
     For every attribute A in ``protected_attributes`` a gradient-boosted
     classifier is cross-validated to predict A from all other (non-protected,
-    non-excluded) columns; the held-out ROC AUC quantifies redundant
-    encoding. AUC >= 0.70 means dropping individual proxy columns will not
-    de-bias the model -- the platform's strongest argument for transforming,
-    not just removing, features.
+    non-excluded) columns, and the held-out ROC AUC (macro one-vs-rest for
+    more than two classes, never reflected) is compared with a
+    label-permutation null of the same statistic. An AUC well above that null
+    means dropping individual proxy columns will not remove A from the data.
+
+    The null (``permutation_null``):
+
+    * ``"oof_scores"`` (default): the fitted out-of-fold scores are held fixed
+      and A is shuffled within each fold, ``n_permutations`` times (default
+      999). Cheap, but approximate: it ignores the variation that refitting on
+      shuffled labels would add.
+    * ``"refit"``: the whole cross-validation is refitted on shuffled labels
+      ``n_permutations`` times (default 99), the exact test of Ojala and
+      Garriga (2010). It costs that many extra cross-validations.
 
     Args:
         df: dataset
@@ -1711,31 +2275,84 @@ def multivariate_proxy_leakage(
         feature_columns: predictors (default: all columns except protected /
             excluded)
         exclude_columns: columns never used as predictors (IDs, the target,
-            the model decision, oracle labels -- pass these from the column
-            typology so leakage is measured on legitimate features only)
-        max_rows: row cap for speed (stratified head sample)
-        max_cardinality: skip predictor columns with more uniques than this
-            (free-text / IDs) to avoid one-hot explosion
+            the model decision, oracle labels)
+        column_roles: column -> role as recorded at data ingestion. Columns
+            whose role is in :data:`LEAKAGE_EXCLUDED_ROLES` (target,
+            prediction, probability, id, exclude and their spellings) are
+            excluded as if listed in ``exclude_columns``.
+        max_rows: row cap for speed (random sample)
+        max_cardinality: a nominal predictor with more uniques than this is
+            not one-hot encoded; ``high_cardinality`` decides what happens to it
         cv: CV folds
         random_state: determinism
+        permutation_null: ``"oof_scores"`` or ``"refit"``, see above
+        n_permutations: permutation draws (0 skips the test; ``auc_pvalue``
+            is then None and ``systemic_leakage`` rests on the AUC alone)
+        n_bootstrap: bootstrap resamples for ``auc_ci`` (0 skips it)
+        alpha: level the permutation p-value is compared with for
+            ``systemic_leakage``
+        high_cardinality: ``"encode"`` (default) or ``"skip"``. With
+            ``"encode"`` a nominal predictor above ``max_cardinality`` enters
+            the model encoded: a postcode-like column rolled up by prefix to
+            the finest unit within ``max_cardinality`` (then one-hot), any
+            other one target-encoded out of fold inside each cross-validation
+            fold (the training rows by an inner cross-fit, the held-out rows
+            from the training rows), so no row's own attribute reaches its
+            encoding. ``result.encoded_columns`` lists them. ``"skip"`` leaves
+            them out, as before G-10, now with a warning and
+            ``result.columns_not_used``.
 
     Returns:
-        List[MultivariateProxyResult], one per protected attribute, sorted by
-        AUC descending. Never raises -- an un-modellable attribute yields a
-        negligible result with an explanatory ``interpretation``.
+        List[MultivariateProxyResult], one per protected attribute, measured
+        ones sorted by AUC descending, then the not-assessed ones. Never
+        raises: an un-modellable attribute yields a not-assessed record with an
+        explanatory ``interpretation``. Contributors are ranked by grouped
+        permutation importance on the held-out folds (the fall in AUC when a
+        source feature's columns are shuffled together). Severity words are
+        convention bands (:data:`LEAKAGE_SEVERITY_BANDS`).
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    References:
+        Ojala, M. and Garriga, G. C. (2010). Permutation tests for studying
+        classifier performance. Journal of Machine Learning Research 11,
+        1833-1863.
+
+        Feldman, M., Friedler, S. A., Moeller, J., Scheidegger, C. and
+        Venkatasubramanian, S. (2015). Certifying and removing disparate
+        impact. KDD 2015 (predictability of the protected attribute as the
+        test of disparate impact).
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: multivariate_proxy_leakage. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    from vfairness.exceptions import ConfigurationError
+
+    if permutation_null not in ("oof_scores", "refit"):
+        raise ConfigurationError(
+            f"multivariate_proxy_leakage: permutation_null must be 'oof_scores' or "
+            f"'refit', got {permutation_null!r}"
+        )
+    if high_cardinality not in HIGH_CARDINALITY_MODES:
+        raise ConfigurationError(
+            f"multivariate_proxy_leakage: high_cardinality must be 'encode' or 'skip', "
+            f"got {high_cardinality!r}"
+        )
+    if n_permutations is None:
+        n_permutations = 999 if permutation_null == "oof_scores" else 99
     try:
         from sklearn.ensemble import HistGradientBoostingClassifier
-        from sklearn.metrics import roc_auc_score
-        from sklearn.model_selection import StratifiedKFold, cross_val_predict
+        from sklearn.model_selection import StratifiedKFold
         from sklearn.preprocessing import LabelEncoder
     except Exception:  # noqa: BLE001 -- sklearn missing: degrade, never crash
         # Degrading is right; grading is not. Every field a scorecard reads is
@@ -1772,33 +2389,199 @@ def multivariate_proxy_leakage(
         ]
 
     protected_set = {c for c in protected_attributes}
-    excluded = set(exclude_columns or []) | protected_set
+    role_excluded = {
+        c
+        for c, role in (column_roles or {}).items()
+        if str(role).strip().lower() in LEAKAGE_EXCLUDED_ROLES
+    }
+    excluded = set(exclude_columns or []) | role_excluded | protected_set
     results: List[MultivariateProxyResult] = []
 
     work = df
     if len(work) > max_rows:
         work = work.sample(max_rows, random_state=random_state)
+    # Numbers held as text are read as numbers (G2-R2 re-audit, 2026-12-01),
+    # the rule identify_proxy_variables applies: an income stored as
+    # two-decimal text was target-encoded into mostly priors, and a 'high'
+    # leakage (AUC 0.79 from the floats) read 'low' (0.57) with no warning.
+    # G2-R3 re-audit (2026-12-01): one reader for both functions, so "$20.53",
+    # "20,53" and text with 8% "unknown" are read as numbers here too, and a
+    # column of numbers that cannot be read safely is left out and said so
+    # rather than target-encoded into a 'low' leakage.
+    numbers_from_text: Dict[str, Dict[str, Any]] = {}
+    text_not_read: Dict[str, str] = {}
+    for c in list(feature_columns or work.columns):
+        if (
+            c not in work.columns
+            or c in excluded
+            or pd.api.types.is_numeric_dtype(work[c])
+            or work[c].nunique(dropna=True) <= max_cardinality
+        ):
+            continue
+        read = _numbers_held_as_text(str(c), work[c])
+        if read is None:
+            continue
+        if read.numbers is None:
+            text_not_read[str(c)] = str(read.reason)
+            continue
+        if not numbers_from_text:
+            work = work.copy()
+        work[c] = read.numbers
+        numbers_from_text[str(c)] = read.summary()
+    if numbers_from_text:
+        warnings.warn(
+            f"multivariate_proxy_leakage: {len(numbers_from_text)} text column(s) hold numbers "
+            f"and enter the leakage model as numbers: {list(numbers_from_text)[:10]} (format, "
+            f"absence markers read as missing, and values that did not read, read as missing: "
+            f"{numbers_from_text}).",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    def _model() -> Any:
+        return HistGradientBoostingClassifier(
+            max_iter=200, max_depth=None, learning_rate=0.12, random_state=random_state
+        )
 
     for attr in protected_attributes:
         if attr not in df.columns:
             continue
+        dropped_classes: List[Dict[str, Any]] = []
+        n_inf_attr = 0
+        columns_not_used: List[Dict[str, Any]] = []
         try:
             preds = feature_columns or [c for c in work.columns if c not in excluded and c != attr]
-            # Drop free-text / id-like columns (cardinality guard).
-            preds = [
+            preds = [c for c in preds if c in work.columns and c != attr]
+            unread = [c for c in preds if str(c) in text_not_read]
+            preds = [c for c in preds if str(c) not in text_not_read]
+            if unread:
+                warnings.warn(
+                    f"multivariate_proxy_leakage: {len(unread)} text column(s) hold numbers that "
+                    f"could not be read safely and were left out of the leakage model for "
+                    f"'{attr}': {[str(c) for c in unread][:10]}. What they carry about "
+                    f"'{attr}' is NOT part of this test; result.columns_not_used gives each "
+                    f"reason.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            # Nominal predictors too fine to one-hot (G-10): encoded, or
+            # with high_cardinality="skip" left out and said so.
+            high = [
                 c
                 for c in preds
-                if work[c].nunique(dropna=True) <= max_cardinality
-                or pd.api.types.is_numeric_dtype(work[c])
+                if not pd.api.types.is_numeric_dtype(work[c])
+                and work[c].nunique(dropna=True) > max_cardinality
             ]
-            sub = work[preds + [attr]].dropna(subset=[attr])
-            # Continuous / high-cardinality targets (age, date_of_birth, income)
-            # must NOT be label-encoded value-by-value: that turns every
-            # distinct value into its own class, yielding hundreds of
-            # singleton classes and a degenerate multiclass ROC AUC that
-            # collapses toward 0.00 and is meaningless. Bin numeric targets
-            # with many distinct values into quantile buckets so
-            # "reconstruction" is a well-posed few-class problem.
+            encoded_columns: List[Dict[str, Any]] = [
+                dict({"column": c, "method": "numbers_held_as_text"}, **k)
+                for c, k in numbers_from_text.items()
+                if c in [str(p) for p in preds]
+            ]
+            columns_not_used = [
+                {
+                    "column": str(c),
+                    "reason": (
+                        "the column holds numbers written as text that could not be read "
+                        f"safely: {text_not_read[str(c)]}"
+                    ),
+                }
+                for c in unread
+            ]
+            replaced: Dict[str, pd.Series] = {}
+            te_cols: List[str] = []
+            if high_cardinality == "skip":
+                preds = [c for c in preds if c not in high]
+                columns_not_used = columns_not_used + [
+                    {
+                        "column": str(c),
+                        "reason": (
+                            f"{int(work[c].nunique(dropna=True))} distinct values exceed "
+                            f"max_cardinality={max_cardinality} (high_cardinality='skip')"
+                        ),
+                    }
+                    for c in high
+                ]
+                if high:
+                    warnings.warn(
+                        f"multivariate_proxy_leakage: {len(high)} high-cardinality column(s) "
+                        f"were left out of the leakage model for '{attr}' "
+                        f"(high_cardinality='skip'): {[str(c) for c in high][:10]}. What they "
+                        f"carry about '{attr}' is NOT part of this test.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+            else:
+                # A column the out-of-fold encoding cannot learn from (most rows hold
+                # a level of their own: a numeric column stored as text) adds nothing
+                # to the model by construction, so it is listed as not used, with
+                # the reason, rather than encoded into a column of priors (G2-R
+                # re-audit, 2026-12-01).
+                unlearnable: List[str] = []
+                for c in high:
+                    roll = _postcode_rollup_for_screen(str(c), work[c], max_cardinality)
+                    if roll is None or not roll["fits"]:
+                        why = _unlearnable_reason(
+                            _feature_codes(roll["series"] if roll is not None else work[c])
+                        )
+                        if why is not None:
+                            columns_not_used.append({"column": str(c), "reason": why})
+                            unlearnable.append(str(c))
+                            continue
+                    if roll is not None:
+                        replaced[c] = roll["series"]
+                        info = {
+                            "column": str(c),
+                            "method": "prefix_rollup",
+                            "scheme": roll["scheme"],
+                            "level": roll["level"],
+                            "levels_before": roll["levels_before"],
+                            "levels_after": roll["levels_after"],
+                        }
+                        if roll["fits"]:
+                            encoded_columns.append(info)
+                            continue
+                        te_cols.append(c)
+                        encoded_columns.append(
+                            {"column": str(c), "method": "oof_target_encoding", "after": info}
+                        )
+                        continue
+                    te_cols.append(c)
+                    encoded_columns.append(
+                        {
+                            "column": str(c),
+                            "method": "oof_target_encoding",
+                            "levels_before": int(work[c].nunique(dropna=True)),
+                        }
+                    )
+                if unlearnable:
+                    preds = [c for c in preds if str(c) not in unlearnable]
+                    warnings.warn(
+                        f"multivariate_proxy_leakage: {len(unlearnable)} high-cardinality "
+                        f"column(s) hold a distinct value on most rows and were left out of "
+                        f"the leakage model for '{attr}': {unlearnable[:10]}. What they carry "
+                        f"about '{attr}' is NOT part of this test (if a column holds numbers, "
+                        f"pass it as a numeric column).",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+            # An infinite attribute value is no class (the shared attribute
+            # reader, G2-R3 re-audit, 2026-12-01): "inf" became a class of its own.
+            attr_read, n_inf_attr = _attribute_values(work[attr])
+            sub = work[preds + [attr]].copy()
+            sub[attr] = attr_read
+            sub = sub.dropna(subset=[attr])
+            if n_inf_attr:
+                warnings.warn(
+                    f"multivariate_proxy_leakage: {n_inf_attr} row(s) hold an infinite value of "
+                    f"'{attr}'; an infinity is no class, so they are left out of the test.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            for c, ser in replaced.items():
+                sub[c] = ser.loc[sub.index].astype("object")
+            # Continuous / high-cardinality targets (age, income) are binned
+            # into quantile buckets: label-encoding every distinct value gives
+            # hundreds of singleton classes and a meaningless multiclass AUC.
             attr_col = sub[attr]
             if pd.api.types.is_numeric_dtype(attr_col) and attr_col.nunique(dropna=True) > 20:
                 binned = pd.qcut(attr_col, q=5, duplicates="drop")
@@ -1808,8 +2591,31 @@ def multivariate_proxy_leakage(
             else:
                 y_raw = attr_col.astype("string").fillna("missing")
             counts = y_raw.value_counts()
-            # Need >=2 classes each with enough rows for CV.
-            keep = counts[counts >= max(cv, 10)].index
+            # Need >=2 classes each with enough rows for CV. A class below the
+            # floor is RECORDED, not dropped in silence: its members are not in
+            # the test, so the AUC says nothing about how identifiable they are.
+            floor = max(cv, 10)
+            keep = counts[counts >= floor].index
+            for label, n_label in counts[counts < floor].items():
+                dropped_classes.append(
+                    {
+                        "class": str(label),
+                        "n": int(n_label),
+                        "reason": (
+                            f"{int(n_label)} row(s), below the {floor} a {cv}-fold "
+                            f"cross-validation needs per class; NOT assessed"
+                        ),
+                    }
+                )
+            if dropped_classes:
+                warnings.warn(
+                    f"multivariate_proxy_leakage: {len(dropped_classes)} class(es) of "
+                    f"'{attr}' have fewer than {floor} rows and are NOT in the leakage "
+                    f"test: {[d['class'] for d in dropped_classes][:10]}. The AUC covers "
+                    f"the other classes only; see result.classes_not_assessed.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             sub = sub[y_raw.isin(keep)]
             y_raw = y_raw[y_raw.isin(keep)]
             if y_raw.nunique() < 2 or len(sub) < max(50, cv * 10):
@@ -1838,117 +2644,233 @@ def multivariate_proxy_leakage(
                             "reconstruction of this attribute. It is NOT assessed for "
                             "systemic leakage, which is not the same as not leaking."
                         ),
+                        classes_not_assessed=dropped_classes,
+                        columns_not_used=columns_not_used,
+                        n_rows_non_finite_attribute=n_inf_attr,
                     )
                 )
                 continue
 
             # One-hot encode categorical predictors (bounded cardinality) so
-            # the tree can split on individual proxy CATEGORIES (e.g. an HBCU
-            # university_tier, a minority-majority zip). Ordinal label-encoding
-            # injects a fake order and destroys nominal-proxy signal -- it
-            # under-detected categorical race proxies.
-            num_cols, cat_cols = [], []
-            for c in preds:
-                if pd.api.types.is_numeric_dtype(sub[c]):
-                    num_cols.append(c)
-                else:
-                    cat_cols.append(c)
-            Xnum = (
-                sub[num_cols].apply(pd.to_numeric, errors="coerce")
-                if num_cols
-                else pd.DataFrame(index=sub.index)
+            # the tree can split on individual proxy CATEGORIES. Each source
+            # feature remembers its columns, so importance is measured per
+            # feature and a one-hot column is never mistaken for another
+            # feature that shares its prefix.
+            # An infinite predictor value is read as missing and filled with the
+            # column median below, like an empty cell; said by name and count
+            # (the shared reader, G2-R2 re-audit, 2026-12-01).
+            _rows, n_inf_rows, inf_by_column = _complete_rows(
+                sub[[c for c in preds if c not in te_cols]], drop_missing=False
             )
-            # dtype=float, not get_dummies' default bool. scikit-learn 1.4 (the
-            # declared floor) reads a pandas frame through the dataframe
-            # interchange protocol, and pandas 2.2 cannot export a bool column
-            # through it ("Conversion of boolean to Arrow C format string is not
-            # implemented"), so every attribute with a categorical feature came
-            # back NOT ASSESSED at the floor. 0/1 floats are the same numbers.
-            Xcat = (
-                pd.get_dummies(
-                    sub[cat_cols].astype("string").fillna("missing"),
-                    dummy_na=False,
-                    dtype=float,
+            if n_inf_rows:
+                warnings.warn(
+                    f"multivariate_proxy_leakage: {n_inf_rows} row(s) hold an infinite "
+                    f"predictor value ({inf_by_column}); each is read as missing and "
+                    f"filled with its column's median in the leakage model for '{attr}'.",
+                    UserWarning,
+                    stacklevel=2,
                 )
-                if cat_cols
-                else pd.DataFrame(index=sub.index)
+            blocks: List[pd.DataFrame] = []
+            source_of: List[str] = []
+            for c in preds:
+                if c in te_cols:
+                    continue
+                if pd.api.types.is_numeric_dtype(sub[c]):
+                    block = sub[[c]].apply(pd.to_numeric, errors="coerce")
+                else:
+                    # dtype=float, not get_dummies' default bool: scikit-learn
+                    # 1.4 cannot read a bool column of a pandas 2.2 frame
+                    # through the interchange protocol.
+                    block = pd.get_dummies(
+                        sub[c].astype("string").fillna("missing"),
+                        prefix=str(c),
+                        dummy_na=False,
+                        dtype=float,
+                    )
+                blocks.append(block)
+                source_of.extend([str(c)] * block.shape[1])
+            # A writable copy: with copy-on-write pandas a frame of one numeric
+            # block hands back a read-only view, and the median fill below
+            # then raised, so a single numeric predictor was never assessed.
+            X = (
+                np.array(pd.concat(blocks, axis=1).astype(float).to_numpy(), dtype=float)
+                if blocks
+                else np.empty((len(sub), 0))
             )
-            X = pd.concat([Xnum, Xcat], axis=1)
-            X = X.fillna(X.median(numeric_only=True)).fillna(0)
+            if X.shape[1]:
+                med = np.nanmedian(np.where(np.isfinite(X), X, np.nan), axis=0)
+                med = np.where(np.isfinite(med), med, 0.0)
+                bad = ~np.isfinite(X)
+                X[bad] = np.take(med, np.nonzero(bad)[1])
             y = LabelEncoder().fit_transform(y_raw)
             n_classes = int(len(np.unique(y)))
 
             n_splits = max(2, min(cv, int(np.bincount(y).min())))
-            skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
-            clf = HistGradientBoostingClassifier(
-                max_iter=200, max_depth=None, learning_rate=0.12, random_state=random_state
+            folds = list(
+                StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state).split(
+                    X, y
+                )
             )
-            proba = cross_val_predict(clf, X, y, cv=skf, method="predict_proba")
-            if n_classes == 2:
-                macro_auc = float(roc_auc_score(y, proba[:, 1]))
-                macro_auc = max(macro_auc, 1.0 - macro_auc)
-                worst_auc = macro_auc
-            else:
-                # Macro OVR AUC, NOT reflected. Reflecting max(a,1-a) is
-                # only defensible for a single binary task; a macro-average
-                # over many OVR tasks near 0.5 is genuine chance, and the
-                # per-class max-of-reflected statistic is a positively
-                # biased order statistic (the max of K folded noisy AUCs
-                # sits well above 0.5 even with no real leakage), which
-                # systematically inflated "systemic leakage" for every
-                # multi-class attribute.
-                macro_auc = float(roc_auc_score(y, proba, multi_class="ovr", average="macro"))
-                from sklearn.preprocessing import label_binarize
 
-                Yb = label_binarize(y, classes=list(range(n_classes)))
-                # Worst identifiable group: diagnostic only, raw (not
-                # reflected), and ONLY for classes with enough support for
-                # the per-class AUC to be stable.
+            # Target-encoded columns are built inside each fold from that
+            # fold's training rows only (G-10), so they are appended to the
+            # fold's matrices rather than to X.
+            te_codes = {c: _feature_codes(sub[c]) for c in te_cols}
+            for c in te_cols:
+                source_of.extend([str(c)] * n_classes)
+
+            def _fold_x(
+                tr: np.ndarray, te: np.ndarray, labels: np.ndarray
+            ) -> Tuple[np.ndarray, np.ndarray]:
+                if not te_cols:
+                    return X[tr], X[te]
+                parts_tr, parts_te = [X[tr]], [X[te]]
+                for c in te_cols:
+                    a_tr, a_te = _fold_target_encoding(
+                        te_codes[c], labels, n_classes, tr, te, random_state=random_state
+                    )
+                    parts_tr.append(a_tr)
+                    parts_te.append(a_te)
+                return np.hstack(parts_tr), np.hstack(parts_te)
+
+            def _oof(labels: np.ndarray) -> np.ndarray:
+                proba = np.zeros((len(labels), n_classes))
+                for tr, te in folds:
+                    x_tr, x_te = _fold_x(tr, te, labels)
+                    proba[te] = _model().fit(x_tr, labels[tr]).predict_proba(x_te)
+                return proba
+
+            # Fit once per fold, keeping the fold models for the importance
+            # measurement on their own held-out rows.
+            proba = np.zeros((len(y), n_classes))
+            fold_models = []
+            fold_test_x = []
+            for tr, te in folds:
+                x_tr, x_te = _fold_x(tr, te, y)
+                model = _model().fit(x_tr, y[tr])
+                proba[te] = model.predict_proba(x_te)
+                fold_models.append(model)
+                fold_test_x.append(x_te)
+
+            _ranks, auc_of = _rank_auc_parts(y, proba, n_classes)
+            macro_auc = float(auc_of(y))
+            fold_aucs = []
+            for tr, te in folds:
+                _r, fold_auc_of = _rank_auc_parts(y[te], proba[te], n_classes)
+                try:
+                    fold_aucs.append(round(float(fold_auc_of(y[te])), 4))
+                except Exception:  # noqa: BLE001 (a fold missing a class)
+                    continue
+            # Per-class one-vs-rest AUC, raw, ONLY for classes with enough
+            # support for it to be stable. Diagnostic: the most identifiable
+            # class. It does not feed the headline or the leakage verdict.
+            max_class_auc = macro_auc
+            if n_classes > 2:
                 per = []
                 for k in range(n_classes):
-                    pos = int(Yb[:, k].sum())
+                    pos = int((y == k).sum())
                     if pos < 50 or (len(y) - pos) < 50:
                         continue
-                    try:
-                        per.append(float(roc_auc_score(Yb[:, k], proba[:, k])))
-                    except Exception:  # noqa: BLE001
-                        continue
-                worst_auc = max(per) if per else macro_auc
-            # Headline AUC = the macro OVR reconstructability. The
-            # worst-group value is reported separately as a diagnostic and
-            # no longer inflates the headline / systemic-leakage gate.
+                    yk = (y == k).astype(int)
+                    _rk, auc_k = _rank_auc_parts(
+                        yk, np.column_stack([1 - proba[:, k], proba[:, k]]), 2
+                    )
+                    per.append(float(auc_k(yk)))
+                max_class_auc = max(per) if per else macro_auc
             auc = float(macro_auc)
 
-            # Top contributors via mutual information (fast, model-free, and
-            # HistGradientBoosting exposes no feature_importances_). One-hot
-            # columns are mapped back to their source feature so the user
-            # sees "university_tier", not "university_tier_HBCU".
+            # Label-permutation null of the same statistic.
+            rng = np.random.default_rng(random_state)
+            auc_pvalue: Optional[float] = None
+            null_method: Optional[str] = None
+            n_perm_done = 0
+            if n_permutations and n_permutations > 0:
+                null = np.empty(n_permutations)
+                for b in range(n_permutations):
+                    if permutation_null == "oof_scores":
+                        yp = y.copy()
+                        for _tr, te in folds:
+                            yp[te] = rng.permutation(y[te])
+                        null[b] = auc_of(yp)
+                    else:
+                        yp = rng.permutation(y)
+                        _rp, auc_p = _rank_auc_parts(yp, _oof(yp), n_classes)
+                        null[b] = auc_p(yp)
+                auc_pvalue = float((1 + np.sum(null >= auc - 1e-12)) / (1 + n_permutations))
+                null_method = (
+                    "labels shuffled within folds against the fixed out-of-fold scores "
+                    "(approximate)"
+                    if permutation_null == "oof_scores"
+                    else "cross-validation refitted on shuffled labels (Ojala and Garriga 2010)"
+                )
+                n_perm_done = int(n_permutations)
+
+            # Percentile bootstrap interval over rows, scores held fixed.
+            auc_ci: Optional[Tuple[float, float]] = None
+            if n_bootstrap and n_bootstrap > 0:
+                boots = []
+                for _b in range(n_bootstrap):
+                    idx = rng.integers(0, len(y), len(y))
+                    yb = y[idx]
+                    if len(np.unique(yb)) < n_classes:
+                        continue
+                    _rb, auc_b = _rank_auc_parts(yb, proba[idx], n_classes)
+                    boots.append(auc_b(yb))
+                if len(boots) >= 20:
+                    auc_ci = (
+                        round(float(np.percentile(boots, 2.5)), 4),
+                        round(float(np.percentile(boots, 97.5)), 4),
+                    )
+
+            # Contributors by grouped permutation importance on the held-out
+            # folds: shuffle all columns of one source feature together and
+            # record how far the fold AUC falls. Marginal mutual information
+            # (the previous ranking) measured each feature alone and could rank
+            # a feature the model never uses above one it relies on.
             contributors: List[Dict[str, Any]] = []
             try:
-                from sklearn.feature_selection import mutual_info_classif
-
-                mi = mutual_info_classif(X, y, discrete_features=False, random_state=random_state)
-                src_of = {}
-                for col in X.columns:
-                    src = next((c for c in cat_cols if str(col).startswith(c + "_")), str(col))
-                    src_of[col] = src
-                agg: Dict[str, float] = {}
-                for col, m in zip(X.columns, mi):
-                    agg[src_of[col]] = agg.get(src_of[col], 0.0) + float(m)
-                contributors = [
-                    {"feature": k, "importance": round(v, 4)}
-                    for k, v in sorted(agg.items(), key=lambda kv: kv[1], reverse=True)[:8]
-                    if v > 0
-                ]
+                sources = list(dict.fromkeys(source_of))
+                cols_of = {
+                    src: [i for i, s_ in enumerate(source_of) if s_ == src] for src in sources
+                }
+                drop_sum = {src: 0.0 for src in sources}
+                n_drops = 0
+                for (tr, te), model, x_te in zip(folds, fold_models, fold_test_x):
+                    yt = y[te]
+                    if len(np.unique(yt)) < n_classes:
+                        continue
+                    _rt, auc_t = _rank_auc_parts(yt, proba[te], n_classes)
+                    base = auc_t(yt)
+                    for src in sources:
+                        for _rep in range(3):
+                            Xp = x_te.copy()
+                            perm = rng.permutation(len(te))
+                            Xp[:, cols_of[src]] = Xp[perm][:, cols_of[src]]
+                            _rp2, auc_p2 = _rank_auc_parts(yt, model.predict_proba(Xp), n_classes)
+                            drop_sum[src] += base - auc_p2(yt)
+                    n_drops += 3
+                if n_drops:
+                    contributors = [
+                        {"feature": k, "importance": round(v / n_drops, 4)}
+                        for k, v in sorted(drop_sum.items(), key=lambda kv: kv[1], reverse=True)[:8]
+                        if v > 0
+                    ]
             except Exception:  # noqa: BLE001
                 contributors = []
 
             sev = _leakage_severity(auc)
-            leak = auc >= 0.70
+            rejects = auc_pvalue is None or auc_pvalue < alpha
+            leak = bool(auc >= SYSTEMIC_LEAKAGE_AUC and rejects)
             grp_note = (
-                f" The most identifiable single group reaches AUC {worst_auc:.2f}."
-                if n_classes > 2 and worst_auc > macro_auc + 0.05
+                f" The most identifiable single class reaches AUC {max_class_auc:.2f}."
+                if n_classes > 2 and max_class_auc > macro_auc + 0.05
                 else ""
+            )
+            p_note = (
+                f" Against shuffled labels the permutation p-value is {auc_pvalue:.3g}"
+                + (f", 95% interval {auc_ci[0]:.2f} to {auc_ci[1]:.2f}." if auc_ci else ".")
+                if auc_pvalue is not None
+                else " No permutation test was run."
             )
             # Plain-language reconstructability score on a 0-100 scale so a
             # non-specialist can read it without knowing what AUC is.
@@ -1958,16 +2880,15 @@ def multivariate_proxy_leakage(
                 f"The other columns can rebuild {attr} on their own: a "
                 f"reconstructability score of {recon_pct} out of 100 "
                 f"(0 = the data hides {attr} completely, 100 = {attr} can be "
-                f"recovered exactly; AUC {auc:.2f}).{grp_note} "
+                f"recovered exactly; AUC {auc:.2f}).{grp_note}{p_note} "
                 + (
                     "Because this is high, {0} is effectively still in the data "
                     "even if you delete the {0} column: removing it will NOT "
                     "de-bias the model. The features must be transformed or the "
                     "target re-derived.".format(attr)
                     if leak
-                    else f"Because this is low, {attr} is not strongly hidden in the "
-                    f"other columns; handling individual proxy columns is "
-                    f"likely sufficient."
+                    else f"Systemic leakage of {attr} is not shown here, so handling "
+                    f"individual proxy columns may be enough."
                 )
             )
             results.append(
@@ -1984,7 +2905,16 @@ def multivariate_proxy_leakage(
                     top_contributors=contributors,
                     interpretation=interp,
                     macro_auc=float(macro_auc),
-                    worst_group_auc=float(worst_auc),
+                    worst_group_auc=float(max_class_auc),
+                    max_class_auc=float(max_class_auc),
+                    auc_pvalue=auc_pvalue,
+                    auc_ci=auc_ci,
+                    fold_aucs=fold_aucs,
+                    null_method=null_method,
+                    n_permutations=n_perm_done,
+                    classes_not_assessed=dropped_classes,
+                    encoded_columns=encoded_columns,
+                    columns_not_used=columns_not_used,
                 )
             )
         except Exception as e:  # noqa: BLE001 -- never crash the audit
@@ -2011,8 +2941,11 @@ def multivariate_proxy_leakage(
                         f"Leakage test could not run: {e}. This attribute is NOT "
                         f"assessed for systemic leakage."
                     ),
+                    classes_not_assessed=dropped_classes,
+                    columns_not_used=columns_not_used,
                 )
             )
+        results[-1].n_rows_non_finite_attribute = n_inf_attr
 
     # Rank only what was measured. Sorting an unmeasured record by a
     # substituted AUC put it in the same ordered list as real results and let a

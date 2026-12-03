@@ -431,11 +431,14 @@ class TestConvergenceVerdictBaseRate:
         assert diag["adversary_skill"] > 0.30
 
     def test_balanced_default_thresholds_unchanged(self):
-        """Without majority_share the historical balanced-baseline thresholds
-        apply unchanged (0.55 converged / 0.65 diverged on raw accuracy)."""
+        """At a balanced majority_share of 0.5 the historical thresholds apply
+        unchanged (0.55 converged / 0.65 diverged on raw accuracy). The share is
+        passed explicitly: since 2026-11-29 omitting it is "not_assessed" rather
+        than an assumed 0.5, which misread every imbalanced split (P2 audit;
+        pinned in tests/test_fix_p2_12_in_processing.py)."""
         cases = [([0.54] * 10, "converged"), ([0.70] * 10, "diverged"), ([0.60] * 10, "plateau")]
         for hist, want in cases:
-            diag = adversarial_convergence_diagnostics([0.6] * 10, hist)
+            diag = adversarial_convergence_diagnostics([0.6] * 10, hist, majority_share=0.5)
             assert diag["classification"] == want
             assert diag["majority_share"] == 0.5
 

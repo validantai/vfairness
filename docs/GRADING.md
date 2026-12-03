@@ -72,10 +72,23 @@ Grading one piece of code means doing all of this to it:
 9. **Hand the whole claim to a second, independent agent whose instruction is to
    prove it wrong**, with access to run anything.
 
-Step 9 is not a formality. **291 of 872 grades were overturned at that step**,
-roughly one in three. Every one was a claim made by someone who had already run the
+Step 9 is not a formality. **672 of 1612 grades were overturned at that step**,
+more than two in five. Every one was a claim made by someone who had already run the
 code, written a test and sabotaged it, and it still did not survive an independent
-check.
+check. The rate rose when the November audits reached the parts graded with the
+least scrutiny (it read 291 of 872, about one in three, until 2026-11-29, and
+429 of 1042, about two in five, until the audit of batches P2-11 to P2-23 and its
+fix waves later that day, 560 of 1196 until the B1 re-check of 2026-11-30, and
+569 of 1209 until the G2 second examination of 2026-12-01 was recorded with
+every overturn it made, and 659 of 1603 until the overturns of the two re-audits
+of the G2 fixes were recorded beside it).
+
+That headline counts code units, so a unit overturned again after its fix counts
+once. Counted per examination, the second examinations of 2026-12-01 overturned
+227 of 872 grades in the G2 audit, 78 of 295 when the fixes were re-examined
+(G2-R) and 67 of 125 when the fixes of those fixes were re-examined (G2-R2): a
+fixed unit is not safe from the next examination, and a fix is graded audited
+false until one has looked at it.
 
 That figure is a union over every wave file, including rows a later wave replaced,
 and it has to be. Computed from the MERGED view it read 35, because re-grading a
@@ -120,8 +133,9 @@ quietly becomes a number.
 library does that a user would name, like measuring calibration disparity or
 detecting proxy variables. It used four grades and a four-pass method, and as of
 2026-09-17 it is complete, with no open defects and nothing unproven. That is a
-statement about 222 of the 1,558 code units on the public surface, and about
-nothing else.
+statement about the 222 code units those capabilities resolve to, out of every
+public code unit on the surface (the full count is generated in
+[CAPABILITY_STATUS.md](CAPABILITY_STATUS.md)), and about nothing else.
 
 **Surface grading** grades **code units**: public functions, classes and methods
 in the package, one at a time. It uses the five states above, because the surface
@@ -155,8 +169,8 @@ claims needing different evidence, and this library does not make them on the
 strength of a grade.
 
 
-**Why the denominator moved on 2026-09-18.** It reads 1,558 here and 1,546 in
-earlier versions. The public surface did not grow. The measuring environment
+**Why the denominator moved on 2026-09-18.** It read 1,558 from that day and
+1,546 before it. The public surface did not grow. The measuring environment
 changed: the optional `mcp` extra was installed, so the scan could import
 `vfairness.mcp.server` and count the twelve public functions it ships. Before
 that, the published surface silently omitted a shipped feature, which is a
@@ -166,7 +180,7 @@ the count, because a surface figure with no record of its environment cannot
 be reproduced.
 
 **Correction, 2026-09-18: "examined" was overstated, and this is the third time.**
-B1 read 1,217 of 1,558. It now reads 890. Nothing regressed; the definition was
+B1 read 1,217 of 1,558. That day it was corrected to 890. Nothing regressed; the definition was
 wrong. A code unit counted as examined if the probe managed to CALL it, and 287
 units raised on every input world including the healthy one, with errors like
 `'numpy.ndarray' object has no attribute 'keys'` and `could not convert string
@@ -190,19 +204,22 @@ when the fix is removed, and no script can write one.
 
 ## What is still ungraded, and why that is stated rather than hidden
 
-671 of the 1,558 code units carried a grade and 887 did not, measured 2026-09-18.
-Both halves of that have moved since, and the live figures are in the generated
-block in [QUALITY_AND_HARDENING.md](QUALITY_AND_HARDENING.md) rather than restated
-here. Grading one code unit by agent costs about 138,000 tokens, measured over 242
-of them. The whole remaining surface at that rate is around 125 million tokens, which
-is why a cheaper route is planned rather than promised in
-[RELEASE_PLAN.md](RELEASE_PLAN.md).
+On 2026-09-18, 671 of the 1,558 code units then on the surface carried a grade
+and 887 did not. Grading one code unit by agent cost about 138,000 tokens,
+measured over 242 of them. The ungraded pile has since been worked through, and a
+new public unit cannot ship without a published status: `scripts/capability_status.py
+--check` fails the build until it has one. The live figures, including any unit
+still not checked, are in the generated blocks of
+[CAPABILITY_STATUS.md](CAPABILITY_STATUS.md) and
+[QUALITY_AND_HARDENING.md](QUALITY_AND_HARDENING.md) rather than restated here.
 
-So the honest position is that grading is incomplete, the count of what is not
-yet graded is published beside the count of what is, and the readiness verdict
-is produced by `scripts/release_gate.py`, which fails while anything is open.
-Run on 2026-10-01 it reports **BETA READY**, all eight beta conditions met, and,
-on the stricter 1.0 bar, **NOT READY**: part of the graded code still waits for a
-second, independent examiner. An ungraded
+So the honest position is that the count of what is not yet graded is published
+beside the count of what is, and the readiness verdict is produced by
+`scripts/release_gate.py`, which fails while anything is open. Its verdict moves:
+it read **BETA READY** before each of the two releases, and a later audit can
+reopen a defect and turn it back. Its current reading, on the beta bar and on the
+stricter 1.0 bar, is generated from its last run into
+[QUALITY_AND_HARDENING.md](QUALITY_AND_HARDENING.md). A graded unit that no second,
+independent examiner has yet tried to refute is counted there too. An ungraded
 code unit is not a clean one. It is the absence of a measurement, and it is
 exactly where every defect this campaign found was living.

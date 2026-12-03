@@ -15,6 +15,8 @@ from xml.sax.saxutils import escape, quoteattr
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
 #: Text values whose meaning needs no declaration, as (coded 0, coded 1), after
 #: strip + lower. "yes"/"no", "approved"/"denied" and the like are NOT here: which
 #: side is favourable depends on what the column records.
@@ -39,6 +41,28 @@ def _undeclared_text_values(
     return sorted({str(v) for v in text.unique()})
 
 
+def _not_binary_values(numbers: "pd.Series") -> Optional[List[Any]]:
+    """The values of a numeric outcome that are not 0 or 1, or None when all are."""
+    observed = numbers.dropna().unique()
+    if all(v in (0.0, 1.0) for v in observed):
+        return None
+    return sorted(float(v) for v in observed)
+
+
+def _declared_numbers(numbers: "pd.Series", favourable_value: Any) -> "pd.Series":
+    """A numeric outcome, coded 1 for ``favourable_value`` when it is not already 0/1."""
+    present = _not_binary_values(numbers)
+    if favourable_value is None or present is None:
+        return numbers
+    fav = pd.to_numeric(pd.Series([favourable_value], dtype=object), errors="coerce").iloc[0]
+    if pd.isna(fav) or float(fav) not in present:
+        raise ValueError(
+            f"outcome_favourable_value {favourable_value!r} is not one of the outcome "
+            f"column's values {present[:8]}; declare one of them."
+        )
+    return (numbers == float(fav)).astype("float64").where(numbers.notna())
+
+
 def _to_numeric_binary(series: "pd.Series", favourable_value: Any = None) -> "pd.Series":
     """Code an outcome column as numeric 0/1 (float) for rate maths, without guessing.
 
@@ -55,15 +79,20 @@ def _to_numeric_binary(series: "pd.Series", favourable_value: Any = None) -> "pd
     caller already treats as could-not-measure, and ``validate`` names the
     missing declaration (``outcome_not_coded``).
 
+    A NUMBER COLUMN THAT IS NOT 0/1 (a 1/2-coded label, a score) is coded from
+    ``favourable_value`` too when one is declared, and is otherwise returned as the
+    numbers it holds; ``DataBiasValidator`` refuses to read those as rates (G2
+    audit, 2026-12-01).
+
     Raises:
         ValueError: a declared ``favourable_value`` the column does not hold.
     """
     if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
-        return pd.to_numeric(series, errors="coerce")
+        return _declared_numbers(pd.to_numeric(series, errors="coerce"), favourable_value)
     text = series.astype("string").str.strip()
     present = text.dropna()
     if len(present) and pd.to_numeric(present, errors="coerce").notna().all():
-        return pd.to_numeric(text, errors="coerce")
+        return _declared_numbers(pd.to_numeric(text, errors="coerce"), favourable_value)
     if favourable_value is not None:
         fav = str(favourable_value).strip()
         values = sorted({str(v) for v in present.unique()})
@@ -79,6 +108,75 @@ def _to_numeric_binary(series: "pd.Series", favourable_value: Any = None) -> "pd
         if seen and seen <= {zero, one}:
             return (low == one).astype("float64").where(series.notna())
     return pd.Series(np.nan, index=series.index, dtype="float64")
+
+
+def _strict_json(value: Any) -> Any:
+    """A copy of *value* that ``json.dumps(..., allow_nan=False)`` accepts.
+
+    P2-02, 2026-11-29. ``DataValidationResult.to_dict`` passed ``metrics``
+    through raw, and a zero-row or all-missing-outcome run holds NaN there
+    (``overall_missing_rate`` per column, ``missing_label_rate``, every
+    ``outcome_rates`` entry), so a strict parser refused the whole result and
+    ``json.dumps`` wrote the token ``NaN``, which is not JSON. A non-finite
+    number and a pandas null (``pd.NA``, ``pd.NaT``) become ``None``: the KEY
+    STAYS, holding null, which is how this library writes "not measured" at a
+    JSON boundary. A finite number is never altered.
+    """
+    if isinstance(value, dict):
+        return {k: _strict_json(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strict_json(v) for v in value]
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    if value is pd.NA or value is pd.NaT:
+        return None
+    return value
+
+
+#: The numeric thresholds of ``DataValidationConfig`` that ``validate`` compares
+#: measurements against.
+_THRESHOLD_FIELDS = (
+    "min_group_fraction",
+    "max_outcome_ratio",
+    "min_samples_per_group",
+    "missing_value_threshold",
+    "min_total_samples",
+    "max_duplicate_fraction",
+)
+
+
+def _unusable_thresholds(config: "DataValidationConfig") -> List[str]:
+    """Name every threshold on *config* that no measurement can be compared to.
+
+    P2-02, 2026-11-29. Every comparison against NaN is False, so a NaN bound
+    turns each check it guards into a silent pass. Measured before this guard
+    on 600 balanced rows with outcome rates 0.60 and 0.15 (ratio 4.0):
+    ``DataValidationConfig(max_outcome_ratio=nan)`` gave ``passed=True`` with
+    zero issues beside ``outcome_ratio`` 4.0, and a NaN ``min_group_fraction``
+    dropped the underrepresented-groups warning the same way. A bool, a string
+    or None is not a bound either. Infinity is refused for ``max_outcome_ratio``
+    only: no ratio exceeds it, so the disparity check would grade nothing while
+    recording that it ran; on the other fields it is a bound a caller may
+    knowingly set.
+
+    A ``max_outcome_ratio`` below 1.0 is refused too (R-01 audit, 2026-11-30):
+    the ratio is the highest group rate over the lowest, so it is never below
+    1.0, and such a bound reports a disparity for groups with identical rates.
+    A FINITE bound too large for the data to exceed is a property of the data,
+    so ``_check_outcome_disparity`` decides it per attribute.
+    """
+    bad = []
+    for name in _THRESHOLD_FIELDS:
+        raw = getattr(config, name, None)
+        if isinstance(raw, (bool, np.bool_)) or not isinstance(raw, (int, float, np.number)):
+            bad.append(f"{name}={raw!r}")
+            continue
+        num = float(raw)
+        if np.isnan(num) or (name == "max_outcome_ratio" and (np.isinf(num) or num < 1.0)):
+            bad.append(f"{name}={raw!r}")
+    return bad
 
 
 #: The five checks ``DataBiasValidator.validate`` can run, in the order they are
@@ -146,6 +244,8 @@ class DataValidationConfig:
     Attributes:
         min_group_fraction: Minimum fraction of data each group should represent.
         max_outcome_ratio: Maximum allowed ratio between group outcome rates.
+            At least 1.0 (the ratio never falls below it). One the data cannot
+            exceed is reported per attribute as ``disparity_not_graded``.
         min_samples_per_group: Minimum number of samples required per group.
         missing_value_threshold: Maximum allowed fraction of missing values.
         fail_on_warning: Whether to fail validation on warnings (not just errors).
@@ -155,14 +255,14 @@ class DataValidationConfig:
         check_label_quality: Whether to check for label quality issues.
         check_data_hygiene: Whether to run general data-hygiene checks
             (total sample adequacy, duplicate rows, zero-variance columns).
-            Turing AI Fairness Module 4 frames this as extending the
-            traditional completeness/accuracy/consistency triad with a
-            fourth dimension (equity); these structural checks are the
-            substrate that fairness conclusions rest on, so they belong in
-            the canonical validator rather than in any single consumer.
+            A fairness audit reads equity on top of the usual data-quality
+            dimensions (completeness, accuracy, consistency), and these
+            structural checks are the ground its conclusions stand on, so
+            they belong in the canonical validator rather than in any single
+            consumer.
         min_total_samples: Below this row count, fairness estimates are
-            flagged as indicative (CIs too wide to be conclusive). Module 4
-            requires "confidence intervals or warnings about sample size".
+            flagged as indicative (CIs too wide to be conclusive): an
+            estimate from too few rows carries a sample-size warning.
         max_duplicate_fraction: Duplicate-row fraction above which the
             dataset is flagged (duplicates silently reweight groups and
             bias every disparity estimate).
@@ -184,6 +284,7 @@ class DataValidationConfig:
     min_total_samples: int = 200
     max_duplicate_fraction: float = 0.05
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -289,8 +390,14 @@ class DataValidationResult:
         return any(i.severity == ValidationSeverity.CRITICAL for i in self.issues)
 
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary representation."""
-        return {
+        """Convert to dictionary representation.
+
+        Strict JSON: a metric that could not be computed (a missing rate over
+        zero rows, the outcome rate of a group whose every outcome is blank) is
+        ``None`` here, with its key present, never the bare token ``NaN``. The
+        object's own ``metrics`` keep the float NaN the checks read.
+        """
+        out = {
             "passed": self.passed,
             "issues": [i.to_dict() for i in self.issues],
             "metrics": self.metrics,
@@ -304,6 +411,7 @@ class DataValidationResult:
             "checks_run": list(self.checks_run) if self.checks_run is not None else None,
             "execution_coverage": self.execution_coverage(),
         }
+        return _strict_json(out)
 
     def to_junit_xml(self) -> str:
         """Export results in JUnit XML format for CI/CD integration.
@@ -456,7 +564,7 @@ class DataBiasValidator:
         ...     for issue in result.errors:
         ...         print(f"  - {issue.message}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -516,12 +624,14 @@ class DataBiasValidator:
         Args:
             df: DataFrame to validate.
             outcome_column: Name of the outcome/target column (if available).
-            outcome_favourable_value: For a TEXT outcome column, the value that
-                is the favourable outcome (for example ``"Invited"``); every
-                other value is the unfavourable one. Not needed for numeric,
-                boolean, 0/1 or true/false columns. Text is never guessed: an
-                undeclared text outcome is reported as ``outcome_not_coded``
-                and its outcome checks are not measured.
+            outcome_favourable_value: For a TEXT outcome column, or a numeric one
+                that is not 0/1 (a 1/2-coded label), the value that is the
+                favourable outcome (for example ``"Invited"`` or ``1``); every
+                other value is the unfavourable one. Not needed for boolean, 0/1
+                or true/false columns. Neither is ever guessed: an undeclared
+                text outcome is reported as ``outcome_not_coded`` and an
+                undeclared numeric one that is not 0/1 as ``outcome_not_binary``,
+                and their outcome disparity is not measured.
             feature_columns: Restrict the column-level checks (missing-value
                 patterns, constant columns, duplicate rows, and the
                 ``n_features`` count) to these columns, plus the protected
@@ -536,8 +646,19 @@ class DataBiasValidator:
             DataValidationResult with validation status and details.
 
         Raises:
-            ValueError: If ``feature_columns`` names a column ``df`` lacks.
+            ValueError: If ``feature_columns`` names a column ``df`` lacks, or
+                if a numeric threshold on the config is NaN or not a number
+                (or ``max_outcome_ratio`` is infinite or below 1.0): a check
+                against such a bound would pass, or fail, whatever it measured.
         """
+        unusable = _unusable_thresholds(self.config)
+        if unusable:
+            raise ValueError(
+                f"DataValidationConfig carries threshold(s) no measurement can be "
+                f"compared to: {', '.join(unusable)}. A comparison against NaN is "
+                f"False, so the check would pass whatever it measured; set a finite "
+                f"number."
+            )
         # F8, 2026-09-09. ``feature_columns`` was documented as "List of feature
         # columns to check" and never referenced: ``feature_columns=
         # ['DOES_NOT_EXIST']`` was accepted and produced metrics identical to
@@ -806,6 +927,40 @@ class DataBiasValidator:
         # Coerce the outcome to numeric 0/1 so per-group means are computable.
         _num_outcome = _to_numeric_binary(df[outcome_column], favourable_value)
 
+        # A MEAN IS A RATE ONLY OVER 0/1 (G2 audit, 2026-12-01). Any other numeric
+        # outcome passed straight through, and its group MEANS were published as
+        # outcome_rates and graded: a German-credit style 1/2 label read {'a': 1.3,
+        # 'b': 1.7}, ratio 1.31 and no issue, where the same rows coded 0/1 give
+        # 0.7 and 0.3, ratio 2.33, an ERROR; probability scores PASSED on a mean
+        # score ratio. _check_label_quality in the same run already said "outcome
+        # is not binary, positive rate is undefined". The column is refused here
+        # the way undeclared text is: not coded, so every rate below is undefined
+        # and each attribute reports disparity_not_measurable, with the reason
+        # named once.
+        not_binary = _not_binary_values(_num_outcome) if undeclared is None else None
+        if not_binary is not None:
+            shown_values = not_binary[:8]
+            metrics["outcome_not_binary"] = {"column": outcome_column, "values": shown_values}
+            issues.append(
+                ValidationIssue(
+                    issue_type="outcome_not_binary",
+                    severity=ValidationSeverity.ERROR,
+                    message=(
+                        f"The outcome column '{outcome_column}' holds values other than 0 "
+                        f"and 1 ({shown_values}), so a group mean is not an outcome rate and "
+                        f"outcome disparity was not measured. This is a could-not-check "
+                        f"result, not a finding of no disparity."
+                    ),
+                    details={"values": shown_values},
+                    recommendation=(
+                        "Pass outcome_favourable_value= (the value that is the favourable "
+                        "outcome, for example 1 on a 1/2-coded label) to validate(), or "
+                        "code the outcome column as 0 and 1; threshold a score first."
+                    ),
+                )
+            )
+            _num_outcome = pd.Series(np.nan, index=_num_outcome.index, dtype="float64")
+
         for attr in self.protected_attributes:
             # Calculate outcome rates per group
             group_rates = _num_outcome.groupby(df[attr]).mean()
@@ -914,6 +1069,47 @@ class DataBiasValidator:
             max_rate = defined_rates.max()
             min_rate = defined_rates.min()
 
+            # THE LARGEST RATIO THIS DATA CAN SHOW (R-01 audit, 2026-11-30). A
+            # nonzero rate is at least 1/n for a group of n readable outcomes and
+            # no rate exceeds 1, so no ratio here can be larger than the biggest
+            # such n. A max_outcome_ratio at or above it cannot be exceeded by
+            # any arrangement of these rows, so the comparison grades nothing.
+            # Measured before: max_outcome_ratio=1e9 on 600 rows with rates 0.60
+            # and 0.15 (ratio 4.0) dropped the outcome_disparity issue while
+            # checks_run still recorded 'outcome_disparity'. The ratio is still
+            # reported (it was measured); the issue says it was not graded, as
+            # ERROR for the reason disparity_not_measurable is: `passed` must
+            # not be True for a dimension nobody graded.
+            readable = _num_outcome.groupby(df[attr]).count()
+            largest_reachable = float(readable[defined_rates.index].max())
+            if min_rate > 0 and self.config.max_outcome_ratio >= largest_reachable:
+                metrics[attr]["outcome_ratio"] = max_rate / min_rate
+                metrics[attr]["disparity_graded"] = False
+                issues.append(
+                    ValidationIssue(
+                        issue_type="disparity_not_graded",
+                        severity=ValidationSeverity.ERROR,
+                        message=(
+                            f"Outcome disparity for '{attr}' was measured (ratio "
+                            f"{max_rate / min_rate:.2f}x) but not graded: max_outcome_ratio "
+                            f"{self.config.max_outcome_ratio} cannot be exceeded by any ratio "
+                            f"these groups can produce (at most {largest_reachable:.0f}x with "
+                            f"{largest_reachable:.0f} readable outcomes in the largest group). "
+                            f"This is a could-not-check result, not a finding of no disparity."
+                        ),
+                        details={
+                            "ratio": max_rate / min_rate,
+                            "max_outcome_ratio": self.config.max_outcome_ratio,
+                            "largest_reachable_ratio": largest_reachable,
+                        },
+                        recommendation=(
+                            "Set max_outcome_ratio to the largest ratio you would accept "
+                            "(2.0 is the default), not to a value the data cannot reach."
+                        ),
+                    )
+                )
+                continue
+
             if min_rate > 0:
                 outcome_ratio = max_rate / min_rate
                 metrics[attr]["outcome_ratio"] = outcome_ratio
@@ -961,44 +1157,113 @@ class DataBiasValidator:
     def _check_missing_patterns(
         self, df: pd.DataFrame
     ) -> tuple[List[ValidationIssue], Dict[str, Any]]:
-        """Check for biased missing value patterns."""
-        issues = []
-        metrics = {
+        """Check for biased missing value patterns, with the detector's test.
+
+        G-17 (2026-11-22). This used to flag a column whenever the range of its
+        per-group missing rates exceeded ``missing_value_threshold``, with no
+        test at all, so a 0.12 range between two groups of five rows was
+        flagged and the bias detector, which tests the same question, could
+        disagree with it. It now calls the detector's own all-groups screen
+        (``statistical._analyze_quality_disparities``): the full table of
+        missing against present over every group of at least
+        ``min_samples_per_group`` rows, chi-squared or its sparse variants, a
+        Wilson interval per group. The p-values of every column and attribute
+        checked here form one Benjamini-Hochberg family. A column is flagged
+        when its adjusted p is below 0.05 AND the range of the tested groups'
+        missing rates exceeds ``missing_value_threshold`` (the materiality
+        bound it always was). Groups below the size floor are named, not
+        tested.
+        """
+        from vfairness.evaluation.vfairness_metrics._statistics import (
+            apply_multiple_testing_correction,
+        )
+        from vfairness.preprocessing.bias_detection.statistical import (
+            _analyze_quality_disparities,
+            _Options,
+        )
+
+        alpha = 0.05
+        min_n = max(2, int(self.config.min_samples_per_group))
+        issues: List[ValidationIssue] = []
+        metrics: Dict[str, Any] = {
             "overall_missing_rate": df.isnull().mean().to_dict(),
         }
 
+        screened: List[tuple] = []
         for attr in self.protected_attributes:
             group_missing = df.groupby(attr).apply(
                 lambda x: x.isnull().mean(), include_groups=False
             )
             metrics[f"{attr}_missing_by_group"] = group_missing.to_dict()
+            sizes = df[attr].value_counts()
+            small = [str(g) for g, n in sizes.items() if n < min_n]
+            if small:
+                metrics[f"{attr}_missing_rate_groups_not_tested"] = {
+                    "groups": small,
+                    "reason": f"fewer than min_samples_per_group={min_n} rows",
+                }
+            others = [a for a in self.protected_attributes if a != attr and a in df.columns]
+            attempts: List[Dict[str, Any]] = []
+            results = _analyze_quality_disparities(
+                df.drop(columns=others),
+                attr,
+                min_group_size=min_n,
+                options=_Options(alpha=alpha),
+                attempts=attempts,
+            )
+            failed = [a for a in attempts if a.get("status") == "failed"]
+            if failed:
+                metrics[f"{attr}_missing_rate_not_tested"] = [a.get("reason") for a in failed]
+            for r in results:
+                screened.append((attr, r))
 
-            # Check if missing patterns differ significantly by group
-            for col in df.columns:
-                if col in self.protected_attributes:
-                    continue
+        testable = [(a, r) for a, r in screened if np.isfinite(r.pvalue)]
+        adjusted: Dict[int, float] = {}
+        if testable:
+            mt = apply_multiple_testing_correction(
+                np.array([r.pvalue for _a, r in testable], dtype=float),
+                method="benjamini_hochberg",
+                alpha=alpha,
+            )
+            for (_a, r), adj in zip(testable, mt.adjusted_p_values):
+                adjusted[id(r)] = float(adj)
 
-                col_missing_by_group = df.groupby(attr)[col].apply(
-                    lambda x: x.isnull().mean(), include_groups=False
+        suffix = "_missing_rate"
+        for attr, r in screened:
+            col = r.feature[: -len(suffix)] if r.feature.endswith(suffix) else r.feature
+            adj = adjusted.get(id(r))
+            rates = {g: st["missing_rate"] for g, st in r.group_statistics.items()}
+            spread = float(r.effect_size)
+            record = {
+                "test": r.test_name,
+                "pvalue": float(r.pvalue) if np.isfinite(r.pvalue) else None,
+                "adjusted_pvalue": adj,
+                "correction": "benjamini_hochberg",
+                "family_size": len(testable),
+                "missing_rates": rates,
+                "missing_rate_ci": {
+                    g: st.get("missing_rate_ci") for g, st in r.group_statistics.items()
+                },
+                "range": spread,
+            }
+            metrics.setdefault(f"{attr}_missing_rate_tests", {})[col] = record
+            if adj is None or not adj < alpha:
+                continue
+            if not spread > self.config.missing_value_threshold:
+                continue
+            issues.append(
+                ValidationIssue(
+                    issue_type="biased_missing_pattern",
+                    severity=ValidationSeverity.WARNING,
+                    message=(
+                        f"Column '{col}' has different missing rates across '{attr}' groups "
+                        f"(tested over all {len(rates)} groups, adjusted p {adj:.3g})"
+                    ),
+                    details={"column": col, **record},
+                    affected_groups=list(rates),
+                    recommendation="Investigate missing data mechanism and consider group-aware imputation",
                 )
-
-                if (
-                    col_missing_by_group.max() - col_missing_by_group.min()
-                    > self.config.missing_value_threshold
-                ):
-                    issues.append(
-                        ValidationIssue(
-                            issue_type="biased_missing_pattern",
-                            severity=ValidationSeverity.WARNING,
-                            message=f"Column '{col}' has different missing rates across '{attr}' groups",
-                            details={
-                                "column": col,
-                                "missing_rates": col_missing_by_group.to_dict(),
-                            },
-                            affected_groups=list(col_missing_by_group.index),
-                            recommendation="Investigate missing data mechanism and consider group-aware imputation",
-                        )
-                    )
+            )
 
         return issues, metrics
 
@@ -1064,10 +1329,8 @@ class DataBiasValidator:
     def _check_data_hygiene(self, df: pd.DataFrame) -> tuple[List[ValidationIssue], Dict[str, Any]]:
         """General structural data-quality checks.
 
-        Turing AI Fairness Module 4: "Traditional data validation focuses on
-        completeness, accuracy, and consistency. We add a crucial fourth
-        dimension: equity." Fairness conclusions are only as trustworthy as
-        the structural integrity of the data they rest on, so total-sample
+        Fairness conclusions are only as trustworthy as the structural
+        integrity of the data they rest on, so total-sample
         adequacy, duplicate rows, and zero-variance columns are validated
         here as part of the canonical contract.
         """
@@ -1083,8 +1346,8 @@ class DataBiasValidator:
             "constant_columns": constant_cols,
         }
 
-        # Total sample adequacy -- Module 4 requires an explicit sample-size
-        # warning when estimates become unreliable.
+        # Total sample adequacy: an explicit sample-size warning when the
+        # estimates become unreliable.
         if n_rows < self.config.min_total_samples:
             issues.append(
                 ValidationIssue(

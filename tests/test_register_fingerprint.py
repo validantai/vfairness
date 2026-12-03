@@ -51,8 +51,28 @@ def test_a_folder_on_disk_gives_the_same_digest(tmp_path, vector):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
     fp = folder_fingerprint(tmp_path)
-    assert fp == Fingerprint(digest=vector["digest"], files=len(vector["files"]))
+    # "covers": the files the digest covers, when the rule leaves one out.
+    assert fp == Fingerprint(
+        digest=vector["digest"], files=vector.get("covers", len(vector["files"]))
+    )
     assert model_fingerprint(tmp_path) == fp
+
+
+def test_only_the_fetch_metadata_of_an_mlflow_folder_is_left_out():
+    by_registry, by_run, no_mlmodel, nested = VECTORS["manifest"][2:6]
+    # One model, two fetch paths, one fingerprint.
+    assert by_registry["digest"] == by_run["digest"]
+    # Changing any other file still changes the digest.
+    files = _files(by_registry)
+    files[1] = (files[1][0], files[1][1] + b"!")
+    assert manifest_digest(files) != by_registry["digest"]
+    # Outside an MLflow model folder, or below the root, the file is covered.
+    for vector in (no_mlmodel, nested):
+        files = _files(vector)
+        assert manifest_digest(files) == vector["digest"]
+        meta = next(i for i, (p, _) in enumerate(files) if p.endswith("registered_model_meta"))
+        files[meta] = (files[meta][0], files[meta][1] + b"!")
+        assert manifest_digest(files) != vector["digest"]
 
 
 def test_negative_control_sorting_by_code_point_would_differ():
@@ -200,3 +220,23 @@ def test_real_mlflow_model_versions(tmp_path, monkeypatch):
     assert v1 == v1_again
     assert v1.digest != v2.digest
     assert v1.files >= 2
+
+    # The same model through runs:/ has the same fingerprint. Up to MLflow 3.17
+    # the registry download carries registered_model_meta, so with those
+    # versions the rule is exercised here, not vacuous. 3.18.0 writes the file
+    # no more (9 Nov 2026, Dependabot pull request #109: absent from the
+    # registry and the runs:/ download alike, every other file byte-identical
+    # to what 3.17.2 downloads of the same model). The rule stays for folders
+    # older clients fetched; fixtures/register_identity_vectors.json exercises
+    # it with any MLflow.
+    from packaging.version import Version
+
+    fetched = Path(
+        mlflow.artifacts.download_artifacts(
+            artifact_uri="models:/register-test/2", dst_path=str(tmp_path / "fetched")
+        )
+    )
+    if Version(mlflow.__version__) < Version("3.18"):
+        assert (fetched / "registered_model_meta").is_file()
+    run_id = mlflow.MlflowClient().get_model_version("register-test", "2").run_id
+    assert model_fingerprint(f"runs:/{run_id}/model") == v2

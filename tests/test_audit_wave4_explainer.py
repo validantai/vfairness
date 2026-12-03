@@ -86,9 +86,12 @@ class _BiasReport:
 
 
 def test_bias_audit_nan_score_does_not_crash():
+    # It still does not crash, but since the P2-18 fix wave (2026-11-29) a NaN
+    # score is no longer banded 'info' (N/A): an unmeasured aggregate is a
+    # could-not-check, not the severity a genuinely low score gets.
     rep = explainer._explain_bias_audit(_BiasReport(NAN))
-    assert rep.severity == "info"
-    assert "N/A" in str(rep)
+    assert rep.severity != "info"
+    assert "COULD NOT CHECK" in str(rep)
 
 
 # Finding 2: drift severity aligned with SVG drift colours (0.3 / 0.6)

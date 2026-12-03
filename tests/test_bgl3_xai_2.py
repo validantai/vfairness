@@ -481,7 +481,9 @@ def test_dice_records_nan_not_the_declined_class_when_it_cannot_ask_the_model(
             **{k: v for k, v in KW.items() if k != "feature_names"},
         )
     assert math.isnan(explanation.prediction)
-    assert math.isnan(explanation.to_db_row("auth0|probe")["prediction"])
+    # The row writes the unmeasured prediction as null, never 0.0 (R-05,
+    # 2026-11-30: a bare NaN made the strict JSON transport refuse the batch).
+    assert explanation.to_db_row("auth0|probe")["prediction"] is None
     assert "COULD NOT MEASURE" in explanation.params["prediction_reason"]
     assert any("COULD NOT BE MEASURED" in str(w.message) for w in caught)
     # The counterfactuals themselves were produced and must not be thrown away.

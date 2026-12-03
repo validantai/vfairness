@@ -29,7 +29,16 @@ import pytest
 from vfairness.operations.pulse.orchestrator import run_pulse
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_RECRUITMENT = os.path.join(_HERE, "fixtures", "recruitment_fairness_dataset.csv")
+_RECRUITMENT = os.path.join(
+    _HERE,
+    "..",
+    "docs",
+    "site",
+    "test-objects",
+    "data",
+    "predictive",
+    "recruitment_fairness_dataset.csv",
+)
 
 #: Labels ``str()`` mints out of an absence, plus the old fillna sentinel.
 _PHANTOM_LABELS = {"missing", "nan", "<NA>", "NaT", "None", ""}

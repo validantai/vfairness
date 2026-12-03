@@ -43,6 +43,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
@@ -50,6 +51,7 @@ from vfairness.evaluation.vfairness_metrics._validation import (
     coerce_to_array,
     validate_probabilities,
 )
+from vfairness.exceptions import InvalidDataError
 
 from .group_calibrator import (
     GroupCalibrationResult,
@@ -373,6 +375,7 @@ class CalibrationReport:
         lines.append("=" * 70)
         return "\n".join(lines)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert report to dictionary."""
         return {
@@ -416,8 +419,8 @@ class CalibrationReport:
         orchestrator.py: "the JSON null the consumer already renders as
         could-not-check"). The key stays present holding null, so null is still
         distinguishable from a measured number and from an absent field.
-        ``to_dict()`` is untouched and still carries the float NaN that the
-        in-process consumers test with ``np.isfinite``.
+        Since FU-06 (2026-11-30) ``to_dict()`` applies the same rule itself, so
+        this is that dict, indented; the report object keeps its NaN.
         """
         return json.dumps(_null_for_unmeasured(self.to_dict()), indent=indent, default=str)
 
@@ -488,14 +491,14 @@ class CalibrationAnalyzer:
         - Pleiss, G., et al. (2017). On Fairness and Calibration. NeurIPS.
         - Kleinberg, J., et al. (2016). Inherent Trade-offs in Fair Risk Scores.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger rows: calibration, calibration_analysis. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
@@ -591,7 +594,26 @@ class CalibrationAnalyzer:
 
         Returns:
             CalibrationReport with comprehensive findings
+
+        Raises:
+            InvalidDataError: If any row carries no label. The report's headline
+                figures (n_positive, the base rate, the overall metrics) are
+                statements about every row, and a missing label is not a 0.
         """
+        # P2-10 (2026-11-29). With a NaN label anywhere this died at the report's
+        # ``int(np.sum(self.y_true))`` with "cannot convert float NaN to integer",
+        # after every metric had been computed, so the caller got a numpy message
+        # and no reason. It is refused up front instead, naming the count. The
+        # single-purpose methods (evaluate_ece and the rest) stay available: they
+        # already answer NaN for what an unlabelled row leaves unmeasured.
+        n_unlabelled = int(np.count_nonzero(np.isnan(np.asarray(self.y_true, dtype=float))))
+        if n_unlabelled:
+            raise InvalidDataError(
+                f"CalibrationAnalyzer.full_analysis: {n_unlabelled} of {self.n_samples} "
+                f"row(s) carry no label (NaN). The report counts positives and states an "
+                f"overall base rate and calibration over every row, and a missing label "
+                f"is neither a positive nor a negative. Drop or label those rows first."
+            )
         ece = self.evaluate_ece()
         mce = self.evaluate_mce()
         brier = self.evaluate_brier()
@@ -869,6 +891,18 @@ class CalibrationAnalyzer:
         """
         Get recommended calibration strategy.
 
+        The analyzer's own ``min_group_size`` decides which groups enter the
+        disparity the recommendation rests on, as it does for
+        :meth:`analyze_disparity`. It used to be dropped here, so the
+        recommendation ran at the default gate of 30 whatever the analyzer was
+        built with. Measured 2026-11-28 on two 40-row groups built with
+        ``min_group_size=50``: ``analyze_disparity()`` excluded both and returned
+        ece_disparity NaN, while this returned "group_specific_isotonic",
+        priority "high", ``disparity_assessed`` True and ``not_assessed_groups``
+        [], i.e. a decision resting on a comparison the same object had just
+        refused. With ``min_group_size=5`` on two 10-row groups it failed the
+        other way and called a disparity the analyzer measured NOT ASSESSED.
+
         Args:
             context: Application context
 
@@ -877,7 +911,15 @@ class CalibrationAnalyzer:
         """
         if context not in self._recommendation:
             self._recommendation[context] = recommend_calibration_strategy(
-                self.y_true, self.y_prob, self.protected_attr, context=context
+                self.y_true,
+                self.y_prob,
+                self.protected_attr,
+                context=context,
+                min_group_size=self.min_group_size,
+                # And its own n_bins, for the same reason (G2-07, 2026-12-01):
+                # built with n_bins=3 the report said ECE 0.0239 and "Well
+                # Calibrated: Yes" beside a rationale quoting the 10-bin 0.058.
+                n_bins=self.n_bins,
             )
         return self._recommendation[context]
 

@@ -119,7 +119,9 @@ def test_a_subgroup_with_too_few_rows_is_could_not_check_not_low_power(group):
 
 
 def test_control_power_warning_still_grades_the_pairs_it_can():
-    assert power_warning(250, 400) is None, "a genuinely powered subgroup was withheld"
+    # Not (250, 400): its complement is 150 rows and its floor 14.5%, "Limited"
+    # (P2-04 audit, 2026-11-29). The cleared pair is one whose floor is under 10%.
+    assert power_warning(250, 100000) is None, "a genuinely powered subgroup was withheld"
     low = power_warning(50, 100)
     assert low is not None and "COULD NOT BE ASSESSED" not in low
     assert "statistical power" in low.lower()

@@ -1,0 +1,25 @@
+{
+  "_what_this_is": "Fix wave for the change decided on 2026-12-01 after G2-11: LLMApiProxy.send_batch records a hop the egress guard refused (SSRFError, RedirectRefusedError) as that run's failure with the guard's reason and goes on with the batch, instead of letting the refusal abort it. Made at the G2 integration. audited is FALSE: the changed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.llm.api_proxy.LLMApiProxy.send_batch": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-send-batch-2026-12-01",
+      "judgement": "Measured before the change: a batch of three prompts in which one endpoint reply was a 302 to a private address raised RedirectRefusedError out of send_batch, so the answers to the other prompts were lost. SSRFError derives from neither requests.RequestException nor ValueError, which were the only per-run catches. Now the run fails with text '', text_unavailable_reason 'request_failed' and error 'refused by the egress guard: ...', it is not retried (the guard would refuse it again), and the other prompts are answered. Pinned end to end through the real GuardedSession at every position of the refused prompt and n_runs 1 and 2, with a control batch answered in full; the proxy's existing tests (706) pass.",
+      "sabotage": "SSRFError catch removed from send_batch: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_11_send_batch_refused_redirect.py` -> RED: 6 failed, 1 passed (RedirectRefusedError raised out of send_batch); restored byte for byte (cmp).",
+      "test_file": "tests/test_fix_g2_11_send_batch_refused_redirect.py, tests/test_bgl3_llm_1.py::test_send_batch_marks_every_run_that_measured_nothing",
+      "wave": "G2-fix"
+    }
+  }
+}

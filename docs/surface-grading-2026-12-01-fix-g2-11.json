@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for G2 batch G2-11 (net.egress, the Pulse causal overview, regulatory and recommendation readers, model scoring, counterfactual and individual fairness losses). The second examiner overturned 8 grades: seven to DEFECT OPEN (resolve_redirects, build_causal_skeleton, recommend_fairness_definition, build_ll144, score_model_over_frame, CounterfactualFairnessLoss.forward, IndividualFairnessLoss.forward) and one to SEMI-PROVEN (rebuild_auth, pinned here), and named side notes in units it confirmed (run_pulse with build_quality_report, XaiDiagnostics through SupabaseWriter.write_assessment, ingest_and_run_pulse, Adversary). Every defect was reproduced on main, fixed at its root, its callers traced, pinned in tests/test_fix_g2_11_net_pulse_losses.py with healthy controls, and sabotaged with each file restored byte for byte. audited is FALSE: a second examiner examined the code before this fix, and that confirmation does not transfer to changed code; a re-audit wave of the fixed units follows.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "audit-G2-11.json (the audit session's report, not published)",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.in_processing.loss_functions.adversarial.Adversary": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 CONFIRMED with a note, fixed: Adversary(n_groups=2.5) was truncated to 2 by int(). A non-whole float count is refused. Controls: 2, 3.0 and np.int64(4) build.",
+      "sabotage": "(S16-adversary-truncates) defect put back in src/vfairness/in_processing/loss_functions/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 3 failed, 74 passed in 18.80s (test_a_fractional_group_count_is_refused[2.5_0], test_a_fractional_group_count_is_refused[3.0001], test_a_fractional_group_count_is_refused[2.5_1]); restored byte-identical (sha256 prefix 13f0ad03e86ec0f4).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.loss_functions.counterfactual.CounterfactualFairnessLoss.forward": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: the override skipped the base task coverage, so zero weights gave task_loss 0.0, -1 weights -0.4004, silently, an epoch of them averaged 0.0, and reduction='none' raised RuntimeError from .item(). Fixed: the shared _task_loss_coverage/_record_task_coverage and _report_scalar are called. Controls: no, unit, scalar 2.0 and partly zero weights measure the hand-computed BCE.",
+      "sabotage": "(S8-cfl-no-task-coverage) defect put back in src/vfairness/in_processing/loss_functions/counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 7 failed, 70 passed in 16.74s (test_unusable_sample_weights_leave_the_task_loss_unmeasured[zeros-counterfactual], test_unusable_sample_weights_leave_the_task_loss_unmeasured[scalar zero-counterfactual], test_unusable_sample_weights_leave_the_task_loss_unmeasured[all negative-counterfactual], ...); restored byte-identical (sha256 prefix 7c1eeb6644e743d4). (S9-cfl-item) defect put back in src/vfairness/in_processing/loss_functions/counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 17.67s (test_reduction_none_is_supported[counterfactual]); restored byte-identical (sha256 prefix 7c1eeb6644e743d4).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.loss_functions.counterfactual.IndividualFairnessLoss.forward": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: same override gap; zero weights read as a perfect fit, [1,-1]*4 as -0.1399, no warning; reduction='none' raised. Fixed with the same shared helpers. Controls as for CounterfactualFairnessLoss.forward.",
+      "sabotage": "(S10-ifl-no-task-coverage) defect put back in src/vfairness/in_processing/loss_functions/counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 7 failed, 70 passed in 17.77s (test_unusable_sample_weights_leave_the_task_loss_unmeasured[zeros-individual], test_unusable_sample_weights_leave_the_task_loss_unmeasured[scalar zero-individual], test_unusable_sample_weights_leave_the_task_loss_unmeasured[all negative-individual], ...); restored byte-identical (sha256 prefix 7c1eeb6644e743d4). (S11-ifl-item) defect put back in src/vfairness/in_processing/loss_functions/counterfactual.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 18.33s (test_reduction_none_is_supported[individual]); restored byte-identical (sha256 prefix 7c1eeb6644e743d4).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.net.egress.GuardedSession.rebuild_auth": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 SEMI-PROVEN (missing pin, behaviour right): comparing the host alone kept every egress test green. Pinned: a scheme-only change (default ports and explicit equal port) and a port-only change drop Authorization, x-api-key and Cookie, live on two loopback servers too, with a same-origin control. While pinning, a Location with an unreadable port ('a.example:99999') was read as the default port, i.e. the same origin; the origin is now read strictly here and an unreadable one drops every credential in a finally, before requests' own rule raises.",
+      "sabotage": "(S2-rebuild-auth-host-only) defect put back in src/vfairness/net/egress.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 6 failed, 71 passed in 16.84s (test_a_scheme_or_port_change_is_another_origin[http://a.example/x-https://a.example/x], test_a_scheme_or_port_change_is_another_origin[https://a.example/x-http://a.example/x], test_a_scheme_or_port_change_is_another_origin[http://a.example:8443/x-https://a.example:8443/x], ...); restored byte-identical (sha256 prefix 4a1a37ee67f2104d). (S3-rebuild-auth-lenient-port) defect put back in src/vfairness/net/egress.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 18.60s (test_no_credential_stays_on_a_hop_whose_origin_cannot_be_read[http://a.example:99999/y]); restored byte-identical (sha256 prefix 4a1a37ee67f2104d).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.net.egress.GuardedSession.resolve_redirects": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: a Location requests cannot parse ('http://[::1') escaped the redirect wrapper as a bare ValueError('Invalid IPv6 URL') after hop A had received Authorization and x-api-key, past api_proxy, task_handlers and the scorer's RedirectRefusedError branch. Fixed at the root: every ValueError (UnicodeError, urlparse's port and bracket errors, requests' InvalidURL/InvalidSchema/MissingSchema) raised while preparing or vetting the next hop is converted to RedirectRefusedError; network failures keep their type. Pinned with 16 malformed Locations (raw bytes), only the first hop sent, the judge's redirect branch, and a healthy relative, same-origin and cross-origin redirect control.",
+      "sabotage": "(S1-rr-valueerror-escapes) defect put back in src/vfairness/net/egress.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 12 failed, 65 passed in 17.37s (test_an_unreadable_redirect_target_is_a_redirect_refusal[http://[::1], test_an_unreadable_redirect_target_is_a_redirect_refusal[http://front.example:-1/], test_an_unreadable_redirect_target_is_a_redirect_refusal[https://[::1/x], ...); restored byte-identical (sha256 prefix 4a1a37ee67f2104d).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.quality_report.build_quality_report": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 note on run_pulse, fixed here: the 'Missing values' pass tile said 'No column has a problematic level of blank values' while the validator tests only differential missingness. The blank share per column is now measured against the validator's own bound (10%); a column above it gets a 'Blank values' warning and no pass tile; a decision_column's blank rows are counted. Controls: clean and 5%-blank frames keep the pass tile.",
+      "sabotage": "(S13-quality-blank-shares-unmeasured) defect put back in src/vfairness/operations/cicd/quality_report.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 2 failed, 75 passed in 18.09s (test_run_pulse_counts_the_rows_it_leaves_out_for_having_no_decision, test_the_quality_report_measures_blank_shares_itself); restored byte-identical (sha256 prefix 31c6a84d7708f959).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.causal_skeleton.build_causal_skeleton": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: 'any disparity is a more direct effect of the protected attribute(s)' was stated (a) with zero candidate columns, through run_pulse on a protected+decision upload, and (b) when a protected attribute (race on 9 rows) was never measured against a candidate that carries it. Fixed: zero candidates get a no-search sentence; an attribute an assessed candidate could not be measured against is listed in unassessed and named in the overview, and the sentence is dropped. Controls: the same zip path is drawn when race is recorded; a complete independent frame keeps its sentence.",
+      "sabotage": "(S4-causal-attr-gap-ignored) defect put back in src/vfairness/operations/pulse/causal_skeleton.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 18.66s (test_an_attribute_no_candidate_was_measured_against_is_listed); restored byte-identical (sha256 prefix bfd8f47a1cb9b3e2). (S5-causal-zero-candidates) defect put back in src/vfairness/operations/pulse/causal_skeleton.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 2 failed, 75 passed in 26.63s (test_no_candidate_column_is_not_a_finding_about_where_a_disparity_comes_from, test_run_pulse_on_a_protected_and_decision_upload_claims_no_direct_effect); restored byte-identical (sha256 prefix bfd8f47a1cb9b3e2).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.orchestrator.run_pulse": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 CONFIRMED with a note, fixed: rows with no decision (45% of them) were dropped without a count while dataQuality read 'Missing values: pass'. run_pulse now counts them in dataPreparation.rowsExcludedNoDecision and passes the decision column to build_quality_report, which reports a 'Decision completeness' row. Control: a complete frame reads 0 and keeps its pass tile.",
+      "sabotage": "(S12-run-pulse-decisions-uncounted) defect put back in src/vfairness/operations/pulse/orchestrator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 17.50s (test_run_pulse_counts_the_rows_it_leaves_out_for_having_no_decision); restored byte-identical (sha256 prefix 8a3c12494ccfdda4).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.recommend.recommend_fairness_definition": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: Spanish, Hispanic, Ibero-, Middle and Pan-America got 'US: read the disparity against the EEOC four-fifths (80%) rule'. Root: adverse_impact._AMERICA_REGION_WORDS held latin/south/central/north only; extended (also meso, anglo, iberian, portuguese, hispano, speaking). Controls: US, USA, U.S., United States (of America) and America keep the US framing.",
+      "sabotage": "(S6-america-four-words) defect put back in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 6 failed, 71 passed in 18.30s (test_a_region_named_america_is_not_the_united_states[Hispanic America], test_a_region_named_america_is_not_the_united_states[Ibero-America], test_a_region_named_america_is_not_the_united_states[Middle America], ...); restored byte-identical (sha256 prefix 79fc59a920dafbce).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.regulatory.build_ll144": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: the same five regions got an APPLICABLE NYC Local Law 144 table through _looks_us -> _names_united_states. Fixed at the shared root (_AMERICA_REGION_WORDS). Controls: US spellings and NYC stay applicable.",
+      "sabotage": "(S6-america-four-words) defect put back in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 6 failed, 71 passed in 18.30s (test_a_region_named_america_is_not_the_united_states[Hispanic America], test_a_region_named_america_is_not_the_united_states[Ibero-America], test_a_region_named_america_is_not_the_united_states[Middle America], ...); restored byte-identical (sha256 prefix 79fc59a920dafbce).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.scoring.score_model_over_frame": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 DEFECT OPEN: a model returning NaN for every row (or 20 of 200) was reported as 'Scored uploaded model over 200 rows' with no degradation; only the length was checked. Fixed: no finite score at all raises ValueError (the consumer surfaces it as for a wrong count); some non-finite scores are a model_scoring degradation with the count, the note counts only scored rows, and an infinite score becomes NaN. Control: a fully scored run is unchanged.",
+      "sabotage": "(S7-scoring-finiteness-unchecked) defect put back in src/vfairness/operations/pulse/scoring.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 4 failed, 73 passed in 17.40s (test_a_model_with_no_finite_score_is_refused[nan], test_a_model_with_no_finite_score_is_refused[inf], test_a_model_with_no_finite_score_is_refused[-inf], ...); restored byte-identical (sha256 prefix bc133a8676089060).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.pulse.traces.ingest_and_run_pulse": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 CONFIRMED with a note, fixed: with source_kind undeclared, a fully or half truncated export was refused ('No prediction/decision column found') and the truncation note was lost for want of a data block. The note is now appended to the refusal's error. Control: an ordinary refusal is unchanged.",
+      "sabotage": "(S14-ingest-note-dropped) defect put back in src/vfairness/operations/pulse/traces.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 2 failed, 75 passed in 19.43s (test_a_refusal_on_a_truncated_export_says_the_traces_were_never_read[fully truncated], test_a_refusal_on_a_truncated_export_says_the_traces_were_never_read[half truncated]); restored byte-identical (sha256 prefix 7877226b9b5e5417).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.storage.supabase_writer.SupabaseWriter.write_assessment": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-11-2026-12-01",
+      "judgement": "G2-11 note on XaiDiagnostics, fixed here: asdict(diagnostics) went to the transport without the JSON boundary, so a NaN faithfulness was refused by strict JSON or written as the bare token NaN. The row passes through _null_for_json (null, key kept). Control: measured diagnostics are written unchanged.",
+      "sabotage": "(S15-write-assessment-raw) defect put back in src/vfairness/xai/storage/supabase_writer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 -W ignore tests/test_fix_g2_11_net_pulse_losses.py` -> RED: 1 failed, 76 passed in 20.66s (test_write_assessment_writes_an_unmeasured_diagnostic_as_null); restored byte-identical (sha256 prefix 180076ad65c06692).",
+      "test_file": "tests/test_fix_g2_11_net_pulse_losses.py",
+      "wave": "G2-fix"
+    }
+  }
+}

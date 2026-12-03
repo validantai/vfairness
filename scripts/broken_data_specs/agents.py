@@ -329,7 +329,11 @@ def _agent_specs(Spec, REFUSED) -> list:
         Spec(
             "TemporalTracker",
             "TemporalTracker.detect_drift_cusum",
-            lambda w: _turn_tracker(w, TemporalTracker).detect_drift_cusum(),
+            # Settings that CAN fire within the check's five turns. At the defaults
+            # (slack 0.5, limit 5) no series under 17 turns can, so since G2-14 the
+            # chart refuses there, honestly; this spec is about broken data, not about
+            # short series. drift_limit 0.8 can fire from 3 turns (_cusum_min_turns).
+            lambda w: _turn_tracker(w, TemporalTracker).detect_drift_cusum(drift_limit=0.8),
             lambda r: _bool_or_refused(r["has_drift"], REFUSED),
             min_group_size=3,
         )
@@ -338,7 +342,9 @@ def _agent_specs(Spec, REFUSED) -> list:
         Spec(
             "TemporalTracker",
             "TemporalTracker.detect_drift_ewma",
-            lambda w: _turn_tracker(w, TemporalTracker).detect_drift_ewma(),
+            # As for CUSUM: span 5 at 3 sigma cannot leave its limits under 11 turns;
+            # span 2 at 1 sigma can from 3 (_ewma_min_turns).
+            lambda w: _turn_tracker(w, TemporalTracker).detect_drift_ewma(span=2, sigma_limit=1.0),
             lambda r: _bool_or_refused(r["has_drift"], REFUSED),
             min_group_size=3,
         )

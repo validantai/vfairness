@@ -31,6 +31,8 @@ That extras set matches the one CI installs, so a local run exercises the same s
 
 `uv sync --extra dev` is the lockfile-pinned alternative; add feature extras with further `--extra` flags.
 
+The whole suite runs for most of an hour in one process. `pytest -n logical` (pytest-xdist, part of the `dev` extra) spreads it over every CPU the machine reports; plain `-n auto` counts physical cores only (when psutil is installed, as it is here), so on a machine with two threads per core it starts half as many workers. The generated-file checks still run first, and a stale generated file still stops every worker.
+
 Lint and types are pinned to match CI, so local findings are reproducible:
 
 ```

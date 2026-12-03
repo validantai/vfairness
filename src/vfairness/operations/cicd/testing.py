@@ -15,10 +15,21 @@ from xml.sax.saxutils import quoteattr as _xml_quoteattr
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured, unmeasurable_reason
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
     ThresholdOutcome,
     check_threshold,
+    vacuous_bound_reason,
+)
+from vfairness.exceptions import ConfigurationError
+
+from ._labels import read_binary_columns, row_count
+from .gate import (
+    DEFAULT_MIN_GROUP_SIZE,
+    _undersized_groups,
+    _undersized_rate_denominators,
 )
 
 
@@ -58,6 +69,7 @@ class FairnessTestResult:
         """Check if the test passed."""
         return self.status == TestStatus.PASSED
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -72,6 +84,33 @@ class FairnessTestResult:
 
     def __repr__(self) -> str:
         return f"FairnessTestResult({self.test_name}: {self.status.value})"
+
+
+def _default_metric_label_problems(
+    y_true: Any, y_pred: Any, n_rows: Optional[int] = None
+) -> Dict[str, str]:
+    """Which default metrics the columns cannot support, and why.
+
+    P2 audit, 2026-11-29. ``np.mean(y_pred)`` is a selection rate only over 0/1
+    decisions: over probability scores this suite published a MEAN-SCORE gap as
+    ``demographic_parity_difference`` and graded it (0.59 for a model scoring one
+    group 0.6 to 0.99 and the other 0.01 to 0.4), and over ``"1"``/``"0"`` strings
+    it raised TypeError. A NaN label was dropped from the positive arm by
+    ``y_true == 1``, so the true-positive rate gap was computed over the labelled
+    rows only. Read now as ``ModelFairnessGate.evaluate`` reads them: numeric
+    strings and booleans are the numbers they spell, a prediction column with any
+    other row refuses both default metrics, a label column with any other row
+    refuses ``equalized_odds_difference`` (a true-positive rate gap here), and
+    ``demographic_parity_difference``, which never reads the label, stays measured.
+    """
+    _, _, label_problem, pred_problem = read_binary_columns(y_true, y_pred, n_rows)
+    problems: Dict[str, str] = {}
+    if label_problem:
+        problems["equalized_odds_difference"] = label_problem
+    if pred_problem:
+        problems["demographic_parity_difference"] = pred_problem
+        problems["equalized_odds_difference"] = pred_problem
+    return problems
 
 
 def _number_or_reason(value: Any) -> str:
@@ -185,12 +224,12 @@ class FairnessTestSuite:
         >>> def test_model_fairness(fairness_suite, trained_model, test_data):
         ...     fairness_suite.test_model(trained_model, test_data)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -207,6 +246,7 @@ class FairnessTestSuite:
         metrics: Optional[List[str]] = None,
         thresholds: Optional[Dict[str, float]] = None,
         compute_metrics_fn: Optional[Callable] = None,
+        min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
     ):
         """Initialize the FairnessTestSuite.
 
@@ -215,11 +255,32 @@ class FairnessTestSuite:
             metrics: List of fairness metrics to test.
             thresholds: Dictionary mapping metric names to threshold values.
             compute_metrics_fn: Optional custom function to compute metrics.
+            min_group_size: Smallest group (and, for the default metrics, the
+                smallest labelled subset a rate rests on) a PASS may be drawn
+                from; the deployment gate's floor, 30 by default. A comparison
+                below it is SKIPPED (could not check), never PASSED; a measured
+                breach still FAILS. 1 switches the floor off.
+
+        Raises:
+            ConfigurationError: If ``min_group_size`` is not a whole number of
+                at least 1.
         """
+        # A NaN or fractional floor compares False with every count, so it would
+        # be no floor at all while reading as one.
+        if (
+            isinstance(min_group_size, (bool, np.bool_))
+            or not isinstance(min_group_size, (int, np.integer))
+            or min_group_size < 1
+        ):
+            raise ConfigurationError(
+                f"FairnessTestSuite(min_group_size={min_group_size!r}): the group-size "
+                f"floor must be a whole number of at least 1 (1 switches it off)."
+            )
         self.protected_attributes = protected_attributes
         self.metrics = metrics or ["demographic_parity_difference"]
         self.thresholds = thresholds or {"demographic_parity_difference": 0.1}
         self.compute_metrics_fn = compute_metrics_fn
+        self.min_group_size = int(min_group_size)
         self.results: List[FairnessTestResult] = []
 
     def test_model(
@@ -327,10 +388,14 @@ class FairnessTestSuite:
         results = []
 
         # Compute metrics
+        label_problems: Dict[str, str] = {}
         if self.compute_metrics_fn:
             computed = self.compute_metrics_fn(y_true, y_pred, protected_attr)
         else:
             computed = self._compute_default_metrics(y_true, y_pred, protected_attr)
+            label_problems = _default_metric_label_problems(
+                y_true, y_pred, row_count(protected_attr)
+            )
 
         for metric_name in self.metrics:
             test_name = f"test_{metric_name}_{attr_name}"
@@ -377,7 +442,7 @@ class FairnessTestSuite:
                         threshold=threshold,
                         message=(
                             f"{metric_name} could not be measured on this data "
-                            f"({unmeasurable_reason(value)})"
+                            f"({label_problems.get(metric_name) or unmeasurable_reason(value)})"
                         ),
                         details={"protected_attribute": attr_name},
                     )
@@ -423,7 +488,88 @@ class FairnessTestSuite:
                 )
                 continue
 
+            # A BOUND NO VALUE CAN BREACH GRADES NOTHING (G2 audit, 2026-12-01).
+            # check_threshold refuses only the degenerate bounds it can see without
+            # the metric's range, so a maximum of 1.0, 1.5 or 10 (a percent typed
+            # as a fraction) on a rate gap that cannot exceed 1.0 came back PASS:
+            # a demographic_parity_difference of 1.0, the largest there is, PASSED,
+            # and assert_fairness returned None, where ModelFairnessGate answers
+            # could-not-check for the same bound. The gate's own predicate, asked
+            # of a PASS and, since the G2 consolidation (2026-12-01), of a FAIL too:
+            # a required minimum above the range (disparate_impact_ratio 1.2) fails
+            # every value, so its FAIL measured nothing either. A refusal above
+            # already carries the more precise reason.
+            vacuous = (
+                vacuous_bound_reason(metric_name, threshold, BoundRole.THRESHOLD)
+                if outcome in (ThresholdOutcome.PASS, ThresholdOutcome.FAIL)
+                else None
+            )
+            if vacuous:
+                results.append(
+                    FairnessTestResult(
+                        test_name=test_name,
+                        status=TestStatus.SKIPPED,
+                        metric_name=metric_name,
+                        actual_value=value,
+                        threshold=threshold,
+                        message=(
+                            f"{metric_name} = {value:.4f} was not graded: the threshold is "
+                            f"{vacuous}. A comparison that comes out the same way for every "
+                            f"value checks nothing, so this is could not check, not a pass "
+                            f"or a fail. Set a bound inside the metric's range."
+                        ),
+                        details={"protected_attribute": attr_name},
+                    )
+                )
+                continue
+
             passed = outcome is ThresholdOutcome.PASS
+
+            # NO PASS FROM A GROUP TOO SMALL TO CERTIFY (R-01 audit, 2026-11-30).
+            # This suite had no group-size floor at all. Measured before: 399 rows
+            # in group a and ONE row in group b, every prediction correct, gave
+            # equalized_odds_difference PASSED 0.0 on one positive row and
+            # demographic_parity_difference PASSED, where ModelFairnessGate
+            # refuses the identical input. The floor and both counts are the
+            # gate's own (_undersized_groups for the rows of each group,
+            # _undersized_rate_denominators for the labelled subset a conditional
+            # rate rests on), so the suite and the gate cannot certify different
+            # comparisons. Like the gate, a measured breach keeps its FAIL: the
+            # floor withholds a pass, it does not invent a failure.
+            if passed:
+                undersized = _undersized_groups(protected_attr, self.min_group_size)
+                if not undersized and self.compute_metrics_fn is None:
+                    undersized = (
+                        _undersized_rate_denominators(
+                            metric_name, y_true, y_pred, protected_attr, self.min_group_size
+                        )
+                        or []
+                    )
+                if undersized:
+                    detail = ", ".join(f"'{w.group_name}' n={w.sample_size}" for w in undersized)
+                    results.append(
+                        FairnessTestResult(
+                            test_name=test_name,
+                            status=TestStatus.SKIPPED,
+                            metric_name=metric_name,
+                            actual_value=value,
+                            threshold=threshold,
+                            message=(
+                                f"{metric_name} = {value:.4f} was computed over fewer rows "
+                                f"than the minimum group size of {self.min_group_size} "
+                                f"({detail}), so the comparison could not be certified: "
+                                f"could not check, not a pass"
+                            ),
+                            details={
+                                "protected_attribute": attr_name,
+                                "min_group_size": self.min_group_size,
+                                "undersized": [
+                                    {"group": w.group_name, "n": w.sample_size} for w in undersized
+                                ],
+                            },
+                        )
+                    )
+                    continue
 
             if passed:
                 results.append(
@@ -470,10 +616,21 @@ class FairnessTestSuite:
     ) -> Dict[str, float]:
         """Compute default fairness metrics."""
         metrics: Dict[str, float] = {}
+        # A row mask needs an array: ``list == g`` is one False, so a plain list
+        # selected no rows and was refused as "could not be measured" (G2 audit,
+        # 2026-12-01).
+        protected_attr = np.asarray(protected_attr)
         groups = np.unique(protected_attr)
 
         if len(groups) < 2:
             return metrics
+
+        # READ BEFORE COUNTED (P2 audit, 2026-11-29), the reading
+        # ModelFairnessGate.evaluate and BiasMonitor use: see
+        # _default_metric_label_problems. A metric whose column cannot be read
+        # is reported NaN, which the loop routes to SKIPPED with the column named.
+        problems = _default_metric_label_problems(y_true, y_pred, len(protected_attr))
+        y_true, y_pred, _, _ = read_binary_columns(y_true, y_pred, len(protected_attr))
 
         # Worst-case (max - min) gaps across ALL groups. Truncating to the
         # first two groups (previous behaviour) let a fairness assertion PASS
@@ -519,6 +676,9 @@ class FairnessTestSuite:
         elif len(tpr_rates) >= 2:
             metrics["equalized_odds_difference"] = max(tpr_rates) - min(tpr_rates)
 
+        for name in problems:
+            if name in metrics:
+                metrics[name] = float("nan")
         return metrics
 
     def get_summary(self) -> Dict[str, Any]:
@@ -715,6 +875,7 @@ def fairness_test(
     metric: str,
     threshold: float,
     protected_attribute: str,
+    min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
 ):
     """Decorator to mark a test function as a fairness test.
 
@@ -724,6 +885,8 @@ def fairness_test(
         metric: Name of the fairness metric to test.
         threshold: Maximum acceptable value for the metric.
         protected_attribute: Name of the protected attribute.
+        min_group_size: The group-size floor of :class:`FairnessTestSuite`; a
+            comparison below it is could-not-check and the test fails.
 
     Example:
         >>> @fairness_test(
@@ -754,6 +917,7 @@ def fairness_test(
                 protected_attributes=[protected_attribute],
                 metrics=[metric],
                 thresholds={metric: threshold},
+                min_group_size=min_group_size,
             )
 
             suite.test_predictions(
@@ -964,10 +1128,14 @@ def assert_fairness(
     metric: str = "demographic_parity_difference",
     threshold: float = 0.1,
     message: Optional[str] = None,
+    min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
 ) -> None:
     """Assert that predictions meet fairness requirements.
 
-    This is a simple assertion function for use in tests.
+    This is a simple assertion function for use in tests. A comparison drawn
+    across a group smaller than ``min_group_size`` (the deployment gate's floor,
+    30 by default; 1 switches it off) could not be certified and raises like
+    any other could-not-check.
 
     Args:
         y_true: True labels.
@@ -976,6 +1144,7 @@ def assert_fairness(
         metric: Fairness metric to check.
         threshold: Maximum acceptable value.
         message: Optional custom error message.
+        min_group_size: The group-size floor of :class:`FairnessTestSuite`.
 
     Raises:
         FairnessAssertionError: If the fairness requirement is not met, OR if
@@ -1005,6 +1174,7 @@ def assert_fairness(
         protected_attributes=["attr"],
         metrics=[metric],
         thresholds={metric: threshold},
+        min_group_size=min_group_size,
     )
 
     results = suite.test_predictions(

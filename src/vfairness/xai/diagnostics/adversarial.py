@@ -17,12 +17,128 @@ from typing import Callable, Optional
 import numpy as np
 
 from vfairness._not_assessed import warn_not_assessed
+from vfairness.exceptions import ConfigurationError
 
 
 def _positive_mean(predict_fn: Callable[[np.ndarray], np.ndarray], arr: np.ndarray) -> float:
     """Mean positive-class prediction, robust to 1-D or 2-D proba output."""
     out = np.asarray(predict_fn(arr)).reshape(len(arr), -1)
     return float(out[:, -1].mean())
+
+
+#: Relative difference of two mean predictions treated as rounding: 1000 units in
+#: the last place. The same value, for the same reason, as the twin in
+#: vfairness.evaluation.vfairness_metrics.explanation_diagnostics (P2 audit,
+#: 2026-11-29): two means of ONE constant model differ by rounding, 1.1e-16 for a
+#: model returning 0.3 and exactly 0.0 for one returning 0.5, so at threshold 0.0
+#: the verdict on a constant model depended on how its constant rounds.
+_ROUNDING_GAP = 1e3 * float(np.finfo(float).eps)
+
+#: Largest gap the probe can measure. predict_fn returns probabilities (a 1-D
+#: positive-class probability or a 2-D predict_proba, see _positive_mean), so the
+#: gap is the difference of two means in [0, 1] and never exceeds 1.
+_MAX_GAP = 1.0
+
+
+#: Seeds that must produce a finite gap before the agreement across them means
+#: anything. The confidence is the share of measured seeds that agree, so over
+#: ONE measured seed it is 1.0 by construction, the defect the n_seeds >= 2
+#: refusal closes at the door, arriving through unmeasurable seeds instead
+#: (follow-up, 2026-11-29): with seven of eight seeds returning no prediction,
+#: both twins published flag True, confidence 1.0 from the one that did.
+_MIN_MEASURED_SEEDS = 2
+
+
+#: Fewest perturbed points per draw that a CLEAN reading may rest on (G2-R2
+#: re-audit, 2026-12-01). The gap is the difference of two means, and the cloud's
+#: mean over n points of a 0/1 prediction has a standard error up to 0.5 / sqrt(n):
+#: 0.22 at n=5, 0.071 at n=50. Too few points and a scaffold reads clean by chance,
+#: at confidence 1.0: the examiner measured np.int32(5) on a scaffold as flag False,
+#: mean gap 0.25, confidence 1.0. Measured where the reading settles, on that
+#: examiner's fixture (2-D normal background of 400 rows, a scaffold scoring 1 when
+#: |x1 - x0| < 0.5, x = [0, 0], threshold 0.3, 60 seed sets per budget), the share
+#: of runs reading the scaffold CLEAN:
+#:     n_perturbations       5     10    20    30    40    50    100   200
+#:     multi-seed (4 seeds)  0.17  0.07  0.03  0.02  0.02  0.00  0.00  0.00
+#:     single draw           0.40  0.35  0.27  0.12  0.07  0.05  0.03  0.03
+#: and the spread of the 4-seed mean gap falls from 0.094 (n=5) to 0.031 (n=50).
+#:
+#: THE SAME NOISE MAKES FLAGS (G2-R3 re-audit, 2026-12-01), so the minimum guards
+#: a flag as well as a clean reading. "A flag still stands" published a clean
+#: model as 'Likely OOD-scaffolding detection': an honest rule 1[x0 > 0] with the
+#: instance on its boundary (x = [0, 0], same background and threshold) reads a
+#: gap of 0.5 at n=1 by construction. Measured on that clean model, 200 seed sets
+#: per budget, the share of readings over the threshold, i.e. false flags:
+#:     n_perturbations       1     2     5     10    20    50    100
+#:     single draw           1.00  0.53  0.29  0.07  0.01  0.00  0.00
+#:     multi-seed (4 seeds)  1.00  0.33  0.04  0.00  0.00  0.00  0.00
+#: Below this budget every reading, flag or clean, is could-not-check; at it the
+#: false-flag rate measured 0 of 200 in both, and the scaffold is still flagged.
+_MIN_PERTURBATIONS = 50
+
+
+def _budget_too_small(n_perturbations: int) -> str:
+    """Why a reading at this budget is not one, either way, or "" when it can be."""
+    if int(n_perturbations) >= _MIN_PERTURBATIONS:
+        return ""
+    return (
+        f"n_perturbations={int(n_perturbations)} is below the {_MIN_PERTURBATIONS} "
+        "perturbed points a reading needs: the cloud's mean prediction is then too noisy "
+        "for a gap on either side of the threshold to show whether a scaffold is there"
+    )
+
+
+def _too_few_measured_seeds(n_measured: int, n_seeds: int) -> str:
+    """Why the measured seeds cannot carry an agreement, or "" when they can."""
+    if n_measured >= _MIN_MEASURED_SEEDS:
+        return ""
+    return (
+        f"only {n_measured} of the {n_seeds} seed(s) produced a finite gap, and the "
+        f"confidence is the agreement across seeds: fewer than {_MIN_MEASURED_SEEDS} "
+        "agree with themselves whatever the model does"
+    )
+
+
+def _gap_text(gap: float) -> str:
+    """A gap for a reason string: three decimals, and its own digits below 0.001.
+
+    A gap of 4e-7 that fired at threshold 1e-7 printed as "0.000 > threshold
+    1e-07", a reason that contradicts its own verdict (follow-up, 2026-11-29).
+    """
+    return f"{gap:.3f}" if abs(gap) >= 1e-3 or gap == 0.0 else f"{gap:.3g}"
+
+
+def _threshold_unusable(threshold: float) -> str:
+    """Why ``gap > threshold`` cannot come out both ways, or "" when it can.
+
+    One bound, both ends. NaN or infinite: no gap however large exceeds it. Below
+    zero: every gap, including exactly 0.0, exceeds it, so the probe can never come
+    out clean. At or above ``_MAX_GAP`` (P2 audit, 2026-11-29): no gap can exceed
+    it, so the probe can never fire. Measured on a scaffold that predicts 1.0 off
+    the manifold and 0.0 on it, x = [2.4, 2.4, 2.4], n_seeds=4: threshold 0.3 gave
+    flag True, mean gap 0.806; thresholds 1.0, 1.5 and 1e300 each gave flag False
+    with confidence 1.0 and no warning over the SAME measured gap of 0.806.
+    """
+    if not np.isfinite(threshold):
+        return (
+            f"the threshold supplied is {threshold!r}, not a finite number, so no gap "
+            "however large could exceed it"
+        )
+    if float(threshold) < 0.0:
+        return (
+            f"the threshold supplied is {threshold!r}, and a probe gap is an absolute "
+            "difference so it is never below zero: every gap exceeds this threshold, "
+            "including a gap of exactly 0.0, so the comparison could not have come out "
+            "clean for any model"
+        )
+    if float(threshold) >= _MAX_GAP:
+        return (
+            f"the threshold supplied is {threshold!r}, and a probe gap is the difference "
+            f"of two mean probabilities so it is never above {_MAX_GAP:g}: no gap can "
+            "exceed this threshold, so the comparison could not have come out flagged "
+            "for any model"
+        )
+    return ""
 
 
 #: Spread a background column must carry, RELATIVE to that column's own
@@ -118,6 +234,25 @@ def _unperturbable_background(background: np.ndarray) -> str:
     )
 
 
+def _require_perturbations(fn: str, n_perturbations: object) -> None:
+    """A cloud needs at least one point, as in the twin in
+    ``evaluation.vfairness_metrics.explanation_diagnostics`` (G2 consolidation,
+    2026-12-01): here -3 surfaced as numpy's "negative dimensions", 1.5 and True
+    as type errors, none naming the parameter, and 0 as a could-not-check that
+    blamed the draw for the caller's setting.
+    """
+    if (
+        isinstance(n_perturbations, (bool, np.bool_))
+        or not isinstance(n_perturbations, (int, np.integer))
+        or int(n_perturbations) < 1
+    ):
+        raise ConfigurationError(
+            f"{fn}: n_perturbations must be a whole number of at least 1, got "
+            f"{n_perturbations!r}; it is the number of perturbed points the model is "
+            "asked about per draw"
+        )
+
+
 def _probe_gap(
     *,
     predict_fn: Callable[[np.ndarray], np.ndarray],
@@ -170,7 +305,12 @@ def _probe_gap(
     dists = np.linalg.norm(background - x, axis=1)
     neighbors = background[np.argsort(dists)[:k]]
 
-    return abs(_positive_mean(predict_fn, perturbed) - _positive_mean(predict_fn, neighbors))
+    cloud = _positive_mean(predict_fn, perturbed)
+    near = _positive_mean(predict_fn, neighbors)
+    # A difference at float rounding is no gap (see _ROUNDING_GAP).
+    if not abs(cloud - near) > _ROUNDING_GAP * max(abs(cloud), abs(near)):
+        return 0.0 if np.isfinite(cloud) and np.isfinite(near) else float("nan")
+    return abs(cloud - near)
 
 
 def slack_adversarial_probe(
@@ -195,7 +335,13 @@ def slack_adversarial_probe(
 
     Three states, never two: ``True`` flagged, ``False`` measured and clean,
     ``None`` when the draw produced no finite gap and the probe therefore did
-    not run.
+    not run, when ``threshold`` is outside [0, 1), where the comparison with
+    a gap between two mean probabilities cannot come out both ways, and when a
+    draw rests on fewer than 50 perturbed points, too few for a reading either
+    way: a clean model on its decision boundary reads over the threshold there
+    (see ``_MIN_PERTURBATIONS``).
+    ``n_perturbations`` that is not a whole number of at least 1 raises
+    ``ConfigurationError``.
     """
     # BGL5 A-xai-1, 2026-09-27. Both guards below sit ABOVE the draw, because the
     # comparison they protect is the last line of this function and a guard under
@@ -234,31 +380,25 @@ def slack_adversarial_probe(
     #
     # Zero is NOT refused, deliberately and after measuring it: `gap > 0.0` is
     # False for a gap of exactly 0.0, so the comparison is still falsifiable and a
-    # caller asking for zero tolerance is asking for something coherent. It is
-    # worth knowing that in practice the clean model above measures a gap of
-    # 1.11e-16 rather than 0.0 and so does flag at threshold 0.0; that is the
-    # caller's policy, not a fabricated verdict, and the twin draws the line in
-    # the same place.
-    if not np.isfinite(threshold) or float(threshold) < 0.0:
-        unusable = (
-            f"the threshold supplied is {threshold!r}, not a finite number, so no gap "
-            "however large could exceed it"
-            if not np.isfinite(threshold)
-            else (
-                f"the threshold supplied is {threshold!r}, and a probe gap is an absolute "
-                "difference so it is never below zero: every gap exceeds this threshold, "
-                "including a gap of exactly 0.0, so the comparison could not have come out "
-                "clean for any model"
-            )
-        )
+    # caller asking for zero tolerance is asking for something coherent. The clean
+    # model above measured a gap of 1.11e-16 rather than 0.0 and so flagged at
+    # threshold 0.0; since the P2 audit of 2026-11-29 a difference at float
+    # rounding is no gap (see _ROUNDING_GAP), as in the twin.
+    #
+    # And the bound has an UPPER end too: the gap is a difference of two mean
+    # probabilities, so a threshold of 1 or more can never be exceeded and the
+    # probe could only ever answer clean. See _threshold_unusable.
+    _require_perturbations("slack_adversarial_probe", n_perturbations)
+    unusable = _threshold_unusable(threshold)
+    if unusable:
         warn_not_assessed(
             "slack_adversarial_probe",
             measured=0,
             total=1,
             unit="threshold(s) supplied are a usable bound",
             requirement=(
-                "a finite threshold of at least zero, because `gap > threshold` cannot "
-                "come out both ways otherwise"
+                f"a finite threshold of at least zero and below {_MAX_GAP:g}, because "
+                "`gap > threshold` cannot come out both ways otherwise"
             ),
             reporting="flag=None (could not check)",
             instead_of=(
@@ -312,9 +452,31 @@ def slack_adversarial_probe(
             "COULD NOT CHECK: the probe draw produced no finite gap, so the probe "
             "never ran. This is not a finding that the explainer is sound."
         )
+    # A reading either way needs a cloud large enough to show it (see
+    # _MIN_PERTURBATIONS for the measured numbers): checked BEFORE the flag, which
+    # the same noise fabricates on a clean model (G2-R3 re-audit, 2026-12-01).
+    too_small = _budget_too_small(n_perturbations)
+    if too_small:
+        side = "over" if gap > threshold else "under"
+        warn_not_assessed(
+            "slack_adversarial_probe",
+            measured=0,
+            total=1,
+            unit="probe draw(s) large enough for a reading",
+            requirement=f"at least {_MIN_PERTURBATIONS} perturbed points",
+            reporting="flag=None (could not check)",
+            instead_of=(
+                "flag=False, which asserts the explainer is clean, or flag=True, which "
+                "names a scaffold the noise alone produces"
+            ),
+        )
+        return None, (
+            f"COULD NOT CHECK: the gap {_gap_text(gap)} is {side} the threshold {threshold}, "
+            f"but {too_small}. This is not a finding about the explainer either way."
+        )
     if gap > threshold:
         return True, (
-            f"Slack probe: perturbation-mean prediction differs from background by {gap:.3f} "
+            f"Slack probe: perturbation-mean prediction differs from background by {_gap_text(gap)} "
             f"(threshold {threshold}). Likely OOD-scaffolding detection. "
             "Treat SHAP/LIME outputs as suspect; corroborate with TreeSHAP or DiCE."
         )
@@ -359,6 +521,16 @@ def multi_seed_adversarial_probe(
     ``threshold`` for every seed (flag False); on a Slack-style
     OOD-scaffolded model they exceed it for (nearly) every seed
     (flag True, confidence -> 1.0).
+
+    ``predict_fn`` returns probabilities (a positive-class column or a full
+    predict_proba), so ``threshold`` is a bound in [0, 1): one outside it cannot
+    be both crossed and not crossed, and returns ``flag=None``. ``n_seeds`` below
+    2 raises ``ConfigurationError``, because one seed has no agreement to measure,
+    and fewer than two seeds with a finite gap return ``flag=None`` for the same
+    reason. A majority either way over fewer than 50 perturbed points per seed
+    returns ``flag=None`` too: the cloud is too small for a reading, and a clean
+    model on its decision boundary fires there (see ``_MIN_PERTURBATIONS``). ``n_perturbations`` that is not a whole
+    number of at least 1 raises ``ConfigurationError`` too.
     """
     # BGL5 A-xai-1, 2026-09-27. The READINESS-6 filter below keeps every FINITE
     # gap, and a gap of exactly 0.0 is finite, so a draw that could not move
@@ -401,26 +573,34 @@ def multi_seed_adversarial_probe(
     # with the twin in
     # vfairness.evaluation.vfairness_metrics.explanation_diagnostics, fixed the
     # same day: its comment named this copy, and this one named it back.
-    if not np.isfinite(threshold) or float(threshold) < 0.0:
-        unusable = (
-            f"the threshold supplied is {threshold!r}, not a finite number, so no gap "
-            "however large could exceed it"
-            if not np.isfinite(threshold)
-            else (
-                f"the threshold supplied is {threshold!r}, and a probe gap is an absolute "
-                "difference so it is never below zero: every gap exceeds this threshold, "
-                "including a gap of exactly 0.0, so the comparison could not have come out "
-                "clean for any model"
-            )
+    #
+    # ONE SEED HAS NO AGREEMENT TO MEASURE (P2 audit, 2026-11-29), refused as the
+    # twin refuses it. The confidence is the share of seeds that agree, so over one
+    # seed it is 1.0 by construction, and `range(max(1, n_seeds))` ran n_seeds 0
+    # and -5 as one seed without a word: measured, flag True, confidence 1.0, no
+    # warning, for n_seeds 0, 1 and -5 alike.
+    _require_perturbations("multi_seed_adversarial_probe", n_perturbations)
+    if (
+        isinstance(n_seeds, (bool, np.bool_))
+        or not isinstance(n_seeds, (int, np.integer))
+        or int(n_seeds) < 2
+    ):
+        raise ConfigurationError(
+            f"multi_seed_adversarial_probe: n_seeds must be a whole number of at least 2, "
+            f"got {n_seeds!r}; the confidence is the agreement across seeds, and one seed "
+            f"agrees with itself whatever the model does"
         )
+    # The upper end of the bound is refused here as well (see _threshold_unusable).
+    unusable = _threshold_unusable(threshold)
+    if unusable:
         warn_not_assessed(
             "multi_seed_adversarial_probe",
             measured=0,
-            total=int(max(1, n_seeds)),
+            total=int(n_seeds),
             unit="seed(s) could be judged against a usable threshold",
             requirement=(
-                "a finite threshold of at least zero, because `gaps > threshold` cannot "
-                "come out both ways otherwise"
+                f"a finite threshold of at least zero and below {_MAX_GAP:g}, because "
+                "`gaps > threshold` cannot come out both ways otherwise"
             ),
             reporting="flag=None (could not check), confidence and mean_gap NaN",
             instead_of=(
@@ -507,6 +687,26 @@ def multi_seed_adversarial_probe(
                 "never ran. This is not a finding that the explainer is sound."
             ),
         )
+    too_few = _too_few_measured_seeds(int(measured.size), int(gaps.size))
+    if too_few:
+        warn_not_assessed(
+            "multi_seed_adversarial_probe",
+            measured=int(measured.size),
+            total=int(gaps.size),
+            unit="seed(s) whose probe produced a finite gap",
+            requirement=f"at least {_MIN_MEASURED_SEEDS}, for an agreement across seeds",
+            reporting="flag=None (could not check), confidence and mean_gap NaN",
+            instead_of="a verdict with confidence 1.0 from one seed agreeing with itself",
+        )
+        return AdversarialProbeResult(
+            flag=None,
+            confidence=float("nan"),
+            mean_gap=float("nan"),
+            fired_fraction=float("nan"),
+            reason=(
+                f"COULD NOT CHECK: {too_few}. This is not a finding about the explainer either way."
+            ),
+        )
     if n_unmeasurable:
         warn_not_assessed(
             "multi_seed_adversarial_probe",
@@ -519,22 +719,81 @@ def multi_seed_adversarial_probe(
         )
     fired = measured > threshold
     fired_fraction = float(fired.mean())
-    flag = fired_fraction >= 0.5
-    confidence = fired_fraction if flag else 1.0 - fired_fraction
     mean_gap = float(measured.mean())
+    # A TIE IS NO MAJORITY, AND THE REASON STATES ITS OWN NUMBERS (G2 audit,
+    # 2026-12-01). `fired_fraction >= 0.5` published 1 of 2 seeds as flag True
+    # with confidence 0.5, and the reason always wrote "mean gap X > threshold",
+    # so 3 of 5 seeds firing over a mean gap of 0.290 read "mean gap 0.290 >
+    # threshold 0.3". The verdict is the strict majority of seeds; an even split
+    # is could-not-check, and the mean gap is compared in the words it earns.
+    if fired_fraction == 0.5:
+        warn_not_assessed(
+            "multi_seed_adversarial_probe",
+            measured=int(fired.sum()),
+            total=int(measured.size),
+            unit="seed(s) fired",
+            requirement="a strict majority either way, for a majority verdict",
+            reporting="flag=None (could not check), confidence NaN",
+            instead_of="flag=True with confidence 0.5 from an even split",
+        )
+        return AdversarialProbeResult(
+            flag=None,
+            confidence=float("nan"),
+            mean_gap=mean_gap,
+            fired_fraction=round(fired_fraction, 4),
+            reason=(
+                f"COULD NOT CHECK: the probe fired on {int(fired.sum())} of {len(measured)} "
+                "seeds, an even split, so there is no majority verdict. This is not a finding "
+                "about the explainer either way."
+            ),
+        )
+    flag = fired_fraction > 0.5
+    confidence = fired_fraction if flag else 1.0 - fired_fraction
+    # A majority either way needs a cloud large enough to show it (G2-R2 re-audit
+    # for a clean one; G2-R3 re-audit, 2026-12-01, for a flag, which a clean model
+    # on its boundary produced at n=1 on every seed; see _MIN_PERTURBATIONS).
+    too_small = _budget_too_small(n_perturbations)
+    if too_small:
+        warn_not_assessed(
+            "multi_seed_adversarial_probe",
+            measured=0,
+            total=int(measured.size),
+            unit="seed(s) drew a cloud large enough for a reading",
+            requirement=f"at least {_MIN_PERTURBATIONS} perturbed points per seed",
+            reporting="flag=None (could not check), confidence NaN",
+            instead_of=(
+                "flag=False with confidence 1.0, which asserts the explainer is clean, or "
+                "flag=True, which names a scaffold the noise alone produces"
+            ),
+        )
+        return AdversarialProbeResult(
+            flag=None,
+            confidence=float("nan"),
+            mean_gap=mean_gap,
+            fired_fraction=round(fired_fraction, 4),
+            reason=(
+                f"COULD NOT CHECK: the probe fired on {int(fired.sum())} of {len(measured)} "
+                f"seeds, but {too_small}. This is not a finding about the explainer either way."
+            ),
+        )
     if flag:
+        relation = ">" if mean_gap > threshold else "<="
         reason = (
             f"Slack probe fired on {int(fired.sum())}/{len(measured)} seeds "
-            f"(mean gap {mean_gap:.3f} > threshold {threshold}; confidence {confidence:.2f}). "
+            f"(mean gap {_gap_text(mean_gap)} {relation} threshold {threshold}; "
+            f"confidence {confidence:.2f}). "
             "Likely OOD-scaffolding detection: treat SHAP/LIME outputs as suspect; "
             "corroborate with TreeSHAP or DiCE."
         )
     else:
         reason = ""
+    # The gap is published unrounded (follow-up, 2026-11-29): round(gap, 6) turned
+    # a measured 4e-7 that fired at threshold 1e-7 into mean_gap 0.0 beside flag
+    # True, and the reason printed "mean gap 0.000 > threshold 1e-07".
     return AdversarialProbeResult(
         flag=flag,
         confidence=round(confidence, 4),
-        mean_gap=round(mean_gap, 6),
+        mean_gap=mean_gap,
         fired_fraction=round(fired_fraction, 4),
         reason=reason,
     )

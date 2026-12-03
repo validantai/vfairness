@@ -264,9 +264,10 @@ class TestCleanDataIsUntouched:
         """The coercion branches keep working; only unmeasured rows changed."""
         y_pred = np.arange(80, dtype=float)
         sens = np.array(["A"] * 40 + ["B"] * 40)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", UserWarning)
+        # The median cut is declared since follow-ups wave 2 (it was silent).
+        with pytest.warns(UserWarning, match="median of the scores"):
             res = selection_rate_disparity_matrix(y_pred, sens)
+        assert res["selection_cut"] == {"basis": "median of the scores", "threshold": 39.5}
         # median of 0..79 is 39.5, so nobody in A (0..39) clears it and
         # everybody in B (40..79) does.
         assert res["rates"]["A"]["rate"] == pytest.approx(0.0)

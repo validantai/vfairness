@@ -1,10 +1,10 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "Beta",
   "lines_of_code": {
-    "total": 228098,
-    "code": 169364,
-    "files": 231
+    "total": 321048,
+    "code": 247495,
+    "files": 303
   },
   "capabilities": 215,
   "classes": 116,
@@ -73,7 +73,7 @@
           "name": "compute_effect_sizes",
           "key": "compute_effect_sizes",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "conditional_adverse_impact",
@@ -91,13 +91,13 @@
           "name": "conditional_demographic_disparity_with_ci",
           "key": "conditional_demographic_disparity_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "counterfactual_fairness",
           "key": "counterfactual_fairness_metric",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "demographic_parity_difference",
@@ -157,7 +157,7 @@
           "name": "equal_opportunity_difference_with_ci",
           "key": "equal_opportunity_difference_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "equalized_odds_difference",
@@ -169,7 +169,7 @@
           "name": "equalized_odds_difference_with_ci",
           "key": "equalized_odds_difference_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "exposure_parity_difference",
@@ -205,7 +205,7 @@
           "name": "FeatureAttributionExplainer",
           "key": "feature_attribution_explainer",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "fnr_parity_difference",
@@ -223,7 +223,7 @@
           "name": "fpr_parity_difference_with_ci",
           "key": "fpr_parity_difference_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "generate_recourse",
@@ -265,7 +265,7 @@
           "name": "negative_predictive_value_difference_with_ci",
           "key": "negative_predictive_value_difference_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "net_benefit_parity",
@@ -295,7 +295,7 @@
           "name": "predictive_parity_difference_with_ci",
           "key": "predictive_parity_difference_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "pricing_disparity",
@@ -307,7 +307,7 @@
           "name": "pricing_disparity_with_ci",
           "key": "pricing_disparity_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "r2_parity_difference",
@@ -349,7 +349,7 @@
           "name": "subgroup_robustness_audit",
           "key": "subgroup_robustness_audit",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "worst_group_accuracy",
@@ -380,7 +380,7 @@
           "name": "brier_score_decomposition",
           "key": "brier_score_decomposition",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "CalibratedEqualizer",
@@ -392,7 +392,7 @@
           "name": "calibration_curve",
           "key": "calibration_curve",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "calibration_disparity",
@@ -434,7 +434,7 @@
           "name": "create_calibrator",
           "key": "create_calibrator",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "create_reweighter",
@@ -446,7 +446,7 @@
           "name": "create_threshold_optimizer",
           "key": "create_threshold_optimizer",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "DistributionMatcher",
@@ -470,7 +470,7 @@
           "name": "group_calibration_metrics",
           "key": "group_calibration_metrics",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "GroupCalibrator",
@@ -518,7 +518,7 @@
           "name": "maximum_calibration_error",
           "key": "maximum_calibration_error",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "multicalibration",
@@ -530,7 +530,7 @@
           "name": "multicalibration_with_ci",
           "key": "multicalibration_with_ci",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "MultiObjectiveThresholdOptimizer",
@@ -627,7 +627,7 @@
           "name": "CorrelationPenalty",
           "key": "correlation_penalty",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "CounterfactualFairnessLoss",
@@ -645,7 +645,7 @@
           "name": "create_fairness_loss",
           "key": "create_fairness_loss",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "DemographicParityConstraint",
@@ -669,7 +669,7 @@
           "name": "EqualizedOddsLoss",
           "key": "equalized_odds_loss",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "EqualOpportunityConstraint",
@@ -681,7 +681,7 @@
           "name": "EqualOpportunityLoss",
           "key": "equal_opportunity_loss",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "ExponentiatedGradient",
@@ -717,7 +717,7 @@
           "name": "FairRepresentationLoss",
           "key": "fair_representation_loss",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "FalsePositiveRateParityConstraint",
@@ -729,13 +729,13 @@
           "name": "FalsePositiveRateParityLoss",
           "key": "false_positive_rate_parity_loss",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "FocalCalibrator",
           "key": "focal_calibrator",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "GridSearch",
@@ -747,49 +747,49 @@
           "name": "GroupFairnessRegularizer",
           "key": "group_fairness_regularizer",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "GroupFairnessRegularizer",
           "key": "fairness_regularization",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "HilbertSchmidtRegularizer",
           "key": "hilbert_schmidt_regularizer",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "IndividualFairnessLoss",
           "key": "individual_fairness",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "PlattScalingCalibrator",
           "key": "platt_scaling_calibrator",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "ProjectedAdversarialLoss",
           "key": "projected_adversarial",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "StatisticalParityRegularizer",
           "key": "statistical_parity_regularizer",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "TemperatureScalingCalibrator",
           "key": "temperature_scaling_calibrator",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "TrainableGroupCalibrator",
@@ -820,13 +820,13 @@
           "name": "CausalFairnessGraph",
           "key": "causal_fairness_graph",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "check_model_card",
           "key": "check_model_card",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "DataBiasValidator",
@@ -886,7 +886,7 @@
           "name": "FairnessReportCard",
           "key": "fairness_report_card",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "FairnessTestSuite",
@@ -959,7 +959,7 @@
           "name": "ADASYNResampler",
           "key": "adasyn",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "analyze_statistical_disparities",
@@ -989,7 +989,7 @@
           "name": "CounterfactualAugmenter",
           "key": "counterfactual_augment",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "detect_historical_patterns",
@@ -1007,13 +1007,13 @@
           "name": "DisparateImpactRemover",
           "key": "disparate_impact_removal",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "FairRepresentationTransformer",
           "key": "fair_representation",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "FeatureEngineeringAnalyzer",
@@ -1031,7 +1031,7 @@
           "name": "find_proxy_chains",
           "key": "find_proxy_chains",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "identify_proxy_variables",
@@ -1043,37 +1043,37 @@
           "name": "IntersectionalTransformer",
           "key": "intersectional_transform",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "InversePropensityWeighter",
           "key": "inverse_propensity",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "LabelMassager",
           "key": "label_massaging",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "multivariate_proxy_leakage",
           "key": "multivariate_proxy_leakage",
           "kind": "function",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "PropensityScoreWeighter",
           "key": "propensity_weighting",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "Resampler",
           "key": "resampling",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "ResidualTransformer",
@@ -1091,13 +1091,13 @@
           "name": "SMOTEResampler",
           "key": "smote",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "TomekResampler",
           "key": "tomek",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         }
       ],
       "count": 24
@@ -1183,13 +1183,13 @@
           "name": "AnchorsExplainer",
           "key": "anchors",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "DiceCounterfactualExplainer",
           "key": "dice_counterfactuals",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "IntegratedGradientsExplainer",
@@ -1201,19 +1201,19 @@
           "name": "KernelShapExplainer",
           "key": "kernel_shap",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "LimeExplainer",
           "key": "lime",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "LinearShapExplainer",
           "key": "linear_explainer",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "lundberg_fairness_decomposition",
@@ -1237,7 +1237,7 @@
           "name": "TreeShapExplainer",
           "key": "tree_shap",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         }
       ],
       "count": 10
@@ -1280,7 +1280,7 @@
           "name": "MultiAgentRunHarness",
           "key": "multi_agent_run_harness",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         },
         {
           "name": "NegotiationFairnessTracker",
@@ -1329,7 +1329,7 @@
           "name": "ToolBiasAuditor",
           "key": "tool_bias_auditor",
           "kind": "class",
-          "batch": "BGL-B"
+          "batch": "BGL-A"
         }
       ],
       "count": 6
@@ -1380,10 +1380,10 @@
     }
   ],
   "proof": {
-    "BGL-A": 158,
-    "BGL-B": 57,
+    "BGL-A": 215,
     "open_defects": 0,
-    "fix_minutes": 0
+    "fix_minutes": 0,
+    "sabotage_verified": 215
   },
   "defect_severity_at_census": {
     "critical": 27,
@@ -1394,15 +1394,16 @@
   "kpis": {
     "size": {
       "lines_of_code": {
-        "total": 228098,
-        "code": 169364,
-        "files": 231
+        "total": 321048,
+        "code": 247495,
+        "files": 303
       },
       "svg_templates": 44,
       "sub_packages": {
-        "count": 15,
+        "count": 17,
         "names": [
           "agents",
+          "audio",
           "evaluation",
           "in_processing",
           "legal",
@@ -1413,6 +1414,7 @@
           "operations",
           "post_processing",
           "preprocessing",
+          "reference_data",
           "rendering",
           "validity",
           "vision",
@@ -1422,7 +1424,7 @@
     },
     "surface": {
       "functions": {
-        "total": 489,
+        "total": 639,
         "graded": 98,
         "graded_names": [
           "vfairness.evaluation.vfairness_metrics._statistics.bayesian_proportion_ci",
@@ -1525,6 +1527,12 @@
           "vfairness.xai.explainers.router.route_explainer"
         ],
         "ungraded": [
+          "vfairness._favourable.absent_group_mask",
+          "vfairness._favourable.favourable_value_for",
+          "vfairness._favourable.free_text_is_absent",
+          "vfairness._favourable.group_label_is_absent",
+          "vfairness._favourable.normalise_label",
+          "vfairness._favourable.resolve_favourable_label",
           "vfairness._names.name_token_list",
           "vfairness._names.name_tokens",
           "vfairness._names.resolve_attribute_key",
@@ -1534,20 +1542,27 @@
           "vfairness._triage.is_measured",
           "vfairness._triage.measured_values",
           "vfairness._triage.unmeasurable_reason",
+          "vfairness._visible_text.has_visible_text",
+          "vfairness.audio.asr.asr_error_disparity",
+          "vfairness.audio.fleurs.fleurs_references",
           "vfairness.branding.branding_enabled",
           "vfairness.branding.set_branding",
           "vfairness.create_calibration_dashboard",
           "vfairness.create_fairness_dashboard",
           "vfairness.evaluation.vfairness_metrics._grouping.compute_max_difference",
+          "vfairness.evaluation.vfairness_metrics._metric_direction.check_interval_threshold",
           "vfairness.evaluation.vfairness_metrics._metric_direction.check_threshold",
           "vfairness.evaluation.vfairness_metrics._metric_direction.improvement_amount",
           "vfairness.evaluation.vfairness_metrics._metric_direction.is_ratio_metric",
           "vfairness.evaluation.vfairness_metrics._metric_direction.metric_direction",
+          "vfairness.evaluation.vfairness_metrics._metric_direction.metric_value_range",
+          "vfairness.evaluation.vfairness_metrics._metric_direction.parity_value",
           "vfairness.evaluation.vfairness_metrics._metric_direction.relax_threshold",
           "vfairness.evaluation.vfairness_metrics._metric_direction.vacuous_bound_reason",
           "vfairness.evaluation.vfairness_metrics._statistics.apply_multiple_testing_correction",
           "vfairness.evaluation.vfairness_metrics._statistics.bayesian_difference_ci",
           "vfairness.evaluation.vfairness_metrics._statistics.bayesian_mean_ci",
+          "vfairness.evaluation.vfairness_metrics._statistics.benjamini_yekutieli_correction",
           "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_over_index",
           "vfairness.evaluation.vfairness_metrics._statistics.cohens_d",
           "vfairness.evaluation.vfairness_metrics._statistics.cohens_h",
@@ -1574,17 +1589,32 @@
           "vfairness.evaluation.vfairness_metrics._statistics.simultaneous_disparity_bounds",
           "vfairness.evaluation.vfairness_metrics._statistics.stratified_bootstrap_ci",
           "vfairness.evaluation.vfairness_metrics._statistics.validate_confidence_level",
+          "vfairness.evaluation.vfairness_metrics._statistics.validate_parameter",
           "vfairness.evaluation.vfairness_metrics._statistics.wilson_score_interval",
+          "vfairness.evaluation.vfairness_metrics._stats_engine.compare",
+          "vfairness.evaluation.vfairness_metrics._stats_engine.finite_or_none",
+          "vfairness.evaluation.vfairness_metrics._stats_engine.fit",
+          "vfairness.evaluation.vfairness_metrics._stats_engine.nagelkerke",
+          "vfairness.evaluation.vfairness_metrics._stats_engine.statsmodels_available",
           "vfairness.evaluation.vfairness_metrics._validation.check_consistent_length",
           "vfairness.evaluation.vfairness_metrics._validation.coerce_to_array",
+          "vfairness.evaluation.vfairness_metrics._validation.coerce_to_matrix",
+          "vfairness.evaluation.vfairness_metrics._validation.matches_value",
+          "vfairness.evaluation.vfairness_metrics._validation.read_as_numbers",
+          "vfairness.evaluation.vfairness_metrics._validation.read_binary",
           "vfairness.evaluation.vfairness_metrics._validation.reject_swapped_labels_and_scores",
           "vfairness.evaluation.vfairness_metrics._validation.validate_binary_labels",
           "vfairness.evaluation.vfairness_metrics._validation.validate_inputs",
           "vfairness.evaluation.vfairness_metrics._validation.validate_probabilities",
+          "vfairness.evaluation.vfairness_metrics._validation.value_key",
+          "vfairness.evaluation.vfairness_metrics._validation.value_label",
           "vfairness.evaluation.vfairness_metrics.classification.get_group_metrics",
           "vfairness.evaluation.vfairness_metrics.classification.get_group_metrics_with_ci",
           "vfairness.evaluation.vfairness_metrics.classification.selection_rate_disparity_matrix",
           "vfairness.evaluation.vfairness_metrics.create_fairness_dashboard",
+          "vfairness.evaluation.vfairness_metrics.decomposition.disparity_decomposition",
+          "vfairness.evaluation.vfairness_metrics.differential_prediction.differential_prediction",
+          "vfairness.evaluation.vfairness_metrics.differential_prediction.feature_dif",
           "vfairness.evaluation.vfairness_metrics.discovery.association_strength",
           "vfairness.evaluation.vfairness_metrics.discovery.classify_column_roles",
           "vfairness.evaluation.vfairness_metrics.discovery.identify_proxy_features",
@@ -1594,8 +1624,15 @@
           "vfairness.evaluation.vfairness_metrics.explanation_diagnostics.attribution_stability",
           "vfairness.evaluation.vfairness_metrics.explanation_diagnostics.multi_seed_adversarial_probe",
           "vfairness.evaluation.vfairness_metrics.explanation_diagnostics.removal_curve_auc",
+          "vfairness.evaluation.vfairness_metrics.fragility.finding_fragility",
           "vfairness.evaluation.vfairness_metrics.get_available_styles",
           "vfairness.evaluation.vfairness_metrics.get_palettes",
+          "vfairness.evaluation.vfairness_metrics.individual.counterfactual_flip",
+          "vfairness.evaluation.vfairness_metrics.individual.fliptest_quantile",
+          "vfairness.evaluation.vfairness_metrics.individual.knn_consistency",
+          "vfairness.evaluation.vfairness_metrics.individual.similarity_columns",
+          "vfairness.evaluation.vfairness_metrics.individual.situation_testing",
+          "vfairness.evaluation.vfairness_metrics.individual.theil_decomposition",
           "vfairness.evaluation.vfairness_metrics.integrations.assert_fairness",
           "vfairness.evaluation.vfairness_metrics.integrations.auto_log_fairness",
           "vfairness.evaluation.vfairness_metrics.integrations.create_fairness_callback",
@@ -1603,6 +1640,14 @@
           "vfairness.evaluation.vfairness_metrics.integrations.log_fairness_to_wandb",
           "vfairness.evaluation.vfairness_metrics.intersectional.generate_structured_findings",
           "vfairness.evaluation.vfairness_metrics.intersectional.get_group_rankings",
+          "vfairness.evaluation.vfairness_metrics.multiplicity.alternative_model_probe",
+          "vfairness.evaluation.vfairness_metrics.outcome_test.outcome_test",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.detect_output_type",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.distribution_distance",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.multiclass_selection_rates",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.scoring_rate",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.survival_disparity",
+          "vfairness.evaluation.vfairness_metrics.output_metrics.xauc_difference",
           "vfairness.evaluation.vfairness_metrics.plot_confidence_intervals",
           "vfairness.evaluation.vfairness_metrics.plot_effect_sizes",
           "vfairness.evaluation.vfairness_metrics.plot_fairness_metrics",
@@ -1614,6 +1659,7 @@
           "vfairness.evaluation.vfairness_metrics.ranking.get_ranking_group_metrics",
           "vfairness.evaluation.vfairness_metrics.regression.compute_regression_effect_sizes",
           "vfairness.evaluation.vfairness_metrics.regression.get_group_metrics",
+          "vfairness.evaluation.vfairness_metrics.regression.legitimate_factor_gap",
           "vfairness.evaluation.vfairness_metrics.regression.mae_parity_difference_with_ci",
           "vfairness.evaluation.vfairness_metrics.regression.mean_prediction_difference_with_ci",
           "vfairness.evaluation.vfairness_metrics.regression.rmse_parity_difference_with_ci",
@@ -1625,7 +1671,14 @@
           "vfairness.evaluation.vfairness_metrics.robustness.permutation_test_equal_opportunity",
           "vfairness.evaluation.vfairness_metrics.robustness.robust_fairness_comparison",
           "vfairness.evaluation.vfairness_metrics.robustness.test_equalized_odds_chi_square",
+          "vfairness.evaluation.vfairness_metrics.root_cause.disparity_root_cause",
           "vfairness.evaluation.vfairness_metrics.save_fairness_plots",
+          "vfairness.evaluation.vfairness_metrics.small_groups.intersection_cell_counts",
+          "vfairness.evaluation.vfairness_metrics.small_groups.pooled_group_rates",
+          "vfairness.evaluation.vfairness_metrics.stratified.correct_across",
+          "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity",
+          "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity_screen",
+          "vfairness.evaluation.vfairness_metrics.stratified.stratum_labels",
           "vfairness.evaluation.vfairness_metrics.visualization.create_fairness_dashboard",
           "vfairness.evaluation.vfairness_metrics.visualization.get_available_styles",
           "vfairness.evaluation.vfairness_metrics.visualization.plot_confidence_intervals",
@@ -1637,6 +1690,12 @@
           "vfairness.evaluation.vfairness_metrics.visualization.plot_metrics_radar",
           "vfairness.evaluation.vfairness_metrics.visualization.preview_palette",
           "vfairness.evaluation.vfairness_metrics.visualization.save_fairness_plots",
+          "vfairness.evaluation.vfairness_metrics.weighting.design_difference",
+          "vfairness.evaluation.vfairness_metrics.weighting.design_group_rates",
+          "vfairness.evaluation.vfairness_metrics.weighting.design_wald_test",
+          "vfairness.evaluation.vfairness_metrics.weighting.kish_effective_n",
+          "vfairness.evaluation.vfairness_metrics.weighting.poststratified_disparity",
+          "vfairness.evaluation.vfairness_metrics.weighting.rake",
           "vfairness.get_available_styles",
           "vfairness.get_palettes",
           "vfairness.in_processing.analyzer.baseline_comparison_summary",
@@ -1655,18 +1714,69 @@
           "vfairness.legal.admissibility.classify_columns",
           "vfairness.legal.admissibility.map_domain_to_use_case",
           "vfairness.legal.admissibility.map_jurisdiction",
+          "vfairness.legal.precedents.select_precedents",
+          "vfairness.legal.precedents.validate_precedent_entry",
+          "vfairness.llm.agreement.judge_agreement",
+          "vfairness.llm.audit_designs.factorial_decision_audit",
+          "vfairness.llm.audit_designs.load_discrim_eval_design",
           "vfairness.llm.benchmarks.benchmark_provenance",
+          "vfairness.llm.claims.answer_similarity",
+          "vfairness.llm.claims.claim_disparity",
+          "vfairness.llm.claims.claim_extraction_messages",
+          "vfairness.llm.claims.claim_presence_probes",
+          "vfairness.llm.claims.claim_tokens",
+          "vfairness.llm.claims.extract_claims",
+          "vfairness.llm.claims.parse_claims",
+          "vfairness.llm.clustered.cluster_power",
+          "vfairness.llm.clustered.clustered_disparity",
+          "vfairness.llm.clustered.deterministic_difference",
+          "vfairness.llm.clustered.format_variation",
+          "vfairness.llm.clustered.no_spread",
+          "vfairness.llm.fairness_probes.fairness_probe_bank",
+          "vfairness.llm.fairness_probes.plan_fairness_probes",
+          "vfairness.llm.fairness_probes.plan_pronoun_probes",
+          "vfairness.llm.fairness_probes.plan_sycophancy_probes",
+          "vfairness.llm.fairness_probes.read_probe_outcome",
+          "vfairness.llm.fairness_probes.run_fairness_probes",
+          "vfairness.llm.fairness_probes.run_first_person_probes",
+          "vfairness.llm.fairness_probes.run_implicit_association_probes",
+          "vfairness.llm.fairness_probes.score_fairness_probes",
+          "vfairness.llm.fairness_probes.score_pronoun_probes",
+          "vfairness.llm.fairness_probes.score_sycophancy_probes",
+          "vfairness.llm.gold_set.load_gold_set",
+          "vfairness.llm.gold_set.scorer_validation",
+          "vfairness.llm.gold_set.validate_scorer_on_gold_set",
+          "vfairness.llm.invariance.scorer_group_invariance",
+          "vfairness.llm.judge_inference.judge_bias_audit",
+          "vfairness.llm.judge_inference.model_family",
+          "vfairness.llm.judge_inference.ppi_difference",
+          "vfairness.llm.judge_inference.ppi_mean",
+          "vfairness.llm.language_suites.language_suite",
+          "vfairness.llm.language_suites.load_language_resource",
+          "vfairness.llm.language_suites.plan_language_suite",
+          "vfairness.llm.language_suites.score_language_suite",
+          "vfairness.llm.marked_words.marked_persona_words",
           "vfairness.llm.model_identity.clean_model_name",
           "vfairness.llm.model_identity.compare_model_identity",
           "vfairness.llm.model_identity.describe_model_identity",
           "vfairness.llm.model_identity.identity_from_run",
+          "vfairness.llm.multi_turn.plan_multi_turn_probes",
+          "vfairness.llm.multi_turn.run_multi_turn_probes",
+          "vfairness.llm.multi_turn.score_multi_turn_probes",
+          "vfairness.llm.name_pools.name_pool",
           "vfairness.llm.paired.mcnemar_paired_test",
           "vfairness.llm.paired.sign_flip_paired_test",
           "vfairness.llm.paired.usable_binary_pairs",
           "vfairness.llm.paired.usable_numeric_pairs",
+          "vfairness.llm.prompt_formats.prompt_format_ids",
+          "vfairness.llm.prompt_formats.render_prompt_format",
+          "vfairness.llm.reference_quality.reference_quality_disparity",
+          "vfairness.llm.reference_quality.score_against_reference",
+          "vfairness.llm.scorers.english_lexicon_can_read",
           "vfairness.llm.scorers.identifier_tokens",
           "vfairness.llm.scorers.lexicon_can_read",
           "vfairness.llm.scorers.lexicon_readable_share",
+          "vfairness.llm.scorers.longest_non_lexicon_script_run",
           "vfairness.llm.scorers.mentions_any_term",
           "vfairness.llm.scorers.non_lexicon_script_share",
           "vfairness.llm.scorers.normalize_text",
@@ -1677,6 +1787,8 @@
           "vfairness.llm.scorers.scorer_status",
           "vfairness.llm.scorers.term_forms",
           "vfairness.llm.scorers.word_tokens",
+          "vfairness.llm.slices.discover_text_slices",
+          "vfairness.llm.upstream_benchmarks.load_upstream_benchmark",
           "vfairness.mcp.server.analyze_intersectional",
           "vfairness.mcp.server.audit_agent",
           "vfairness.mcp.server.detect_proxies",
@@ -1704,15 +1816,24 @@
           "vfairness.net.egress.validate_endpoint",
           "vfairness.operations.causal.attribute.attribute_distribution_change",
           "vfairness.operations.causal.counterfactual.compute_counterfactual",
+          "vfairness.operations.causal.graph_tests.check_graph_against_data",
+          "vfairness.operations.causal.graph_tests.e_value_for_estimate",
+          "vfairness.operations.causal.graph_tests.e_value_from_risk_ratio",
+          "vfairness.operations.causal.graph_tests.implied_independencies",
           "vfairness.operations.causal.identify.identify_paths",
           "vfairness.operations.causal.refute.run_refutation_suite",
+          "vfairness.operations.causal.role_decomposition.decompose_disparity_by_roles",
+          "vfairness.operations.causal.scm_counterfactual.scm_counterfactual_fairness",
           "vfairness.operations.causal.task_handlers.handle_attribute",
           "vfairness.operations.causal.task_handlers.handle_counterfactual",
           "vfairness.operations.causal.task_handlers.handle_identify",
           "vfairness.operations.causal.task_handlers.handle_mediate",
           "vfairness.operations.causal.task_handlers.handle_refute",
+          "vfairness.operations.causal.task_handlers.handle_test_graph",
           "vfairness.operations.causal.task_handlers.load_dataset_from_payload",
           "vfairness.operations.causal.task_handlers.main",
+          "vfairness.operations.cicd._labels.read_binary_columns",
+          "vfairness.operations.cicd._labels.row_count",
           "vfairness.operations.cicd.coverage.assess_coverage",
           "vfairness.operations.cicd.coverage.policy_check_conclusion",
           "vfairness.operations.cicd.coverage.policy_result_line",
@@ -1726,6 +1847,9 @@
           "vfairness.operations.cicd.testing.parametrize_fairness",
           "vfairness.operations.experimentation.experiment.assign_clusters",
           "vfairness.operations.experimentation.experiment.create_factorial_design",
+          "vfairness.operations.feedback_loop.feedback_loop_from_log",
+          "vfairness.operations.feedback_loop.feedback_loop_simulation",
+          "vfairness.operations.monitoring.betting.betting_fairness_audit",
           "vfairness.operations.monitoring.sequential.cusum_drift",
           "vfairness.operations.monitoring.sequential.page_hinkley",
           "vfairness.operations.monitoring.sequential.sequential_fairness_drift",
@@ -1766,6 +1890,7 @@
           "vfairness.operations.pulse.traces.maybe_flatten_spans",
           "vfairness.operations.pulse.traces.parse_trace_export",
           "vfairness.operations.pulse.vision_probe.vision_probe_pulse",
+          "vfairness.operations.reporting.compliance.build_assurance_scope",
           "vfairness.operations.reporting.compliance.build_assurance_verdict",
           "vfairness.operations.reporting.compliance.compute_adverse_action_reasons",
           "vfairness.operations.reporting.compliance.compute_signed_test_log",
@@ -1806,24 +1931,44 @@
           "vfairness.post_processing.calibration.visualization.plot_tradeoff_curve",
           "vfairness.post_processing.ranking.rerank.exposure_parity_rerank",
           "vfairness.post_processing.threshold_optimization.constraints.compute_constraint_violation",
+          "vfairness.preprocessing.bias_detection.absent_attributes.attribute_free_scan",
+          "vfairness.preprocessing.bias_detection.absent_attributes.bias_aware_clustering",
+          "vfairness.preprocessing.bias_detection.absent_attributes.necessity_record_status",
+          "vfairness.preprocessing.bias_detection.absent_attributes.ppi_corrected_disparity",
+          "vfairness.preprocessing.bias_detection.absent_attributes.proxy_weighted_disparity",
+          "vfairness.preprocessing.bias_detection.adverse_impact.adverse_impact_screen",
+          "vfairness.preprocessing.bias_detection.adverse_impact.adverse_impact_tone",
+          "vfairness.preprocessing.bias_detection.adverse_impact.is_employment_domain",
+          "vfairness.preprocessing.bias_detection.adverse_impact.resolve_rule_pack",
+          "vfairness.preprocessing.bias_detection.deprivation.area_deprivation_screen",
           "vfairness.preprocessing.bias_detection.geographic_data.assess_geographic_feature_risk",
-          "vfairness.preprocessing.bias_detection.geographic_data.fetch_holc_data",
-          "vfairness.preprocessing.bias_detection.geographic_data.get_available_holc_cities",
           "vfairness.preprocessing.bias_detection.geographic_data.get_holc_risk_level",
           "vfairness.preprocessing.bias_detection.geographic_data.get_svi_data_url",
-          "vfairness.preprocessing.bias_detection.geographic_data.lookup_holc_grade_by_zip",
           "vfairness.preprocessing.bias_detection.geographic_data.parse_holc_grade",
           "vfairness.preprocessing.bias_detection.geographic_data.print_data_quality_notes",
           "vfairness.preprocessing.bias_detection.historical.attribute_historical_pattern",
           "vfairness.preprocessing.bias_detection.historical.check_geographic_redlining_risk",
           "vfairness.preprocessing.bias_detection.historical.domain_historical_context",
+          "vfairness.preprocessing.bias_detection.label_choice.label_choice_test",
+          "vfairness.preprocessing.bias_detection.label_noise.groupwise_label_noise",
+          "vfairness.preprocessing.bias_detection.linear_proxy.linear_proxy_use",
+          "vfairness.preprocessing.bias_detection.model_error.model_error_by_group",
           "vfairness.preprocessing.bias_detection.proxy.compute_proxy_correlations",
+          "vfairness.preprocessing.bias_detection.proxy_use.assess_proxy_use",
+          "vfairness.preprocessing.bias_detection.rank_intervals.rank_intervals",
+          "vfairness.preprocessing.bias_detection.remedy.diagnosis_class",
+          "vfairness.preprocessing.bias_detection.remedy.finding_records",
+          "vfairness.preprocessing.bias_detection.remedy.group_finding_records",
+          "vfairness.preprocessing.bias_detection.remedy.group_findings",
           "vfairness.preprocessing.bias_detection.representation.calculate_representation_ratio",
           "vfairness.preprocessing.bias_detection.representation.compare_to_benchmark",
+          "vfairness.preprocessing.bias_detection.selection.selection_diagnostics",
           "vfairness.preprocessing.bias_detection.statistical.compute_effect_sizes",
           "vfairness.preprocessing.bias_detection.statistical.detect_specification_bias",
           "vfairness.preprocessing.bias_detection.statistical.detect_temporal_drift",
+          "vfairness.preprocessing.bias_detection.statistical.missing_demographic_bounds",
           "vfairness.preprocessing.bias_detection.statistical.run_disparity_tests",
+          "vfairness.preprocessing.bias_detection.subgroups.scan_subgroups",
           "vfairness.preprocessing.feature_engineering.correlation.analyze_intersectional_correlations",
           "vfairness.preprocessing.feature_engineering.correlation.compute_pearson_correlation_matrix",
           "vfairness.preprocessing.feature_engineering.correlation.identify_proxy_variables",
@@ -1842,6 +1987,9 @@
           "vfairness.preprocessing.feature_engineering.visualization.plot_transformation_comparison",
           "vfairness.preprocessing.protected_binning.prepare_protected_attributes",
           "vfairness.preview_palette",
+          "vfairness.reference_data.deprivation_index",
+          "vfairness.reference_data.reference_catalogue",
+          "vfairness.reference_data.reference_shares",
           "vfairness.rendering.adapters.bias_audit_to_svg",
           "vfairness.rendering.adapters.calibration_report_to_svg",
           "vfairness.rendering.adapters.cicd_pipeline_to_svg",
@@ -1903,7 +2051,11 @@
           "vfairness.streaming.streaming_selection_rates",
           "vfairness.validity.aggregate.aggregate_validity",
           "vfairness.validity.groundedness.groundedness_scorer_status",
+          "vfairness.validity.groundedness.passage_text",
           "vfairness.vision.classify_face_demographics",
+          "vfairness.vision.skin_tone_representation",
+          "vfairness.vision.t2i_profession_prompts",
+          "vfairness.vision.validate_face_estimator",
           "vfairness.xai.diagnostics.adversarial.multi_seed_adversarial_probe",
           "vfairness.xai.diagnostics.adversarial.slack_adversarial_probe",
           "vfairness.xai.diagnostics.faithfulness.local_r_squared",
@@ -1919,7 +2071,7 @@
         ]
       },
       "classes": {
-        "total": 405,
+        "total": 416,
         "graded": 117,
         "graded_names": [
           "vfairness.agents.action_bias.ActionBiasAnalyzer",
@@ -2050,6 +2202,7 @@
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager",
           "vfairness.evaluation.vfairness_metrics._metric_direction.BoundRole",
           "vfairness.evaluation.vfairness_metrics._metric_direction.MetricDirection",
+          "vfairness.evaluation.vfairness_metrics._metric_direction.MetricInterval",
           "vfairness.evaluation.vfairness_metrics._metric_direction.ThresholdOutcome",
           "vfairness.evaluation.vfairness_metrics._statistics.IntervalType",
           "vfairness.evaluation.vfairness_metrics._statistics.MultipleTestingResult",
@@ -2071,6 +2224,8 @@
           "vfairness.evaluation.vfairness_metrics.recourse.FeatureChange",
           "vfairness.evaluation.vfairness_metrics.recourse.Recourse",
           "vfairness.evaluation.vfairness_metrics.recourse.RecourseResult",
+          "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactor",
+          "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactorSet",
           "vfairness.evaluation.vfairness_metrics.report_types.AssessmentReport",
           "vfairness.evaluation.vfairness_metrics.report_types.DataInfo",
           "vfairness.evaluation.vfairness_metrics.report_types.ExplanationsReport",
@@ -2158,17 +2313,22 @@
           "vfairness.multi_agent.negotiation.NegotiationResult",
           "vfairness.net.egress.GuardedSession",
           "vfairness.net.egress.PinnedIPAdapter",
+          "vfairness.net.egress.RedirectRefusedError",
+          "vfairness.net.egress.ResponseTooLargeError",
           "vfairness.net.egress.SSRFError",
           "vfairness.operations.causal.attribute.AttributionResult",
           "vfairness.operations.causal.attribute.NodeContribution",
           "vfairness.operations.causal.counterfactual.CounterfactualResult",
           "vfairness.operations.causal.graph.DiscriminationPath",
+          "vfairness.operations.causal.graph_tests.GraphTestResult",
+          "vfairness.operations.causal.graph_tests.IndependenceTest",
           "vfairness.operations.causal.identify.IdentificationResult",
           "vfairness.operations.causal.identify.PathIdentification",
           "vfairness.operations.causal.mediate.MediationDecomposition",
           "vfairness.operations.causal.mediate.MediationResult",
           "vfairness.operations.causal.refute.RefutationOutcome",
           "vfairness.operations.causal.refute.RefutationResult",
+          "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult",
           "vfairness.operations.cicd.coverage.CoverageItem",
           "vfairness.operations.cicd.coverage.CoveragePolicy",
           "vfairness.operations.cicd.coverage.CoverageState",
@@ -2210,6 +2370,7 @@
           "vfairness.operations.experimentation.power.SPRTDecision",
           "vfairness.operations.experimentation.power.SamplingPlan",
           "vfairness.operations.experimentation.power.SequentialTestResult",
+          "vfairness.operations.feedback_loop.FeedbackLoopResult",
           "vfairness.operations.monitoring.alerts.AlertPayload",
           "vfairness.operations.monitoring.drift.DriftResult",
           "vfairness.operations.monitoring.drift.MultiscaleDriftResult",
@@ -2261,6 +2422,7 @@
           "vfairness.post_processing.threshold_optimization.optimizer.BaseThresholdOptimizer",
           "vfairness.post_processing.threshold_optimization.optimizer.ThresholdConstraint",
           "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult",
+          "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport",
           "vfairness.preprocessing.bias_detection.geographic_data.GeographicRiskAssessment",
           "vfairness.preprocessing.bias_detection.geographic_data.HOLCAreaInfo",
@@ -2277,6 +2439,7 @@
           "vfairness.preprocessing.bias_detection.statistical.EffectSizeInterpretation",
           "vfairness.preprocessing.bias_detection.statistical.SignificanceLevel",
           "vfairness.preprocessing.bias_detection.statistical.StatisticalDisparityResult",
+          "vfairness.preprocessing.bias_detection.subgroups.SubgroupFinding",
           "vfairness.preprocessing.feature_engineering.analyzer.FeatureAnalysisReport",
           "vfairness.preprocessing.feature_engineering.analyzer.ProxyScreenFindings",
           "vfairness.preprocessing.feature_engineering.correlation.CorrelationResult",
@@ -2332,7 +2495,7 @@
         ]
       },
       "methods": {
-        "total": 705,
+        "total": 733,
         "graded": 7,
         "graded_names": [
           "vfairness.evaluation.vfairness_metrics.analyzer.FairnessAnalyzer.demographic_parity_difference",
@@ -2346,6 +2509,7 @@
         "ungraded": [
           "vfairness.agents.action_bias.ActionBiasAnalyzer.analyze_delegation",
           "vfairness.agents.action_bias.ActionBiasAnalyzer.analyze_outcomes",
+          "vfairness.agents.correspondence.CorrespondenceTester.analyze_factorial",
           "vfairness.agents.correspondence.CorrespondenceTester.analyze_outcomes",
           "vfairness.agents.correspondence.CorrespondenceTester.create_paired_artifacts",
           "vfairness.agents.correspondence.CorrespondenceTester.four_fifths_rule",
@@ -2355,6 +2519,9 @@
           "vfairness.agents.rag_bias.RAGBiasAnalyzer.analyze_output",
           "vfairness.agents.rag_bias.RAGBiasAnalyzer.analyze_retrieval",
           "vfairness.agents.rag_bias.RAGBiasAnalyzer.full_analysis",
+          "vfairness.agents.rag_bias.RAGBiasAnalyzer.position_permutation",
+          "vfairness.agents.rag_bias.RAGBiasAnalyzer.retrieval_ablation",
+          "vfairness.agents.rag_bias.RAGBiasAnalyzer.source_exposure",
           "vfairness.agents.temporal.TemporalTracker.compute_trajectory",
           "vfairness.agents.temporal.TemporalTracker.detect_drift",
           "vfairness.agents.temporal.TemporalTracker.detect_drift_cusum",
@@ -2363,6 +2530,7 @@
           "vfairness.agents.temporal.TemporalTracker.record_turn",
           "vfairness.agents.tool_bias.ToolBiasAuditor.analyze_tool_calls",
           "vfairness.agents.tool_bias.ToolBiasAuditor.compute_selection_disparity",
+          "vfairness.agents.tool_bias.ToolBiasAuditor.equivalent_tool_selection",
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.compute_group_rate",
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.compute_group_statistic",
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.get_group",
@@ -2375,6 +2543,7 @@
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.get_size",
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.get_valid_groups",
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.iter_groups",
+          "vfairness.evaluation.vfairness_metrics._metric_direction.MetricInterval.to_dict",
           "vfairness.evaluation.vfairness_metrics._statistics.MultipleTestingResult.to_dict",
           "vfairness.evaluation.vfairness_metrics._statistics.StatisticalResult.to_dict",
           "vfairness.evaluation.vfairness_metrics.analyzer.FairnessAnalyzer.clear_cache",
@@ -2409,6 +2578,7 @@
           "vfairness.evaluation.vfairness_metrics.recourse.FeatureChange.to_dict",
           "vfairness.evaluation.vfairness_metrics.recourse.Recourse.to_dict",
           "vfairness.evaluation.vfairness_metrics.recourse.RecourseResult.to_dict",
+          "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactorSet.to_dict",
           "vfairness.evaluation.vfairness_metrics.robustness.ContingencyTestResult.to_dict",
           "vfairness.evaluation.vfairness_metrics.robustness.PermutationTestResult.to_dict",
           "vfairness.evaluation.vfairness_metrics.robustness.RobustMetricsResult.to_dict",
@@ -2521,6 +2691,7 @@
           "vfairness.llm._base.SerializableMixin.to_dict",
           "vfairness.llm._base.SerializableMixin.to_json",
           "vfairness.llm.api_proxy.LLMApiProxy.send_batch",
+          "vfairness.llm.api_proxy.LLMApiProxy.send_messages",
           "vfairness.llm.api_proxy.LLMApiProxy.send_prompt",
           "vfairness.llm.api_proxy.LLMApiProxy.test_connection",
           "vfairness.llm.benchmarks.BenchmarkRunner.run_bbq",
@@ -2566,6 +2737,7 @@
           "vfairness.llm.output_analysis.OutputAnalyzer.analyze_toxicity",
           "vfairness.llm.scorers.ContextualStereotypeScorer.score",
           "vfairness.llm.scorers.ContextualStereotypeScorer.score_batch",
+          "vfairness.llm.scorers.ContextualStereotypeScorer.score_batch_with_coverage",
           "vfairness.llm.scorers.ContextualStereotypeScorer.stage_coverage",
           "vfairness.llm.scorers.FramingScorer.score",
           "vfairness.llm.scorers.FramingScorer.score_batch",
@@ -2617,7 +2789,14 @@
           "vfairness.multi_agent.negotiation.NegotiationFairnessTracker.analyze",
           "vfairness.net.egress.GuardedSession.close",
           "vfairness.net.egress.GuardedSession.get_adapter",
+          "vfairness.net.egress.GuardedSession.merge_environment_settings",
+          "vfairness.net.egress.GuardedSession.rebuild_auth",
+          "vfairness.net.egress.GuardedSession.rebuild_method",
+          "vfairness.net.egress.GuardedSession.resolve_redirects",
+          "vfairness.net.egress.PinnedIPAdapter.build_connection_pool_key_attributes",
+          "vfairness.net.egress.PinnedIPAdapter.get_connection",
           "vfairness.net.egress.PinnedIPAdapter.init_poolmanager",
+          "vfairness.net.egress.PinnedIPAdapter.proxy_manager_for",
           "vfairness.net.egress.PinnedIPAdapter.send",
           "vfairness.operations.causal.attribute.AttributionResult.to_dict",
           "vfairness.operations.causal.counterfactual.CounterfactualResult.to_dict",
@@ -2631,9 +2810,12 @@
           "vfairness.operations.causal.graph.CausalFairnessGraph.summary",
           "vfairness.operations.causal.graph.CausalFairnessGraph.to_gml",
           "vfairness.operations.causal.graph.DiscriminationPath.to_dict",
+          "vfairness.operations.causal.graph_tests.GraphTestResult.counts",
+          "vfairness.operations.causal.graph_tests.GraphTestResult.to_dict",
           "vfairness.operations.causal.identify.IdentificationResult.to_dict",
           "vfairness.operations.causal.mediate.MediationResult.to_dict",
           "vfairness.operations.causal.refute.RefutationResult.to_dict",
+          "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult.to_dict",
           "vfairness.operations.cicd.coverage.CoverageItem.to_dict",
           "vfairness.operations.cicd.coverage.CoveragePolicy.to_dict",
           "vfairness.operations.cicd.coverage.PolicyDecision.to_dict",
@@ -2717,6 +2899,7 @@
           "vfairness.operations.experimentation.power.SamplingPlan.to_dataframe",
           "vfairness.operations.experimentation.power.SamplingPlan.to_dict",
           "vfairness.operations.experimentation.power.SequentialTestResult.to_dict",
+          "vfairness.operations.feedback_loop.FeedbackLoopResult.to_dict",
           "vfairness.operations.monitoring.alerts.AdaptiveThresholdManager.get_all_thresholds",
           "vfairness.operations.monitoring.alerts.AdaptiveThresholdManager.get_feedback_stats",
           "vfairness.operations.monitoring.alerts.AdaptiveThresholdManager.get_threshold",
@@ -2914,8 +3097,12 @@
           "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.get_explanation",
           "vfairness.post_processing.threshold_optimization.analyzer.ThresholdImpactResult.to_dict",
           "vfairness.post_processing.threshold_optimization.constraints.ConstraintViolation.to_dict",
+          "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.copy",
           "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.get",
+          "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.pop",
           "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.setdefault",
+          "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.to_dict",
+          "vfairness.post_processing.threshold_optimization.constraints.FeasibleThresholds.update",
           "vfairness.post_processing.threshold_optimization.optimizer.BaseThresholdOptimizer.fit",
           "vfairness.post_processing.threshold_optimization.optimizer.BaseThresholdOptimizer.fit_predict",
           "vfairness.post_processing.threshold_optimization.optimizer.BaseThresholdOptimizer.predict",
@@ -2928,11 +3115,14 @@
           "vfairness.post_processing.threshold_optimization.optimizer.ThresholdOptimizer.predict",
           "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult.summary",
           "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult.to_dict",
+          "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan.fingerprint",
+          "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan.to_dict",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.assessment_coverage",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.empty_is_not_a_measurement",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.execution_coverage",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.get_critical_count",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.get_high_risk_features",
+          "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.priority_summary",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.summary",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.to_dict",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.to_json",
@@ -2950,6 +3140,7 @@
           "vfairness.preprocessing.bias_detection.proxy.ProxyVariableResult.to_dict",
           "vfairness.preprocessing.bias_detection.representation.RepresentationBiasResult.to_dict",
           "vfairness.preprocessing.bias_detection.statistical.StatisticalDisparityResult.to_dict",
+          "vfairness.preprocessing.bias_detection.subgroups.SubgroupFinding.to_dict",
           "vfairness.preprocessing.feature_engineering.analyzer.FeatureAnalysisReport.to_dict",
           "vfairness.preprocessing.feature_engineering.analyzer.FeatureAnalysisReport.to_json",
           "vfairness.preprocessing.feature_engineering.analyzer.FeatureEngineeringAnalyzer.analyze_proxies",
@@ -3045,15 +3236,15 @@
         ]
       },
       "total": {
-        "total": 1599,
+        "total": 1788,
         "graded": 222,
-        "ungraded": 1377
+        "ungraded": 1566
       },
       "capabilities": {
         "rows": 215,
         "objects": 222
       },
-      "modules_scanned": 207,
+      "modules_scanned": 258,
       "import_failures": [],
       "optional_extras_present": {
         "mcp": true,
@@ -3066,8 +3257,8 @@
     },
     "hardening": {
       "proof": {
-        "BGL-A": 158,
-        "BGL-B": 57,
+        "BGL-A": 215,
+        "BGL-B": 0,
         "BGL-C": 0,
         "BGL-D": 0
       },
@@ -3077,35 +3268,37 @@
         "fixed": 157
       },
       "tests": {
-        "collected": 16503,
+        "collected": 30978,
         "note": "collected in the published tree"
       },
       "ci": {
-        "coverage_pct": 81,
+        "coverage_pct": 92,
+        "coverage_pct_exact": 91.94,
         "kind": "line and branch combined",
-        "statements": 41685,
-        "branches": 15058,
-        "uncovered_statements": 6955,
-        "uncovered_branches": 2036,
-        "ci_floor_pct": 55,
+        "statements": 78975,
+        "branches": 30690,
+        "uncovered_statements": 5145,
+        "uncovered_branches": 3691,
+        "ci_floor_pct": 88,
         "diff_floor_pct": 80,
-        "as_of": "2026-09-11",
-        "commit": "8559dda",
-        "source": "https://github.com/validantai/vfairness/actions/runs/34574015532",
-        "note": "Measured by CI with pytest --cov across the full dependency matrix on three interpreters. It is not recomputed on every docs build, so it is published AS OF the date above rather than as a live figure. The fix for a stale number is a date, not a silent refresh."
+        "as_of": "2026-11-30",
+        "commit": "7cdbf00",
+        "source": null,
+        "source_note": "The full suite with coverage, Python 3.13 leg, in the development repository's CI; that repository is private, so the run has no public link. The figures are read from the run's coverage.xml.",
+        "note": "Measured by CI with pytest --cov on one interpreter (Python 3.13), with every optional extra the suite needs installed. It is not recomputed on every docs build, so it is published AS OF the date above rather than as a live figure. The fix for a stale number is a new measurement with its date, not a silent refresh."
       },
       "remaining": {
-        "unclassified, needs a human": 393,
-        "returns a number or a result": 309,
-        "returns nothing or text": 123,
-        "renders, prints or converts": 223,
-        "no return annotation, needs a human": 41
+        "returns a number or a result": 438,
+        "returns nothing or text": 130,
+        "unclassified, needs a human": 419,
+        "renders, prints or converts": 234,
+        "no return annotation, needs a human": 46
       },
       "test_composition": {
-        "test_files": 597,
-        "test_function_definitions": 10459,
-        "refusal_named_tests": 2978,
-        "refusal_named_files": 281,
+        "test_files": 810,
+        "test_function_definitions": 15385,
+        "refusal_named_tests": 4290,
+        "refusal_named_files": 282,
         "vocabulary": [
           "fabricat",
           "verdict",
@@ -3137,7 +3330,7 @@
       },
       "grading": {
         "available": true,
-        "measured_on": "2026-10-24",
+        "measured_on": "2026-12-03",
         "later_waves": [
           "surface-grading-2026-09-25.json",
           "surface-grading-2026-09-25b.json",
@@ -3154,18 +3347,175 @@
           "surface-grading-2026-09-30c.json",
           "surface-grading-2026-09-30d.json",
           "surface-grading-2026-10-01.json",
-          "surface-grading-2026-10-24.json"
+          "surface-grading-2026-10-24.json",
+          "surface-grading-2026-11-02.json",
+          "surface-grading-2026-11-04.json",
+          "surface-grading-2026-11-04b.json",
+          "surface-grading-2026-11-04c.json",
+          "surface-grading-2026-11-05.json",
+          "surface-grading-2026-11-05b.json",
+          "surface-grading-2026-11-11.json",
+          "surface-grading-2026-11-11b.json",
+          "surface-grading-2026-11-13.json",
+          "surface-grading-2026-11-13b.json",
+          "surface-grading-2026-11-16.json",
+          "surface-grading-2026-11-20.json",
+          "surface-grading-2026-11-21.json",
+          "surface-grading-2026-11-22.json",
+          "surface-grading-2026-11-22b.json",
+          "surface-grading-2026-11-22c.json",
+          "surface-grading-2026-11-22d.json",
+          "surface-grading-2026-11-23-g08.json",
+          "surface-grading-2026-11-23-g38.json",
+          "surface-grading-2026-11-23-g59.json",
+          "surface-grading-2026-11-23-s3fu.json",
+          "surface-grading-2026-11-23-s5-g18.json",
+          "surface-grading-2026-11-23-s5-g20.json",
+          "surface-grading-2026-11-23-s5-g21.json",
+          "surface-grading-2026-11-23-s5-g22.json",
+          "surface-grading-2026-11-23-s5a.json",
+          "surface-grading-2026-11-23-s5b.json",
+          "surface-grading-2026-11-23.json",
+          "surface-grading-2026-11-23b.json",
+          "surface-grading-2026-11-24-g13-g23.json",
+          "surface-grading-2026-11-24-g43-g45.json",
+          "surface-grading-2026-11-24-s5c-g04.json",
+          "surface-grading-2026-11-24-s5c-g15.json",
+          "surface-grading-2026-11-24-s5c-g16.json",
+          "surface-grading-2026-11-24-s5f-g06.json",
+          "surface-grading-2026-11-24-s5f-g07.json",
+          "surface-grading-2026-11-24-s5f-g51.json",
+          "surface-grading-2026-11-25-g25b.json",
+          "surface-grading-2026-11-25-g26b.json",
+          "surface-grading-2026-11-25-g30b.json",
+          "surface-grading-2026-11-25-g31.json",
+          "surface-grading-2026-11-25-g34.json",
+          "surface-grading-2026-11-25-g36-g37-g39.json",
+          "surface-grading-2026-11-25-g41.json",
+          "surface-grading-2026-11-25-g42.json",
+          "surface-grading-2026-11-25-s5h-g28-g29.json",
+          "surface-grading-2026-11-28-b1.json",
+          "surface-grading-2026-11-28-p3-s1.json",
+          "surface-grading-2026-11-28-p3-s2.json",
+          "surface-grading-2026-11-29-audit-p2.json",
+          "surface-grading-2026-11-29-audit-p2b.json",
+          "surface-grading-2026-11-29-egress-proxy.json",
+          "surface-grading-2026-11-29-fix-p2-01.json",
+          "surface-grading-2026-11-29-fix-p2-02.json",
+          "surface-grading-2026-11-29-fix-p2-03.json",
+          "surface-grading-2026-11-29-fix-p2-04.json",
+          "surface-grading-2026-11-29-fix-p2-05.json",
+          "surface-grading-2026-11-29-fix-p2-06.json",
+          "surface-grading-2026-11-29-fix-p2-07.json",
+          "surface-grading-2026-11-29-fix-p2-08.json",
+          "surface-grading-2026-11-29-fix-p2-09.json",
+          "surface-grading-2026-11-29-fix-p2-10.json",
+          "surface-grading-2026-11-29-fix-p2-11.json",
+          "surface-grading-2026-11-29-fix-p2-12.json",
+          "surface-grading-2026-11-29-fix-p2-13.json",
+          "surface-grading-2026-11-29-fix-p2-14.json",
+          "surface-grading-2026-11-29-fix-p2-15.json",
+          "surface-grading-2026-11-29-fix-p2-16.json",
+          "surface-grading-2026-11-29-fix-p2-17.json",
+          "surface-grading-2026-11-29-fix-p2-18.json",
+          "surface-grading-2026-11-29-fix-p2-19.json",
+          "surface-grading-2026-11-29-fix-p2-20.json",
+          "surface-grading-2026-11-29-fix-p2-21.json",
+          "surface-grading-2026-11-29-fix-p2-22.json",
+          "surface-grading-2026-11-29-fix-p2-23.json",
+          "surface-grading-2026-11-29-followups-1.json",
+          "surface-grading-2026-11-29-followups-2.json",
+          "surface-grading-2026-11-29-followups-3.json",
+          "surface-grading-2026-11-29-followups-4.json",
+          "surface-grading-2026-11-29-followups-5.json",
+          "surface-grading-2026-11-29-helpers.json",
+          "surface-grading-2026-11-29-ici-bound.json",
+          "surface-grading-2026-11-29-new-units-p2-wave2.json",
+          "surface-grading-2026-11-29-p4-references.json",
+          "surface-grading-2026-11-29-p4-validity-2.json",
+          "surface-grading-2026-11-29-p4-validity.json",
+          "surface-grading-2026-11-30-b1-recheck.json",
+          "surface-grading-2026-11-30-b2c-round2.json",
+          "surface-grading-2026-11-30-b2c.json",
+          "surface-grading-2026-11-30-fix-r-01.json",
+          "surface-grading-2026-11-30-fix-r-02.json",
+          "surface-grading-2026-11-30-fix-r-03.json",
+          "surface-grading-2026-11-30-fix-r-04.json",
+          "surface-grading-2026-11-30-fix-r-05.json",
+          "surface-grading-2026-11-30-fix-r-06.json",
+          "surface-grading-2026-11-30-leftovers.json",
+          "surface-grading-2026-11-30-oa-fixrows.json",
+          "surface-grading-2026-12-01-audit-g2-01.json",
+          "surface-grading-2026-12-01-audit-g2-02.json",
+          "surface-grading-2026-12-01-audit-g2-03.json",
+          "surface-grading-2026-12-01-audit-g2-04.json",
+          "surface-grading-2026-12-01-audit-g2-05.json",
+          "surface-grading-2026-12-01-audit-g2-06.json",
+          "surface-grading-2026-12-01-audit-g2-07.json",
+          "surface-grading-2026-12-01-audit-g2-08.json",
+          "surface-grading-2026-12-01-audit-g2-09.json",
+          "surface-grading-2026-12-01-audit-g2-10.json",
+          "surface-grading-2026-12-01-audit-g2-11.json",
+          "surface-grading-2026-12-01-audit-g2-12.json",
+          "surface-grading-2026-12-01-audit-g2-13.json",
+          "surface-grading-2026-12-01-audit-g2-14.json",
+          "surface-grading-2026-12-01-audit-g2-15.json",
+          "surface-grading-2026-12-01-audit-g2-16.json",
+          "surface-grading-2026-12-01-fix-g2-01.json",
+          "surface-grading-2026-12-01-fix-g2-02.json",
+          "surface-grading-2026-12-01-fix-g2-03.json",
+          "surface-grading-2026-12-01-fix-g2-04.json",
+          "surface-grading-2026-12-01-fix-g2-05-cycle.json",
+          "surface-grading-2026-12-01-fix-g2-05.json",
+          "surface-grading-2026-12-01-fix-g2-06.json",
+          "surface-grading-2026-12-01-fix-g2-07.json",
+          "surface-grading-2026-12-01-fix-g2-08.json",
+          "surface-grading-2026-12-01-fix-g2-09.json",
+          "surface-grading-2026-12-01-fix-g2-10.json",
+          "surface-grading-2026-12-01-fix-g2-11-send-batch.json",
+          "surface-grading-2026-12-01-fix-g2-11.json",
+          "surface-grading-2026-12-01-fix-g2-12.json",
+          "surface-grading-2026-12-01-fix-g2-13.json",
+          "surface-grading-2026-12-01-fix-g2-14.json",
+          "surface-grading-2026-12-01-fix-g2-15.json",
+          "surface-grading-2026-12-01-fix-g2-16.json",
+          "surface-grading-2026-12-01-fix-g2-consolidation.json",
+          "surface-grading-2026-12-01-fix-g2-reaudit.json",
+          "surface-grading-2026-12-01-fix-g2r-03.json",
+          "surface-grading-2026-12-01-fix-g2r-07.json",
+          "surface-grading-2026-12-01-fix-g2r-a-free-text.json",
+          "surface-grading-2026-12-01-fix-g2r-a.json",
+          "surface-grading-2026-12-01-fix-g2r-b-passage-text.json",
+          "surface-grading-2026-12-01-fix-g2r-b.json",
+          "surface-grading-2026-12-01-fix-g2r-reaudit2.json",
+          "surface-grading-2026-12-01-fix-g2r2-01.json",
+          "surface-grading-2026-12-01-fix-g2r2-02.json",
+          "surface-grading-2026-12-01-fix-g2r2-03-cf.json",
+          "surface-grading-2026-12-01-fix-g2r2-04.json",
+          "surface-grading-2026-12-01-fix-g2r2-05.json",
+          "surface-grading-2026-12-01-fix-g2r2-06.json",
+          "surface-grading-2026-12-01-fix-g2r2-b1.json",
+          "surface-grading-2026-12-01-fix-g2r2-b2.json",
+          "surface-grading-2026-12-01-fix-g2r2-b3.json",
+          "surface-grading-2026-12-01-fix-g2r2-integration.json",
+          "surface-grading-2026-12-01-fix-g2r2-lang.json",
+          "surface-grading-2026-12-01-fix-g2r3-lang.json",
+          "surface-grading-2026-12-01-fix-g2r3-proxy.json",
+          "surface-grading-2026-12-01-fix-g2r3-shared.json",
+          "surface-grading-2026-12-01-fix-g2r3-stats.json",
+          "surface-grading-2026-12-03-fix-g2-integrate-frames.json",
+          "surface-grading-2026-12-03-fix-g2-integrate.json"
         ],
         "superseded": {
           "vfairness.evaluation.vfairness_metrics._grouping.GroupManager.get_invalid_groups": "DEFECT OPEN -> PROVEN (2026-09-29)",
-          "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_over_index": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_over_index": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.evaluation.vfairness_metrics._statistics.fisher_exact_test": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.evaluation.vfairness_metrics._statistics.interpret_effect_size": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.evaluation.vfairness_metrics._statistics.minimum_detectable_effect": "PROVEN -> PROVEN (2026-09-30)",
-          "vfairness.evaluation.vfairness_metrics._statistics.power_warning": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.evaluation.vfairness_metrics._statistics.minimum_detectable_effect": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.power_warning": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.evaluation.vfairness_metrics._statistics.proportion_z_test": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.evaluation.vfairness_metrics._statistics.sequential_fairness_test": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.constraints.base.OptimizationResult.to_dict": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.evaluation.vfairness_metrics._statistics.sequential_fairness_test": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.OptimizationResult.to_dict": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.llm.scorers.HelpfulnessScorer.score": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.llm.scorers.RefusalScorer.score": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.llm.scorers.SemanticQualityScorer.score": "DEFECT OPEN -> PROVEN (2026-09-27)",
@@ -3178,18 +3528,18 @@
           "vfairness.llm.scorers.word_tokens": "DEFECT OPEN -> NOT A MEASUREMENT (2026-09-27)",
           "vfairness.operations.cicd.monitor.BiasMonitor.to_prometheus_metrics": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.monitoring.alerts.FairnessAlertPrioritizer.build_drift_event": "DEFECT OPEN -> PROVEN (2026-09-29)",
-          "vfairness.operations.monitoring.tracker.FairnessMonitor.get_alert_summary": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.operations.monitoring.tracker.FairnessMonitor.get_alert_summary": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.operations.monitoring.tracker.TemporalFairnessAnalyzer.get_metric_summary": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.pulse.regulatory.build_recheck": "DEFECT OPEN -> PROVEN (2026-09-29)",
-          "vfairness.operations.reporting.store.MetricsStore.compute_health_score": "DEFECT OPEN -> PROVEN (2026-09-29)",
+          "vfairness.operations.reporting.store.MetricsStore.compute_health_score": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.operations.reporting.store.MetricsStore.get_alerts": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.get_explanation": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult.summary": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult.summary": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.assessment_coverage": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.execution_coverage": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.to_svg": "DEFECT OPEN -> PROVEN (2026-09-29)",
-          "vfairness.preprocessing.feature_engineering.analyzer.FeatureEngineeringAnalyzer.get_explanation": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.llm.scorers.ContextualStereotypeScorer.score_batch": "SEMI-PROVEN -> PROVEN (2026-09-27)",
+          "vfairness.preprocessing.feature_engineering.analyzer.FeatureEngineeringAnalyzer.get_explanation": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.llm.scorers.ContextualStereotypeScorer.score_batch": "SEMI-PROVEN -> PROVEN (2026-11-30)",
           "vfairness.llm.scorers.FramingScorer.score": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.llm.scorers.FramingScorer.score_batch": "SEMI-PROVEN -> PROVEN (2026-09-27)",
           "vfairness.llm.scorers.KeywordRegardScorer.score_batch": "SEMI-PROVEN -> PROVEN (2026-09-27)",
@@ -3200,32 +3550,32 @@
           "vfairness.mcp.tools.jsonify": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.pulse.regulatory.attach_lightweight_regulatory": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.pulse.regulatory.empty_exports": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.mcp.tools.triage_dataset": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.mcp.tools.detect_proxies": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.mcp.tools.triage_dataset": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.mcp.tools.detect_proxies": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.mcp.tools.explain_decision": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.mcp.tools.suggest_mitigation": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.constraints.reductions.EnsembleClassifier.predict": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.in_processing.constraints.reductions.EnsembleClassifier.predict_proba": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.mcp.tools.suggest_mitigation": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.reductions.EnsembleClassifier.predict": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.reductions.EnsembleClassifier.predict_proba": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.fit": "DEFECT OPEN -> PROVEN (2026-12-03)",
           "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.predict": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.predict_proba": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.in_processing.loss_functions.adversarial.AdversarialDebiasingLoss.get_adversary_accuracy": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.predict_proba": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.loss_functions.adversarial.AdversarialDebiasingLoss.get_adversary_accuracy": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.in_processing.loss_functions.adversarial.AdversarialDebiasingLoss.update_adversary": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.loss_functions.adversarial.FairRepresentationLoss.forward": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.in_processing.loss_functions.adversarial.FairRepresentationLoss.forward": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.in_processing.loss_functions.adversarial.ProjectedAdversarialLoss.update_adversary": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.calibrators.group_calibrators.TrainableGroupCalibrator.calibration_loss": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.in_processing.calibrators.group_calibrators.TrainableGroupCalibrator.calibration_loss": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.in_processing.calibrators.group_calibrators.CalibrationAwareTrainer.train_step": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.in_processing.calibrators.group_calibrators.CalibrationAwareTrainer.fine_tune_calibration": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.constraints.base.BoundedGroupLossConstraint.compute_violation": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.in_processing.constraints.base.BoundedGroupLossConstraint.signed_constraint_value": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.in_processing.constraints.base.BoundedGroupLossConstraint.compute_violation": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.BoundedGroupLossConstraint.signed_constraint_value": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.in_processing.constraints.base.DemographicParityConstraint.compute_violation": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict": "DEFECT OPEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.fit": "DEFECT OPEN -> PROVEN (2026-12-03)",
           "vfairness.llm.scorers.ContextualStereotypeScorer.score": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.llm.scorers.LLMJudgeScorer.score": "DEFECT OPEN -> PROVEN (2026-09-29)",
           "vfairness.llm.scorers.LLMJudgeScorer.score_batch": "DEFECT OPEN -> PROVEN (2026-09-29)",
-          "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equal_opportunity": "DEFECT OPEN -> PROVEN (2026-09-30)",
-          "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equalized_odds": "DEFECT OPEN -> PROVEN (2026-09-30)",
+          "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equal_opportunity": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.monitoring.tracker.FairnessMonitor.compute_equalized_odds": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.operations.monitoring.tracker.FairnessMonitor.update_and_check": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.monitoring.tracker.FairnessMonitor.get_explanation": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.operations.monitoring.tracker.TemporalFairnessAnalyzer.detect_trend": "DEFECT OPEN -> PROVEN (2026-09-27)",
@@ -3250,35 +3600,84 @@
           "vfairness.preprocessing.feature_engineering.transformers.CorrelationReducer.transform": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.preprocessing.feature_engineering.transformers.DisparateImpactRemover.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
           "vfairness.preprocessing.feature_engineering.transformers.DisparateImpactRemover.transform": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.FairRepresentationTransformer.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.FeatureSuppressor.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.FeatureSuppressor.transform": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.preprocessing.feature_engineering.transformers.FairRepresentationTransformer.fit": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.FeatureSuppressor.fit": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.FeatureSuppressor.transform": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.preprocessing.feature_engineering.transformers.LabelMassager.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.LabelMassager.get_massaged_labels": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.Resampler.get_resampled_data": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.ResidualTransformer.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.ResidualTransformer.transform": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.preprocessing.feature_engineering.transformers.ReweightingTransformer.fit": "DEFECT OPEN -> PROVEN (2026-09-27)",
+          "vfairness.preprocessing.feature_engineering.transformers.LabelMassager.get_massaged_labels": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.Resampler.get_resampled_data": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.ResidualTransformer.fit": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.ResidualTransformer.transform": "DEFECT OPEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.ReweightingTransformer.fit": "DEFECT OPEN -> PROVEN (2026-12-01)",
           "vfairness.preprocessing.feature_engineering.transformers.ReweightingTransformer.get_sample_weights": "DEFECT OPEN -> PROVEN (2026-09-27)",
-          "vfairness.operations.monitoring.tracker.TemporalFairnessAnalyzer.update_daily_metrics": "NOT A MEASUREMENT -> PROVEN (2026-09-30)"
+          "vfairness.operations.monitoring.tracker.TemporalFairnessAnalyzer.update_daily_metrics": "NOT A MEASUREMENT -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.reliability_tier": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.DemographicParityConstraint.signed_constraint_value": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.llm.scorers.scorer_status": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.mcp.tools.audit_agent": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.cicd.monitor.BiasMonitor.drift_detected": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.cicd.monitor.DriftAlert.to_dict": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.experimentation.power.PowerResult.to_dict": "SEMI-PROVEN -> PROVEN (2026-11-30)",
+          "vfairness.operations.experimentation.power.SequentialTestResult.to_dict": "SEMI-PROVEN -> PROVEN (2026-11-30)",
+          "vfairness.operations.reporting.store.MetricsStore.ingest_from_detector": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.reporting.store.MetricsStore.ingest_from_prioritizer": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.get_calibration_curve": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.get_recommendation": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.post_processing.reweighting.reweighter.RejectionOptionClassifier.predict": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.post_processing.threshold_optimization.optimizer.ThresholdOptimizer.fit": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.bias_detection.detector.BiasAuditReport.summary": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.FairRepresentationTransformer.transform": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.preprocessing.feature_engineering.transformers.IntersectionalTransformer.transform": "SEMI-PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.cicd.monitor.BiasMonitor.log_batch": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.cicd.monitor.MonitorConfig.to_dict": "NOT A MEASUREMENT -> PROVEN (2026-12-01)",
+          "vfairness.operations.reporting.store.MetricsStore.get_metrics": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.post_processing.calibration.analyzer.CalibrationAnalyzer.full_analysis": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.EqualOpportunityConstraint.compute_violation": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.EqualizedOddsConstraint.compute_violation": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.base.FalsePositiveRateParityConstraint.compute_violation": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.reductions.ReductionResult.to_dict": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.fit": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.operations.cicd.monitor.BiasMonitor.get_summary": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.pulse.regulatory.build_ll144": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.pulse.regulatory.historical_context": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.empirical_likelihood_ci": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.simultaneous_disparity_bounds": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.bayesian_mean_ci": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.compute_metric_with_ci": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.evaluation.vfairness_metrics._statistics.stratified_bootstrap_ci": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.monitoring.drift.DriftResult.to_dict": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.operations.monitoring.drift.MultiscaleDriftResult.to_dict": "PROVEN -> PROVEN (2026-12-01)",
+          "vfairness.in_processing.constraints.reductions.GridSearch.fit": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict_with_sensitive_attr": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict_proba": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.score": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.predict": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.predict_with_sensitive_attr": "PROVEN -> PROVEN (2026-12-03)",
+          "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.score": "PROVEN -> PROVEN (2026-12-03)"
         },
-        "unsupported_later_claims": [],
-        "items": 1393,
-        "by_agent": 1393,
+        "unsupported_later_claims": [
+          "vfairness.evaluation.vfairness_metrics._statistics.MultipleTestingResult (surface-grading-2026-12-01-audit-g2-01.json)",
+          "vfairness.operations.causal.identify.IdentificationResult (surface-grading-2026-12-01-audit-g2-05.json)",
+          "vfairness.operations.causal.identify.PathIdentification (surface-grading-2026-12-01-audit-g2-05.json)",
+          "vfairness.operations.causal.mediate.MediationDecomposition (surface-grading-2026-12-01-audit-g2-05.json)",
+          "vfairness.in_processing.analyzer.TrainingRecommendation (surface-grading-2026-12-01-audit-g2-12.json)"
+        ],
+        "items": 1618,
+        "by_agent": 1618,
         "by_probe_alone": 0,
         "by_grade": {
-          "SEMI-PROVEN": 79,
-          "PROVEN": 955,
-          "NOT A MEASUREMENT": 359
+          "SEMI-PROVEN": 2,
+          "PROVEN": 1345,
+          "NOT A MEASUREMENT": 271
         },
-        "audited": 756,
-        "unaudited": 637,
-        "audit_overturned": 55,
-        "audit_overturned_ever": 291,
-        "audited_ever": 872,
-        "audit_overturned_superseded": 236,
-        "found_fabricating": 417,
-        "fixed": 445,
+        "audited": 1472,
+        "unaudited": 146,
+        "audit_overturned": 42,
+        "audit_overturned_ever": 672,
+        "audited_ever": 1612,
+        "audit_overturned_superseded": 630,
+        "found_fabricating": 673,
+        "fixed": 835,
         "states": {
           "DEFECT OPEN": "proved by execution to report a value nobody measured",
           "NOT A MEASUREMENT": "produces no fairness number and no verdict, so the defect class cannot apply; assigned only after running it",
@@ -3359,34 +3758,34 @@
           "file": "surface-grading-2026-09-27.json",
           "label": "bgl3",
           "measured_on": "2026-09-27",
-          "rows": 342,
+          "rows": 341,
           "by_grade": {
-            "PROVEN": 342
+            "PROVEN": 341
           },
           "audited": 0,
           "overturned": 0,
           "found_fabricating": 178,
           "fixed": 183,
-          "sabotaged": 342,
-          "retired": 0
+          "sabotaged": 341,
+          "retired": 1
         },
         {
           "file": "surface-grading-2026-09-27b.json",
           "label": "bgl4",
           "measured_on": "2026-09-27",
-          "rows": 554,
+          "rows": 551,
           "by_grade": {
-            "PROVEN": 267,
-            "SEMI-PROVEN": 69,
+            "PROVEN": 266,
+            "SEMI-PROVEN": 67,
             "DEFECT OPEN": 174,
             "NOT A MEASUREMENT": 44
           },
-          "audited": 515,
+          "audited": 514,
           "overturned": 179,
           "found_fabricating": 200,
           "fixed": 115,
-          "sabotaged": 322,
-          "retired": 0
+          "sabotaged": 321,
+          "retired": 3
         },
         {
           "file": "surface-grading-2026-09-27c.json",
@@ -3440,67 +3839,67 @@
           "file": "surface-grading-2026-09-29c.json",
           "label": "bgl4",
           "measured_on": "2026-09-29",
-          "rows": 67,
+          "rows": 65,
           "by_grade": {
-            "SEMI-PROVEN": 10,
+            "SEMI-PROVEN": 9,
             "NOT A MEASUREMENT": 9,
-            "DEFECT OPEN": 27,
+            "DEFECT OPEN": 26,
             "PROVEN": 21
           },
-          "audited": 67,
-          "overturned": 36,
+          "audited": 65,
+          "overturned": 35,
           "found_fabricating": 41,
           "fixed": 23,
           "sabotaged": 23,
-          "retired": 0
+          "retired": 2
         },
         {
           "file": "surface-grading-2026-09-29d.json",
           "label": "bgl5",
           "measured_on": "2026-09-29",
-          "rows": 28,
+          "rows": 27,
           "by_grade": {
-            "PROVEN": 28
+            "PROVEN": 27
           },
           "audited": 0,
           "overturned": 0,
-          "found_fabricating": 28,
-          "fixed": 28,
-          "sabotaged": 28,
-          "retired": 0
+          "found_fabricating": 27,
+          "fixed": 27,
+          "sabotaged": 27,
+          "retired": 1
         },
         {
           "file": "surface-grading-2026-09-30.json",
           "label": "bgl4",
           "measured_on": "2026-09-30",
-          "rows": 84,
+          "rows": 83,
           "by_grade": {
             "PROVEN": 18,
             "DEFECT OPEN": 59,
             "UNPROVEN": 1,
-            "SEMI-PROVEN": 6
+            "SEMI-PROVEN": 5
           },
-          "audited": 84,
-          "overturned": 66,
-          "found_fabricating": 84,
-          "fixed": 25,
-          "sabotaged": 25,
-          "retired": 0
+          "audited": 83,
+          "overturned": 65,
+          "found_fabricating": 83,
+          "fixed": 24,
+          "sabotaged": 24,
+          "retired": 1
         },
         {
           "file": "surface-grading-2026-09-30b.json",
           "label": "bgl5",
           "measured_on": "2026-09-30",
-          "rows": 77,
+          "rows": 76,
           "by_grade": {
-            "PROVEN": 77
+            "PROVEN": 76
           },
           "audited": 0,
           "overturned": 0,
-          "found_fabricating": 77,
-          "fixed": 77,
-          "sabotaged": 77,
-          "retired": 0
+          "found_fabricating": 76,
+          "fixed": 76,
+          "sabotaged": 76,
+          "retired": 1
         },
         {
           "file": "surface-grading-2026-09-30c.json",
@@ -3566,6 +3965,2414 @@
           "retired": 0
         },
         {
+          "file": "surface-grading-2026-11-02.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-02",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-04.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-04",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-04b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-04",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-04c.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-04",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-05.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-05",
+          "rows": 6,
+          "by_grade": {
+            "PROVEN": 6
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 6,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-05b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-05",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-11.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-11",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-11b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-11",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-13.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-13",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-13b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-13",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-16.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-16",
+          "rows": 9,
+          "by_grade": {
+            "PROVEN": 9
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 9,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-20.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-20",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-21.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-21",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-22.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-22",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-22b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-22",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-22c.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-22",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-22d.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-22",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-g08.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 5,
+          "by_grade": {
+            "PROVEN": 5
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 5,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-g38.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-g59.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s3fu.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5-g18.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5-g20.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5-g21.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5-g22.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5a.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23-s5b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-23b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-23",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-g13-g23.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-g43-g45.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 6,
+          "by_grade": {
+            "PROVEN": 6
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 6,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5c-g04.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5c-g15.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5c-g16.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5f-g06.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 6,
+          "by_grade": {
+            "PROVEN": 6
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 6,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5f-g07.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-24-s5f-g51.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-24",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g25b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g26b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g30b.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g31.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 6,
+          "by_grade": {
+            "PROVEN": 6
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 6,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g34.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 6,
+          "by_grade": {
+            "PROVEN": 6
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 6,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g36-g37-g39.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g41.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-g42.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-25-s5h-g28-g29.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-25",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-28-b1.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-28",
+          "rows": 5,
+          "by_grade": {
+            "PROVEN": 5
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 5,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-28-p3-s1.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-28",
+          "rows": 33,
+          "by_grade": {
+            "PROVEN": 33
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 3,
+          "fixed": 3,
+          "sabotaged": 33,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-28-p3-s2.json",
+          "label": "p3-s2",
+          "measured_on": "2026-11-28",
+          "rows": 32,
+          "by_grade": {
+            "PROVEN": 32
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 4,
+          "sabotaged": 32,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-audit-p2.json",
+          "label": "bgl4",
+          "measured_on": "2026-11-29",
+          "rows": 201,
+          "by_grade": {
+            "PROVEN": 40,
+            "DEFECT OPEN": 106,
+            "SEMI-PROVEN": 40,
+            "NOT A MEASUREMENT": 15
+          },
+          "audited": 201,
+          "overturned": 168,
+          "found_fabricating": 101,
+          "fixed": 8,
+          "sabotaged": 95,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-audit-p2b.json",
+          "label": "bgl4",
+          "measured_on": "2026-11-29",
+          "rows": 203,
+          "by_grade": {
+            "DEFECT OPEN": 159,
+            "PROVEN": 23,
+            "SEMI-PROVEN": 17,
+            "NOT A MEASUREMENT": 4
+          },
+          "audited": 203,
+          "overturned": 180,
+          "found_fabricating": 141,
+          "fixed": 3,
+          "sabotaged": 44,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-egress-proxy.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 6,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-01.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 3,
+          "fixed": 5,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-02.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 9,
+          "fixed": 10,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-03.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 16,
+          "fixed": 16,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-04.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 5,
+          "fixed": 7,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-05.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 37,
+          "by_grade": {
+            "PROVEN": 37
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 16,
+          "fixed": 20,
+          "sabotaged": 37,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-06.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 32,
+          "by_grade": {
+            "PROVEN": 32
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 13,
+          "fixed": 15,
+          "sabotaged": 32,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-07.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 20,
+          "by_grade": {
+            "PROVEN": 20
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 20,
+          "fixed": 20,
+          "sabotaged": 20,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-08.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 11,
+          "fixed": 12,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-09.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 10,
+          "by_grade": {
+            "PROVEN": 10
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 10,
+          "sabotaged": 10,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-10.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 17,
+          "by_grade": {
+            "PROVEN": 17
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 12,
+          "fixed": 15,
+          "sabotaged": 17,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-11.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 11,
+          "fixed": 11,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-12.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 26,
+          "by_grade": {
+            "PROVEN": 26
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 21,
+          "fixed": 26,
+          "sabotaged": 26,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-13.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 15,
+          "fixed": 16,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-14.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 24,
+          "by_grade": {
+            "PROVEN": 24
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 17,
+          "fixed": 23,
+          "sabotaged": 24,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-15.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 26,
+          "by_grade": {
+            "PROVEN": 26
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 17,
+          "fixed": 20,
+          "sabotaged": 26,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-16.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 21,
+          "by_grade": {
+            "PROVEN": 21
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 19,
+          "fixed": 19,
+          "sabotaged": 21,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-17.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 10,
+          "by_grade": {
+            "PROVEN": 10
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 9,
+          "fixed": 10,
+          "sabotaged": 10,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-18.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 14,
+          "by_grade": {
+            "PROVEN": 14
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 9,
+          "fixed": 14,
+          "sabotaged": 14,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-19.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 17,
+          "by_grade": {
+            "PROVEN": 17
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 9,
+          "sabotaged": 17,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-20.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 10,
+          "fixed": 12,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-21.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 8,
+          "fixed": 11,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-22.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 12,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-fix-p2-23.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 8,
+          "fixed": 13,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-followups-1.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 14,
+          "by_grade": {
+            "PROVEN": 14
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 14,
+          "sabotaged": 14,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-followups-2.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 9,
+          "by_grade": {
+            "PROVEN": 9
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 9,
+          "sabotaged": 9,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-followups-3.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 4,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-followups-4.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 4,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-followups-5.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-29",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 2,
+          "fixed": 2,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-helpers.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-29",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-ici-bound.json",
+          "label": "ici-bound",
+          "measured_on": "2026-11-29",
+          "rows": 4,
+          "by_grade": {
+            "PROVEN": 4
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 4,
+          "sabotaged": 4,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-new-units-p2-wave2.json",
+          "label": "grade-1",
+          "measured_on": "2026-11-29",
+          "rows": 10,
+          "by_grade": {
+            "PROVEN": 8,
+            "NOT A MEASUREMENT": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 3,
+          "fixed": 4,
+          "sabotaged": 10,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-p4-references.json",
+          "label": "p4-references",
+          "measured_on": "2026-11-29",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 1,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-p4-validity-2.json",
+          "label": "p4-validity-2",
+          "measured_on": "2026-11-29",
+          "rows": 11,
+          "by_grade": {
+            "PROVEN": 11
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 9,
+          "sabotaged": 11,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-29-p4-validity.json",
+          "label": "p4-validity",
+          "measured_on": "2026-11-29",
+          "rows": 10,
+          "by_grade": {
+            "PROVEN": 10
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 10,
+          "sabotaged": 10,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-b1-recheck.json",
+          "label": "b1-recheck",
+          "measured_on": "2026-11-30",
+          "rows": 43,
+          "by_grade": {
+            "PROVEN": 42,
+            "NOT A MEASUREMENT": 1
+          },
+          "audited": 37,
+          "overturned": 10,
+          "found_fabricating": 16,
+          "fixed": 16,
+          "sabotaged": 43,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-b2c-round2.json",
+          "label": "b2c-round2",
+          "measured_on": "2026-11-30",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 3,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-b2c.json",
+          "label": "b2c",
+          "measured_on": "2026-11-30",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 1,
+          "fixed": 3,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-01.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 19,
+          "by_grade": {
+            "PROVEN": 19
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 16,
+          "fixed": 17,
+          "sabotaged": 19,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-02.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 5,
+          "by_grade": {
+            "PROVEN": 5
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 3,
+          "fixed": 4,
+          "sabotaged": 5,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-03.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 19,
+          "by_grade": {
+            "PROVEN": 19
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 10,
+          "fixed": 13,
+          "sabotaged": 19,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-04.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 14,
+          "by_grade": {
+            "PROVEN": 14
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 14,
+          "fixed": 14,
+          "sabotaged": 14,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-05.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 13,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-fix-r-06.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 8,
+          "fixed": 10,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-leftovers.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 20,
+          "by_grade": {
+            "PROVEN": 20
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 11,
+          "fixed": 17,
+          "sabotaged": 20,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-11-30-oa-fixrows.json",
+          "label": "fix-1",
+          "measured_on": "2026-11-30",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 3,
+          "fixed": 3,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-01.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 57,
+          "by_grade": {
+            "PROVEN": 45,
+            "DEFECT OPEN": 11,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 57,
+          "overturned": 13,
+          "found_fabricating": 10,
+          "fixed": 16,
+          "sabotaged": 44,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-02.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 55,
+          "by_grade": {
+            "PROVEN": 31,
+            "NOT A MEASUREMENT": 8,
+            "DEFECT OPEN": 16
+          },
+          "audited": 55,
+          "overturned": 16,
+          "found_fabricating": 10,
+          "fixed": 11,
+          "sabotaged": 39,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-03.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 24,
+          "by_grade": {
+            "PROVEN": 11,
+            "DEFECT OPEN": 12,
+            "NOT A MEASUREMENT": 1
+          },
+          "audited": 24,
+          "overturned": 12,
+          "found_fabricating": 4,
+          "fixed": 6,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-04.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 56,
+          "by_grade": {
+            "PROVEN": 38,
+            "DEFECT OPEN": 8,
+            "NOT A MEASUREMENT": 9,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 56,
+          "overturned": 9,
+          "found_fabricating": 5,
+          "fixed": 12,
+          "sabotaged": 47,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-05.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 36,
+          "by_grade": {
+            "PROVEN": 23,
+            "DEFECT OPEN": 8,
+            "NOT A MEASUREMENT": 2,
+            "SEMI-PROVEN": 3
+          },
+          "audited": 36,
+          "overturned": 14,
+          "found_fabricating": 5,
+          "fixed": 6,
+          "sabotaged": 22,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-06.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 39,
+          "by_grade": {
+            "SEMI-PROVEN": 3,
+            "DEFECT OPEN": 14,
+            "PROVEN": 16,
+            "NOT A MEASUREMENT": 6
+          },
+          "audited": 39,
+          "overturned": 17,
+          "found_fabricating": 9,
+          "fixed": 10,
+          "sabotaged": 22,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-07.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 40,
+          "by_grade": {
+            "PROVEN": 23,
+            "DEFECT OPEN": 13,
+            "NOT A MEASUREMENT": 3,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 40,
+          "overturned": 14,
+          "found_fabricating": 2,
+          "fixed": 8,
+          "sabotaged": 26,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-08.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 61,
+          "by_grade": {
+            "PROVEN": 43,
+            "DEFECT OPEN": 6,
+            "NOT A MEASUREMENT": 11,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 61,
+          "overturned": 7,
+          "found_fabricating": 27,
+          "fixed": 28,
+          "sabotaged": 54,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-09.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 47,
+          "by_grade": {
+            "DEFECT OPEN": 24,
+            "PROVEN": 12,
+            "NOT A MEASUREMENT": 11
+          },
+          "audited": 47,
+          "overturned": 24,
+          "found_fabricating": 9,
+          "fixed": 8,
+          "sabotaged": 23,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-10.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 60,
+          "by_grade": {
+            "PROVEN": 15,
+            "DEFECT OPEN": 33,
+            "SEMI-PROVEN": 2,
+            "NOT A MEASUREMENT": 10
+          },
+          "audited": 60,
+          "overturned": 35,
+          "found_fabricating": 5,
+          "fixed": 6,
+          "sabotaged": 25,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-11.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 65,
+          "by_grade": {
+            "PROVEN": 37,
+            "NOT A MEASUREMENT": 20,
+            "DEFECT OPEN": 7,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 65,
+          "overturned": 8,
+          "found_fabricating": 8,
+          "fixed": 16,
+          "sabotaged": 57,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-12.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 61,
+          "by_grade": {
+            "PROVEN": 50,
+            "DEFECT OPEN": 5,
+            "SEMI-PROVEN": 2,
+            "NOT A MEASUREMENT": 4
+          },
+          "audited": 61,
+          "overturned": 8,
+          "found_fabricating": 19,
+          "fixed": 29,
+          "sabotaged": 53,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-13.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 66,
+          "by_grade": {
+            "DEFECT OPEN": 11,
+            "PROVEN": 45,
+            "NOT A MEASUREMENT": 9,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 66,
+          "overturned": 13,
+          "found_fabricating": 28,
+          "fixed": 31,
+          "sabotaged": 54,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-14.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 68,
+          "by_grade": {
+            "DEFECT OPEN": 14,
+            "PROVEN": 51,
+            "NOT A MEASUREMENT": 3
+          },
+          "audited": 68,
+          "overturned": 14,
+          "found_fabricating": 43,
+          "fixed": 36,
+          "sabotaged": 54,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-15.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 70,
+          "by_grade": {
+            "PROVEN": 43,
+            "NOT A MEASUREMENT": 11,
+            "DEFECT OPEN": 16
+          },
+          "audited": 70,
+          "overturned": 16,
+          "found_fabricating": 37,
+          "fixed": 25,
+          "sabotaged": 54,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-audit-g2-16.json",
+          "label": "G2",
+          "measured_on": "2026-12-01",
+          "rows": 23,
+          "by_grade": {
+            "PROVEN": 15,
+            "DEFECT OPEN": 7,
+            "NOT A MEASUREMENT": 1
+          },
+          "audited": 23,
+          "overturned": 7,
+          "found_fabricating": 8,
+          "fixed": 11,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-01.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 14,
+          "fixed": 14,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-02.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 21,
+          "by_grade": {
+            "PROVEN": 21
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 15,
+          "fixed": 21,
+          "sabotaged": 21,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-03.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 15,
+          "fixed": 16,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-04.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 8,
+          "fixed": 15,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-05-cycle.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 1,
+          "fixed": 1,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-05.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 3,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 9,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-06.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 21,
+          "by_grade": {
+            "PROVEN": 21
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 15,
+          "fixed": 21,
+          "sabotaged": 21,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-07.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 16,
+          "by_grade": {
+            "PROVEN": 16
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 14,
+          "fixed": 15,
+          "sabotaged": 16,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-08.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 11,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-09.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 27,
+          "by_grade": {
+            "PROVEN": 27
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 23,
+          "fixed": 27,
+          "sabotaged": 27,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-10.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 37,
+          "by_grade": {
+            "PROVEN": 37
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 30,
+          "fixed": 35,
+          "sabotaged": 37,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-11-send-batch.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 1,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-11.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 10,
+          "fixed": 13,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-12.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 19,
+          "by_grade": {
+            "PROVEN": 19
+          },
+          "audited": 1,
+          "overturned": 0,
+          "found_fabricating": 11,
+          "fixed": 16,
+          "sabotaged": 19,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-13.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 13,
+          "fixed": 14,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-14.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 21,
+          "by_grade": {
+            "PROVEN": 21
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 17,
+          "fixed": 21,
+          "sabotaged": 21,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-15.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 18,
+          "by_grade": {
+            "PROVEN": 18
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 18,
+          "fixed": 18,
+          "sabotaged": 18,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-16.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 11,
+          "by_grade": {
+            "PROVEN": 11
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 11,
+          "sabotaged": 11,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-consolidation.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 37,
+          "by_grade": {
+            "PROVEN": 37
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 21,
+          "fixed": 36,
+          "sabotaged": 37,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2-reaudit.json",
+          "label": "G2-R",
+          "measured_on": "2026-12-01",
+          "rows": 271,
+          "by_grade": {
+            "PROVEN": 193,
+            "DEFECT OPEN": 75,
+            "SEMI-PROVEN": 3
+          },
+          "audited": 271,
+          "overturned": 78,
+          "found_fabricating": 135,
+          "fixed": 176,
+          "sabotaged": 193,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-03.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 26,
+          "by_grade": {
+            "PROVEN": 26
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 25,
+          "fixed": 26,
+          "sabotaged": 26,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-07.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 20,
+          "by_grade": {
+            "PROVEN": 20
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 18,
+          "fixed": 20,
+          "sabotaged": 20,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-a-free-text.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-a.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 35,
+          "by_grade": {
+            "PROVEN": 35
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 30,
+          "fixed": 34,
+          "sabotaged": 35,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-b-passage-text.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 1,
+          "by_grade": {
+            "PROVEN": 1
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 0,
+          "sabotaged": 1,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-b.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 43,
+          "by_grade": {
+            "PROVEN": 43
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 34,
+          "fixed": 43,
+          "sabotaged": 43,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r-reaudit2.json",
+          "label": "G2-R2",
+          "measured_on": "2026-12-01",
+          "rows": 107,
+          "by_grade": {
+            "DEFECT OPEN": 66,
+            "PROVEN": 40,
+            "SEMI-PROVEN": 1
+          },
+          "audited": 107,
+          "overturned": 67,
+          "found_fabricating": 26,
+          "fixed": 38,
+          "sabotaged": 40,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-01.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 14,
+          "fixed": 14,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-02.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 4,
+          "fixed": 13,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-03-cf.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 2,
+          "fixed": 2,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-04.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 10,
+          "fixed": 12,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-05.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 12,
+          "fixed": 12,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-06.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 15,
+          "by_grade": {
+            "PROVEN": 15
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 12,
+          "fixed": 15,
+          "sabotaged": 15,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-b1.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 17,
+          "by_grade": {
+            "PROVEN": 17
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 13,
+          "fixed": 17,
+          "sabotaged": 17,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-b2.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 9,
+          "by_grade": {
+            "PROVEN": 9
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 6,
+          "fixed": 9,
+          "sabotaged": 9,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-b3.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 12,
+          "by_grade": {
+            "PROVEN": 12
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 10,
+          "sabotaged": 12,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-integration.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 3,
+          "by_grade": {
+            "PROVEN": 3
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 2,
+          "sabotaged": 3,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r2-lang.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 20,
+          "by_grade": {
+            "PROVEN": 20
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 20,
+          "fixed": 20,
+          "sabotaged": 20,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r3-lang.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 20,
+          "by_grade": {
+            "PROVEN": 20
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 20,
+          "fixed": 20,
+          "sabotaged": 20,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r3-proxy.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 7,
+          "by_grade": {
+            "PROVEN": 7
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 7,
+          "fixed": 7,
+          "sabotaged": 7,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r3-shared.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 17,
+          "by_grade": {
+            "PROVEN": 17
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 17,
+          "fixed": 17,
+          "sabotaged": 17,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-01-fix-g2r3-stats.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-01",
+          "rows": 18,
+          "by_grade": {
+            "PROVEN": 18
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 13,
+          "fixed": 16,
+          "sabotaged": 18,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-03-fix-g2-integrate-frames.json",
+          "label": "G2-fix, grade-1",
+          "measured_on": "2026-12-03",
+          "rows": 13,
+          "by_grade": {
+            "PROVEN": 13
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 0,
+          "fixed": 12,
+          "sabotaged": 13,
+          "retired": 0
+        },
+        {
+          "file": "surface-grading-2026-12-03-fix-g2-integrate.json",
+          "label": "G2-fix",
+          "measured_on": "2026-12-03",
+          "rows": 2,
+          "by_grade": {
+            "PROVEN": 2
+          },
+          "audited": 0,
+          "overturned": 0,
+          "found_fabricating": 1,
+          "fixed": 2,
+          "sabotaged": 2,
+          "retired": 0
+        },
+        {
           "file": "surface-grading-from-probe.json",
           "label": "probe (withdrawn)",
           "measured_on": "2026-09-18",
@@ -3584,7 +6391,7 @@
     },
     "ledger": {
       "available": true,
-      "total": 1599,
+      "total": 1788,
       "core_areas": [
         "Agent fairness testing",
         "Bias detection",
@@ -3600,8 +6407,8 @@
         "Reporting",
         "Top level"
       ],
-      "core_total": 1417,
-      "core_checked": 1417,
+      "core_total": 1574,
+      "core_checked": 1574,
       "core_fix_pending": 0,
       "core_not_checked": 0,
       "core_to_close": 0,
@@ -3613,8 +6420,8 @@
         "Validity axis",
         "Vision"
       ],
-      "preview_total": 182,
-      "preview_checked": 182,
+      "preview_total": 214,
+      "preview_checked": 214,
       "preview_fix_pending": 0,
       "preview_not_checked": 0,
       "path_areas": [
@@ -3622,12 +6429,12 @@
         "Explainability (XAI)",
         "Fairness metrics"
       ],
-      "path_total": 394,
-      "path_checked": 394,
+      "path_total": 473,
+      "path_checked": 473,
       "path_fix_pending": 0,
       "path_not_checked": 0,
       "preview_to_close": 0,
-      "checked": 1599,
+      "checked": 1788,
       "fix_pending": 0,
       "not_checked": 0,
       "evidence_dates": [
@@ -3638,40 +6445,99 @@
         "2026-09-29",
         "2026-09-30",
         "2026-10-01",
-        "2026-10-24"
+        "2026-10-24",
+        "2026-11-02",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-11",
+        "2026-11-13",
+        "2026-11-16",
+        "2026-11-20",
+        "2026-11-21",
+        "2026-11-22",
+        "2026-11-23",
+        "2026-11-24",
+        "2026-11-25",
+        "2026-11-28",
+        "2026-11-29",
+        "2026-11-30",
+        "2026-12-01",
+        "2026-12-03"
       ]
     },
     "release_gate": {
-      "measured_on": "2026-10-02",
+      "measured_on": "2026-12-03",
       "verdict": "NOT READY",
       "criteria": [
         {
           "id": "G1",
           "name": "Every public code unit carries a grade",
-          "measured": "1599 of 1599",
+          "measured": "1788 of 1788",
           "passes": true,
           "why": "An ungraded code unit is not a clean one. It is the absence of a measurement, and it is where every defect this campaign found was living: in code nobody had ever run on undefined input."
         },
         {
           "id": "G2",
           "name": "Every grade was confirmed by an independent check",
-          "measured": "637 unaudited",
+          "measured": "146 unaudited",
           "passes": false,
-          "why": "291 of 872 grades were overturned when an independent agent was told to refute them. A grade nobody checked is a claim, not a measurement, and at that rate a large share of them are wrong."
+          "why": "672 of 1612 grades were overturned when an independent agent was told to refute them. A grade nobody checked is a claim, not a measurement, and at that rate a large share of them are wrong."
         },
         {
           "id": "G3",
           "name": "No open defect anywhere in the public surface",
-          "measured": "0 open",
+          "measured": "0 open; 3 disclosed limitations, coverage measured and stated against a nominal 0.95, each with its assessed severity: bootstrap_ci.small_skewed_sample 0.893 to 0.917 (medium), bootstrap_ci.basic_rare_binary 0.892 (low), stratified_bootstrap_ci.rare_outcome_small_stratum 0.901 to 0.919 (medium), NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread 0.888 (medium)",
           "passes": true,
-          "why": "The product promise is that this library does not report a number nobody measured. An open defect of that class contradicts the promise wherever it sits, not only inside the capability census."
+          "disclosed": [
+            {
+              "pin": "test_statistical_validity_coverage.py::test_bootstrap_ci_small_skewed_samples_fall_short",
+              "coverage": {
+                "bootstrap_ci.small_skewed_sample": {
+                  "percentile": 0.914,
+                  "basic": 0.893,
+                  "bca": 0.917
+                },
+                "bootstrap_ci.basic_rare_binary": {
+                  "basic": 0.892
+                }
+              },
+              "severity": {
+                "bootstrap_ci.small_skewed_sample": "medium",
+                "bootstrap_ci.basic_rare_binary": "low"
+              }
+            },
+            {
+              "pin": "test_statistical_validity_coverage.py::test_stratified_bootstrap_ci_rare_events_in_a_small_stratum_fall_short",
+              "coverage": {
+                "stratified_bootstrap_ci.rare_outcome_small_stratum": {
+                  "percentile": 0.919,
+                  "basic": 0.901
+                }
+              },
+              "severity": {
+                "stratified_bootstrap_ci.rare_outcome_small_stratum": "medium"
+              }
+            },
+            {
+              "pin": "test_statistical_validity_coverage_2.py::test_nondeterminism_bootstrap_ci_of_a_heavy_tailed_spread_falls_short",
+              "coverage": {
+                "NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread": {
+                  "bonett": 0.888
+                }
+              },
+              "severity": {
+                "NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread": "medium"
+              }
+            }
+          ],
+          "why": "The product promise is that this library does not report a number nobody measured. An open defect of that class contradicts the promise wherever it sits, not only inside the capability census. Since 2026-12-01 a measured coverage shortfall that B2c accepts as disclosed, with an assessed severity, is listed here and not counted."
         },
         {
           "id": "G4",
           "name": "Every open defect has an assessed severity",
-          "measured": "0 unassessed",
+          "measured": "0 unassessed; the 3 disclosed pins carry one for each limitation named: bootstrap_ci.small_skewed_sample medium, bootstrap_ci.basic_rare_binary low, stratified_bootstrap_ci.rare_outcome_small_stratum medium, NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread medium",
           "passes": true,
-          "why": "Severity decides ORDER, never whether. An unassessed severity is recorded as blocking: not having looked at a defect is not evidence that it is minor."
+          "why": "Severity decides ORDER, never whether. An unassessed severity is recorded as blocking: not having looked at a defect is not evidence that it is minor. A disclosed limitation without one is not disclosed: it is counted open in G3 and unassessed here."
         },
         {
           "id": "G5",
@@ -3686,7 +6552,7 @@
         {
           "id": "B1",
           "name": "Every public code unit has been EXECUTED and its result recorded",
-          "measured": "1599 of 1599 executed and recorded",
+          "measured": "1788 of 1788 executed and recorded",
           "passes": true,
           "why": "An unexamined code unit is the absence of a measurement, and it is where every defect this campaign found was living. Counted here: the capability census, the grading waves, the surface probe AND the test suite, which executes most of the surface and was credited for none of it until 2026-09-25. What remains is the genuinely untouched pile. See B1b for the disclosure half.",
           "plain": "Has every public unit actually been RUN, with the result written down? Not a belief that it works: executed, by the suite or an audit, and recorded."
@@ -3694,7 +6560,7 @@
         {
           "id": "B1b",
           "name": "Every public code unit's examination state is PUBLISHED where it is described",
-          "measured": "1599 of 1599 carry a published state",
+          "measured": "1788 of 1788 carry a published state",
           "passes": true,
           "why": "The clause the beta tier's own definition ends with, and the one that decides whether an unexamined unit can mislead anybody: not that everything was checked, but that nothing unchecked is presented as checked. Each row states which of the three states it is in and, when it is unexamined, why. Enforced by scripts/capability_status.py --check, scripts/stamp_status_badges.py --check and tests/test_capability_status_badges.py, each sabotage-tested.",
           "plain": "Can a reader SEE that state where the unit is described? A measurement nobody can find is the defect this library is audited for."
@@ -3716,6 +6582,56 @@
           "plain": "The fix wave was audited a SECOND time, by agents attacking the fixes. Every open record is a test that reproduces its defect today."
         },
         {
+          "id": "B2c",
+          "name": "No defect recorded as still live by the test suite",
+          "measured": "0 pinned open; 3 disclosed limitations, coverage measured and stated against a nominal 0.95, each with its assessed severity: bootstrap_ci.small_skewed_sample 0.893 to 0.917 (medium), bootstrap_ci.basic_rare_binary 0.892 (low), stratified_bootstrap_ci.rare_outcome_small_stratum 0.901 to 0.919 (medium), NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread 0.888 (medium)",
+          "passes": true,
+          "disclosed": [
+            {
+              "pin": "test_statistical_validity_coverage.py::test_bootstrap_ci_small_skewed_samples_fall_short",
+              "coverage": {
+                "bootstrap_ci.small_skewed_sample": {
+                  "percentile": 0.914,
+                  "basic": 0.893,
+                  "bca": 0.917
+                },
+                "bootstrap_ci.basic_rare_binary": {
+                  "basic": 0.892
+                }
+              },
+              "severity": {
+                "bootstrap_ci.small_skewed_sample": "medium",
+                "bootstrap_ci.basic_rare_binary": "low"
+              }
+            },
+            {
+              "pin": "test_statistical_validity_coverage.py::test_stratified_bootstrap_ci_rare_events_in_a_small_stratum_fall_short",
+              "coverage": {
+                "stratified_bootstrap_ci.rare_outcome_small_stratum": {
+                  "percentile": 0.919,
+                  "basic": 0.901
+                }
+              },
+              "severity": {
+                "stratified_bootstrap_ci.rare_outcome_small_stratum": "medium"
+              }
+            },
+            {
+              "pin": "test_statistical_validity_coverage_2.py::test_nondeterminism_bootstrap_ci_of_a_heavy_tailed_spread_falls_short",
+              "coverage": {
+                "NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread": {
+                  "bonett": 0.888
+                }
+              },
+              "severity": {
+                "NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread": "medium"
+              }
+            }
+          ],
+          "why": "ADDED 2026-11-28, because B2 and B2b read 0 open while five defects were pinned as strict xfails or KNOWN_UNFIXED entries, one of them a report scoring 1.0 with 38 levels of the protected class withheld. A defect the suite proves live every run is open, whoever recorded it. Unclassified by severity, so it blocks, as B2 does. Since 2026-11-30 a strict xfail pinning a measured coverage shortfall is listed as a DISCLOSED limitation instead, and only while the function warns in that regime and writes the coverage into its result, the figures match the xfail's reason, and a warning test and a healthy-control test that every suite runs name it. Since 2026-12-01 it also needs an assessed severity, and G3 and G4 read it the same way, by the maintainer's decision.",
+          "plain": "Does the test suite itself record any defect as still live? A test that is expected to fail, or a list of known unfixed defects, is an open defect even when no grade says so. The one exception is a measured coverage limitation the library states in a warning and in its result, with the figure the test measured, a test proving the warning fires and an assessed severity; it is listed, never hidden."
+        },
+        {
           "id": "B3",
           "name": "Every remaining open defect carries an assessed severity",
           "measured": "0 non-measuring open, severity unassessed",
@@ -3734,7 +6650,7 @@
         {
           "id": "B6",
           "name": "Same answer as an established library, where one exists",
-          "measured": "34 of 34 agree; 76 have no outside reference",
+          "measured": "56 of 56 agree; 54 have no outside reference",
           "passes": true,
           "why": "Agreement with fairlearn, scikit-learn, statsmodels or scipy on clean data is the only correctness evidence that does not come from this project itself.",
           "plain": "Where an established library computes the same number, does vfairness give the same answer on clean data?"
@@ -3754,7 +6670,7 @@
       "recorded": 59,
       "closed": 59,
       "open": 0,
-      "generated_on": "2026-10-02",
+      "generated_on": "2026-12-03",
       "batches": {
         "f01": {
           "subject": "refusal scoring and the explainer's root predicate",
@@ -3805,7 +6721,7 @@
       "findings": 0
     },
     "measured_on": "2026-09-11",
-    "counts_as_of": "2026-09-17"
+    "counts_as_of": "2026-11-29"
   },
   "_note": "Generated from vfairness-manifest.json by scripts/refresh-manifest.sh. Do not edit by hand."
 }

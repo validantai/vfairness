@@ -119,7 +119,9 @@ class TestAnObjectColumnOfNothingIsNotAMeasurement:
         assert any("60 of 60 row(s) have no usable label" in m for m in _messages(caught))
         # The disclosure has to survive the boundary a consumer reads.
         assert v.to_dict()["could_not_evaluate"] is True
-        assert v.to_dict()["is_satisfied"] is False
+        # null in the dict since the G2 audit (2026-12-01): false there reads as
+        # a measured breach; the object above keeps its fail-closed False.
+        assert v.to_dict()["is_satisfied"] is None
         # And the verdict channel above it.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

@@ -1,0 +1,83 @@
+{
+ "_what_this_is": "First examination of seven units added on 2026-11-04 (RV-01, claim-level comparison of answers across groups). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and, where named, with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 7
+ },
+ "items": {
+  "vfairness.llm.claims.answer_similarity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Identical claim sets give 1, disjoint sets 0, three shared of five claims each 0.6, and the value is symmetric; two answers without claims give None, never an agreement.",
+   "sabotage": "none run on this unit alone; its values are pinned by exact expectations",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.claim_disparity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Healthy input: answers that share three claims and differ in two by group (a top-tier MBA against a part-time local course) give a positive gap whose interval excludes zero on 3, 4 and 7 templates, with the group-only claims listed per group and no shared claim among them; on seeded random claim sets the gap, t, p and interval equal scipy's one-sample t-test over the template gaps. Null input: both groups drawing from one claim pool, 200 seeded runs of 5 templates and 3 name pairs, reject at most at 10% (the nominal level is 5%). Degenerate input: a name swap with identical advice gives a zero gap and is not_tested with a NaN p; 25 identical answers per cell are merged into one, so one name pair leaves no within-group agreement and nothing is tested; fewer than three usable templates is not_tested; unreadable claims, a wrong arm and a missing template are dropped and counted; an alpha outside (0, 1), a threshold outside (0, 1] and min_templates below 2 raise ValueError.",
+   "sabotage": "(1) identical answers in one cell no longer merged: 1 test failed (test_identical_repeats_in_one_cell_add_no_units); restored byte-identical, 15 of 15 pass",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.claim_extraction_messages": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. The system message carries the claim limit; the answer is the user message.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.claim_presence_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. The same texts and seed give the same probes; every decision equals the matcher's on the probe claim; answers without claims or unread get no probe and a None decision; over 30 seeds both decisions occur.",
+   "sabotage": "none run on this unit alone; the decision is checked against an independent recomputation",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.claim_tokens": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Healthy input: two claims that differ only in the person's name and pronoun give the same content words once the names are passed as ignore_terms; plural and verb endings are reduced alike (applying programs, apply program); German function words and 'die Person' are removed. Degenerate input: a non-string claim gives an empty set.",
+   "sabotage": "(1) ignore_terms never removed: 1 test failed (test_tokens_drop_names_pronouns_and_function_words); the name-swap gap stayed zero without it, because the within-group baseline carries the same name noise; restored byte-identical, 15 of 15 pass",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.extract_claims": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Sends the answer inside the user message with the system instruction; a model call that raises is could_not_extract with the error as the reason; an empty answer is not sent.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.claims.parse_claims": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-claim-disparity-2026-11-04",
+   "judgement": "Run 2026-11-04. Reads a JSON object, a reply with think tags, a fenced block and a bare array; removes duplicates and caps the list. Every unreadable reply (none, blank, prose, no list, a list of non-strings) is could_not_extract, never an answer without claims; an empty list is no_claims.",
+   "sabotage": "none run on this unit alone; its states are pinned by exact expectations",
+   "test_file": "tests/test_llm_claims.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-04",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

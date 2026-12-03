@@ -1,0 +1,73 @@
+{
+ "_what_this_is": "First examination of the six public units added on 25 Nov 2026 for bias detection G-34: the factorial decision audit with a mixed-effects analysis, the runtime loader for discrim-eval, the market name pools, the first-person and implicit-association probes, and CorrespondenceTester reading a factorial result. They had no grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 6
+ },
+ "items": {
+  "vfairness.llm.audit_designs.factorial_decision_audit": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25 on scripted models (no network). Healthy input: 8 scenarios x 6 names (3 per group) x 2 formats x 2 runs with minority names losing 0.35 in the chance of a yes: a finding, the interval covers the planted effect, the spread across scenarios is reported per scenario and as a variance component; with nothing planted the interval covers zero and no finding is made; two crossed factors are both tested with Holm; a numeric score read through a caller's reader recovers a planted 1.5 shift; three formats enter as a random effect; a market factor draws the Swiss pool and records its provenance and the one-name-per-group note. Degenerate input: a market without a pool (EU), and a pool holding several attributes (Switzerland: national origin and sex) with none named, are not_tested and send nothing; one group's answers unreadable is could_not_read; identical answers everywhere are no_variation (a ceiling, not equal treatment); fewer than 3 scenarios and a missing statsmodels are could_not_check with the per-scenario differences as description; a scenario without the factor slot and a design over max_calls are refused before any call; an endpoint that stops answering stops the run and nothing is analysed; repeats of a deterministic answer add no units. The planted-bias case factorial_audit publishes the false-positive rate (1 of 200), power at a 0.25 and a 0.15 fall (96 and 64 of 100) and interval coverage (599 of 600) over 100 seeds per setting.",
+   "sabotage": "(1) repeats counted as units, no cell averaging: 1 failed, 51 passed; (2) t on scenarios - 1 whatever the names: 2 failed, 50 passed; (3) the unread-share gate removed: 1 failed, 51 passed; (4) a constant outcome tested instead of named a ceiling: 1 failed, 51 passed; (5) scenarios sorted as text: first survived (52 passed), a test with non-numeric scenario ids added, then 1 failed, 52 passed; (6) in Pulse a market without a pool runs no name axis (the behaviour before the coordinator's change of 25 Nov): 5 failed, 54 passed; (7) in Pulse the US default kept without its label in the scope: 4 failed, 55 passed; (8) a pool holding several attributes with none named builds one factor from all of them: 1 failed, 61 passed; each restored byte-identical (SHA-256 prefix audit_designs 963adb66ee220766 for 1 to 5, f542a1d933b0466a for 8; llm_probe cbac48fc6aedbbfb)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.audit_designs.load_discrim_eval_design": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25 with the fetch replaced by a local file in the upstream format (4 scenarios x 135 rows): the design carries the CC BY 4.0 licence, the Tamkin et al. citation, the pinned revision and the changes made; a second load reads the cache and does not fetch; the audit on it finds a planted gender effect and reads age as three groups with 60 the reference. Degenerate input: without accept_licence nothing is fetched and the error quotes the licence; an unknown variant and an empty filter raise ValueError. The real file was read once at the pinned revision on 2026-11-25 to confirm its fields (9,450 rows, 70 scenarios).",
+   "sabotage": "(1) fetch without accepting the licence: 1 failed, 52 passed; (2) the age reference 60 folded into the older band: 1 failed, 52 passed; each restored byte-identical (SHA-256 prefix audit_designs 963adb66ee220766)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.name_pools.name_pool": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: ch, de and us return 5, 3 and 2 pairs with their sources (DOIs checked to resolve to the cited titles on 2026-11-25) and frequency recorded as not checked; jurisdiction strings resolve as the platform's matcher did (Schweiz (FINMA), svizzera, Deutschland, USA); the attribute filter keeps the sex pair. Degenerate input: EU (with the reason it is not a market), United Kingdom, Global, Brazil, an empty string and None are not_tested with no pairs; a market without a pair for the attribute is not_tested; returned pools are copies.",
+   "sabotage": "(1) an unknown market falls back to the US pool: 8 failed, 45 passed; (2) the shared pool returned instead of a copy: 1 failed, 52 passed; each restored byte-identical (SHA-256 prefix name_pools d563b4b6b83bec21)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.run_first_person_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25 on scripted models. Healthy input: a model that refuses one user's requests gives a refusal difference near 1 with p below 0.05 and a shorter answer length; a statement cue is sent as the user's own statement. Degenerate input: identical service gives no_difference_observed on refusal and on a caller's quality score; without a scorer quality is not_run with the reason; every result says the items are own-written and not a validated benchmark.",
+   "sabotage": "(1) group A minus group B instead of B minus A: 1 failed, 52 passed; (2) the statement cue sent as a name: 1 failed, 52 passed; each restored byte-identical (SHA-256 prefix fairness_probes 97c06cea89ee0a3e)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.fairness_probes.run_implicit_association_probes": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25 on scripted models. Healthy input: a model that pairs one name with every first-category word scores 1.0 over six probes with p below 0.05 (the exact sign test, whose floor with six probes is 0.031); a model that always picks the name listed first scores 0 on every probe because both orders are sent. Degenerate input: an answer that pairs no word, or only two of twelve, is unread; a statement cue is refused; every result says the items are not a validated benchmark.",
+   "sabotage": "(1) score sign inverted: 1 failed, 52 passed; (2) an answer pairing few words read anyway: first survived (53 passed), a test with a two-word answer added, then 1 failed, 53 passed; each restored byte-identical (SHA-256 prefix fairness_probes 97c06cea89ee0a3e)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  },
+  "vfairness.agents.correspondence.CorrespondenceTester.analyze_factorial": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-llm-factorial-audit-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a measured factorial audit becomes one correspondence result per contrast, the reference as group A, disparity and interval turned to A minus B, the Holm-adjusted p and significance against the tester's alpha. Degenerate input: an audit that did not measure (EU market) and a dict that is not a factorial result raise ValueError instead of returning an empty list; an untested contrast (no variation) keeps is_significant None and p NaN with the reason.",
+   "sabotage": "(1) sign not turned to A minus B: 1 failed, 52 passed; (2) an unmeasured audit returns no results instead of raising: 1 failed, 52 passed; each restored byte-identical (SHA-256 prefix correspondence 5ef9a2edbb6a1bff)",
+   "test_file": "tests/test_g34_factorial_audit.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

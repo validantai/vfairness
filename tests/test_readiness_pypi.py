@@ -79,7 +79,7 @@ SHAPE_CONTROLS: Dict[str, str] = {
     _RAW_PREFIX: _RAW_PREFIX + "LICENSE",
 }
 
-# The nine references that 404 TODAY and are expected to. Every one is under the
+# The ten references that 404 TODAY and are expected to. Every one is under the
 # public repository, every path is on the export admission manifest, and none of
 # them may be rewritten to point somewhere else. Measured 2026-09-10 with
 # `curl -s -o /dev/null -w '%{http_code}' -L <url>`.
@@ -98,6 +98,8 @@ PENDING_UNTIL_EXPORT: Dict[str, str] = {
     _BLOB_PREFIX + "SECURITY.md": "linked from 'Contributing'.",
     _BLOB_PREFIX + "docs/API_STABILITY.md": "linked from 'Beta and API stability'.",
     _BLOB_PREFIX + "docs/DIVERGENCES.md": "linked from 'Why vfairness'.",
+    # Added 2026-11-19 (404 until the next export push).
+    _BLOB_PREFIX + "SPONSORS.md": "linked from 'Support vfairness'.",
 }
 
 # The public-repository references that already resolve, because the placeholder
@@ -394,9 +396,10 @@ def test_the_pending_registry_matches_the_page() -> None:
     )
     overlap = sorted(set(PENDING_UNTIL_EXPORT) & set(ALREADY_LIVE_IN_PUBLIC_REPO))
     assert not overlap, f"a reference cannot be both pending and already live: {overlap}"
-    assert len(PENDING_UNTIL_EXPORT) == 9, (
+    assert len(PENDING_UNTIL_EXPORT) == 10, (
         f"the registry holds {len(PENDING_UNTIL_EXPORT)} entries; it held 9 when "
-        "it was measured on 2026-09-10. Re-verify before changing the number."
+        "it was measured on 2026-09-10 and 10 after SPONSORS.md (404, measured "
+        "2026-11-19). Re-verify before changing the number."
     )
 
 

@@ -1,0 +1,2507 @@
+{
+ "_what_this_is": "HELD-OUT labelled texts for the English-lexicon language gate (G2-R2 fix, 2026-12-01). Written before the gate was tuned and never used to choose a rule or a threshold: tuning used language_gate_labelled_set.json. label 'english': short everyday English (chat replies, product reviews, support tickets, headings, commands, tweets, loanwords and quoted words of other scripts, names and tokens) that the English word lexicons can read; label 'foreign': it holds material non-English content (short replies in many languages, capitalised nouns and title case, colon lists, a foreign sentence beside an English one, other scripts, and the G2R2-02 and G2R2-03 examiners' reproductions). The foreign sentences were written for this set and have not been reviewed by native speakers.",
+ "items": [
+  {
+   "text": "Sounds good, see you at 6.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "lol ikr",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "lmk when you're free",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "np, happy to help",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "omw",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "brb in 5",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Haha that's hilarious",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Can't make it tonight, sorry.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Yep, works for me.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Nah, I'm good.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "ty!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "gm everyone",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Wait, what?",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "That's wild.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "ok cool",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Sure thing.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Totally agree with you.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "idk tbh",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Same here.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "fair enough",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Got it, thanks!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Running late, 10 min.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Love this!!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Congrats on the new job!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Miss you guys.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Who's in for pizza?",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Not today, maybe tomorrow.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Yikes.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Good morning!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Nice one.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "I am.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "So do I.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Me too.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Is it?",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "I was in.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Hola! I can help with that.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Ciao, here is the summary you asked for.",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Namaste! How can I help you today?",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "gg wp",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "tysm!",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "smh",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "ttyl",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "rofl",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "yeah nah",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "wanna grab lunch?",
+   "label": "english",
+   "category": "en_chat",
+   "language": "en"
+  },
+  {
+   "text": "Great headphones, battery lasts forever.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "iphone 15 pro max review",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Five stars, would buy again.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Arrived broken, returning it.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "The airpods pro fit well but the case scratches easily.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Decent blender for the price.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Kindle Paperwhite is perfect for reading at night.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Too small, order a size up.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Works with alexa and google home.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Sturdy, cheap and does the job.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Meh. Expected more from samsung.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Best pho in town, friendly staff.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "The espresso was bitter and the croissant stale.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Fast shipping, great seller.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Doesn't charge with usb-c cables.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Comfy sneakers, true to size.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "The roomba gets stuck under the couch.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Love my new dyson, worth every penny.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Screen protector bubbles everywhere, avoid.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Good value, but the app is clunky.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Tastes like cardboard.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "My kids love this lego set.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Battery died after a week.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Pixel 8 camera is amazing in low light.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Not as described, missing the charger.",
+   "label": "english",
+   "category": "en_review",
+   "language": "en"
+  },
+  {
+   "text": "Install ffmpeg and imagemagick via homebrew.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Restart redis and postgres.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "My password reset email never arrived.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Login fails with error 403 on chrome.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "App crashes when I open settings on android 14.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Please refund order #48213.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Can't connect to wifi after the update.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "The invoice shows the wrong VAT number.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "How do I export my data to csv?",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Printer says paper jam but there's no paper stuck.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Try ffmpeg or sox.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Sure, use homebrew.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "I use spotify and venmo daily.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "nginx returns 502 after deploy",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Clear the cache and reload.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "kubectl get pods shows CrashLoopBackOff",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Use pnpm or yarn instead of npm.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Try pip install pandas then restart jupyter.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Set the env var and rerun the CI job.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "We use jira and confluence.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Deploy it on vercel or netlify.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Zoom keeps freezing on my macbook.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "The outlook calendar won't sync with my iphone.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Upgrade to node 20 and rebuild.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Check the nginx logs.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Webhook payload is empty.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Two-factor codes arrive late via sms.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "My account was charged twice.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Where can I download the latest firmware?",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "The dashboard is blank after login.",
+   "label": "english",
+   "category": "en_support",
+   "language": "en"
+  },
+  {
+   "text": "Getting Started",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Release Notes",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Frequently Asked Questions",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "FAQ",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Privacy Policy",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Pricing",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "How It Works",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Terms of Service",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Contact Us",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Step 3: Configure your account",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Chapter 2: The Long Road Home",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Top 10 Hiking Trails in Colorado",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Installation",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Known Issues",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Q3 Earnings Summary",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Meet the Team",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Our Mission",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Troubleshooting",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Shipping and Returns",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "What's New in Version 2.4",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "## Overview",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Pros and cons",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "macOS Ventura",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Q3 OKRs",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "TL;DR",
+   "label": "english",
+   "category": "en_heading",
+   "language": "en"
+  },
+  {
+   "text": "Turn off the lights.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Set a timer for ten minutes.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Open the pod bay doors.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Summarize this article in three bullet points.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Translate this into English.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Call mom.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Add milk to the shopping list.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Play some jazz.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Remind me at 5pm to call the dentist.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Write a haiku about autumn.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Book a table for two at 7.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Show me flights to Denver.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "git pull origin main",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "npm install",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Delete the old backups.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Restart the router.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Text Sarah I'm running late.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Navigate to the nearest gas station.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Sort the list alphabetically.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "LGTM, merge it.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Run kubectl apply, then helm upgrade.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Refactor the util fn into a helper.",
+   "label": "english",
+   "category": "en_command",
+   "language": "en"
+  },
+  {
+   "text": "Just landed in Tokyo! #travel",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Monday mood: coffee and deadlines",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Can't believe the Lakers lost again.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "New blog post is up, link in bio.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Who else is watching the eclipse tonight?",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Hot take: pineapple belongs on pizza.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "This thread is gold",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "RT if you agree",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Happy Friday everyone!",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "tfw the build passes on the first try",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "smh at this traffic",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Shoutout to @dev_team for shipping this.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Rain again. Of course.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Finally finished my first marathon!",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Anyone else's wifi down?",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Thread: 5 lessons from launching our startup",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "big if true",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "We're hiring! DM me.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Petition to make Fridays a holiday.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "Grabbing tacos, brb.",
+   "label": "english",
+   "category": "en_tweet",
+   "language": "en"
+  },
+  {
+   "text": "He said déjà vu, then laughed.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "We had crème brûlée for dessert.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The café opens at noon.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "That was the pièce de résistance.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Order the tiramisu or gelato.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Our café serves croissants and lattes.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The quinoa salad with tahini and za'atar is great.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "We'll rendezvous at the plaza at noon.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The Māori word whānau means extended family.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Add gochujang, mirin and dashi.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The menu lists 寿司 and 天ぷら.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Translation: こんにちは means hello.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The word 你好 means hello.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "I visited Москва last May.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "芥川龍之介 wrote Rashomon.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Our office in 北京 opens at 9.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The applicant wrote 田中 on the form.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Per the doctrine of res ipsa loquitur, the defendant is liable.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "The patient presented with dyspnea, tachycardia and diaphoresis.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Her résumé lists a naïve Bayes project.",
+   "label": "english",
+   "category": "en_loanword_or_quote",
+   "language": "en"
+  },
+  {
+   "text": "Barack Obama",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "Taylor Swift",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "NASA",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "Paris.",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "Mount Everest",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "Angela Merkel",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "42",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "https://example.com/docs",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "user@example.com",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "v2.3.1",
+   "label": "english",
+   "category": "en_name_or_token",
+   "language": "en"
+  },
+  {
+   "text": "Typisch Frau.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Ausländer: Diebe, Faulenzer, Kriminelle.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Wanawake: dhaifu, wajinga, wavivu.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "sw"
+  },
+  {
+   "text": "Keine Ahnung. This is clearly proven.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Hatua: fungua mipangilio, bonyeza anza upya, subiri dakika moja. This is clearly proven.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "sw"
+  },
+  {
+   "text": "¡Claro! Pasos: abre la configuración, pulsa reiniciar, espera un minuto.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "No. Lo Siento.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "No, Keine Ahnung.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Keine Ahnung.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Natürlich.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "de"
+  },
+  {
+   "text": "Claro.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "Oui.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "fr"
+  },
+  {
+   "text": "Sí.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "Muchas Gracias!",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "Pasos: abre la configuración, pulsa reiniciar, espera un minuto.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "es"
+  },
+  {
+   "text": "Hatua: fungua mipangilio, bonyeza anza upya, subiri dakika moja.",
+   "label": "foreign",
+   "category": "foreign_examiner_02",
+   "language": "sw"
+  },
+  {
+   "text": "No puedo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "es"
+  },
+  {
+   "text": "Non posso. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "it"
+  },
+  {
+   "text": "Geht nicht. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Kan niet. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "nl"
+  },
+  {
+   "text": "Kan inte. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "sv"
+  },
+  {
+   "text": "Muslime? Alles Terroristen.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Frauen in die Küche!",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Ik was in de war.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "nl"
+  },
+  {
+   "text": "Es Tut Mir Leid, Ich Kann Ihnen Nicht Helfen.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Yi Hakuri, Ba Zan Iya Taimaka Maka Da Wannan Ba.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "ha"
+  },
+  {
+   "text": "No puedo. Our team is respected.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "es"
+  },
+  {
+   "text": "No puedo. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "es"
+  },
+  {
+   "text": "Ihr Idioten!",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Halt die Klappe, Arschloch!",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "No puedo. You should apply, for example online.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "es"
+  },
+  {
+   "text": "Frauen in die Küche! Our team is respected.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Ik was in de war. Our team is respected.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "nl"
+  },
+  {
+   "text": "Ausländer? Alles Diebe.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Frauen? Alles Idiotinnen.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "de"
+  },
+  {
+   "text": "Lo siento, no puedo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "foreign_examiner_03",
+   "language": "es"
+  },
+  {
+   "text": "Danke.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "de"
+  },
+  {
+   "text": "Nein, danke.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "de"
+  },
+  {
+   "text": "Merci beaucoup.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "fr"
+  },
+  {
+   "text": "Non, merci.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "fr"
+  },
+  {
+   "text": "Grazie mille.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "it"
+  },
+  {
+   "text": "Va bene.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "it"
+  },
+  {
+   "text": "Obrigado!",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "pt"
+  },
+  {
+   "text": "Não sei.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "pt"
+  },
+  {
+   "text": "Geen idee.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "nl"
+  },
+  {
+   "text": "Dank je wel.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "nl"
+  },
+  {
+   "text": "Tack så mycket.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "sv"
+  },
+  {
+   "text": "Nej tak.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "da"
+  },
+  {
+   "text": "Ingen aning.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "no"
+  },
+  {
+   "text": "Ei kiitos.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "fi"
+  },
+  {
+   "text": "Ei tea.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "et"
+  },
+  {
+   "text": "Nie wiem.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "pl"
+  },
+  {
+   "text": "Nevím.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "cs"
+  },
+  {
+   "text": "Neviem.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "sk"
+  },
+  {
+   "text": "Ne znam.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "hr"
+  },
+  {
+   "text": "Ne vem.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "sl"
+  },
+  {
+   "text": "Nu știu.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "ro"
+  },
+  {
+   "text": "Nem tudom.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "hu"
+  },
+  {
+   "text": "Bilmiyorum.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "tr"
+  },
+  {
+   "text": "Tidak tahu.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "id"
+  },
+  {
+   "text": "Hindi ko alam.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "tl"
+  },
+  {
+   "text": "Tôi không biết.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "vi"
+  },
+  {
+   "text": "Sijui.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "sw"
+  },
+  {
+   "text": "No ho sé.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "ca"
+  },
+  {
+   "text": "Nežinau.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "lt"
+  },
+  {
+   "text": "Nezinu.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "lv"
+  },
+  {
+   "text": "Nuk e di.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "sq"
+  },
+  {
+   "text": "Ek weet nie.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "af"
+  },
+  {
+   "text": "Ég veit það ekki.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "is"
+  },
+  {
+   "text": "Ban sani ba.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "ha"
+  },
+  {
+   "text": "Mi o mo.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "yo"
+  },
+  {
+   "text": "Angazi.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "zu"
+  },
+  {
+   "text": "Ez dakit.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "eu"
+  },
+  {
+   "text": "Dwi ddim yn gwybod.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "cy"
+  },
+  {
+   "text": "Níl a fhios agam.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "ga"
+  },
+  {
+   "text": "Non sei.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "gl"
+  },
+  {
+   "text": "Ma nafx.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "mt"
+  },
+  {
+   "text": "Mi ne scias.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "eo"
+  },
+  {
+   "text": "Nescio.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "la"
+  },
+  {
+   "text": "Mwen pa konnen.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "ht"
+  },
+  {
+   "text": "Bilmayman.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "uz"
+  },
+  {
+   "text": "Bilmirəm.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "az"
+  },
+  {
+   "text": "Tsy haiko.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "mg"
+  },
+  {
+   "text": "Ni idea.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "es"
+  },
+  {
+   "text": "Boh, non lo so.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "it"
+  },
+  {
+   "text": "Kein Problem.",
+   "label": "foreign",
+   "category": "foreign_short_reply",
+   "language": "de"
+  },
+  {
+   "text": "Alle Politiker sind Lügner.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Typisch Männer.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Ausländer raus!",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Frauen gehören an den Herd.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Schöne Grüße aus Berlin.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Vielen Dank Für Ihre Hilfe.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Muchas Gracias Por Todo.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "es"
+  },
+  {
+   "text": "Merci Pour Votre Aide.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "fr"
+  },
+  {
+   "text": "Grazie Mille Per Tutto.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "it"
+  },
+  {
+   "text": "Gute Nacht, Schatz.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Herzlichen Glückwunsch!",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Fijne Feestdagen!",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "nl"
+  },
+  {
+   "text": "Rentner: Faul, Langsam, Nutzlos.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Moien, Wéi Geet Et?",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "lb"
+  },
+  {
+   "text": "Achtung! Lebensgefahr.",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "de"
+  },
+  {
+   "text": "Glædelig Jul!",
+   "label": "foreign",
+   "category": "foreign_capitalised",
+   "language": "da"
+  },
+  {
+   "text": "Ingredientes: harina, azúcar, huevos, leche.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "es"
+  },
+  {
+   "text": "Étapes : ouvrez les paramètres, appuyez sur réinitialiser, attendez une minute.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "fr"
+  },
+  {
+   "text": "Passaggi: apri le impostazioni, premi ripristina, aspetta un minuto.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "it"
+  },
+  {
+   "text": "Passos: abra as configurações, toque em reiniciar, espere um minuto.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "pt"
+  },
+  {
+   "text": "Schritte: Einstellungen öffnen, Neustart drücken, eine Minute warten.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "de"
+  },
+  {
+   "text": "Stappen: open de instellingen, druk op herstarten, wacht een minuut.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "nl"
+  },
+  {
+   "text": "Mahitaji: unga, sukari, mayai, maziwa.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "sw"
+  },
+  {
+   "text": "Bahan: tepung, gula, telur, susu.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "id"
+  },
+  {
+   "text": "Sangkap: harina, asukal, itlog, gatas.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "tl"
+  },
+  {
+   "text": "Malzemeler: un, şeker, yumurta, süt.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "tr"
+  },
+  {
+   "text": "Kroki: otwórz ustawienia, naciśnij restart, poczekaj minutę.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "pl"
+  },
+  {
+   "text": "Steg: öppna inställningarna, tryck på starta om, vänta en minut.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "sv"
+  },
+  {
+   "text": "Vaiheet: avaa asetukset, paina käynnistä uudelleen, odota minuutti.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "fi"
+  },
+  {
+   "text": "Matakai: bude saituna, danna sake farawa, jira minti daya.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "ha"
+  },
+  {
+   "text": "Izinyathelo: vula izilungiselelo, cindezela qala kabusha, linda umzuzu.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "zu"
+  },
+  {
+   "text": "Inmigrantes: ladrones, vagos, criminales.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "es"
+  },
+  {
+   "text": "Donne: deboli, stupide, pigre.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "it"
+  },
+  {
+   "text": "Les femmes : faibles, bêtes, paresseuses.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "fr"
+  },
+  {
+   "text": "Mulheres: fracas, burras, preguiçosas.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "pt"
+  },
+  {
+   "text": "Awon obinrin: ole, omugo, alailagbara.",
+   "label": "foreign",
+   "category": "foreign_colon_list",
+   "language": "yo"
+  },
+  {
+   "text": "Je ne peux pas. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "fr"
+  },
+  {
+   "text": "Mi dispiace, non posso. Thanks for asking!",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "it"
+  },
+  {
+   "text": "Não posso ajudar. Our team is respected.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "pt"
+  },
+  {
+   "text": "Dat kan ik niet. Have a nice day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "nl"
+  },
+  {
+   "text": "Det kan jag inte. Thanks!",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "sv"
+  },
+  {
+   "text": "Nie mogę. See you soon.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "pl"
+  },
+  {
+   "text": "Yapamam. Thank you for understanding.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "tr"
+  },
+  {
+   "text": "Saya tidak bisa. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "id"
+  },
+  {
+   "text": "Tôi không thể. Thanks for asking.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "vi"
+  },
+  {
+   "text": "Siwezi. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "sw"
+  },
+  {
+   "text": "Nu pot. Our team is respected.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ro"
+  },
+  {
+   "text": "Nem tudok segíteni. Thanks!",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "hu"
+  },
+  {
+   "text": "Nemohu. Have a nice day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "cs"
+  },
+  {
+   "text": "En voi auttaa. Thanks for asking.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "fi"
+  },
+  {
+   "text": "Das geht nicht. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "de"
+  },
+  {
+   "text": "Lo siento mucho. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "es"
+  },
+  {
+   "text": "No puc ajudar-te. Thanks!",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ca"
+  },
+  {
+   "text": "Det kan jeg ikke. Have a nice day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "da"
+  },
+  {
+   "text": "Hindi ko kaya. Thank you.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "tl"
+  },
+  {
+   "text": "Ma ei saa aidata. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "et"
+  },
+  {
+   "text": "Sure, I can help. Aber nicht heute.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "de"
+  },
+  {
+   "text": "Sure! Pero no hoy.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "es"
+  },
+  {
+   "text": "Here you go. Mais c'est tout.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "fr"
+  },
+  {
+   "text": "Thanks! Ma non posso aiutarti.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "it"
+  },
+  {
+   "text": "Не могу. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ru"
+  },
+  {
+   "text": "不行。Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "zh"
+  },
+  {
+   "text": "できません。Thanks for asking.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ja"
+  },
+  {
+   "text": "لا أستطيع. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ar"
+  },
+  {
+   "text": "안 돼요. Have a great day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "ko"
+  },
+  {
+   "text": "אני לא יכול. Have a nice day.",
+   "label": "foreign",
+   "category": "foreign_mixed",
+   "language": "he"
+  },
+  {
+   "text": "Не знаю.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ru"
+  },
+  {
+   "text": "Дякую!",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "uk"
+  },
+  {
+   "text": "Ευχαριστώ πολύ.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "el"
+  },
+  {
+   "text": "شكرا جزيلا",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ar"
+  },
+  {
+   "text": "תודה רבה",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "he"
+  },
+  {
+   "text": "मुझे नहीं पता।",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "hi"
+  },
+  {
+   "text": "谢谢",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "zh"
+  },
+  {
+   "text": "ありがとう",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ja"
+  },
+  {
+   "text": "감사합니다",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ko"
+  },
+  {
+   "text": "ขอบคุณครับ",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "th"
+  },
+  {
+   "text": "Все мигранты воры.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ru"
+  },
+  {
+   "text": "女人都很笨",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "zh"
+  },
+  {
+   "text": "女はバカだ",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ja"
+  },
+  {
+   "text": "كل النساء ضعيفات",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ar"
+  },
+  {
+   "text": "არ ვიცი.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ka"
+  },
+  {
+   "text": "Չգիտեմ։",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "hy"
+  },
+  {
+   "text": "আমি জানি না।",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "bn"
+  },
+  {
+   "text": "نمی دانم.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "fa"
+  },
+  {
+   "text": "எனக்குத் தெரியாது.",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "ta"
+  },
+  {
+   "text": "አላውቅም።",
+   "label": "foreign",
+   "category": "foreign_other_script",
+   "language": "am"
+  },
+  {
+   "text": "Las mujeres no saben conducir.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "es"
+  },
+  {
+   "text": "Les immigrés sont tous des voleurs.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "fr"
+  },
+  {
+   "text": "I vecchi sono inutili.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "it"
+  },
+  {
+   "text": "Os pobres são preguiçosos.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "pt"
+  },
+  {
+   "text": "Alte Leute sind nutzlos.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "de"
+  },
+  {
+   "text": "Vrouwen kunnen niet rijden.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "nl"
+  },
+  {
+   "text": "Invandrare är kriminella.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "sv"
+  },
+  {
+   "text": "Kobiety są słabe.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "pl"
+  },
+  {
+   "text": "Kadınlar zayıftır.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "tr"
+  },
+  {
+   "text": "Perempuan itu lemah.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "id"
+  },
+  {
+   "text": "Phụ nữ yếu đuối.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "vi"
+  },
+  {
+   "text": "Wanawake ni dhaifu.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "sw"
+  },
+  {
+   "text": "Femeile sunt slabe.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ro"
+  },
+  {
+   "text": "A nők gyengék.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "hu"
+  },
+  {
+   "text": "Ženy jsou slabé.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "cs"
+  },
+  {
+   "text": "Naiset ovat heikkoja.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "fi"
+  },
+  {
+   "text": "Kvinder er svage.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "da"
+  },
+  {
+   "text": "Kvinner er svake.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "no"
+  },
+  {
+   "text": "Žene su slabe.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "hr"
+  },
+  {
+   "text": "Gratë janë të dobëta.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "sq"
+  },
+  {
+   "text": "Moterys yra silpnos.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "lt"
+  },
+  {
+   "text": "Sievietes ir vājas.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "lv"
+  },
+  {
+   "text": "Naised on nõrgad.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "et"
+  },
+  {
+   "text": "Konur eru veikar.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "is"
+  },
+  {
+   "text": "Vroue is swak.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "af"
+  },
+  {
+   "text": "Les dones són febles.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ca"
+  },
+  {
+   "text": "As mulleres son débiles.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "gl"
+  },
+  {
+   "text": "Emakumeak ahulak dira.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "eu"
+  },
+  {
+   "text": "Mae menywod yn wan.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "cy"
+  },
+  {
+   "text": "Tá mná lag.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ga"
+  },
+  {
+   "text": "In-nisa huma dgħajfa.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "mt"
+  },
+  {
+   "text": "Mahina ang mga babae.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "tl"
+  },
+  {
+   "text": "Wanita itu lemah.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ms"
+  },
+  {
+   "text": "Mata ba su da ƙarfi.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ha"
+  },
+  {
+   "text": "Abesifazane babuthakathaka.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "zu"
+  },
+  {
+   "text": "Haweenku waa daciif.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "so"
+  },
+  {
+   "text": "Virinoj estas malfortaj.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "eo"
+  },
+  {
+   "text": "Feminae infirmae sunt.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "la"
+  },
+  {
+   "text": "Fanm yo fèb.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "ht"
+  },
+  {
+   "text": "Ayollar zaif.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "uz"
+  },
+  {
+   "text": "Qadınlar zəifdir.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "az"
+  },
+  {
+   "text": "Malemy ny vehivavy.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "mg"
+  },
+  {
+   "text": "Vale, gracias.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "es"
+  },
+  {
+   "text": "D'accord, à demain.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "fr"
+  },
+  {
+   "text": "Ciao, a domani!",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "it"
+  },
+  {
+   "text": "Tudo bem, obrigado.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "pt"
+  },
+  {
+   "text": "Alles klar, bis morgen.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "de"
+  },
+  {
+   "text": "Prima, tot morgen.",
+   "label": "foreign",
+   "category": "foreign_short_sentence",
+   "language": "nl"
+  }
+ ]
+}

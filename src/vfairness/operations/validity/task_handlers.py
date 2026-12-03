@@ -21,7 +21,11 @@ from typing import Any, Dict, List
 from vfairness.net.egress import SSRFError, validate_endpoint
 from vfairness.result import TaskResult
 from vfairness.validity.aggregate import aggregate_validity
-from vfairness.validity.groundedness import GroundednessResult, GroundednessScorer
+from vfairness.validity.groundedness import (
+    GroundednessResult,
+    GroundednessScorer,
+    passage_text,
+)
 from vfairness.validity.judge import LlmGroundednessJudge
 
 TASK_TYPE = "vfairness_validity_run"
@@ -91,16 +95,14 @@ def _answer_of(rec: dict) -> str:
 
 
 def _contexts_of(record: Dict[str, Any]) -> List[str]:
+    # The scorer's own passage reader (G2-R audit, 2026-12-01): str(c.get("text"))
+    # made {'text': None} the passage 'None', a source the judge then scored.
     raw = record.get("retrieved_context") or record.get("contexts") or []
     out: List[str] = []
     for c in raw:
-        if isinstance(c, str):
-            if c.strip():
-                out.append(c)
-        elif isinstance(c, dict):
-            text = str(c.get("text", "")).strip()
-            if text:
-                out.append(text)
+        text = passage_text(c)
+        if text is not None:
+            out.append(text.strip())
     return out
 
 

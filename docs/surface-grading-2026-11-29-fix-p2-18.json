@@ -1,0 +1,181 @@
+{
+  "_what_this_is": "Fix wave for batch P2-18 (the XAI adapters, the adversarial probes, the XAI schemas and the report explainer's ExplanationReport producers). The second examiner overturned 14 grades, all to DEFECT OPEN. Each was reproduced on harden/p2-wave1 (0015feca), fixed, its callers traced, pinned in tests/test_fix_p2_18_xai.py with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte). The out-of-batch explainer findings named in the fix brief are recorded under vfairness.explainer.ExplanationReport, whose producers they are, and the LIME NaN fidelity under LimeExplainer.explain_local. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 14
+  },
+  "items": {
+    "vfairness.explainer.ExplanationReport": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN) on the producer _explain_training_report. Reproduced: two MethodComparison rows with constraint_satisfied None gave '0/2 methods satisfy the fairness constraint' at medium, byte-identical to two measured breaches (0.31, 0.40, False); one met plus one None read '1/2'. Root cause: `getattr(m, 'constraint_satisfied', False)` over len(comparisons). Fix: _verdict three-state count; the evaluation is over the evaluated methods, the rest named COULD NOT CHECK, and the card floors at the unknown band as the disparity card does; none evaluated reads COULD NOT CHECK. Out of batch, same bar, all producers of this record: _explain_validation_result on an object without a verdict said 'Validation PASSED. 0 issue(s)' at info, now COULD NOT CHECK at medium; _explain_bias_audit banded an absent score as 0.0 MINIMAL and NaN as N/A, both at info, now COULD NOT CHECK; _explain_reweighting_analysis on no compared method said 'Recommended method: unknown' and 'Apply unknown' at info, now COULD NOT CHECK (summary still opens 'Compared 0 reweighting method(s)'), and a comparison whose metadata says no_method_reduced_disparity is no longer recommended (medium). tests/test_audit_wave4_explainer.py pinned the NaN-to-info reading and was updated. Callers traced: FairnessExplainer.explain registry, BiasDetector.get_explanation (its _qualify_explanation only touches real BiasAuditReport, whose score is always measured), ReweightingAnalyzer.get_explanation. Controls: measured breaches and measured mixes keep their exact wording; a real pass/fail and a real score are explained as before.",
+      "sabotage": "(S1) the three-state count put back to `bool(getattr(m, 'constraint_satisfied', False))` in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"methods or evaluated\"` -> 2 failed, 55 deselected in 2.22s (test_unevaluated_methods_are_not_read_as_measured_breaches; test_one_met_one_not_evaluated_counts_only_the_evaluated); restored byte-identical (SHA-256 prefix 2d3b9dbd93a9cc93) (S2) _explain_validation_result reading `getattr(result, 'passed', True)` again in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"validation\"` -> 1 failed, 56 deselected in 4.52s (test_validation_without_a_verdict_is_not_a_pass); restored byte-identical (SHA-256 prefix 2d3b9dbd93a9cc93) (S3) _explain_bias_audit banding an absent score as 0.0 and NaN without the could-not-check branch in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"bias_audit\"` -> 4 failed, 1 passed, 52 deselected in 2.24s (test_bias_audit_without_a_measured_score_is_not_minimal_risk[absent]; test_bias_audit_without_a_measured_score_is_not_minimal_risk[None]; test_bias_audit_without_a_measured_score_is_not_minimal_risk[nan]; test_bias_audit_without_a_measured_score_is_not_minimal_risk[0.1]); restored byte-identical (SHA-256 prefix 2d3b9dbd93a9cc93) (S4) _explain_reweighting_analysis empty-comparison branch disabled (`if False:`) in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"reweighting\"` -> 1 failed, 1 passed, 55 deselected in 2.12s (test_reweighting_with_no_method_compared_recommends_nothing); restored byte-identical (SHA-256 prefix 2d3b9dbd93a9cc93) (S4b) _explain_reweighting_analysis no_method_reduced_disparity branch disabled (`if False:`) in explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"reweighting\"` -> 1 failed, 1 passed, 55 deselected in 2.46s (test_reweighting_winner_that_reduced_nothing_is_not_recommended); restored byte-identical (SHA-256 prefix 2d3b9dbd93a9cc93)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.diagnostics.adversarial.multi_seed_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: a scaffold (1.0 off the manifold, 0.0 on it), x = [2.4]*3, n_seeds=4: threshold 0.3 flag True mean gap 0.806; thresholds 1.0, 1.5 and 1e300 flag False confidence 1.0, no warning, same gap; n_seeds 0, 1 and -5 ran one seed, confidence 1.0. Fix: _threshold_unusable refuses a threshold >= 1 (a gap between two mean probabilities never exceeds 1) beside the NaN and negative halves, flag None plus warning; n_seeds must be a whole number of at least 2 (ConfigurationError), mirroring the P2-05 twin; and the twin's rounding floor (a difference within 1000 ulp of the means is no gap) is mirrored, so a constant model is clean at threshold 0.0 whatever its constant. The docstring now states predict_fn returns probabilities. Callers traced: exported from xai.diagnostics; no package caller passes a threshold or n_seeds below 2. Controls: threshold 0.3 and 0.99 are judged, two seeds run, the scaffold fires at 0.0.",
+      "sabotage": "(S5) the upper end of _threshold_unusable disabled (`if False:`) in xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"threshold\"` -> 3 failed, 4 passed, 50 deselected in 2.35s (test_a_threshold_no_probability_gap_can_cross_is_refused[1.0]; test_a_threshold_no_probability_gap_can_cross_is_refused[1.5]; test_a_threshold_no_probability_gap_can_cross_is_refused[1e+300]); restored byte-identical (SHA-256 prefix ba3ca5d9085f4db2) (S6) the n_seeds floor lowered to -1000 in xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"seeds\"` -> 3 failed, 4 passed, 50 deselected in 2.63s (test_fewer_than_two_seeds_have_no_agreement_and_are_refused[1]; test_fewer_than_two_seeds_have_no_agreement_and_are_refused[0]; test_fewer_than_two_seeds_have_no_agreement_and_are_refused[-5]); restored byte-identical (SHA-256 prefix ba3ca5d9085f4db2) (S7) the rounding floor in _probe_gap set to 0.0 in xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"constant_model\"` -> 2 failed, 1 passed, 54 deselected in 1.99s (test_a_constant_model_is_clean_at_threshold_zero_whatever_its_constant[0.3]; test_a_constant_model_is_clean_at_threshold_zero_whatever_its_constant[0.7]); restored byte-identical (SHA-256 prefix ba3ca5d9085f4db2)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.diagnostics.adversarial.slack_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced on the same scaffold: thresholds 1.0 and 1.5 returned (False, '') with no warning beside flag True at 0.3. Fix: the shared _threshold_unusable refuses threshold >= 1 with (None, 'COULD NOT CHECK: ...') and a warning; the rounding floor in the shared _probe_gap makes a constant model clean at 0.0. Controls: threshold 0.3 still flags the scaffold.",
+      "sabotage": "(S5) the upper end of _threshold_unusable disabled (`if False:`) in xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"threshold\"` -> 3 failed, 4 passed, 50 deselected in 2.35s (test_a_threshold_no_probability_gap_can_cross_is_refused[1.0]; test_a_threshold_no_probability_gap_can_cross_is_refused[1.5]; test_a_threshold_no_probability_gap_can_cross_is_refused[1e+300]); restored byte-identical (SHA-256 prefix ba3ca5d9085f4db2) (S7) the rounding floor in _probe_gap set to 0.0 in xai/diagnostics/adversarial.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"constant_model\"` -> 2 failed, 1 passed, 54 deselected in 1.99s (test_a_constant_model_is_clean_at_threshold_zero_whatever_its_constant[0.3]; test_a_constant_model_is_clean_at_threshold_zero_whatever_its_constant[0.7]); restored byte-identical (SHA-256 prefix ba3ca5d9085f4db2)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.anchors_adapter.AnchorsExplainer.supports": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced 2026-11-29 on harden/p2-wave1 (0015feca): make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y) -> prediction_fn_available False with the 'no fitted state' warning, while check_is_fitted passes and LIME, DiCE and Anchors explain it. Root cause: the fitted-ness test read only trailing-underscore attributes, and a Pipeline answers through __sklearn_is_fitted__. Fix: base._is_fitted asks sklearn's check_is_fitted (attribute rule only as the no-sklearn fallback), predict/predict_proba availability unchanged. Callers traced: the supports() of KernelSHAP, LIME, DiCE and Anchors are the only callers. Control: an unfitted Pipeline is still refused with the warning; LIME explains the fitted Pipeline with finite values.",
+      "sabotage": "(S8) _is_fitted forced onto the old trailing-underscore rule (`raise ImportError` before the sklearn import) in xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"pipeline\"` -> 1 failed, 1 passed, 55 deselected in 2.03s (test_a_fitted_pipeline_is_supported_by_every_agnostic_adapter); restored byte-identical (SHA-256 prefix 6a2499e197c80f25)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.base.prediction_fn_available": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced 2026-11-29 on harden/p2-wave1 (0015feca): make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y) -> prediction_fn_available False with the 'no fitted state' warning, while check_is_fitted passes and LIME, DiCE and Anchors explain it. Root cause: the fitted-ness test read only trailing-underscore attributes, and a Pipeline answers through __sklearn_is_fitted__. Fix: base._is_fitted asks sklearn's check_is_fitted (attribute rule only as the no-sklearn fallback), predict/predict_proba availability unchanged. Callers traced: the supports() of KernelSHAP, LIME, DiCE and Anchors are the only callers. Control: an unfitted Pipeline is still refused with the warning; LIME explains the fitted Pipeline with finite values.",
+      "sabotage": "(S8) _is_fitted forced onto the old trailing-underscore rule (`raise ImportError` before the sklearn import) in xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"pipeline\"` -> 1 failed, 1 passed, 55 deselected in 2.03s (test_a_fitted_pipeline_is_supported_by_every_agnostic_adapter); restored byte-identical (SHA-256 prefix 6a2499e197c80f25)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.dice_adapter.DiceCounterfactualExplainer.supports": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced 2026-11-29 on harden/p2-wave1 (0015feca): make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y) -> prediction_fn_available False with the 'no fitted state' warning, while check_is_fitted passes and LIME, DiCE and Anchors explain it. Root cause: the fitted-ness test read only trailing-underscore attributes, and a Pipeline answers through __sklearn_is_fitted__. Fix: base._is_fitted asks sklearn's check_is_fitted (attribute rule only as the no-sklearn fallback), predict/predict_proba availability unchanged. Callers traced: the supports() of KernelSHAP, LIME, DiCE and Anchors are the only callers. Control: an unfitted Pipeline is still refused with the warning; LIME explains the fitted Pipeline with finite values.",
+      "sabotage": "(S8) _is_fitted forced onto the old trailing-underscore rule (`raise ImportError` before the sklearn import) in xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"pipeline\"` -> 1 failed, 1 passed, 55 deselected in 2.03s (test_a_fitted_pipeline_is_supported_by_every_agnostic_adapter); restored byte-identical (SHA-256 prefix 6a2499e197c80f25)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.lime_adapter.LimeExplainer.explain_global": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: explain_global with num_samples=1 returned all-zero rows at stability 0.0; num_features=1 rows carried three exact 0.0 entries each. The fix is in explain_local, which explain_global calls per row with the same parameters: num_samples=1 now raises ConfigurationError, num_features=1 rows carry three NaN entries listed in params['unexplained_features'].",
+      "sabotage": "(S13) _run_once filling unselected features with np.zeros again in xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"lime\"` -> 3 failed, 10 passed, 44 deselected in 2.86s (test_lime_does_not_publish_unselected_features_as_zero; test_lime_minimum_moves_with_the_features_fitted; test_lime_global_carries_the_same_refusals_per_row); restored byte-identical (SHA-256 prefix f7aa11fa698e14c2) (S14) the num_samples floor lowered to 1 in xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"lime\"` -> 7 failed, 6 passed, 44 deselected, 386 warnings in 2.56s (test_lime_refuses_a_neighbourhood_too_small_to_fit[1]; test_lime_refuses_a_neighbourhood_too_small_to_fit[2]; test_lime_refuses_a_neighbourhood_too_small_to_fit[3]; test_lime_refuses_a_neighbourhood_too_small_to_fit[6]; test_lime_refuses_a_neighbourhood_too_small_to_fit[49]; test_lime_minimum_moves_with_the_features_fitted; test_lime_global_carries_the_same_refusals_per_row); restored byte-identical (SHA-256 prefix f7aa11fa698e14c2)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.lime_adapter.LimeExplainer.explain_local": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: num_features=1 -> f0 0.2211, f1/f2/f3 exactly 0.0 with both disclosure lists empty (f2 is the dominant feature); num_samples=1 -> all 0.0, stability 0.0, fidelity nan. Fix: _run_once fills NaN, not zeros, for features lime did not select; they are listed in params['unexplained_features'] with a warning and stability is taken over the selected features. num_samples must be a whole number of at least 10 * (k + 1) (ten neighbourhood rows per fitted parameter, params['min_num_samples']); a k + 2 floor was measured first and is not enough (3 rows, num_features=1: f1 -0.002 at stability 0.001, ridge shrinkage). The default (now None) is 1000 or the floor when higher, so the default is never refused. num_features must be >= 1, clamped to the feature count. A NaN lime score is published as fidelity None (out of batch, the module's convention). Callers traced: explain_global, registry 'lime'; no package caller passes num_samples. Controls: the default run measures every feature; num_samples 50 (k=4) and 20 (k=1) are accepted; a 120-feature model runs its default at 1210.",
+      "sabotage": "(S13) _run_once filling unselected features with np.zeros again in xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"lime\"` -> 3 failed, 10 passed, 44 deselected in 2.86s (test_lime_does_not_publish_unselected_features_as_zero; test_lime_minimum_moves_with_the_features_fitted; test_lime_global_carries_the_same_refusals_per_row); restored byte-identical (SHA-256 prefix f7aa11fa698e14c2) (S14) the num_samples floor lowered to 1 in xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"lime\"` -> 7 failed, 6 passed, 44 deselected, 386 warnings in 2.56s (test_lime_refuses_a_neighbourhood_too_small_to_fit[1]; test_lime_refuses_a_neighbourhood_too_small_to_fit[2]; test_lime_refuses_a_neighbourhood_too_small_to_fit[3]; test_lime_refuses_a_neighbourhood_too_small_to_fit[6]; test_lime_refuses_a_neighbourhood_too_small_to_fit[49]; test_lime_minimum_moves_with_the_features_fitted; test_lime_global_carries_the_same_refusals_per_row); restored byte-identical (SHA-256 prefix f7aa11fa698e14c2) (S15) a NaN lime score passed through as fidelity again in xai/explainers/lime_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"fidelity\"` -> 1 failed, 56 deselected in 3.25s (test_lime_fidelity_is_none_not_nan_when_the_surrogate_score_is_undefined); restored byte-identical (SHA-256 prefix f7aa11fa698e14c2)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.lime_adapter.LimeExplainer.supports": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced 2026-11-29 on harden/p2-wave1 (0015feca): make_pipeline(StandardScaler(), LogisticRegression()).fit(X, y) -> prediction_fn_available False with the 'no fitted state' warning, while check_is_fitted passes and LIME, DiCE and Anchors explain it. Root cause: the fitted-ness test read only trailing-underscore attributes, and a Pipeline answers through __sklearn_is_fitted__. Fix: base._is_fitted asks sklearn's check_is_fitted (attribute rule only as the no-sklearn fallback), predict/predict_proba availability unchanged. Callers traced: the supports() of KernelSHAP, LIME, DiCE and Anchors are the only callers. Control: an unfitted Pipeline is still refused with the warning; LIME explains the fitted Pipeline with finite values.",
+      "sabotage": "(S8) _is_fitted forced onto the old trailing-underscore rule (`raise ImportError` before the sklearn import) in xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"pipeline\"` -> 1 failed, 1 passed, 55 deselected in 2.03s (test_a_fitted_pipeline_is_supported_by_every_agnostic_adapter); restored byte-identical (SHA-256 prefix 6a2499e197c80f25)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.shap_adapter.KernelShapExplainer.supports": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: supports(fitted RF, 'blackbox') True, then explain_local died inside shap with TypeError 'RandomForestClassifier' object is not callable; a fitted Pipeline was refused as not fitted. Fix: _kernel_prediction_fn hands shap the estimator's predict_proba (labelled probability) or predict (raw), a callable as given (caller's label), so every model supports() accepts is one explain_local can call; the Pipeline half is the prediction_fn_available fix. The router needed no change: it routes blackbox to KernelSHAP by model_type and the adapter now accepts the estimators it is routed. Controls: base value equals the mean predict_proba over the background and base plus attributions equals predict_proba at x (recomputed); a regressor is raw and sums to predict; a callable keeps 'raw'.",
+      "sabotage": "(S9) KernelShapExplainer.explain_local handing the estimator object to shap again (`fn, fn_units = model, None`) in xai/explainers/shap_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"kernel_shap\"` -> 2 failed, 55 deselected in 2.53s (test_kernel_shap_explains_the_fitted_estimator_it_says_it_supports; test_kernel_shap_regressor_and_callable_keep_their_spaces); restored byte-identical (SHA-256 prefix f84786acba9152a3) (S8) _is_fitted forced onto the old trailing-underscore rule (`raise ImportError` before the sklearn import) in xai/explainers/base.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"pipeline\"` -> 1 failed, 1 passed, 55 deselected in 2.03s (test_a_fitted_pipeline_is_supported_by_every_agnostic_adapter); restored byte-identical (SHA-256 prefix 6a2499e197c80f25)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.shap_adapter.TreeShapExplainer.explain_global": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: RandomForest and DecisionTree explanations labelled log-odds while base plus attributions equals predict_proba; a background X[:5] + 10 left base_value at 0.457 (mean prediction over it 0.95) with params {}. Fix: _tree_units measures the space (base plus attributions equal to predict_proba: probability; equal after the logistic link: log-odds; equal to predict for a model without predict_proba: raw; otherwise units_verified False with a note and warning), records a different requested unit as units_requested, as LinearShapExplainer does; _tree_explainer uses a supplied background (interventional) and records background_used, background_rows, feature_perturbation. explain_local takes the same path. Callers traced: registry 'shap.TreeExplainer'; no package caller passes units or a background. Controls: GBC and HGB stay log-odds (expit recovers predict_proba), a regressor is raw, no background keeps the path-dependent baseline and claims none.",
+      "sabotage": "(S10) _tree_units answering 'log-odds' without measuring in xai/explainers/shap_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"tree_shap\"` -> 4 failed, 4 passed, 49 deselected in 2.59s (test_tree_shap_labels_the_space_the_numbers_are_in[<lambda>-probability0]; test_tree_shap_labels_the_space_the_numbers_are_in[<lambda>-probability1]; test_tree_shap_records_a_different_requested_unit_instead_of_honouring_it; test_tree_shap_regressor_is_raw); restored byte-identical (SHA-256 prefix f84786acba9152a3) (S11) _tree_explainer ignoring the background again (`if True:`) in xai/explainers/shap_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"background\"` -> 1 failed, 56 deselected in 2.73s (test_tree_shap_uses_a_supplied_background); restored byte-identical (SHA-256 prefix f84786acba9152a3)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.explainers.shap_adapter.TreeShapExplainer.supports": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN, over-refusal). Reproduced: fitted HistGradientBoostingClassifier refused while explain_global explains it exactly. Root cause: the duck-typed attribute list missed '_predictors', where HGB keeps its fitted trees. Fix: added. Controls: an unfitted HGB is still refused, a fitted HGB under label 'linear' and a LogisticRegression under 'tree' are refused.",
+      "sabotage": "(S12) '_predictors' removed from TreeShapExplainer.supports in xai/explainers/shap_adapter.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"hist_gradient\"` -> 1 failed, 56 deselected in 3.65s (test_tree_shap_supports_a_fitted_hist_gradient_boosting_model); restored byte-identical (SHA-256 prefix f84786acba9152a3)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.schemas.CounterfactualExplanation.to_db_row": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: params {'counterfactuals': ['caller payload']} came back holding only the object's list, no warning. Fix: refused with ValueError naming the key, as _camel_dict refuses a camelCase collision. Callers traced: DiceCounterfactualExplainer builds params from caller kwargs, never with that key itself. Control: other params keys are kept beside the serialised counterfactuals.",
+      "sabotage": "(S16) the 'counterfactuals' collision check disabled (`if False:`) in xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"counterfactual\"` -> 1 failed, 56 deselected in 2.23s (test_counterfactual_row_refuses_a_params_key_it_would_overwrite); restored byte-identical (SHA-256 prefix 5429339dc3e40546)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.schemas.FairnessDecomposition": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-18-2026-11-29",
+      "judgement": "Fix of the P2-18 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: total 0.3, per_feature {'a': 5.0}: assert_identity() raises 'identity broken ... 4.700e+00', but tolerance NaN and inf returned None. Fix: the tolerance goes through evaluation.vfairness_metrics._statistics.validate_parameter (finite, at least 0; bool, str and None refused, ConfigurationError). Callers traced: to_db_row calls it at the default tolerance; xai.decomposition uses the default. Controls: the default and tolerance 1.0 still refuse the broken identity, an explicit finite tolerance 10.0 passes it, tolerance 0.0 passes an exact identity and the row is written.",
+      "sabotage": "(S17) the tolerance validation skipped (`tolerance if True else validate_parameter(...)`) in xai/schemas.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_18_xai.py -k \"tolerance\"` -> 6 failed, 1 passed, 50 deselected in 3.17s (test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[nan]; test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[inf]; test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[-1e-06]; test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[True]; test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[1e-6]; test_assert_identity_refuses_a_tolerance_that_is_not_a_bound[None]); restored byte-identical (SHA-256 prefix 5429339dc3e40546)",
+      "test_file": "tests/test_fix_p2_18_xai.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

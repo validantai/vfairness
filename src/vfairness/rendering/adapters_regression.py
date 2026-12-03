@@ -7,7 +7,7 @@ parity functions into flat dicts for ``regression_fairness.svg``.
 
 import math
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 from .._triage import is_flag
 from .engine import JINJA2_AVAILABLE, raise_jinja2_missing, render_svg
@@ -67,7 +67,7 @@ def _pf_color(val: float, thr: float) -> str:
 def regression_fairness_to_svg(
     group_metrics: Optional[Dict] = None,
     disparities: Optional[Dict] = None,
-    effect_sizes: Optional[List] = None,
+    effect_sizes: Optional[Union[List, Dict]] = None,
     *,
     example: bool = False,
     explanation: Optional[str] = None,
@@ -87,8 +87,9 @@ def regression_fairness_to_svg(
         report; a key present with None or NaN was requested and could not be
         measured, so it is shown as NO DATA, kept in the denominator, and the
         headline is withheld (NOT ASSESSABLE) rather than reading EQUITABLE.
-    effect_sizes : list of dicts
-        Effect sizes between group pairs from compute_regression_effect_sizes().
+    effect_sizes : dict or list of dicts
+        Effect sizes between group pairs from compute_regression_effect_sizes()
+        (a dict keyed by pair), or a list of rows each naming its pair.
     example : bool
         Render the built-in demonstration fixture, watermarked EXAMPLE on the
         canvas. Off by default and never reached implicitly: see the note below.
@@ -220,12 +221,34 @@ def regression_fairness_to_svg(
     # make ("these two groups' predictions do not differ at all") issued for a
     # pair nobody compared. `_finite` is the same coercion the disparity badges
     # and the group table use. NEVER restore a numeric default here.
+    #
+    # THE PRODUCER'S OWN SHAPE. compute_regression_effect_sizes(), the producer
+    # the docstring names, returns a DICT keyed by pair ("a_vs_b") whose values
+    # carry `cohens_d_predictions` (and `cohens_d_residuals` beside it). This
+    # loop iterated a list and read `cohens_d` / `effect_size` only, so a
+    # measured d of -0.41 rendered "unnamed pair | no effect size reported, not
+    # compared" on raw, list and json input alike. The mapping's key is the
+    # pair's name; `cohens_d_predictions` is the prediction gap this panel is
+    # about (the residual d is a different question and stays off the axis).
+    if isinstance(effect_sizes, dict):
+        es_rows = [
+            ({**v, "pair": v.get("pair") or k} if isinstance(v, dict) else v)
+            for k, v in effect_sizes.items()
+        ]
+    else:
+        es_rows = list(effect_sizes or [])
     effects: List[Dict[str, Any]] = []
-    for es in effect_sizes or []:
+    for es in es_rows:
         d: Dict[str, Any] = es if isinstance(es, dict) else _obj_to_dict(es)
-        cohen = _finite(
-            d.get("cohens_d") if d.get("cohens_d") is not None else d.get("effect_size")
+        raw_d = next(
+            (
+                d.get(k)
+                for k in ("cohens_d", "effect_size", "cohens_d_predictions")
+                if d.get(k) is not None
+            ),
+            None,
         )
+        cohen = _finite(raw_d)
         effects.append(
             {
                 # `str(None)` MINTS a name: a `.get` default does not fire for a key

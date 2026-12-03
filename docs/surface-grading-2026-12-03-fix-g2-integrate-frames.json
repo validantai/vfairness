@@ -1,0 +1,169 @@
+{
+ "_what_this_is": "Fix wave for a defect found on the G2 integration branch while documenting 0.3.0 (2026-12-03): in-processing estimators read the feature matrix X through a one-column reader. Twelve units fixed through a new helper, coerce_to_matrix, which is graded here on its first examination. Pinned in tests/test_fix_g2_integrate_feature_frames.py with an ndarray control; the helper sabotaged and restored byte for byte. audited is FALSE: no second examiner yet.",
+ "counts": {
+  "PROVEN": 13
+ },
+ "measured_on": "2026-12-03",
+ "reports_glob": "none (found while documenting; no audit report)",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "G2-fix",
+ "items": {
+  "vfairness.in_processing.constraints.reductions.ExponentiatedGradient.fit": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: ExponentiatedGradient.fit read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.constraints.reductions.GridSearch.fit": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: GridSearch.fit read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.analyzer.FairnessTrainingAnalyzer": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairnessTrainingAnalyzer (its constructor) read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.fit": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairClassifier.fit read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairClassifier.predict read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict_with_sensitive_attr": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairClassifier.predict_with_sensitive_attr read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.predict_proba": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairClassifier.predict_proba read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairClassifier.score": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairClassifier.score read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.fit": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairRegressor.fit read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.predict": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairRegressor.predict read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.predict_with_sensitive_attr": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairRegressor.predict_with_sensitive_attr read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.in_processing.wrappers.sklearn_wrappers.FairRegressor.score": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2-integrate-frames-2026-12-03",
+   "judgement": "Found 2026-12-03 while documenting 0.3.0: FairRegressor.score read the feature matrix X through coerce_to_array, which reads one column, so a DataFrame of two or more features raised \"X is a DataFrame with 2 columns. Use a Series or specify a single column.\" and a one-feature DataFrame was flattened to the 1-D array scikit-learn rejects. Both failed loudly; no number was produced. X now goes through coerce_to_matrix, which reads a DataFrame as its 2-D values and leaves every other input to coerce_to_array. Pinned: the same fit on the DataFrame and on its values gives identical predictions (and probabilities and scores where the unit has them); a one-feature DataFrame fits like a one-column matrix.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.evaluation.vfairness_metrics._validation.coerce_to_matrix": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": true,
+   "fixed": false,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-g2-integrate-frames-2026-12-03",
+   "judgement": "Run 2026-12-03. Healthy input: a two-column DataFrame -> shape (2, 2) float64, a one-column DataFrame -> (2, 1), a 2-D ndarray is returned as the same object. Degenerate input: a 0-column DataFrame -> shape (3, 0) and an empty DataFrame -> (0, 0), which the estimators then refuse (scikit-learn requires at least one feature); a NaN cell is kept as NaN; a text column gives an object array; a Series, a list or None go to coerce_to_array unchanged (a Series stays 1-D, None becomes a 0-d object array as before). It converts and returns no number of its own.",
+   "sabotage": "(F1) coerce_to_matrix reads a DataFrame through coerce_to_array again (the `if isinstance(data, pd.DataFrame): return np.asarray(data)` branch removed in evaluation/vfairness_metrics/_validation.py): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_integrate_feature_frames.py` -> RED: 7 failed, 1 passed in 2.27s (the ndarray control passes); restored from a byte copy, sha256 identical: 8 passed in 2.66s.",
+   "test_file": "tests/test_fix_g2_integrate_feature_frames.py::test_the_helper_keeps_every_column_of_a_frame, ::test_control_the_helper_leaves_an_ndarray_as_it_is",
+   "wave": "grade-1"
+  }
+ }
+}

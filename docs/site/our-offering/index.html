@@ -4,21 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1a3a4f">
-    <meta name="description" content="vfairness is a free and open-source ML fairness library (Apache-2.0). Support it with a Supporter sponsorship. Sponsor USD 50/mo or more and a free Validant AI Fairness Platform Pro membership is included; Corporate Patrons give from USD 1000/mo. Systems for Trust &amp; Agency.">
-    <meta name="keywords" content="AI fairness, vfairness, open source, Apache-2.0, validant.ai, iceberg.digital, Glinz &amp; Company, EU AI Act, ML fairness toolkit">
+    <meta name="description" content="vfairness is free and open source (Apache-2.0). Sponsorship is open on GitHub Sponsors: Supporter USD 9/mo, Patron USD 25/mo with Validant Platform Pro, Corporate Patron USD 500/mo (beta prices).">
+    <meta name="keywords" content="AI fairness, vfairness, open source, sponsor, GitHub Sponsors, patron, Apache-2.0, validant.ai, iceberg.digital, Glinz &amp; Company, EU AI Act, ML fairness toolkit">
     <meta name="author" content="validant.ai">
-    <meta name="version" content="0.2.0">
+    <meta name="version" content="0.3.0">
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Our Offering | vfairness">
-    <meta property="og:description" content="A free and open-source ML fairness library (Apache-2.0). Back it with a Supporter sponsorship; sponsor USD 50/mo or more to also get Validant Platform Pro. Corporate Patrons give from USD 1000/mo. Systems for Trust &amp; Agency.">
+    <meta property="og:title" content="Sponsor vfairness | Our Offering">
+    <meta property="og:description" content="vfairness is free and open source (Apache-2.0). Sponsorship is open on GitHub Sponsors: Supporter USD 9/mo, Patron USD 25/mo with Validant Platform Pro, Corporate Patron USD 500/mo (beta prices).">
     <meta property="og:image" content="../img/VALIDANT_AI_logo_v1.0_fancy_green.png">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Our Offering | vfairness">
-    <meta name="twitter:description" content="Systems for Trust &amp; Agency — Engineering Legitimate AI in the Age of Intelligent Infrastructure.">
+    <meta name="twitter:title" content="Sponsor vfairness | Our Offering">
+    <meta name="twitter:description" content="vfairness is free and open source (Apache-2.0). Sponsorship is open on GitHub Sponsors: Supporter USD 9/mo, Patron USD 25/mo with Validant Platform Pro, Corporate Patron USD 500/mo (beta prices).">
 
-    <title>Our Offering | vfairness Documentation</title>
+    <title>Sponsor vfairness | Our Offering</title>
 
     <link rel="icon" type="image/svg+xml" href="../img/favicon-v2.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -814,6 +814,8 @@
             }
         }
 
+        /* ── The library figure (Hairline) ── */
+        /* the drawing's plates take the page's own ground, so the figure sits on the page in both themes */
         /* ── Support / Sponsorship payment outlet ── */
         .support-grid {
             display: grid;
@@ -865,22 +867,6 @@
             margin: 0 0 var(--spacing-4);
         }
         .support-price strong { color: var(--color-gray-900); }
-        /* Pre-launch CTA — visually a button, but inert until sponsorship goes live */
-        .btn-prelaunch {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: var(--spacing-2);
-            width: 100%;
-            padding: var(--spacing-3) var(--spacing-4);
-            border-radius: var(--radius-md);
-            border: 1px dashed var(--color-gray-300);
-            background: var(--color-gray-50);
-            color: var(--color-gray-500);
-            font-size: var(--font-size-sm);
-            font-weight: var(--font-weight-semibold);
-            cursor: default;
-        }
         .support-notify {
             text-align: center;
             margin-top: var(--spacing-8);
@@ -949,10 +935,6 @@
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-        .patron-card .btn-prelaunch {
-            width: auto;
-            min-width: 260px;
         }
         .support-card .btn-sponsor { width: 100%; padding: var(--spacing-3) var(--spacing-4); font-weight: var(--font-weight-semibold); }
         .patron-card .btn-sponsor { min-width: 260px; padding: var(--spacing-3) var(--spacing-4); font-weight: var(--font-weight-semibold); }
@@ -1048,6 +1030,13 @@
                                     <span class="nav-dropdown__text">
                                         <span class="nav-dropdown__label">Concepts</span>
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
+                                    </span>
+                                </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
                                     </span>
                                 </a>
                                 <a href="../quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
@@ -1146,6 +1135,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -1188,6 +1181,7 @@
                     <a href="../sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                     <a href="../sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                     <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                    <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                     <a href="../quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                     <a href="../release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
                 </div></div>
@@ -1241,9 +1235,9 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <!-- ════════════════════════════════════════════════════════════════
          vfairness LIBRARY (free) + PLATFORM (managed)
          ════════════════════════════════════════════════════════════════ -->
-    <section class="offering-section offering-section--library">
+    <section class="offering-section offering-section--library" id="sponsor">
         <h2>Free forever, <span class="grad-text">supported by patronage</span></h2>
-        <p class="section-lead">The whole library is free and open-source under Apache-2.0: every metric, every feature, no gates. If it helps you, support the work the way you back any public good, by sponsoring rather than buying. Patronage keeps fairness tooling free for everyone and funds what comes next. Beta sponsorships are 50% off.</p>
+        <p class="section-lead">The whole library is free and open-source under Apache-2.0: every metric, every feature, no gates. If it helps you, support the work the way you back any public good, by sponsoring rather than buying. Patronage keeps fairness tooling free for everyone and funds what comes next. Sponsorship is open now on GitHub Sponsors, and beta sponsorships are 50% off.</p>
 
         <div class="compare-grid">
             <!-- FREE -->
@@ -1287,7 +1281,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                     </div>
                 </div>
                 <div class="compare-footer">
-                    <div class="compare-meta"><span>Distribution</span><strong>PyPI (0.2.0 beta); GitHub source</strong></div>
+                    <div class="compare-meta"><span>Distribution</span><strong>PyPI (0.3.0 beta); GitHub source</strong></div>
                     <div class="compare-meta"><span>Support</span><strong>Community / GitHub Issues</strong></div>
                 </div>
                 <div class="compare-cta">
@@ -1295,25 +1289,26 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                 </div>
             </div>
 
-            <!-- SUPPORTER / PRO -->
-            <div class="compare-col compare-col--featured">
+            <!-- SUPPORTER -->
+            <div class="compare-col compare-col--featured" id="supporter">
                 <div class="compare-header">
-                    <h3>vfairness Pro</h3>
+                    <h3>Supporter</h3>
                     <div class="compare-price"><span class="compare-price__strike">USD 19</span><span class="compare-price__amount">USD 9</span><span class="compare-price__period">/mo</span></div>
                     <p class="compare-license">Supporter patronage &middot; beta price, rounded down from USD 19</p>
                 </div>
                 <div class="compare-body">
                     <div class="compare-group">
                         <div class="compare-group-label">Everything in Free, plus</div>
-                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Unbranded SVGs and reports with a clear conscience: the branding switch is free and unconditional, and sponsors are the people we ask to use it</span></div>
+                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Unbranded library SVGs and reports with a clear conscience: the branding switch is free and unconditional, and sponsors are the people we ask to use it</span></div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Private support: your sponsorship is not listed publicly. Public naming starts at Patron</span></div>
+                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Does not include Validant Platform Pro: that starts at Patron, USD 25/mo in beta</div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Directly fund new metrics, methods, and ongoing maintenance</span></div>
-                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Your feature requests read first, and an open line on where the project goes next</span></div>
+                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Your feature requests read first: open them as GitHub Issues on the vfairness repository</span></div>
                     </div>
                     <div class="compare-group">
                         <div class="compare-group-label">Suggested pricing</div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>USD 19/mo. Beta: USD 9/mo</span></div>
-                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Pay what you want, per package, not per seat</span></div>
+                        <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Or any custom amount, monthly or one-time</span></div>
                     </div>
                     <div class="compare-group">
                         <div class="compare-group-label">Patronage, not a purchase</div>
@@ -1332,13 +1327,13 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
             </div>
 
             <!-- SPONSOR / PATRON -->
-            <div class="compare-col pro">
+            <div class="compare-col pro" id="patron">
                 <!-- Dante, the Responsible AI Advocate (peeks up from this column) -->
-                <div class="dante-anchor" id="dante-anchor" role="img" aria-label="Dante, the validant.ai Responsible AI Advocate, says: psst… USD 50+ gets the Platform!">
+                <div class="dante-anchor" id="dante-anchor" role="img" aria-label="Dante, the validant.ai Responsible AI Advocate, says: psst… USD 25/mo (beta) includes Platform Pro!">
                     <div class="dante-wrapper" id="dante">
                         <img src="../img/Dante_closeup_trans.png" alt="" />
                     </div>
-                    <span class="dante-bubble" aria-hidden="true">psst… USD 50+ gets the Platform!</span>
+                    <span class="dante-bubble" aria-hidden="true">psst… USD 25/mo (beta) includes Platform Pro!</span>
                 </div>
                 <div class="compare-header">
                     <h3>Patron</h3>
@@ -1347,7 +1342,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                 </div>
                 <div class="compare-body">
                     <div class="compare-group">
-                        <div class="compare-group-label">Everything in Pro, plus</div>
+                        <div class="compare-group-label">Everything in Supporter, plus</div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Sponsor USD 50/mo or more (beta USD 25) and Platform Pro is included: you already pay, so no double charge</span></div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Corporate Patrons (from USD 1000/mo, beta USD 500): your company logo here and a named backer credit</span></div>
                         <div class="compare-item"><svg viewBox="0 0 16 16" fill="currentColor" class="check-blue"><path d="M8 0a8 8 0 110 16A8 8 0 018 0zm3.78 5.22a.75.75 0 00-1.06 0L7 8.94 5.28 7.22a.75.75 0 10-1.06 1.06l2.25 2.25a.75.75 0 001.06 0l4.25-4.25a.75.75 0 000-1.06z"/></svg><span>Validant Platform Pro for you (Corporate Patrons cover a whole organisation). Link your GitHub sponsorship once in the platform; Pro lapses if the sponsorship stops</span></div>
@@ -1368,13 +1363,13 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                 </div>
                 <div class="compare-cta">
                     <a class="btn btn-primary btn-sponsor" href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Become a Patron</a>
-                    <span class="compare-cta__note">Corporate Patron from USD 1000/mo (beta USD 500) through the same page. Already sponsoring? <a href="https://platform.validant.ai/settings" target="_blank" rel="noopener">Link it in the platform</a> to unlock Pro.</span>
+                    <span class="compare-cta__note">Corporate Patron from USD 1000/mo (beta USD 500) through the same page. Already sponsoring and admitted to the platform? <a href="https://platform.validant.ai/settings" target="_blank" rel="noopener">Link it in the platform</a> to unlock Pro. Platform Pro needs a monthly sponsorship; one-time gifts are a thank-you and do not include Pro.</span>
                 </div>
                 <div class="pro-ribbon-wrap"><span class="pro-ribbon" data-clip-ok>Beta price</span></div>
             </div>
         </div>
 
-        <p class="support-notify">Sponsorship goes to the <strong>validantai</strong> organization on GitHub. <a href="../legal/index.html#sponsorship-terms">Read the sponsorship terms.</a></p>
+        <p class="support-notify"><strong>Sponsorship is open now.</strong> Open <a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">github.com/sponsors/validantai</a>, sign in to GitHub, choose a monthly tier or a one-time amount, and pay through GitHub. Sponsorship goes to the <strong>validantai</strong> organization on GitHub. The platform is a separate product and still in closed beta: sponsoring is open to everyone, while platform access is by application or invitation through the <a href="https://platform.validant.ai/" target="_blank" rel="noopener">waitlist</a>. <a href="../legal/index.html#sponsorship-terms">Read the sponsorship terms.</a></p>
         <p class="section-lead" style="margin-top:2.5rem;">This is patronage, not procurement. Sponsors and Patrons are not buying features or guarantees: the full library is already free for everyone. They are backing a good cause, fairness tooling that stays open, honest, and independent. That is the real value, and the recognition below is our thank-you.</p>
         <!-- The recognition wall is a shared custom element, not markup: the same
              <sponsor-wall> renders on the docs landing, inside the platform and on
@@ -1453,11 +1448,11 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <!-- ════════════════════════════════════════════════════════════════
          PLATFORM VISION
          ════════════════════════════════════════════════════════════════ -->
-    <section class="platform-section">
+    <section class="platform-section" id="platform">
         <div class="offering-section">
-            <span class="grad-badge">Coming Soon</span>
+            <span class="grad-badge">Closed beta &middot; waitlist</span>
             <h2 class="mt-4">Validant AI Fairness <span class="grad-text">Platform</span></h2>
-            <p class="section-lead">A separate, hosted product for teams that want managed assurance beyond what a library provides. It is another way to work with us, not part of the library itself. Patrons who sponsor at USD 50/mo or more get Pro included; anyone else can subscribe directly.</p>
+            <p class="section-lead">A separate, hosted product for teams that want managed assurance beyond what a library provides. It is another way to work with us, not part of the library itself. The platform is in closed beta: access is by application or invitation, and new teams <a href="https://platform.validant.ai/" target="_blank" rel="noopener">join the waitlist</a>. Once admitted, Patrons who sponsor at USD 50/mo or more (USD 25 during the beta) get Pro included; others can subscribe to Pro once payments are switched on.</p>
 
             <div class="platform-grid">
                 <div class="platform-card">
@@ -1540,7 +1535,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="https://pypi.org/project/vfairness/0.2.0/" target="_blank">PyPI (0.2.0)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="https://pypi.org/project/vfairness/0.3.0/" target="_blank">PyPI (0.3.0)</a></li>
                             <li><a href="../concepts/references.html">Academic References</a></li>
                             <li><a href="../concepts/changelog.html">Changelog</a></li>
                         </ul>
@@ -1630,7 +1626,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
 
             /* restore original text and wiggle after fade-out */
             clickTimer3 = setTimeout(function() {
-                bubble.textContent = "psst\u2026 USD 50+ gets the Platform!";
+                bubble.textContent = "psst\u2026 USD 25/mo (beta) includes Platform Pro!";
                 d.style.animation = '';
                 d.style.transform = '';
                 d.style.opacity = '';

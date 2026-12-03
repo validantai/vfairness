@@ -1,0 +1,157 @@
+{
+ "_what_this_is": "Fix wave for the G2-R2 re-audit of batch G2R2-05 (third attempts: each defect class closed at its source). Reproduced on harden/g2-wave (3d7e6600), fixed, callers traced, pinned in tests/test_fix_g2r2_05.py with healthy controls, sabotaged with each file restored byte for byte by sha256. Left out on purpose (owned by other agents): absent_attributes.necessity_record_status and free_text_is_absent (harden/g2r2-fix-01); XAI and reference-distribution readers (harden/g2r2-fix-06). audited is FALSE: the changed code has not been examined by a second examiner.",
+ "counts": {
+  "PROVEN": 12
+ },
+ "measured_on": "2026-12-01",
+ "reports_glob": "audit-G2R2-05.json (the re-audit's report, not published)",
+ "reports_read": 1,
+ "unresolved_by_this_method": 0,
+ "wave": "G2-fix",
+ "items": {
+  "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalysisReport.to_dict": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "Found beside the get_explanation note: a numpy contiguous flag was written as is and json.dumps raised. Written as a plain bool (None kept). Pinned in the same test.",
+   "sabotage": "covered by the get_explanation pin: on the base commit the test fails 3 of 4 flag cases (np.False_, 0, np.bool_(False)) on the explanation and the to_dict assertions",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.post_processing.threshold_optimization.analyzer.ThresholdAnalyzer.get_explanation": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 side note (confirmed unit): a region with contiguous=np.False_ (or 0) was not called split ('is False'). The explanation now reads any false flag as split and None as unknown (not split). Pinned through ThresholdAnalyzer.get_explanation for False, np.False_, 0, np.bool_(False); controls True, np.True_, 1, None.",
+   "sabotage": "(S5-split-flag) in src/vfairness/explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"contiguous or flag\"` -> RED: 3 failed, 5 passed, 65 deselected in 5.09s (['tests/test_fix_g2r2_05.py::test_a_false_contiguous_flag_of_any_type_reads_as_split[flag1]', 'tests/test_fix_g2r2_05.py::test_a_false_contiguous_flag_of_any_type_reads_as_split[0]', 'tests/test_fix_g2r2_05.py::test_a_false_contiguous_flag_of_any_type_reads_as_split[flag3]']); restored byte-identical (sha256 prefix 4d80788dba966866)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.post_processing.threshold_optimization.optimizer.ThresholdResult.summary": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 side note (confirmed unit): a NaN group threshold printed '  A: nan', a None one raised TypeError, a NaN global threshold printed 'Global Threshold: nan'. Now 'NOT MEASURED (no threshold was chosen)'. tests/test_non_measuring_surfaces_pass_through.py pin updated from 'nan' to the words.",
+   "sabotage": "(S5-threshold-words) in src/vfairness/post_processing/threshold_optimization/optimizer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"unmeasured_threshold\"` -> RED: 4 failed, 69 deselected in 4.84s (['tests/test_fix_g2r2_05.py::test_an_unmeasured_threshold_prints_in_words[nan]', 'tests/test_fix_g2r2_05.py::test_an_unmeasured_threshold_prints_in_words[bad1]', 'tests/test_fix_g2r2_05.py::test_an_unmeasured_threshold_prints_in_words[None]', 'tests/test_fix_g2r2_05.py::test_an_unmeasured_threshold_prints_in_words[inf]']); restored byte-identical (sha256 prefix 126ea9a7352d803a)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.adverse_impact.is_employment_domain": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn (third attempt): the phrase list closed only the phrases it named ('verification of employment for mortgage applicants', 'employment practices liability insurance pricing', 'skip hire pricing', 'minibus hiring', 'volunteer recruitment', 'customer recruitment' read as employment; 'employment check' and 'pre-employment check' did not). Replaced by a positive rule: a decision about a person's job with the deciding organisation (staffing acts and phrases, job decisions beside a job noun, the job itself), not a decision about credit, insurance, housing, a rented thing (singular 'X hire' compound, 'hiring out', 'for hire', a hired thing), an unpaid role, people who are not staff, a computing job, nor employment stated as a fact ('employment status', 'verification of employment'). Labelled set tests/fixtures/employment_domain_labelled_set.json, 279 rows: development 217 (66 true, 151 false; includes the 81 map_domain_to_use_case domains, agreeing with their labels on all 81) precision/recall 0.687/0.864 before, 1.000/0.985 after (one miss: 'candidate sourcing for engineering roles'); held-out 62 (labelled after the rule, measured once) 0.735/0.862 before, 0.933/0.966 after (misses: 'video interview scoring', 'employee wellbeing survey', 'hiring a bouncy castle'). Callers traced: resolve_rule_pack, compliance (US employment opinion), pulse recommend_fairness_definition, regulatory _looks_employment and precedents, orchestrator pack label; their pins pass.",
+   "sabotage": "(S1-nonstaff-people) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or use_case\"` -> RED: 5 failed, 15 passed, 53 deselected in 4.30s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[survey respondent recruitment]', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[user research recruitment]']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123) ; (S1-hire-rental) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or use_case\"` -> RED: 9 failed, 11 passed, 53 deselected in 5.30s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[skip hire pricing]', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[minibus hire]']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123) ; (S1-employment-fact) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or mortgage\"` -> RED: 2 failed, 18 passed, 53 deselected in 6.70s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123) ; (S1-unpaid) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or use_case\"` -> RED: 3 failed, 17 passed, 53 deselected in 4.08s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[volunteer recruitment]']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.adverse_impact.resolve_rule_pack": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn: decides the pack through is_employment_domain, so the neighbours resolved to us_employment and adverse_impact_screen cited 29 CFR 1607 (Uniform Guidelines) for a mortgage domain. Fixed at the source (is_employment_domain); pinned with resolve_rule_pack('US'/'NYC', d) for the 17 audit neighbours, controls 'employment check', 'pre-employment check', 'loan officer hiring' -> us_employment, and adverse_impact_screen end to end (no 'Uniform Guidelines' for the mortgage domain, present for 'hiring').",
+   "sabotage": "(S1-nonstaff-people) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or use_case\"` -> RED: 5 failed, 15 passed, 53 deselected in 4.30s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[survey respondent recruitment]', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[user research recruitment]']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123) ; (S1-hire-rental) in src/vfairness/preprocessing/bias_detection/adverse_impact.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"development or held_out or not_employment or use_case\"` -> RED: 9 failed, 11 passed, 53 deselected in 5.30s (['tests/test_fix_g2r2_05.py::test_the_development_set_is_read_as_labelled', 'tests/test_fix_g2r2_05.py::test_the_held_out_set_keeps_precision_and_recall', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[skip hire pricing]', 'tests/test_fix_g2r2_05.py::test_credit_insurance_rental_and_unpaid_decisions_are_not_employment[minibus hire]']); restored byte-identical (sha256 prefix 0d9ed8c6ca4d0123)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.historical.check_geographic_redlining_risk": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn: unit means kept the extreme rows while the divisor (central 95% range) excluded them, so one 2e6 income on pure noise read 'Potential redlining pattern' (score 0.4) beside between_unit_sd_debiased 0.0. Now a continuous outcome is winsorised to the same central 95% range before the unit means (gap_scale.n_rows_winsorised), and a gap past gap_threshold is a finding only when the debiased between-unit SD is above 0 and a one-way F test of the unit means (on the outcome as read) is below alpha (outcome_analysis.between_unit_f_test_p; gap_not_a_finding says why otherwise). Measured over 20 seeds, before -> after: false positives 6x100 noise + one 1e6 16 -> 0, + one 2e6 20 -> 0, 20x30 + one 2e6 20 -> 0, Pareto(1.5) 20x50 15 -> 0, Pareto(1.1) 19 -> 0, lognormal 1.5 50x30 12 -> 0, lognormal 1.2 5 -> 0, lognormal 2.0 20x50 10 -> 0; power 25,000 gap with no / 2e5 / 2e6 outlier 20/20/20 -> 20/20/20, 15,000 drop at 30 rows per zip 18 -> 17, with one 2e6 row 20 -> 17, binary 0.15 vs 0.5 20 -> 20, binary null 0 -> 0. Limit: Pareto(1.5) with one zip's incomes halved is 15 -> 0 (before, those were the noise findings); its gap is 4 to 9% of the central range, under the 15% convention. tests/test_bgl5_preprocessing_3.py two-observed-units pin updated: its 0.4 was a noise finding (all 30 zips at 0.9, F test p 0.69).",
+   "sabotage": "(S2-winsorise) in src/vfairness/preprocessing/bias_detection/historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"extreme or heavy or zip_gap or thirty or without_variation or two_valued\"` -> RED: 1 failed, 10 passed, 62 deselected in 5.61s (['tests/test_fix_g2r2_05.py::test_heavy_tailed_noise_is_not_a_redlining_pattern[lognormal_1.5]']); restored byte-identical (sha256 prefix da6633479f7f2085) ; (S2-variation-gate) in src/vfairness/preprocessing/bias_detection/historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"extreme or heavy or zip_gap or thirty or without_variation or two_valued\"` -> RED: 1 failed, 10 passed, 62 deselected in 5.30s (['tests/test_fix_g2r2_05.py::test_a_gap_without_variation_says_why_it_is_not_a_finding']); restored byte-identical (sha256 prefix da6633479f7f2085)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.linear_proxy.linear_proxy_use": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn: an infinite value in a feature column (or 1e300 rows, or a 1e200 coefficient) gave status measured with model_association NaN, a NaN bound threshold, n_rows_dropped 0, and strict JSON raised. Now read through the shared proxy reader _encoding._complete_rows: rows with an infinite cell are left out, counted (n_rows_dropped_non_finite, non_finite_cells_by_column) and warned; the reading equals the one on the frame without those rows. Terms whose variance overflows, and a numeric attribute whose variance overflows, are could_not_check naming the column. An infinite attribute value no longer becomes a group 'inf'. Healthy control: association recomputed as corr(x1 + 0.5 x2, z)^2.",
+   "sabotage": "(S3-shared-reader) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"infinite or proxy_readers or healthy_linear\"` -> RED: 4 failed, 1 passed, 68 deselected in 5.51s (['tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1-inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1--inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[z-inf]', 'tests/test_fix_g2r2_05.py::test_the_other_proxy_readers_count_an_infinite_cell']); restored byte-identical (sha256 prefix 5d8c4481286f816c) ; (S3-overflow) in src/vfairness/preprocessing/bias_detection/linear_proxy.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"overflow\"` -> RED: 2 failed, 71 deselected in 4.03s (['tests/test_fix_g2r2_05.py::test_terms_that_overflow_are_refused_not_read[1e+300-1.0]', 'tests/test_fix_g2r2_05.py::test_terms_that_overflow_are_refused_not_read[None-1e+200]']); restored byte-identical (sha256 prefix e0106299ef8fb025)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.proxy.compute_proxy_correlations": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "Sibling of the linear_proxy_use overturn: sample_size counted rows holding an infinity that the association left out. Now read through the shared reader (_complete_pair), sample_size is the rows read and n_rows_infinite_left_out counts the others.",
+   "sabotage": "(S3-shared-reader) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"infinite or proxy_readers or healthy_linear\"` -> RED: 4 failed, 1 passed, 68 deselected in 5.51s (['tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1-inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1--inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[z-inf]', 'tests/test_fix_g2r2_05.py::test_the_other_proxy_readers_count_an_infinite_cell']); restored byte-identical (sha256 prefix 5d8c4481286f816c)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.proxy.identify_proxy_variables": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn: a numeric column held as 2-decimal text (82% of rows on a repeated level) went to the out-of-fold target encoding and read 'clean' for a 0.56 proxy (0.277, no warning). Positive rule (_encoding._numbers_held_as_text): a text feature past the cardinality a table holds whose values are at least 95% finite numbers is read as numbers, with a warning and ledger feature_read_as; a leading-zero code, a postcode format or a column in nominal_columns stays text. Auditor case (n=500, income = 0.9*(race=='b') + N(0,0.6)): floats finding 0.5584; 2dp text before clean 0.2765, after finding 0.5582; 4dp text before not_testable, after finding 0.5584; effect 0.7: 0.190 clean -> 0.4504 finding; effect 0.5: 0.067 clean -> 0.3185 finding. Controls: zip-like digits still rolled up (finding 0.996), an identifier still not_testable with its reason. G2-R pins in tests/test_fix_g2r_a.py moved to a text identifier for the unlearnable case.",
+   "sabotage": "(S4-numbers-as-text) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"two_decimal or numbers_held or digits or nominal or identifier\"` -> RED: 3 failed, 4 passed, 66 deselected in 7.50s (['tests/test_fix_g2r2_05.py::test_a_proxy_held_as_two_decimal_text_is_found[True]', 'tests/test_fix_g2r2_05.py::test_the_leakage_model_reads_numbers_held_as_text[True]', 'tests/test_fix_g2r2_05.py::test_control_codes_written_with_digits_stay_text']); restored byte-identical (sha256 prefix 5d8c4481286f816c)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.proxy.multivariate_proxy_leakage": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 overturn: the same 2dp text income entered the leakage model target-encoded and leaked 'low' (AUC 0.566) for 'high' (0.791 as floats) with columns_not_used empty. Now read as numbers by the same rule (encoded_columns method numbers_held_as_text, warning): 2dp text AUC 0.7916 high, 4dp 0.7868 high; effect 0.5 0.531 negligible -> 0.6146 low. An infinite predictor value is said by name and count (it is filled as a missing value, the model's existing rule).",
+   "sabotage": "(S4-numbers-as-text) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"two_decimal or numbers_held or digits or nominal or identifier\"` -> RED: 3 failed, 4 passed, 66 deselected in 7.50s (['tests/test_fix_g2r2_05.py::test_a_proxy_held_as_two_decimal_text_is_found[True]', 'tests/test_fix_g2r2_05.py::test_the_leakage_model_reads_numbers_held_as_text[True]', 'tests/test_fix_g2r2_05.py::test_control_codes_written_with_digits_stay_text']); restored byte-identical (sha256 prefix 5d8c4481286f816c) ; (S3-shared-reader) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"infinite or proxy_readers or healthy_linear\"` -> RED: 4 failed, 1 passed, 68 deselected in 5.51s (['tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1-inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1--inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[z-inf]', 'tests/test_fix_g2r2_05.py::test_the_other_proxy_readers_count_an_infinite_cell']); restored byte-identical (sha256 prefix 5d8c4481286f816c)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.proxy_use.assess_proxy_use": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "Sibling of the linear_proxy_use overturn (same columns, same reader): a row with an infinite model input was decomposed with it (a model that cannot read inf made the decomposition could_not_check). Now left out by the shared reader, counted in n_rows_non_finite_input and non_finite_cells_by_column, warned; empty inputs remain the model's to read.",
+   "sabotage": "(S3-shared-reader) in src/vfairness/preprocessing/bias_detection/_encoding.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"infinite or proxy_readers or healthy_linear\"` -> RED: 4 failed, 1 passed, 68 deselected in 5.51s (['tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1-inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[x1--inf]', 'tests/test_fix_g2r2_05.py::test_an_infinite_cell_is_left_out_by_name_and_count[z-inf]', 'tests/test_fix_g2r2_05.py::test_the_other_proxy_readers_count_an_infinite_cell']); restored byte-identical (sha256 prefix 5d8c4481286f816c)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  },
+  "vfairness.preprocessing.bias_detection.representation.calculate_representation_ratio": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-g2r2-05-2026-12-01",
+   "judgement": "G2R2-05 side note (confirmed unit): pd.NA and Decimal('NaN') benchmarks were echoed and json.dumps raised; np.float32(0.5) was measured but echoed as float32. The echo now reads positively: a finite number as a float, text and bools as given, anything else None (_finite_echo). Pinned with strict JSON and the ratio recomputed (0.4 / benchmark). Not fixed (pre-existing, out of the note): Decimal('0.5') and '0.5' raise TypeError earlier in the function.",
+   "sabotage": "(S5-benchmark-echo) in src/vfairness/preprocessing/bias_detection/representation.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r2_05.py -k \"benchmark\"` -> RED: 4 failed, 1 passed, 68 deselected in 4.74s (['tests/test_fix_g2r2_05.py::test_the_benchmark_is_echoed_only_as_a_finite_number[benchmark0-None]', 'tests/test_fix_g2r2_05.py::test_the_benchmark_is_echoed_only_as_a_finite_number[benchmark1-None]', 'tests/test_fix_g2r2_05.py::test_the_benchmark_is_echoed_only_as_a_finite_number[benchmark2-0.5]', 'tests/test_fix_g2r2_05.py::test_the_benchmark_is_echoed_only_as_a_finite_number[nan-None]']); restored byte-identical (sha256 prefix 3e61a6723253e69a)",
+   "test_file": "tests/test_fix_g2r2_05.py",
+   "wave": "G2-fix"
+  }
+ }
+}

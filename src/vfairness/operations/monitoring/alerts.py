@@ -58,6 +58,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from vfairness._json_boundary import _json_boundary
+
 from ..._triage import is_measured
 
 
@@ -168,6 +170,7 @@ class AlertPayload:
         if resolution:
             self.resolution = resolution
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Serialise to a plain dictionary."""
         return {
@@ -186,9 +189,12 @@ class AlertPayload:
         }
 
     def __repr__(self) -> str:
+        # "score=nan" read like a number in a log line; an UNSCORED alert says
+        # it was not computed (leftovers wave, 2026-11-30).
+        score = f"{self.priority_score:.2f}" if is_measured(self.priority_score) else "not computed"
         return (
             f"AlertPayload(id={self.alert_id[:8]}..., severity={self.severity}, "
-            f"metric={self.metric_name}, score={self.priority_score:.2f}, "
+            f"metric={self.metric_name}, score={score}, "
             f"acknowledged={self.acknowledged})"
         )
 
@@ -246,14 +252,14 @@ class AdaptiveThresholdManager:
     byte. Hand-editing either is the exact move those gates exist to refuse, so
     the ledger row closes when the census is re-run, not before.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: adaptive_threshold_management. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -594,14 +600,14 @@ class FairnessAlertPrioritizer:
     byte. Hand-editing either is the exact move those gates exist to refuse, so
     the ledger row closes when the census is re-run, not before.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: alert_prioritization. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

@@ -174,7 +174,16 @@ class TestIntersectionalEmptyCellIsNotNoBias:
         assert result.has_intersectional_bias is False
         assert result.n_pairs_not_assessed == 0
         assert result.total_pairs == 6
-        assert all(r.p_value is not None for r in result.pairwise_results)
+        # P2-15, 2026-11-29: identical cells take the analyzer's short circuit
+        # and leave the Bonferroni family as non-tests, exactly as analyze_all
+        # treats them, so their p_value is None and the pair says why. They are
+        # still measured pairs, which is what keeps the verdict False.
+        assert all(r.assessed for r in result.pairwise_results)
+        assert all(
+            r.zero_power and r.not_assessed_reason == "identical_scores_nothing_to_test"
+            for r in result.pairwise_results
+        )
+        assert all(r.delta == pytest.approx(0.0) for r in result.pairwise_results)
 
 
 # --------------------------------------------------------------------------

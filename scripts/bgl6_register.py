@@ -255,7 +255,7 @@ def readiness_html() -> str:
     segs = "".join(
         '<span class="qa-seg{blocked}" tabindex="0" role="button" '
         'aria-label="{cid}: {name}. {state}. {measured}">'
-        '<span class="qa-seg__tip"><b>{cid} &mdash; {state}</b>'
+        '<span class="qa-seg__tip"><b>{cid}: {state}</b>'
         "<span>{name}</span>"
         '<span class="qa-seg__why">{why}</span>'
         '<span class="qa-seg__now">Measured now: {measured}</span>'
@@ -372,7 +372,7 @@ def readiness_html() -> str:
         "                            <ul>",
         blockers,
         "                            </ul>",
-        '                            <p class="qa-board__foot">The beta line was decided on 1 Oct 2026: all eight beta conditions. A second examiner for every code unit is a condition of the 1.0 release, not of the beta. Every figure on this board is read from <code>scripts/release_gate.py</code> and <code>docs/bgl6-audit-register.json</code> when the page loads.</p>',
+        '                            <p class="qa-board__foot">The beta line was decided on 1 Oct 2026 with eight conditions; B2c, added on 28 Nov 2026, is the ninth. A second examiner for every code unit is a condition of the 1.0 release, not of the beta. Every figure on this board is read from <code>scripts/release_gate.py</code> and <code>docs/bgl6-audit-register.json</code> when the page loads.</p>',
         "                        </div>",
         "                    </div>",
         "                    " + R_END,
@@ -427,6 +427,107 @@ def plan_html() -> str:
     )
 
 
+def _published_stats_fallbacks(already: dict) -> dict:
+    """The fallbacks of the classes the page script fills from library-stats.json.
+
+    WHY. The page script refills these on load, so a reader with JavaScript saw the
+    current figure while the markup kept the one typed months earlier: on 2026-11-30
+    the fallback said 10,398 tests beside a published 22,963, the search index and
+    every reader without JavaScript got the old number, and so did anyone reading the
+    page source. The value stamped here is the one the script would show, read from
+    the same file and formatted the same way (en-US thousands separators, dates as
+    written), so the fallback and the live figure cannot disagree.
+
+    A class this function already finds in ``already`` keeps that value: the ledger
+    and the gate are the fresher source for the classes both of them carry.
+    """
+    stats_path = ROOT / "docs" / "site" / "data" / "library-stats.json"
+    try:
+        k = json.loads(stats_path.read_text(encoding="utf-8")).get("kpis") or {}
+    except (OSError, ValueError):
+        return {}
+    surf, hard = k.get("surface") or {}, k.get("hardening") or {}
+
+    def n(v):
+        return "{:,}".format(v) if isinstance(v, int) and not isinstance(v, bool) else None
+
+    out: dict = {}
+    for prefix, block in (
+        ("fn", surf.get("functions")),
+        ("cl", surf.get("classes")),
+        ("me", surf.get("methods")),
+        ("all", surf.get("total")),
+    ):
+        if not isinstance(block, dict):
+            continue
+        un = block.get("ungraded")
+        if isinstance(un, list):
+            un = len(un)
+        elif not isinstance(un, int) and isinstance(block.get("total"), int):
+            un = block["total"] - (block.get("graded") or 0)
+        out[f"kpi-{prefix}-total"] = n(block.get("total"))
+        out[f"kpi-{prefix}-graded"] = n(block.get("graded"))
+        out[f"kpi-{prefix}-ungraded"] = n(un)
+    cap = surf.get("capabilities") or {}
+    proof = hard.get("proof") or {}
+    graded_rows = sum(proof.get(g, 0) for g in ("BGL-A", "BGL-B", "BGL-C", "BGL-D"))
+    out["kpi-cap-total"] = n(cap.get("rows"))
+    out["kpi-cap-rows"] = n(cap.get("rows"))
+    out["kpi-cap-objects"] = n(cap.get("objects"))
+    out["kpi-cap-graded"] = n(graded_rows)
+    if isinstance(cap.get("rows"), int):
+        out["kpi-cap-ungraded"] = n(cap["rows"] - graded_rows)
+    for g in ("a", "b", "c", "d"):
+        out[f"kpi-bgl-{g}"] = n(proof.get(f"BGL-{g.upper()}"))
+    out["kpi-modules"] = n(surf.get("modules_scanned"))
+    out["kpi-tests"] = n((hard.get("tests") or {}).get("collected"))
+    ci = hard.get("ci") or {}
+    out["kpi-cov"] = n(ci.get("coverage_pct"))
+    out["kpi-cov-asof"] = ci.get("as_of")
+    out["kpi-cov-commit"] = ci.get("commit")
+    out["kpi-cov-floor"] = n(ci.get("ci_floor_pct"))
+    out["kpi-cov-diff"] = n(ci.get("diff_floor_pct"))
+    out["kpi-cov-unstmt"] = n(ci.get("uncovered_statements"))
+    out["kpi-cov-unbr"] = n(ci.get("uncovered_branches"))
+    d = hard.get("defects") or {}
+    for key in ("found", "fixed", "open"):
+        out[f"kpi-def-{key}"] = n(d.get(key))
+    tc = hard.get("test_composition") or {}
+    out["kpi-test-files"] = n(tc.get("test_files"))
+    out["kpi-test-fns"] = n(tc.get("test_function_definitions"))
+    out["kpi-refusal-files"] = n(tc.get("refusal_named_files"))
+    out["kpi-refusal-tests"] = n(tc.get("refusal_named_tests"))
+    rem = hard.get("remaining") or {}
+    if rem and all(isinstance(v, int) for v in rem.values()):
+        out["kpi-triage-total"] = n(sum(rem.values()))
+    out["kpi-measured-on"] = k.get("measured_on")
+    out["kpi-counts-asof"] = k.get("counts_as_of")
+    out["kpi-grade-measured-on"] = (hard.get("grading") or {}).get("measured_on")
+    led = k.get("ledger") or {}
+    for cls, key in (
+        ("kpi-preview-total", "preview_total"),
+        ("kpi-preview-checked", "preview_checked"),
+        ("kpi-preview-fix", "preview_fix_pending"),
+        ("kpi-preview-unchecked", "preview_not_checked"),
+        ("kpi-core-to-close", "core_to_close"),
+    ):
+        out[cls] = n(led.get(key))
+    # The attribution verifier's dated snapshot, filled only when the file says it
+    # is available, exactly as the page script does.
+    at = k.get("attribution") or {}
+    if at.get("available"):
+        out["kpi-attr-date"] = at.get("measured_on")
+        for cls, key in (
+            ("kpi-attr-rows", "rows"),
+            ("kpi-attr-files", "test_files"),
+            ("kpi-attr-confirmed", "confirmed"),
+            ("kpi-attr-blind", "blind"),
+            ("kpi-attr-findings", "findings"),
+        ):
+            out[cls] = n(at.get(key))
+    return {c: v for c, v in out.items() if v is not None and c not in already}
+
+
 def _stamp_shared(text: str) -> str:
     """Give every span of a SHARED kpi- class the one measured value, page-wide.
 
@@ -460,6 +561,12 @@ def _stamp_shared(text: str) -> str:
     shared["kpi-beta-verdict"] = (
         "BETA READY" if all(c["passes"] for c in beta) else "NOT BETA READY"
     )
+    # The full gate the same way: its fallback read "4 of 5" failing on 2026-11-30
+    # while the gate printed 3 of 5.
+    full = release_gate._criteria()
+    shared["kpi-full-fails"] = str(sum(1 for c in full if not c["passes"]))
+    shared["kpi-full-count"] = str(len(full))
+    shared["kpi-full-verdict"] = "READY" if all(c["passes"] for c in full) else "NOT READY"
     # The GRADING classes, which move on every audit wave and appear in the board
     # AND in prose written on the day of an earlier wave. kpi-grade-unaudited
     # rendered 159 in the generated board and 219 three paragraphs away, because a
@@ -478,6 +585,14 @@ def _stamp_shared(text: str) -> str:
     ):
         if isinstance(grd.get(key), int):
             shared[cls] = "{:,}".format(grd[key])
+    # The overturn share in words, the same tenths the markdown twin prints
+    # (beta_go_live_docs._overturn_share). The page read "better than one in five"
+    # as a typed literal while the measured share was about four in ten (2026-12-03).
+    over, aud = grd.get("audit_overturned_ever"), grd.get("audited_ever")
+    if isinstance(over, int) and isinstance(aud, int) and over and aud:
+        tenths = min(10, max(1, round(10 * over / aud)))
+        word = "one two three four five six seven eight nine ten".split()[tenths - 1]
+        shared["kpi-grade-overturn-share"] = f"about {word} in ten"
     for cls, state in (
         ("kpi-grade-proven", "PROVEN"),
         ("kpi-grade-semi", "SEMI-PROVEN"),
@@ -511,13 +626,19 @@ def _stamp_shared(text: str) -> str:
     ):
         if key in t:
             shared[cls] = "{:,}".format(t[key])
+    shared.update(_published_stats_fallbacks(shared))
+    # A WHOLE CLASS NAME, not a prefix. With \b on both sides "kpi-cov" also matched
+    # "kpi-cov-src", because a hyphen is a word boundary, and the link text "The run
+    # that measured it." was overwritten with the coverage percentage (2026-11-30).
     # ANY TAG, not just <span>. The grade table's cells are <td class="kpi-grade-*">
     # and a span-only pattern walked straight past them: kpi-grade-defect rendered
     # 0 in that table and 17 in four paragraphs around it, which is the drift this
     # function exists to prevent, surviving inside the fix for it.
     for cls, value in shared.items():
         text = re.sub(
-            r'(<(\w+)[^>]*\bclass="[^"]*\b' + re.escape(cls) + r'\b[^"]*"[^>]*>)[^<]*(</\2>)',
+            r'(<(\w+)[^>]*\bclass="[^"]*(?<![\w-])'
+            + re.escape(cls)
+            + r'(?![\w-])[^"]*"[^>]*>)[^<]*(</\2>)',
             lambda m: m.group(1) + value + m.group(3),
             text,
         )

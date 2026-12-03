@@ -1,0 +1,73 @@
+{
+ "_what_this_is": "First examination of the units added on 2026-11-05 (CG-02 b and CG-10: counterfactual fairness from a stated causal graph, and the feedback loop simulation). They had NO grade: each was run on healthy input with a known answer, on the degenerate inputs where nothing it claims to measure exists, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 6
+ },
+ "items": {
+  "vfairness.operations.causal.scm_counterfactual.scm_counterfactual_fairness": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: data drawn from a known linear structural causal model (A -> M -> Y and A -> Y), so the true counterfactual change is known in closed form; the estimate recovers it within 0.12 and its bootstrap interval covers it; a world without either path gives a change near 0 with an interval covering 0; the flip rate matches the share recomputed in the test. Degenerate input: a graph without a directed path from the protected attribute to the outcome is answered no_causal_path with no number, never a measured 0. Seven invalid designs (a cycle, a node that is not a column, a protected attribute with causes, identical reference and counterfactual values, a value not in the data, too few rows, a self edge) and a non-numeric node raise ValueError.",
+   "sabotage": "(1) the outcome left out of the recomputation (the action not propagated to it): 3 test(s) failed; restored byte-identical, 13 of 13 pass",
+   "test_file": "tests/test_scm_counterfactual_fairness.py",
+   "wave": "grade-1"
+  },
+  "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: data drawn from a known linear structural causal model (A -> M -> Y and A -> Y), so the true counterfactual change is known in closed form; the estimate recovers it within 0.12 and its bootstrap interval covers it; a world without either path gives a change near 0 with an interval covering 0; the flip rate matches the share recomputed in the test. Degenerate input: a graph without a directed path from the protected attribute to the outcome is answered no_causal_path with no number, never a measured 0. Seven invalid designs (a cycle, a node that is not a column, a protected attribute with causes, identical reference and counterfactual values, a value not in the data, too few rows, a self edge) and a non-numeric node raise ValueError.",
+   "sabotage": "(1) the outcome left out of the recomputation (the action not propagated to it): 3 test(s) failed; restored byte-identical, 13 of 13 pass",
+   "test_file": "tests/test_scm_counterfactual_fairness.py",
+   "wave": "grade-1"
+  },
+  "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult.to_dict": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: data drawn from a known linear structural causal model (A -> M -> Y and A -> Y), so the true counterfactual change is known in closed form; the estimate recovers it within 0.12 and its bootstrap interval covers it; a world without either path gives a change near 0 with an interval covering 0; the flip rate matches the share recomputed in the test. Degenerate input: a graph without a directed path from the protected attribute to the outcome is answered no_causal_path with no number, never a measured 0. Seven invalid designs (a cycle, a node that is not a column, a protected attribute with causes, identical reference and counterfactual values, a value not in the data, too few rows, a self edge) and a non-numeric node raise ValueError.",
+   "sabotage": "(1) the outcome left out of the recomputation (the action not propagated to it): 3 test(s) failed; restored byte-identical, 13 of 13 pass",
+   "test_file": "tests/test_scm_counterfactual_fairness.py",
+   "wave": "grade-1"
+  },
+  "vfairness.operations.feedback_loop.feedback_loop_simulation": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: two groups with true rates 0.6 and 0.3 and equal starting shares; learning only from what it looked at, the share of the higher-rate group overshoots its fair share by more than 0.2 and the amplification interval lies above the tolerance (amplifies); with the reweighted update the shares converge to the fair share within 0.03 and the interval lies below the tolerance (does_not_amplify). Degenerate input: equal rates are never reported as amplification. Seven invalid inputs (one group, a rate of 0 or above 1, shares that do not sum to 1, shares for other groups, no round, an unknown update) raise ValueError; the intervals bracket the means; reproducible with a seed.",
+   "sabotage": "(1) the reweighting removed from the reweighted update: 1 test failed (test_the_reweighted_update_converges_to_the_fair_share_and_does_not_amplify); restored byte-identical, 12 of 12 pass",
+   "test_file": "tests/test_feedback_loop_simulation.py",
+   "wave": "grade-1"
+  },
+  "vfairness.operations.feedback_loop.FeedbackLoopResult": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: two groups with true rates 0.6 and 0.3 and equal starting shares; learning only from what it looked at, the share of the higher-rate group overshoots its fair share by more than 0.2 and the amplification interval lies above the tolerance (amplifies); with the reweighted update the shares converge to the fair share within 0.03 and the interval lies below the tolerance (does_not_amplify). Degenerate input: equal rates are never reported as amplification. Seven invalid inputs (one group, a rate of 0 or above 1, shares that do not sum to 1, shares for other groups, no round, an unknown update) raise ValueError; the intervals bracket the means; reproducible with a seed.",
+   "sabotage": "(1) the reweighting removed from the reweighted update: 1 test failed (test_the_reweighted_update_converges_to_the_fair_share_and_does_not_amplify); restored byte-identical, 12 of 12 pass",
+   "test_file": "tests/test_feedback_loop_simulation.py",
+   "wave": "grade-1"
+  },
+  "vfairness.operations.feedback_loop.FeedbackLoopResult.to_dict": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-cg10-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: two groups with true rates 0.6 and 0.3 and equal starting shares; learning only from what it looked at, the share of the higher-rate group overshoots its fair share by more than 0.2 and the amplification interval lies above the tolerance (amplifies); with the reweighted update the shares converge to the fair share within 0.03 and the interval lies below the tolerance (does_not_amplify). Degenerate input: equal rates are never reported as amplification. Seven invalid inputs (one group, a rate of 0 or above 1, shares that do not sum to 1, shares for other groups, no round, an unknown update) raise ValueError; the intervals bracket the means; reproducible with a seed.",
+   "sabotage": "(1) the reweighting removed from the reweighted update: 1 test failed (test_the_reweighted_update_converges_to_the_fair_share_and_does_not_amplify); restored byte-identical, 12 of 12 pass",
+   "test_file": "tests/test_feedback_loop_simulation.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-05",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

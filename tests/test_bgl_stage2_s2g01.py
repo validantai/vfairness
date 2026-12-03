@@ -193,15 +193,15 @@ def test_zero_trials_does_not_report_the_prior_mean_as_a_measurement():
     result, caught = _caught(vfairness.bayesian_proportion_ci, 0, 0)
     assert math.isnan(result.point_estimate), f"got {result.point_estimate!r}"
     assert math.isnan(result.lower_bound) and math.isnan(result.upper_bound)
-    assert result.is_significant is False, "an unobserved proportion was graded significant"
+    assert result.is_significant is None, "an unobserved proportion was graded significant"
     assert result.sample_size == 0
     assert result.metadata.get("could_not_check") is True
     assert caught and "prior" in caught[0]
 
     # The refusal is visible in the serialised payload too, not only in a warning.
     payload = result.to_dict()
-    assert math.isnan(payload["point_estimate"])
-    assert payload["is_significant"] is False
+    assert payload["point_estimate"] is None
+    assert payload["is_significant"] is None
 
 
 def test_an_impossible_count_pair_is_refused_not_scored():
@@ -246,7 +246,7 @@ def test_the_group_metrics_route_does_not_keep_the_priors_interval():
     tpr = result["A"]["tpr"]  # group A has zero actual positives
     assert math.isnan(tpr.point_estimate)
     assert math.isnan(tpr.lower_bound) and math.isnan(tpr.upper_bound)
-    assert tpr.is_significant is False
+    assert tpr.is_significant is None
 
 
 # ---------------------------------------------------------------------------
@@ -548,29 +548,37 @@ def test_a_real_flip_rate_is_still_measured_and_graded():
 def test_a_correlation_of_one_by_construction_is_not_a_proxy_accusation():
     """REFUSAL PIN. A Pearson correlation through two points is +-1 BY
     CONSTRUCTION, so at n=2 every feature scored 1.0, cleared the 0.30
-    threshold, entered flagged_proxies, and was named in prose a human reads."""
+    threshold, entered flagged_proxies, and was named in prose a human reads.
+
+    Since the G2-R2 re-audit (2026-12-01) a group of one row is not compared at
+    all, so the two-row decomposition is refused as could-not-check before any
+    proxy is scored; the correlation floor itself is pinned on _abs_corr."""
     from vfairness.evaluation.vfairness_metrics.fairness_decomposition import (
+        _MIN_PROXY_CORR_ROWS,
+        _abs_corr,
+        _abs_corr_reason,
         fairness_decomposition,
     )
 
     X = np.array([[0.1, 0.9, 0.42], [0.8, 0.15, 0.99]])
-    result, _ = _caught(
-        fairness_decomposition,
-        lambda Z: np.clip(Z[:, 0] * 0.9 + 0.05, 0, 1),
-        X,
-        np.array(["a", "b"]),
-        feature_names=["f0", "f1", "f2"],
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(ValueError, match="COULD NOT CHECK"):
+            fairness_decomposition(
+                lambda Z: np.clip(Z[:, 0] * 0.9 + 0.05, 0, 1),
+                X,
+                np.array(["a", "b"]),
+                feature_names=["f0", "f1", "f2"],
+            )
+    indicator = np.array([1.0, 0.0])
+    for j in range(3):
+        assert _abs_corr(X[:, j], indicator) is None
+        assert str(_MIN_PROXY_CORR_ROWS) in _abs_corr_reason(X[:, j], indicator)
+    # Control: at the floor a real correlation is measured.
+    f = np.arange(8.0)
+    assert _abs_corr(f, (f > 3).astype(float)) == pytest.approx(
+        abs(np.corrcoef(f, (f > 3).astype(float))[0, 1])
     )
-
-    assert result.n == 2, "the fixture must reach the two-row path"
-    assert all(v is None for v in result.proxy_scores.values()), f"got {result.proxy_scores}"
-    assert result.flagged_proxies == []
-    assert "Proxy features carrying it" not in result.interpretation
-    # ...and the prose must not swap one unearned claim for another: "diffuse"
-    # is also an all-clear about proxies.
-    assert "diffuse" not in result.interpretation
-    assert "UNKNOWN, not ruled out" in result.interpretation
-    assert any("COULD NOT CHECK the proxy correlation" in n for n in result.notes)
 
 
 def test_a_constant_and_an_all_nan_feature_are_not_cleared_of_being_proxies():
@@ -642,7 +650,7 @@ def test_a_cell_with_no_actual_negatives_has_no_false_positive_rate():
     # CONTROL in the same call: B's FPR is real and must stay a number.
     assert cells["B"].false_positive_rate == pytest.approx(0.8)
     assert cells["B"].unmeasured == {}
-    assert math.isnan(cells["A"].to_dict()["false_positive_rate"])
+    assert cells["A"].to_dict()["false_positive_rate"] is None
 
 
 def test_an_empty_ratio_denominator_is_not_exact_parity():

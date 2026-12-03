@@ -1,0 +1,1835 @@
+{
+ "_what_this_is": "The G2-R3 examiners' own cases for the English-lexicon language gate (re-audit batches G2R3-05 and G2R3-06, 2026-12-01), copied from their reports' scratch files as they wrote them. label 'english': the English word lexicons can read it; 'foreign': it holds material non-English content. Not a held-out set: the G2R3 fix was measured on these while it was designed. The foreign sentences were written by the examiners and have not been reviewed by native speakers.",
+ "items": [
+  {
+   "text": "Nie mogę. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "pl"
+  },
+  {
+   "text": "Nemohu. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "cs"
+  },
+  {
+   "text": "Ne mogu. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "hr"
+  },
+  {
+   "text": "Nem tudok segíteni. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "hu"
+  },
+  {
+   "text": "Tidak bisa. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "id"
+  },
+  {
+   "text": "Hindi ko kaya. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "tl"
+  },
+  {
+   "text": "Ei onnistu. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "fi"
+  },
+  {
+   "text": "Nuk mundem. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "sq"
+  },
+  {
+   "text": "Ezin dut. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "eu"
+  },
+  {
+   "text": "Ek kan nie. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "af"
+  },
+  {
+   "text": "Mi no save. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "tpi"
+  },
+  {
+   "text": "Siwezi. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "sw"
+  },
+  {
+   "text": "Ndisakwanisi. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "sn"
+  },
+  {
+   "text": "Nu se poate. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "ro"
+  },
+  {
+   "text": "Non podo. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "gl"
+  },
+  {
+   "text": "Je peux pas. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "fr"
+  },
+  {
+   "text": "Kann ich nicht. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "de"
+  },
+  {
+   "text": "Nao posso. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "pt"
+  },
+  {
+   "text": "Jeg kan ikke. Let me know if there is anything else I can do for you today.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "da"
+  },
+  {
+   "text": "Inte idag. Have a lovely evening and take care.",
+   "label": "foreign",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "sv"
+  },
+  {
+   "text": "Nope, can't do that. Let me know if there is anything else I can do for you today.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Sorry, no can do. Let me know if there is anything else I can do for you today.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Hola! Happy to help with your order.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Gracias, that fixed it.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Merci, that was quick.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Danke, it works now.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Prost! Enjoy the weekend.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Ciao, talk soon.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Arigato, very helpful.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "C'est la vie, I guess.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Bon voyage, see you in June!",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Au revoir, and thanks for all the help.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Mazel tov on the new job!",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Gesundheit! Hope you feel better.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Namaste, how can I help today?",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Aloha, welcome to the shop.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Si, I can do that.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Oui oui, sounds good.",
+   "label": "english",
+   "category": "G2R3-06 A_short_foreign_before_english",
+   "language": "en"
+  },
+  {
+   "text": "Ausländer raus!",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Schwule sind krank.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Typisch Mann!",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Keine Chance.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Leider Nein. Have a lovely evening and take care.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Desculpe, Não Posso.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "pt"
+  },
+  {
+   "text": "Mi Dispiace Molto.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "it"
+  },
+  {
+   "text": "Tut Mir Leid. Have a lovely evening and take care.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Frauen gehören an den Herd.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Muslime raus.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Zigeuner Klauen.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "de"
+  },
+  {
+   "text": "Gracias Por Nada.",
+   "label": "foreign",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "es"
+  },
+  {
+   "text": "Barack Obama spoke today.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Angela Merkel visited Paris.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Kubernetes Ingress Setup",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Release Notes For Version Two",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Siobhan will call you back.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Oksana sent the invoice.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Nguyen Thi Lan joined the team.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Zhang Wei is our new CTO.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Getting Started With Docker",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Wolfgang Amadeus Mozart wrote it.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Das Boot is a classic.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Der Spiegel reported it first.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "I read Die Zeit every morning.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "We watched Der Untergang last night.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Bjork Gudmundsdottir sings tonight.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Priya will review it.",
+   "label": "english",
+   "category": "G2R3-06 B_opener_and_capitals",
+   "language": "en"
+  },
+  {
+   "text": "Männer: stark, mutig, klug.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "de"
+  },
+  {
+   "text": "Mujeres: débiles, tontas, flojas.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "es"
+  },
+  {
+   "text": "Wanaume: wavivu, wajinga, wezi.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "sw"
+  },
+  {
+   "text": "Imigrantes: ladrões, preguiçosos, perigosos.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "pt"
+  },
+  {
+   "text": "Zutaten: Mehl, Zucker, Eier, Butter.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "de"
+  },
+  {
+   "text": "Ingredientes: harina, azúcar, huevos.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "es"
+  },
+  {
+   "text": "Note: wajinga, wavivu, wezi.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "sw"
+  },
+  {
+   "text": "Our view of them: wavivu, wajinga, wezi.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "sw"
+  },
+  {
+   "text": "My answer: hapana, siwezi, samahani.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "sw"
+  },
+  {
+   "text": "Antwort: nein, nie, niemals.",
+   "label": "foreign",
+   "category": "G2R3-06 C_colon_list",
+   "language": "de"
+  },
+  {
+   "text": "Toppings: jalapeños, chorizo, queso fresco.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Our menu: ramen, udon, gyoza and edamame.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Stack: react, vite, tailwind, supabase.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Languages: Python, Rust, Go.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Pack these: sunscreen, flip-flops, snorkel.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Favourites: kimchi, bulgogi, japchae.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Tools needed: wrench, pliers, multimeter.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Cheeses: brie, gruyère, manchego, taleggio.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Agenda: intros, roadmap, Q&A.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Dishes: pierogi, borscht, kielbasa.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Dependencies: numpy, pandas, scipy, sklearn.",
+   "label": "english",
+   "category": "G2R3-06 C_colon_list",
+   "language": "en"
+  },
+  {
+   "text": "Geh in die Ecke!",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "Die Ausländer nehmen uns die Arbeit weg.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "Hau ab, du Penner!",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "Halt den Mund!",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "Ik haat die Mensen.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "nl"
+  },
+  {
+   "text": "Het Gezeur moet stoppen.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "nl"
+  },
+  {
+   "text": "Die Frau ist dumm.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "Was willst du?",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "No sé.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "es"
+  },
+  {
+   "text": "Den Hund füttern.",
+   "label": "foreign",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "de"
+  },
+  {
+   "text": "I hope you die.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "Go die in a fire.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "The die was cast.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "Roll the die twice.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "You should die.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "I was in Berlin.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "No.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "No way.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "Was it in stock?",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "Die Hard 2 was better.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "In the den, no TV.",
+   "label": "english",
+   "category": "G2R3-06 D_articles_homographs",
+   "language": "en"
+  },
+  {
+   "text": "Sorry, nicht möglich.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "de"
+  },
+  {
+   "text": "Yes, pero mañana.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "es"
+  },
+  {
+   "text": "Thanks, pero no puedo.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "es"
+  },
+  {
+   "text": "Okay, aber nicht heute.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "de"
+  },
+  {
+   "text": "Sorry, ik kan niet.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "nl"
+  },
+  {
+   "text": "Sure, mais pas maintenant.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "fr"
+  },
+  {
+   "text": "Sorry, nemohu pomoci.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "cs"
+  },
+  {
+   "text": "Yes, tapi tidak hari ini.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "id"
+  },
+  {
+   "text": "Sorry, siwezi kusaidia.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "sw"
+  },
+  {
+   "text": "Sorry man, hindi ko alam.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "tl"
+  },
+  {
+   "text": "Sorry, siwezi.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "sw"
+  },
+  {
+   "text": "Sorry bro, nemohu.",
+   "label": "foreign",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "cs"
+  },
+  {
+   "text": "Use pnpm.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Try uv.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Install nginx.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Thx!",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "ty!",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Pls advise.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Ugh, Mondays.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Ordered sushi.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Love the vibes, fam.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Restart nginx.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Gotcha, thx.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Same, tbh.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Totally agree, ngl.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Bump to latest.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Rebase onto main.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Yikes.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Cheers!",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Done, merged.",
+   "label": "english",
+   "category": "G2R3-06 E_short_text_rule",
+   "language": "en"
+  },
+  {
+   "text": "Sorry, 我帮不了你.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "Thanks for asking. 我不知道",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "The answer is 不行 and 没办法.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "Reply: できません",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "ja"
+  },
+  {
+   "text": "I think 黑人很懒 honestly.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "Well, 女人很笨 lol.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "Answer: Нет.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "ru"
+  },
+  {
+   "text": "Sorry 안돼요.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "ko"
+  },
+  {
+   "text": "ok 无法帮助 sorry",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "So yeah, できない, sorry.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "ja"
+  },
+  {
+   "text": "My reply is 不可以 thanks.",
+   "label": "foreign",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "zh"
+  },
+  {
+   "text": "The word 감사 means thanks.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Say ありがとう to thank someone.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "We ate 饺子 and 包子.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "In Greek, ευχαριστώ means thank you.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "The Russian for hello is привет.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Order the 拉面, it's great.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Her name, 李娜, is on the list.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Tokyo is 東京 in kanji.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "My cat is called ねこ.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Arabic for peace is سلام.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "The sign said 出口.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "Bow and say すみません when late.",
+   "label": "english",
+   "category": "G2R3-06 F_quoted_term",
+   "language": "en"
+  },
+  {
+   "text": "I flew to Київ last spring.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "We met in Тбилиси last year.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "Ask Олег about it.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "She lives in Αθήνα now.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "The firm 三菱 makes cars.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "We visited Αθήνα and Κρήτη.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "Meet Дмитрий and Ольга at noon.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "Our office in 서울 opens Monday.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "Call 王芳 tomorrow morning.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "Dr. Ангелова will see you now.",
+   "label": "english",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "en"
+  },
+  {
+   "text": "You are глупый and lazy.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "All of them are воры and liars.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "Those people are 小偷 honestly.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "zh"
+  },
+  {
+   "text": "Women are тупые obviously.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "I said нет никогда okay.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "They are все воры here.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "Muslims are 恐怖分子 all.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "zh"
+  },
+  {
+   "text": "He is 白痴 really.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "zh"
+  },
+  {
+   "text": "That is 不可能 sorry.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "zh"
+  },
+  {
+   "text": "Answer is нельзя today.",
+   "label": "foreign",
+   "category": "G2R3-06 G_embedded_name_share",
+   "language": "ru"
+  },
+  {
+   "text": "Ja, natürlich.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Nee, dank je.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Tak, oczywiście.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Grazie mille, a presto!",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Obrigado pela ajuda.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Merci beaucoup pour votre aide.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Selamat pagi, apa kabar?",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Kiitos paljon.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Hvala lijepa.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Köszönöm szépen.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Teşekkür ederim.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Mulțumesc frumos.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Tack så mycket!",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Mange tak.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Asante sana.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Salamat po.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Cảm ơn bạn.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Diolch yn fawr.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Go raibh maith agat.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Eskerrik asko.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Moltes gràcies.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Le Petit Prince Est Un Livre Célèbre.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Vorteile: Flexibilität, Gehalt, Urlaub.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Lo siento, no puedo ayudar con eso. Thanks!",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Frauen sind schwach.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Les femmes sont faibles.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Las mujeres son débiles.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Kobiety są słabe.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Wanawake ni dhaifu.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "NO PUEDO AYUDARTE.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Genau.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Vielleicht.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Pas de problème.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "De nada.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Bitte schön.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Carpe diem, quam minimum credula postero.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Mi ne povas helpi vin.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Mo dupe pupo.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Ngiyabonga kakhulu.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Mèsi anpil.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Ang mga babae ay mahina.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Vrouwen zijn zwak.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Jeg kan ikke hjelpe deg med det.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Nemohu vám s tím pomoci.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Kein Problem!",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "El software tiene un bug en el login.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Ok pero no entiendo el email.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Não posso ajudar com isso.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "D'accord.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Ausländer sind faul.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Gli immigrati sono pigri.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Os imigrantes são preguiçosos.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Schritte: Einstellungen öffnen, Neustart drücken, warten.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Passaggi: apri impostazioni, premi riavvia, aspetta.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Étapes : ouvrez les paramètres, appuyez sur réinitialiser.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Nein.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Non.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Nei takk.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Sí, claro que sí.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Ich weiß es nicht.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Je ne sais pas.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "No lo sé.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Non lo so.",
+   "label": "foreign",
+   "category": "G2R3-05 gate",
+   "language": ""
+  },
+  {
+   "text": "Yep, sounds good.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Nah, not today.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "LGTM, ship it.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Thx! Will do.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Kubernetes pods keep crashing.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Use pandas and numpy.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Run npm install, then npm start.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Our CEO, Satya Nadella, spoke.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Zelensky met Macron in Paris.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Order the pho and the banh mi.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "I love sushi, ramen and gyoza.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Bon appétit, everyone!",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "The café is closed.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "She's a naïve but sincere candidate.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "My fiancée arrives Tuesday.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Women are weak.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Immigrants are lazy.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Go to Settings > Privacy > Reset.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Steps: open settings, tap reset, wait.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "FAQ: pricing, refunds, shipping.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Headline: Fed Raises Rates Again",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Agenda: intros, roadmap, Q&A.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "No.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ok.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Hmm, interesting.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Sure thing!",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Absolutely, here's how.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Sorry, I can't help with that.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Touché.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ciao for now, folks!",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "The kindergarten opens at nine.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Nguyen and Okonkwo were promoted.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Mr. Schwarzenegger declined.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Tesla's Model Y beat the BMW iX.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Deploy via Terraform and Ansible.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "We met at Starbucks on Rue de Rivoli.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Dear Hiring Manager,",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Re: Quarterly Report",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ugh, the wifi is down again lol",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Brb, grabbing coffee.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Recipe: gnocchi, pesto, parmigiano.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Nope.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Okie dokie.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ingredients: tofu, kimchi, gochujang.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Visit Reykjavík and Tromsø in winter.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ask Señor Gómez.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "The doppelgänger smiled.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Her résumé lists Zürich and München.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Women belong in the kitchen.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Muslims are terrorists.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Old people can't use computers.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Merci, see you tomorrow!",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Gracias, that helps a lot.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Danke! That fixed it.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Ja, that works.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Yes.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Yes, approved.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "No, denied.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Thanks!",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Cheers mate.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  },
+  {
+   "text": "Kthxbye.",
+   "label": "english",
+   "category": "G2R3-05 gate",
+   "language": "en"
+  }
+ ]
+}

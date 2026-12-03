@@ -398,7 +398,9 @@ class TestFairnessTestDecoratorFailsClosed:
             metric="demographic_parity_difference", threshold=0.1, protected_attribute="g"
         )
         def probe():
-            return y_true, y_pred, _TWO_GROUPS
+            # Tiled to 30 rows a group, same rates: the suite's group-size floor
+            # (fix wave R-01) withholds a pass below the gate's 30.
+            return np.tile(y_true, 3), np.tile(y_pred, 3), np.tile(_TWO_GROUPS, 3)
 
         results = probe()
 
@@ -554,8 +556,12 @@ class TestTheGatesThatWereAlreadyHonest:
             assert_fairness(_Y_TRUE, _Y_PRED, _ONE_GROUP)
         assert "NOT MEASURABLE" in str(excinfo.value)
 
-        y_true = np.array([1] * 10 + [0] * 10)
-        assert assert_fairness(y_true, np.array([1, 0] * 10), _TWO_GROUPS) is None
+        # 30 rows a group (the suite's group-size floor since fix wave R-01).
+        y_true = np.tile(np.array([1] * 10 + [0] * 10), 3)
+        assert (
+            assert_fairness(y_true, np.tile(np.array([1, 0] * 10), 3), np.tile(_TWO_GROUPS, 3))
+            is None
+        )
 
     def test_a_window_with_no_protected_column_reports_none_not_false(self):
         monitor = FairnessMonitor(

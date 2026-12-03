@@ -101,7 +101,7 @@ class TestHilbertSchmidtRegularizer:
         )
         assert metrics.measured is False
         assert metrics.to_dict()["measured"] is False
-        assert math.isnan(metrics.to_dict()["dependence_measure"])
+        assert metrics.to_dict()["dependence_measure"] is None
         # the fixture really did reach the branch under test, not some other one
         assert metrics.metadata["not_assessed"] == "n_samples_lt_2"
         assert metrics.metadata["n_samples"] == n

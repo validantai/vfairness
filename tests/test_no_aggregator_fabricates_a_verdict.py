@@ -39,6 +39,7 @@ import numpy as np
 import pytest
 
 import vfairness as vf
+from tests._gate_evidence import exact_evidence
 from vfairness._triage import is_measured
 
 # --------------------------------------------------------------------------
@@ -402,7 +403,7 @@ def test_a_gate_with_no_metrics_configured_does_not_approve():
     from vfairness.operations.cicd.gate import GateConfig, ModelFairnessGate
 
     gate = ModelFairnessGate(config=GateConfig(metrics=[], thresholds={}))
-    decision = gate.evaluate_from_metrics({})
+    decision = gate.evaluate_from_metrics(**exact_evidence({}))
     assert not decision.approved, "a gate checking nothing approved the model"
     assert gate.create_github_check(decision).get("conclusion") != "success"
 
@@ -413,7 +414,7 @@ def test_a_real_gate_can_still_approve():
     from vfairness.operations.cicd.gate import ModelFairnessGate
 
     gate = ModelFairnessGate(thresholds={"demographic_parity_difference": 0.9})
-    decision = gate.evaluate_from_metrics({"demographic_parity_difference": 0.02})
+    decision = gate.evaluate_from_metrics(**exact_evidence({"demographic_parity_difference": 0.02}))
     assert decision.approved, "a metric comfortably within its threshold was not approved"
     assert gate.create_github_check(decision).get("conclusion") == "success"
 

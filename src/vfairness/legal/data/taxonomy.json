@@ -1,5 +1,5 @@
 {
-  "revision": "2026-05-20",
+  "revision": "2026-11-01",
   "attributes": [
     {
       "id": "gender",
@@ -23,8 +23,8 @@
     },
     {
       "id": "nationality",
-      "label": "Nationality / citizenship",
-      "aliases": ["nationality", "citizenship", "country_of_citizenship", "passport_country", "staatsangehoerigkeit"]
+      "label": "Nationality / national origin / citizenship",
+      "aliases": ["nationality", "citizenship", "country_of_citizenship", "passport_country", "staatsangehoerigkeit", "national_origin", "country_of_origin", "country_of_birth", "birth_country", "place_of_birth", "birthplace", "native_country"]
     },
     {
       "id": "religion",

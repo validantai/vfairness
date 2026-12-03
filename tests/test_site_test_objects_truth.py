@@ -143,3 +143,41 @@ def test_page_snippets_run_and_print_what_the_page_says():
     # The first snippet quotes its own output in a comment; it must be what runs.
     quoted = re.search(r"^# (\[.*\])$", blocks[0], flags=re.M).group(1)
     assert quoted in outputs[0], f"page quotes {quoted}, code printed {outputs[0]!r}"
+
+
+def _builder():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "_build_test_objects", ROOT / "scripts" / "build_test_objects.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_checked_date_follows_the_verification_run():
+    """The eyebrow's "checked <date>" moves with the run, and only with the run.
+
+    It was typed once ("checked 1 Oct 2026") and nothing re-derived it. Two run
+    dates in different months and years prove the date is read, not kept.
+    """
+    b = _builder()
+    page = '<span class="to-eyebrow">vfairness &middot; learn &middot; test objects &middot; checked 1 Oct 2026</span>'
+    assert "checked 3 Feb 2027</span>" in b.stamp_checked(page, "2027-02-03")
+    assert "checked 28 Nov 2026</span>" in b.stamp_checked(page, "2026-11-28")
+    # A record with no run date says so, never the old date.
+    unrun = b.stamp_checked(page, None)
+    assert "not yet run" in unrun and "1 Oct 2026" not in unrun
+    with pytest.raises(SystemExit):
+        b.stamp_checked("<p>no eyebrow</p>", "2027-02-03")
+
+
+def test_the_published_eyebrow_matches_the_published_run():
+    import datetime as dt
+
+    run_on = json.loads((SITE / "test-objects" / "verification.json").read_text())["run_on"]
+    d = dt.date.fromisoformat(run_on)
+    text = PAGE.read_text(encoding="utf-8")
+    assert f"test objects &middot; checked {d.day} {d.strftime('%b %Y')}</span>" in text
+    assert f"Run on {run_on}." in text

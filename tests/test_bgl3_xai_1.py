@@ -621,16 +621,15 @@ def test_write_assessment_and_audit_artifact_already_refuse_a_zero_row_insert() 
 
 
 def test_write_assessment_carries_a_not_assessed_diagnostic_through_unchanged() -> None:
-    """CORRECT ALREADY. A faithfulness of nan is the could-not-check state, and
-    the row must not launder it into a number. Measured: the row's diagnostics
-    are {'faithfulness': nan, 'stability': None, 'adversarial_flag': False,
-    'adversarial_reason': None, 'notes': []}, so the nan reaches the wire as the
-    invalid JSON literal NaN and the insert fails loudly rather than silently
-    becoming 0.0 or null.
+    """A faithfulness of nan is the could-not-check state, and the row must not
+    launder it into a number. Until G2-11 (2026-12-01) the nan reached the wire
+    as the invalid JSON literal NaN; it is now written as null, key kept, the
+    strict JSON rule every to_db_row follows, and never as 0.0.
     """
     writer = _writer([{"id": "as-1"}])
     writer.write_assessment("owner", _assessment())
     row = next(entry[1] for entry in writer._client.log if entry[0] == "insert")
-    assert np.isnan(row["diagnostics"]["faithfulness"])
+    assert "faithfulness" in row["diagnostics"]
+    assert row["diagnostics"]["faithfulness"] is None
     assert row["diagnostics"]["stability"] is None
     assert row["owner"] == "owner"

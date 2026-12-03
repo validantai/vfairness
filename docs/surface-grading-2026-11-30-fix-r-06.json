@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for re-audit batch R-06 (causal counterfactuals, feedback loops, experimentation, Pulse, groundedness, the egress guard). The second examiner overturned 6 grades to DEFECT OPEN (SCMCounterfactualResult, FeedbackLoopResult, ExperimentAnalysis.spillover_detection, FairnessExperiment.run_full_analysis, domain_dag_template, score_model_over_frame) and one SEMI-PROVEN to PROVEN (groundedness_scorer_status), and named out-of-scope defects (find_proxy_chains through _measure_link, decompose_mediation, validate_endpoint and the redirect wrapper) and unpinned halves of CONFIRMED egress rows. Every defect was reproduced on the integration branch (harden/p2-wave2), fixed, its callers traced, pinned in tests/test_fix_r06_causal_experimentation_pulse_net.py with healthy controls, and sabotaged one at a time: 30 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.net.egress.GuardedSession.resolve_redirects": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 out-of-batch defect plus an unpinned half of the CONFIRMED GuardedSession row. A UnicodeError on a redirect hop escaped the RedirectRefusedError wrapper; the wrapper now converts it too (pinned through a hop whose check raises UnicodeError, and end to end through a Location with a 64-character label). The refusal naming the response whose Location was refused, not the first origin (GS8), stayed green on 420 tests; it is now pinned on a chain front -> other -> metadata. Callers: every GuardedSession user (guarded_post, LLMApiProxy, validity judge).",
+      "sabotage": "(NET2) redirect wrapper converts SSRFError only: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 13.74s (TestIdnaInvalidHostnames::test_the_wrapper_converts_a_unicode_error_raised_on_a_hop); (GS8) redirect refusal names the first origin: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.48s (TestEgressPins::test_a_refused_redirect_names_the_hop_whose_location_was_refused); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit CONFIRMED this row with its host refusal unpinned (PA2). send, build_connection_pool_key_attributes and get_connection now each refuse a request for a host other than the pinned one before any dial, pinned with a control that sends its own host at the vetted address. Nothing in the code changed.",
+      "sabotage": "(PA2) PinnedIPAdapter accepts any host: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.84s (TestEgressPins::test_a_pinned_adapter_refuses_a_host_it_was_not_pinned_to); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.guarded_post": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit CONFIRMED this row with three unpinned opt-ins; the behaviour held and now cannot regress silently. allow_http reaching every hop (GP8: an https to http downgrade would have been followed) is pinned on a live TLS stub; allow_loopback reaching the session (GP6: every local judge refused) on a direct and a redirected loopback target; the session closed on success and on a refused redirect (GP5). Nothing in the code changed.",
+      "sabotage": "(GP8) guarded_post: session always allow_http=True: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.63s (TestEgressPins::test_allow_http_reaches_every_hop_so_a_downgrade_is_refused); (GP6) guarded_post: allow_loopback not passed to the session: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 16.30s (TestEgressPins::test_allow_loopback_reaches_the_session); (GP5) guarded_post: session never closed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 13.85s (TestEgressPins::test_guarded_post_closes_its_session_on_success_and_on_refusal); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.validate_endpoint": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 out-of-batch defect (SSRFError and get_adapter rows), fixed. A hostname with a label over 63 characters or an empty label raised UnicodeError from the IDNA codec, contrary to 'never a bare ValueError'; validity's endpoint check catches only SSRFError (reproduced). _resolve_ips now converts it to SSRFError. Callers: GuardedSession.get_adapter, guarded_post, LLMApiProxy, xai.sidecar_cli, validity judge (all catch SSRFError). Control: a 63-character label validates.",
+      "sabotage": "(NET1) IDNA failure escapes as UnicodeError: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 5 failed, 67 passed in 13.39s (TestIdnaInvalidHostnames::test_an_idna_invalid_hostname_is_an_ssrf_error[http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/], TestIdnaInvalidHostnames::test_an_idna_invalid_hostname_is_an_ssrf_error[http://.\\u3002/], TestIdnaInvalidHostnames::test_a_redirect_to_one_is_a_redirect_refusal[http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example/]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.causal.mediate.decompose_mediation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 out-of-batch defect (MediationDecomposition row), fixed. A graph with no directed path from the attribute to the outcome set total_effect to the graph's 0.0 while the direct effect was fitted on the data, so a raw gap of 2.53 read total 0, NDE 1.786 and NIE -1.786 (reproduced). The route now refuses with a note and a warning ('The graph holds no directed path ... Nothing was estimated'), every effect None, as scm_counterfactual_fairness answers no path. Callers: handle_mediate (forwards the note; nulls stay nulls). Control: with the path, the total equals the raw mean gap and NIE = total - NDE.",
+      "sabotage": "(MED1) no-path graph decomposed anyway: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 15.41s (TestMediationWithoutAPath::test_no_path_is_answered_as_such_never_as_a_measured_zero); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.causal.scm_counterfactual.SCMCounterfactualResult": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed in the producer scm_counterfactual_fairness, which this result carries. One infinite outcome cell (dropna keeps inf) made every counterfactual NaN while state read 'measured', mean_change NaN and flip_rate 0.19553, exactly the factual share at or above the threshold (reproduced); an inf in the mediator raised LinAlgError. Rows holding an infinite value in a graph variable are now left out, as empty cells are, and the new notes field names each column and its count; a 1-row inf frame gives the same answer as the frame without that row. n_bootstrap must be 0 or at least 2/(1-confidence) (40 at 95%): one resample published (1.2219, 1.2219) as a 95% interval (reproduced). An interval is withheld with a note when fewer usable resamples than that held both groups. A non-finite threshold is refused before the no-path answer (it echoed NaN), and numpy group labels serialise in to_dict. Callers: only the package export (operations.causal.__init__); no in-package consumer. Control: the finite frame measures 1.3 truth within its interval with no note.",
+      "sabotage": "(SCM1) infinite cells kept (the pre-fix dropna only): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 8 failed, 64 passed in 15.61s (TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0-inf-Y], TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0-inf-M], TestSCMInfiniteCellsAndResampleFloor::test_an_infinite_cell_is_left_out_and_named[rows0--inf-Y]); (SCM2) resample floor removed (n_bootstrap=1 accepted): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 6 failed, 66 passed in 16.16s (TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[1], TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[2], TestSCMInfiniteCellsAndResampleFloor::test_a_resample_count_too_small_for_a_95_interval_is_refused[39]); (SCM3) interval published from too few usable resamples: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 13.63s (TestSCMInfiniteCellsAndResampleFloor::test_too_few_usable_resamples_give_no_interval_and_say_why); (SCM4) threshold not checked (NaN echoed by the no-path answer): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 15.20s (TestSCMInfiniteCellsAndResampleFloor::test_a_threshold_that_is_not_finite_is_refused_even_without_a_path); (SCM5) numpy group labels left as numpy scalars in to_dict: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 17.11s (TestSCMInfiniteCellsAndResampleFloor::test_numpy_group_labels_serialise); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.analysis.ExperimentAnalysis.spillover_detection": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed. An absent cluster id written '' or 'None' was counted as missing and warned about as taking no part, but groupby kept it as a cluster of its own: a fake pure-control cluster gave spillover_detected True, p 2.4e-05, against p 0.516822 for NaN (reproduced). The rows _label_not_recorded names are now removed before the groupby, so every spelling (NaN, None, pd.NA, '', 'None', blanks, 'nan') gives p 0.516822 and the warning matches the verdict. The degenerate-variance guard (S15c), unpinned per the audit, is now pinned. Callers: none in the package beyond the class. Control: the same 20 rows with a real cluster id count as a second pure-control cluster.",
+      "sabotage": "(SP1) rows without a cluster id kept in the groupby: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 4 failed, 68 passed in 12.13s (TestSpilloverAbsentClusterIds::test_an_absent_cluster_id_takes_no_part_whatever_its_spelling[''], TestSpilloverAbsentClusterIds::test_an_absent_cluster_id_takes_no_part_whatever_its_spelling['None'], TestSpilloverAbsentClusterIds::test_an_absent_cluster_id_takes_no_part_whatever_its_spelling['   ']); (SP2) degenerate-variance p read as a verdict (S15c): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 18.05s (TestSpilloverAbsentClusterIds::test_a_degenerate_variance_is_no_verdict); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.experiment.FairnessExperiment.run_full_analysis": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed in detect_heterogeneous_effects, to which this entry delegates. An intersection with one row per arm (min_group_size=1 is legal) had a bootstrap SE of 0, which the zero-SE branch read as an exact effect with infinite weight: heterogeneity_detected True in 39 of 40 seeds of equal shifts (1 of 40 without it) and a zero-width interval [-0.633, -0.633] (reproduced). An arm of one row now gives no interval and the intersection is left out of Cochran's Q, with a warning and metadata intersections_without_standard_error; constant arms of two or more rows keep the exact-effect branch. Measured after the fix: 1 of 40 seeds with the one-row intersection, as without it (alpha 0.05). Callers: run_full_analysis, get_summary, ExperimentAnalysis recommendation and report read heterogeneity_detected (three states, unchanged). Control: real heterogeneity beside the one-row intersection is still detected (p < 1e-6).",
+      "sabotage": "(HE1) one-row arms treated as any other (zero SE, interval published): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 3 failed, 69 passed in 20.32s (TestHeterogeneityFromOneRowArms::test_a_one_row_per_arm_intersection_does_not_decide_heterogeneity, TestHeterogeneityFromOneRowArms::test_two_estimable_intersections_are_needed, TestHeterogeneityFromOneRowArms::test_control_constant_arms_of_two_rows_are_still_an_exact_effect); (HE2) one-row intersections kept in Cochran's Q (exact, infinite weight): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 17.50s (TestHeterogeneityFromOneRowArms::test_a_one_row_per_arm_intersection_does_not_decide_heterogeneity); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.feedback_loop.FeedbackLoopResult": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed in feedback_loop_simulation, whose verdict this result carries. With n_simulations=2 equal rates read 'amplifies' in 9 of 10 seeds (reproduced). Root cause: the verdict read a percentile interval over single runs, and one urn run drifts from the fair share by chance even for equal rates; at 40 runs three equal groups still read 'amplifies' in 158 of 200 seeds. The amplification is now that of the expected share (largest gap of the mean final share minus the starting gap) with a simultaneous Student t interval (Bonferroni over groups); at least 2/(1-confidence) simulations (40 at 95%) are required. Measured false-amplification rate for equal groups at 40 runs, 40 rounds, 200 seeds: 0 (0.4/0.4), 1 (0.1/0.1), 0 (0.9/0.9), 0 (three at 0.3), 2 (four at 0.1), at or under the 2.5% one tail allows; 0.6/0.3 reads amplifies in 200 of 200 and its reweighted update does_not_amplify in 200 of 200. Rounds, units and simulations must be whole numbers (rounds=1.9 ran as 1) and colliding keys 1 and '1' are refused. Callers: feedback_loop_from_log (passes n_simulations 200 by default, unchanged). Two existing tests moved to the new contract: the reproducibility test uses 40 runs, and the p2_21 three-verdict test takes its inconclusive case from the observed update (equal rates reweighted now read does_not_amplify, as the module says they must).",
+      "sabotage": "(FB1) verdict read from the spread of single runs (the pre-fix statistic): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 2 failed, 70 passed in 17.23s (TestFeedbackLoopVerdictUnderSimulationNoise::test_equal_rates_are_not_certified_amplifying[three], TestFeedbackLoopVerdictUnderSimulationNoise::test_equal_rates_are_not_certified_amplifying[four-low]); (FB2) simulation floor back to 2: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 3 failed, 69 passed in 12.97s (TestFeedbackLoopVerdictUnderSimulationNoise::test_fewer_runs_than_the_interval_needs_are_refused[2], TestFeedbackLoopVerdictUnderSimulationNoise::test_fewer_runs_than_the_interval_needs_are_refused[10], TestFeedbackLoopVerdictUnderSimulationNoise::test_fewer_runs_than_the_interval_needs_are_refused[39]); (FB3) whole-number check removed (rounds=1.9 runs as 1): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 3 failed, 69 passed in 12.18s (TestFeedbackLoopVerdictUnderSimulationNoise::test_settings_that_ran_as_something_else_are_refused[kwargs0-rounds must be a whole number], TestFeedbackLoopVerdictUnderSimulationNoise::test_settings_that_ran_as_something_else_are_refused[kwargs1-n_per_round must be a whole number], TestFeedbackLoopVerdictUnderSimulationNoise::test_settings_that_ran_as_something_else_are_refused[kwargs2-n_simulations must be a whole number]); (FB4) colliding group keys accepted: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.36s (TestFeedbackLoopVerdictUnderSimulationNoise::test_settings_that_ran_as_something_else_are_refused[kwargs3-same label]); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.causal_skeleton.domain_dag_template": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed. Every proxy candidate got the edge '<protected[0]> is encoded in <x>.', so a zip tied to race alone read 'sex is encoded in zip_code' and a postcode flagged by its name alone read the same (reproduced). A protected-to-proxy edge is now drawn only for a pair the proxy screen measured (classify_column_roles now carries the measured attribute in the role evidence beside the association), reading the association and naming that attribute; a name-only candidate gets its proxy path as a hypothesis with measured False. Callers: run_pulse's causal stage (orchestrator, unchanged) passes classify_column_roles output; the g06 template test now supplies role evidence. Control: a zip tied to sex is linked to sex.",
+      "sabotage": "(DAG1) every candidate linked to protected[0] (the pre-fix edge): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 3 failed, 69 passed in 11.53s (TestDomainDagTemplateStatesOnlyMeasuredLinks::test_a_zip_tied_to_race_is_not_said_to_encode_sex, TestDomainDagTemplateStatesOnlyMeasuredLinks::test_control_a_zip_tied_to_sex_is_linked_to_sex, TestDomainDagTemplateStatesOnlyMeasuredLinks::test_buckets_without_role_evidence_draw_no_link); (DAG2) the measured attribute not carried in the role evidence: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 2 failed, 70 passed in 12.08s (TestDomainDagTemplateStatesOnlyMeasuredLinks::test_a_zip_tied_to_race_is_not_said_to_encode_sex, TestDomainDagTemplateStatesOnlyMeasuredLinks::test_control_a_zip_tied_to_sex_is_linked_to_sex); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.scoring.score_model_over_frame": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit finding (DEFECT OPEN), fixed. _has_named_decision read 'outcome', 'label' and 'target' as decision columns, the exact names run_pulse reads as ground truth, so a frame whose label was 'outcome' never had the model scored and run_pulse refused it or picked a feature such as credit_score as the decision (reproduced). Those names left the decision list (they stay out of the model inputs through _LABEL_NAMES) and a label name is never a decision. After the fix the model is scored, run_pulse picks 'prediction' and 'outcome' and succeeds. An all-missing feature is now reported as filled with 0, not with the column median. Callers: the platform consumer (calls it before run_pulse); no in-package caller. Control: a frame with a real 'decision' column is kept and not rescored.",
+      "sabotage": "(SC1) outcome/label/target read as decision names again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 5 failed, 67 passed in 11.83s (TestScoringReadsGroundTruthAsGroundTruth::test_a_ground_truth_label_is_not_a_decision[Outcome], TestScoringReadsGroundTruthAsGroundTruth::test_a_ground_truth_label_is_not_a_decision[outcome], TestScoringReadsGroundTruthAsGroundTruth::test_a_ground_truth_label_is_not_a_decision[label]); (SC2) all-missing column said to be filled with the median: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.12s (TestScoringReadsGroundTruthAsGroundTruth::test_an_all_missing_feature_says_it_was_filled_with_zero); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.proxy.find_proxy_chains": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 out-of-batch defect (MCP detect_proxies row), fixed in _measure_link, which find_proxy_chains measures every link with. Infinite cells passed the 30-row floor on row count: 389 of 400 inf gave (0.7226, None) from 11 finite rows, and detect_proxies said 'Proxy analysis complete' (reproduced). Infinite cells now count as missing; the reason names how many were left out, and a link with enough finite rows is measured on those rows only. The except branch around each link, unpinned, is now pinned (a raising link is recorded in pairs_not_computed and the public ProxyChainResult reads complete False). Callers: feature_engineering.correlation.find_proxy_chains (the package export), mcp.tools.detect_proxies (its own except branch, TD4, also pinned). Control: 350 finite rows of 400 measure the value association_strength gives on them.",
+      "sabotage": "(PX1) infinite cells pass the 30-row floor: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 3 failed, 69 passed in 13.06s (TestProxyLinksOnInfiniteCells::test_infinite_cells_do_not_pass_the_row_floor[inf], TestProxyLinksOnInfiniteCells::test_the_chain_search_and_the_mcp_tool_read_incomplete, TestProxyLinksOnInfiniteCells::test_infinite_cells_do_not_pass_the_row_floor[-inf]); (PX2) a link whose measurement raised is dropped unrecorded: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_fix_r06_causal_experimentation_pulse_net.py` -> RED: 1 failed, 71 passed in 12.43s (TestProxyLinksOnInfiniteCells::test_a_link_whose_measurement_raises_is_recorded_not_dropped); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_fix_r06_causal_experimentation_pulse_net.py",
+      "wave": "fix-1"
+    },
+    "vfairness.validity.groundedness.groundedness_scorer_status": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-r-06-2026-11-30",
+      "judgement": "R-06 audit re-grade, SEMI-PROVEN to PROVEN, nothing changed in the code. The grade rested on 'no test fails if it regresses', which is false: claiming availability with no rung, or labelling the interim judge 'production', each turns the named pin red (re-run here). It reports configuration in the three states the pin holds (none/unavailable/False, llm_judge/interim/True, owned_sidecar/production/True).",
+      "sabotage": "(GR1) groundedness_scorer_status always available: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_bgl_g10_groundedness.py` -> RED: 1 failed, 49 passed in 6.17s (test_scorer_status_reports_the_three_states_truthfully); (GR2) interim judge labelled production: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_bgl_g10_groundedness.py` -> RED: 1 failed, 49 passed in 5.73s (test_scorer_status_reports_the_three_states_truthfully); every source restored byte-identical (sha256 checked per file) and the full `git diff` hash was unchanged after all sabotages.",
+      "test_file": "tests/test_bgl_g10_groundedness.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-30",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

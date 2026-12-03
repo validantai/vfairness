@@ -3,8 +3,8 @@
 A comprehensive visual guide to the vfairness library for measuring fairness in machine learning models and detecting bias.
 
 > **Availability.** vfairness is on PyPI as a public beta: `pip install vfairness`
-> on Python 3.11 or newer installs 0.2.0 (published 2026-10-26; the first beta,
-> 0.1.0, was published 2026-10-02). The early 0.0.1 placeholder that held the name
+> on Python 3.11 or newer installs 0.3.0 (published 2026-12-04; the first beta,
+> 0.1.0, was published 2026-10-02 and the second, 0.2.0, 2026-10-26). The early 0.0.1 placeholder that held the name
 > before the first release has been yanked.
 >
 > **How the code here was checked (2026-08-28).** The six workflow blocks under
@@ -152,7 +152,7 @@ graph TB
 - **Visualization**: Professional charts and dashboards
 
 ### 5. Operations (`vfairness.operations`)
-- **DataBiasValidator**: Data pipeline validation across five dimensions: representation, outcome disparity, missing-value patterns, label quality, and general data hygiene (total-sample adequacy, duplicate rows, zero-variance columns). The hygiene dimension implements the Turing Module 4 "equity as the fourth data-validation dimension" mandate and is the single source of truth consumed by Pulse.
+- **DataBiasValidator**: Data pipeline validation across five dimensions: representation, outcome disparity, missing-value patterns, label quality, and general data hygiene (total-sample adequacy, duplicate rows, zero-variance columns). The hygiene dimension holds the structural checks a fairness audit rests on and is the single source of truth consumed by Pulse.
 - **ModelFairnessGate**: Deployment gates with thresholds
 - **FairnessTestSuite**: pytest integration for CI/CD
 - **BiasMonitor**: Continuous monitoring with drift detection (`vfairness.operations.cicd`)
@@ -173,8 +173,8 @@ graph TB
     subgraph LLM_MOD["7️⃣ LLM Fairness Testing"]
         PROXY[/"LLMApiProxy<br/>(OpenAI, Anthropic, Custom)"/]
         PROXY --> CT["CounterfactualTester<br/>9 swap strategies"]
-        PROXY --> BR["BenchmarkRunner<br/>(BBQ, BOLD, HolisticBias)"]
-        PROXY --> DT["DecodingTrustRunner<br/>(8 Dimensions)"]
+        PROXY --> BR["BenchmarkRunner<br/>(BBQ excerpt; own items after BOLD, HolisticBias)"]
+        PROXY --> DT["DecodingTrustRunner<br/>(own probes, 8 dimensions)"]
         CT --> OA["OutputAnalyzer<br/>(Sentiment, Toxicity,<br/>Refusal, Length)"]
         OA --> NDA["NonDeterminismAnalyzer<br/>(Noise Offset)"]
         CT --> IA["IntersectionalAnalyzer<br/>(Multi-attribute)"]
@@ -198,8 +198,8 @@ graph TB
 | **LLMApiProxy** | Connects to any LLM API (OpenAI, Anthropic, or custom). Sends prompts and collects responses. | First step: set up the connection to the LLM you want to test |
 | **CounterfactualTester** | Swaps demographic identifiers in prompts (e.g. "John" to "Jamal") and checks if the LLM responds differently. Uses 9 strategies including Salimian et al.'s metamorphic relations and Cheng et al.'s persona-based testing. | Core test, the #1 way to detect LLM bias |
 | **OutputAnalyzer** | Compares LLM responses across groups on 4 dimensions: sentiment, toxicity, refusal rate, and response length. Uses pluggable scorers. | After counterfactual testing: it measures HOW responses differ |
-| **BenchmarkRunner** | Runs standardized benchmarks (BBQ for question-answering bias, BOLD for generation bias, HolisticBias for identity-axis descriptor disparity) against your LLM. | When you want comparable scores against published baselines |
-| **DecodingTrustRunner** | Runs the DecodingTrust benchmark (Wang et al. 2023, NeurIPS) across 8 trustworthiness dimensions: Stereotype Bias, Fairness, Toxicity, Privacy, Machine Ethics, Adversarial Robustness, OOD Robustness, and Adversarial Demonstrations. Covers 24 demographic groups with 308 built-in prompts and deterministic keyword-based scoring (no LLM-as-judge). | Comprehensive trustworthiness evaluation that goes beyond bias to cover privacy, ethics, and robustness |
+| **BenchmarkRunner** | Runs a bundled BBQ excerpt (CC BY 4.0, adapted) for question-answering bias, and own-written screens after the designs of BOLD (generation bias) and HolisticBias (identity-axis descriptor disparity). The BOLD and HolisticBias data themselves are CC BY-SA 4.0 and not bundled; `load_upstream_benchmark` fetches them on your machine when you accept their licence. | A screening signal, never a score comparable with published baselines unless you ran the upstream set |
+| **DecodingTrustRunner** | Screens the 8 trustworthiness dimensions of DecodingTrust (Wang et al. 2023, NeurIPS): Stereotype Bias, Fairness, Toxicity, Privacy, Machine Ethics, Adversarial Robustness, OOD Robustness, and Adversarial Demonstrations. Uses 149 own-written probes after that design (DecodingTrust's data is CC BY-SA 4.0 and not bundled) and deterministic keyword-based scoring (no LLM-as-judge); results are never DecodingTrust scores. | Comprehensive trustworthiness evaluation that goes beyond bias to cover privacy, ethics, and robustness |
 | **NonDeterminismAnalyzer** | LLMs give different answers each time. This separates real bias from random noise by running each test 25+ times and computing a "noise floor". | Critical: without this, you can't tell if a disparity is real or just randomness |
 | **IntersectionalAnalyzer** | Tests bias at the intersection of multiple attributes (e.g. Black women vs. White men). Applies Bonferroni correction for multiple comparisons. | When single-attribute testing misses compounded discrimination |
 | **CoTFaithfulnessAnalyzer** | Tests whether the LLM's chain-of-thought reasoning actually reflects its decision (Turpin et al. 2023 showed it often doesn't). | When you need to audit reasoning, not just outputs |
@@ -867,7 +867,7 @@ flowchart TD
     end
 
     subgraph L2["Level 2: Confidence Intervals (Recommended)"]
-        CI["demographic_parity_difference_with_ci()<br/>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━<br/>✓ Stratified bootstrap CI, always<br/>✓ n < 30 doubles the resamples and warns<br/>✓ method=bayesian warns, runs the bootstrap<br/>✓ Use for: Reports, audits, production"]
+        CI["demographic_parity_difference_with_ci()<br/>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━<br/>✓ Newcombe or Katz CI for rate gaps and ratios<br/>✓ Stratified bootstrap where no closed form exists<br/>✓ method=bayesian: Jeffreys posterior, rate metrics only<br/>✓ Use for: Reports, audits, production"]
     end
 
     subgraph L3["Level 3: Significance Testing (Rigorous)"]
@@ -888,11 +888,14 @@ flowchart TD
     style L4 fill:#FCE4EC,stroke:#E74C3C,stroke-width:2px
 ```
 
-**What is and is not Bayesian.** The disparity intervals (`*_with_ci`) are always a
-stratified bootstrap: `method='auto'` picks the resample COUNT from the smallest group,
-and `method='bayesian'` warns that no Bayesian estimator is implemented and runs the same
-bootstrap. The credible intervals the library really does compute are for quantities with
-a conjugate posterior, and are reached by their own functions: `bayesian_proportion_ci`
+**What is and is not Bayesian.** For a rate disparity (`demographic_parity_difference_with_ci`,
+`disparate_impact_ratio_with_ci`, `equal_opportunity_difference_with_ci` and the other
+rate gaps) `method='auto'` gives the Newcombe or Katz closed form and `method='bayesian'`
+the Jeffreys posterior of each group's rate. For a disparity without a closed form
+(`equalized_odds_difference_with_ci`, the regression gaps) the interval is a stratified
+bootstrap, and `method='bayesian'` is refused. The other credible intervals the library
+computes are for quantities with a conjugate posterior, and are reached by their own
+functions: `bayesian_proportion_ci`
 (one group's rate), `bayesian_difference_ci` (a two-group rate gap, used by the
 intersectional findings), `bayesian_mean_ci` (a mean), and
 `get_group_metrics_with_ci(method='bayesian')` (the per-group rates). Read
@@ -1168,8 +1171,8 @@ flowchart TB
 
 `intersectional_disparity_analysis()` and `identify_privileged_groups()`
 both accept three statistical-policy parameters. Defaults are conservative
-(Turing M3 reporting standard); override per audit when small protected
-cells matter.
+(library defaults built on the n >= 30 rule of thumb); override per audit
+when small protected cells matter.
 
 | Parameter | Default | What it does | When to override |
 |-----------|---------|--------------|------------------|
@@ -1207,7 +1210,7 @@ result['data_treatment']         # full audit log: thresholds + counts
 > an "Advanced settings" knob on the Pulse wizard without code changes
 > server-side. The Pulse default is 20 (audit-grade, so small protected
 > cells stay visible); the 30 in the table above is the library function
-> default (the Turing M3 academic reporting minimum).
+> default (the n >= 30 rule of thumb for reporting).
 
 ### 4. Auto-Discovery Features
 
@@ -1499,7 +1502,7 @@ flowchart LR
 | **Threshold Optimization** | ✅ | ⚠️ | ✅ | ❌ | ❌ | ❌ |
 | **Prediction Reweighting** | ✅ | ✅ | ⚠️ | ❌ | ❌ | ❌ |
 | **LLM Counterfactual Testing** | ✅ | ❌ | ❌ | ❌ | ✅ | ⚠️ |
-| **LLM Benchmark Suites (BBQ/BOLD/HolisticBias/DecodingTrust)** | ✅ | ❌ | ❌ | ❌ | ⚠️ | ❌ |
+| **LLM Benchmark Screens (BBQ excerpt; own items after BOLD/HolisticBias/DecodingTrust)** | ✅ | ❌ | ❌ | ❌ | ⚠️ | ❌ |
 | **LLM Non-Determinism (Noise Offset)** | ✅ | ❌ | ❌ | ❌ | ⚠️ | ❌ |
 | **LLM CoT Faithfulness Audit** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **Agent Correspondence Testing** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
@@ -1566,4 +1569,4 @@ flowchart LR
 
 ---
 
-*vfairness 0.1.0, the first public beta (2026-08-23). A comprehensive fairness library covering traditional ML, LLMs, AI agents, and multi-agent systems. The only toolkit that handles all four AI system types with a shared statistical core.*
+*vfairness 0.3.0, the third public beta (published 2026-12-04; the first, 0.1.0, on 2026-10-02, the second, 0.2.0, on 2026-10-26). A comprehensive fairness library covering traditional ML, LLMs, AI agents, and multi-agent systems. The only toolkit that handles all four AI system types with a shared statistical core.*

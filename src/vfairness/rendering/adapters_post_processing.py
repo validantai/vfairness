@@ -23,6 +23,7 @@ from ..evaluation.vfairness_metrics._metric_direction import (
     check_threshold,
     metric_direction,
 )
+from .adapters_fairness import _excluded_groups, _partial_headline_view
 from .engine import JINJA2_AVAILABLE, raise_jinja2_missing, render_svg
 
 if TYPE_CHECKING:
@@ -91,6 +92,7 @@ def threshold_optimization_to_svg(
         data = result
     else:
         data = {}
+    data = _threshold_result_view(data)
 
     # Extract or compute required fields
     groups = data.get("groups", [])
@@ -186,8 +188,13 @@ def threshold_optimization_to_svg(
     # optimiser run.
     evaluated_groups: list = []
     unevaluated_groups: list = []
+    constrained = set(data.get("_constrained_groups") or [])
     for g in groups:
-        measured = any(
+        # A group the optimiser's own constraint check measured (it carries a
+        # per-group value in ConstraintViolation.group_metrics) WAS evaluated,
+        # even when the constraint's metric is not a selection rate and so has
+        # no place in the rate columns.
+        measured = str(g.get("name")) in constrained or any(
             _as_float(g.get(key)) is not None for key in ("original_rate", "optimized_rate", "size")
         )
         (evaluated_groups if measured else unevaluated_groups).append(g)
@@ -218,6 +225,7 @@ def threshold_optimization_to_svg(
         ),
         "objective": objective,
         "objective_known": objective is not None,
+        "violation_is_lower_bound": bool(data.get("_violation_is_lower_bound")),
         # True when the caller supplied NONE of the three: the subtitle then
         # says the configuration was not supplied, rather than leaving three
         # withheld cells to be read as a rendering glitch.
@@ -308,6 +316,79 @@ def threshold_optimization_to_svg(
         )
         _write_svg(save_path, svg)
         return svg
+
+
+def _threshold_result_view(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Fill this chart's fields from a ThresholdResult's own, where it has them.
+
+    The docstring above names ``GroupThresholdOptimizer(...).fit(...).result_``,
+    a ThresholdResult, and its ``to_dict()`` carries none of the keys this chart
+    reads (constraint_type, tolerance, objective, optimized_rates,
+    optimized_disparity, optimized_accuracy). So a real run was refused with
+    false statements: "0 groups evaluated", "no constraint, tolerance or
+    objective was supplied" and disparity NOT MEASURED, beside a FEASIBLE badge,
+    while the result held the constraint, a tolerance of 0.05, the objective,
+    both groups' rates and a measured remaining violation of 0.037. The finder
+    then crashed on the missing accuracy change and the <desc> said the
+    summary "could not be computed".
+
+    What the result MEASURED is mapped; what it does not carry stays absent:
+
+    * constraint, tolerance: from ``constraint_violations`` (several
+      constraints are joined, and a tolerance is shown only when they agree);
+    * objective: ``optimization_details["objective"]``;
+    * optimized_disparity: the remaining violation, the largest over the
+      constraints, and only when every one was measured (a NaN violation is a
+      constraint nobody could check, so no disparity is shown for the run);
+    * optimized_rates: the per-group values of a DEMOGRAPHIC PARITY constraint,
+      which are selection rates at the optimised thresholds. Other constraints'
+      group values are TPRs or precisions and do not belong in a rate column;
+      their groups still count as evaluated (``_constrained_groups``);
+    * optimized_accuracy: ``performance_metrics["accuracy"]``.
+
+    The pre-optimisation side (original rates, disparity, accuracy) and the
+    group sizes are not in a ThresholdResult, so the reduction and the accuracy
+    change stay NOT MEASURED. Keys a caller supplied always win.
+    """
+    violations = data.get("constraint_violations")
+    if not isinstance(violations, list) or not violations:
+        return data
+    rows = [v for v in violations if isinstance(v, dict)]
+    if not rows:
+        return data
+    out = dict(data)
+
+    def _ctype(v: Dict[str, Any]) -> str:
+        raw = v.get("constraint_type")
+        return str(getattr(raw, "value", raw))
+
+    types_ = [_ctype(v) for v in rows]
+    out.setdefault("constraint_type", ", ".join(dict.fromkeys(types_)))
+    tolerances = {_as_float(v.get("tolerance")) for v in rows}
+    if len(tolerances) == 1 and None not in tolerances:
+        out.setdefault("tolerance", tolerances.pop())
+    details = data.get("optimization_details")
+    if isinstance(details, dict) and details.get("objective") is not None:
+        out.setdefault("objective", details.get("objective"))
+    measured = [_as_float(v.get("violation")) for v in rows]
+    if measured and all(m is not None for m in measured):
+        out.setdefault("optimized_disparity", max(m for m in measured if m is not None))
+        out["_violation_is_lower_bound"] = any(
+            bool(v.get("violation_is_lower_bound")) for v in rows
+        )
+    constrained: list = []
+    for v in rows:
+        gm = v.get("group_metrics")
+        if isinstance(gm, dict):
+            constrained.extend(str(k) for k in gm)
+            if _ctype(v) == "demographic_parity" and "optimized_rates" not in data:
+                rates = {k: _as_float(x) for k, x in gm.items()}
+                out["optimized_rates"] = {k: x for k, x in rates.items() if x is not None}
+    out["_constrained_groups"] = list(dict.fromkeys(constrained))
+    perf = data.get("performance_metrics")
+    if isinstance(perf, dict) and _as_float(perf.get("accuracy")) is not None:
+        out.setdefault("optimized_accuracy", _as_float(perf.get("accuracy")))
+    return out
 
 
 def reweighting_comparison_to_svg(
@@ -868,6 +949,24 @@ def fairness_detailed_report_to_svg(
                 }
             )
 
+    # Groups the report left out of every comparison (below min_group_size, or
+    # every row lost to missing-data cleaning). group_stats holds the measured
+    # groups only, so the canvas read GROUPS 2 with C nowhere on it, in its desc
+    # or in its metadata, on a report whose sibling dashboard named C. They are
+    # counted beside GROUPS and listed under the groups table.
+    excluded = _excluded_groups(data) if isinstance(data, dict) else []
+    n_graded_passed = sum(1 for m in metrics if m["passed"] is True)
+    n_graded_failed = sum(1 for m in metrics if m["passed"] is False)
+    # The PARTIAL run: the size floor withheld a group, so the engine voided the
+    # headline and kept the measured groups' fraction. Without this the badge
+    # said "no fairness score was produced" and the desc "0 of 5 metric(s) were
+    # never compared", both false: all five were compared, over A and B.
+    partial = (
+        _partial_headline_view(data)
+        if raw_candidate is None and (n_graded_passed + n_graded_failed) > 0
+        else None
+    )
+
     # Build template data
     template_data = {
         "title": data.get("title", "Fairness Analysis Report"),
@@ -891,6 +990,15 @@ def fairness_detailed_report_to_svg(
         ),
         "fairness_score": fairness_score,
         "overall_assessment": overall_assessment,
+        "partial": partial is not None,
+        "fairness_score_partial": partial["partial_score"] if partial else None,
+        "withheld_groups": partial["withheld"] if partial else [],
+        "dropped_groups": partial["dropped"] if partial else [],
+        "withheld_label": partial["withheld_label"] if partial else "",
+        "n_passed": n_graded_passed,
+        "n_failed": n_graded_failed,
+        # The key rendering.explain._excluded_clause reads.
+        "excluded_groups": excluded,
         "metrics": metrics,
         "groups": groups,
         "pairwise_comparisons": pairwise_comparisons,
@@ -898,7 +1006,14 @@ def fairness_detailed_report_to_svg(
         "recommendations": data.get("recommendations", data.get("action_items", [])),
     }
 
-    if fairness_score is None:
+    if partial is not None:
+        warnings.warn(
+            f"fairness_detailed_report: report['assessment']['fairness_score'] is None "
+            f"because {', '.join(partial['withheld'] + partial['dropped'])} "
+            f"{partial['cause']} were never compared; "
+            f"rendering the measured groups' result as not certified for the attribute."
+        )
+    elif fairness_score is None:
         # Three states, never two. There is no number to print, and
         # `fairness_score|int` would render a confident "0/100", the mirror
         # image of the old fallback of 50 that rendered "5000/100 FAIR" for a

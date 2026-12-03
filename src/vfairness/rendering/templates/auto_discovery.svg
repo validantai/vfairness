@@ -14,7 +14,7 @@
 {# that says so. A panel that ran and came back empty is a real result and is  #}
 {# left exactly as it rendered before: see the third-state note at each panel. #}
 {% if not candidates and cand_state == 'not_scanned' %}{% set cand_h = 34 + 34 %}{% endif %}
-{% if not violations and viol_state == 'not_scanned' %}{% set viol_h = viol_header_h + 34 %}{% endif %}
+{% if not violations and (viol_state == 'not_scanned' or n_not_assessed|default(0) > 0 or zero_selection|default([])) %}{% set viol_h = viol_header_h + 34 %}{% endif %}
 {% if not groups and group_state == 'not_scanned' %}{% set grp_h = 34 + 34 %}{% endif %}
 {% set rec_h = 34 + recommendations|length * 18 + 10 %}
 {% set exp_h = 0 %}
@@ -71,7 +71,15 @@
 <rect x="520" y="68" width="2.5" height="56" rx="1" fill="#dc2626"/>
 <text x="536" y="84" font-size="8" font-weight="600" fill="#94a3b8" letter-spacing="0.5">VIOLATIONS</text>
 <text x="536" y="108" font-size="20" font-weight="700" fill="#dc2626">{{ n_violations }}</text>
-<text x="536" y="120" font-size="9" fill="#94a3b8">{{ n_high }} high severity{% if n_ungraded|default(0) > 0 %}, {{ n_ungraded }} not graded{% endif %}</text>
+<text x="536" y="120" font-size="9" fill="#94a3b8">{{ n_high }} high severity{% if n_ungraded|default(0) > 0 %}, {{ n_ungraded }} not graded{% endif %}{% if n_not_assessed|default(0) > 0 %}, {{ n_not_assessed }} not assessed{% endif %}</text>
+{% elif n_not_assessed|default(0) > 0 or zero_selection|default([]) %}
+{# A scan that could not run some of its checks, or that dropped a group the
+   model selected nobody from, has no all-clear to give over them: slate, and
+   the sub-line counts the checks that were never made. #}
+<rect x="520" y="68" width="2.5" height="56" rx="1" fill="#64748b"/>
+<text x="536" y="84" font-size="8" font-weight="600" fill="#94a3b8" letter-spacing="0.5">VIOLATIONS</text>
+<text x="536" y="108" font-size="20" font-weight="700" fill="#64748b">{{ n_violations }}</text>
+<text x="536" y="120" font-size="9" fill="#94a3b8">{{ n_not_assessed }} check(s) not assessed</text>
 {% elif n_ungraded|default(0) > 0 %}
 {# The third state PER ROW. "0 high severity" in emerald is a clean bill of
    health about severity, and it cannot be issued over rows that reported no
@@ -137,7 +145,7 @@
 
 {% for v in violations %}
 {% set ry = viol_y + viol_header_h + loop.index0 * viol_row_h %}
-{% if v.severity == 'high' %}
+{% if v.severity in ('high', 'critical') %}
 <rect x="36" y="{{ ry }}" width="644" height="{{ viol_row_h }}" fill="#fef2f2" opacity="0.25"/>
 <rect x="36" y="{{ ry }}" width="2.5" height="{{ viol_row_h }}" fill="#dc2626"/>
 {% endif %}
@@ -177,6 +185,8 @@
 {# "The scan found none" and "the scan never ran" must never share a rendering.#}
 {% if not violations and viol_state == 'not_scanned' %}
 <text x="56" y="{{ viol_y + 50 }}" font-size="10" fill="#64748b">No violation scan was supplied, so no metric was compared against a threshold.</text>
+{% elif not violations and (n_not_assessed|default(0) > 0 or zero_selection|default([])) %}
+<text x="56" y="{{ viol_y + 50 }}" font-size="10" fill="#64748b">No violation among the checks that ran; {{ n_not_assessed }} check(s) could not be assessed, so this is not a clean scan.</text>
 {% endif %}
 {# ══════════════════════════════════════════════════════════════════ #}
 {# Intersectional Group Analysis                                    #}

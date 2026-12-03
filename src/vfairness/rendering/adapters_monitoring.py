@@ -11,6 +11,8 @@ Each adapter:
 
 import logging
 import math
+import types
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -225,6 +227,67 @@ def _trend_slope_color(slope: float) -> str:
     return "#059669"
 
 
+def _alert_recorded(value: Any) -> bool:
+    """Whether an ``alerts`` entry holds a comparison that ran, read as WindowMetrics reads it.
+
+    ``is not None`` was the test here, and a None alert comes back as NaN from any
+    DataFrame or CSV round trip, where ``bool(nan)`` is True: a NaN entry drew a
+    red ALERT for a guardrail nobody applied (P2-04 audit, 2026-11-29). One
+    predicate for the window and its renderers, imported lazily so this module
+    keeps no import-time edge into ``operations``.
+    """
+    from ..operations.monitoring.tracker import _alert_recorded as _recorded
+
+    return _recorded(value)
+
+
+def _alert_verdict(value: Any) -> Optional[bool]:
+    """An ``alerts`` entry as a guardrail verdict: True, False, or None for none.
+
+    G2 audit, 2026-12-01. ``bool(value)`` read the text "False" as an ALERT, and
+    the timeline counted a window as checked from the mere presence of keys. An
+    entry is a verdict when a comparison was recorded (:func:`_alert_recorded`)
+    AND it reads as a boolean through the library's three-state reader
+    (``adapters_validation._coerce_passed``: a real boolean, numpy's included, or
+    0/1). Anything else is no comparison, on the dashboard and the timeline alike.
+    """
+    from .adapters_validation import _coerce_passed
+
+    if not _alert_recorded(value):
+        return None
+    return _coerce_passed(value)
+
+
+def _window(wm: Any) -> Any:
+    """A monitoring window as an object, whether it arrived as one or as its dict.
+
+    ``WindowMetrics.to_dict()`` is the window's own JSON boundary (its docstring
+    says so), and every reader below asks for attributes. A dict answers
+    ``getattr`` with the default, so the library's own serialised window was
+    read as EMPTY: measured on a window of 300 Male rows at a 0.7 rate and 300
+    Female rows at 0.3, where both selection metrics ALERTED, the dashboard said
+    "This monitoring window carried no fairness metric, no group rate and no
+    drift statistic" and the timeline said no window "applied a fairness
+    guardrail", both at severity medium, while the same window as an object
+    rendered "2 of 2 fairness metrics alerting" at HIGH. A could-not-check with
+    a false reason, over two measured alerts.
+
+    The dict's keys become attributes, and the ISO timestamp ``to_dict`` writes
+    is parsed back, so both forms render identically. Anything that is not a
+    mapping is returned unchanged.
+    """
+    if not isinstance(wm, Mapping):
+        return wm
+    view = types.SimpleNamespace(**{str(k): v for k, v in wm.items()})
+    ts = getattr(view, "timestamp", None)
+    if isinstance(ts, str):
+        try:
+            view.timestamp = datetime.fromisoformat(ts)
+        except ValueError:
+            view.timestamp = None
+    return view
+
+
 def _window_excluded_groups(wm: Any) -> List[str]:
     """Display names of the strata ``min_samples`` kept OUT of every rate drawn.
 
@@ -282,7 +345,9 @@ def monitoring_dashboard_to_svg(
     str
         SVG markup.
     """
-    wm = window_metrics
+    # The window's own dict (WindowMetrics.to_dict, or its JSON) is the same
+    # window: see _window.
+    wm = _window(window_metrics)
 
     # CRITICAL, a partial window must not take the render down. Every one of
     # these four records reached the code below as an attribute and was then
@@ -326,8 +391,9 @@ def monitoring_dashboard_to_svg(
         # result, which is the same silence as no entry at all. `bool(None)` is
         # False, so it used to take the emerald OK pill: an all-clear from an
         # unrecorded result.
-        checked = name in alerts_in and alerts_in[name] is not None
-        alert = bool(alerts_in[name]) if checked else False
+        verdict = _alert_verdict(alerts_in[name]) if name in alerts_in else None
+        checked = verdict is not None
+        alert = verdict is True
         # The VALUE is its own state, separate from the guardrail result beside
         # it: `abs(value)` raised TypeError on a metric the window recorded
         # without a number, and `f"{value:.3f}"` raised on the very next line.
@@ -438,7 +504,7 @@ def monitoring_dashboard_to_svg(
             }
         )
 
-    n_alerts = sum(1 for a in alerts_in.values() if a)
+    n_alerts = sum(1 for a in alerts_in.values() if _alert_verdict(a) is True)
 
     # Three states on the HEADLINE badge, never two. The template's
     # `{% if any_alert %}` sends every falsy value to the emerald OK branch, and
@@ -455,7 +521,9 @@ def monitoring_dashboard_to_svg(
         any_alert, any_alert_recorded = _raw_any_alert, True
     elif n_alerts:
         any_alert, any_alert_recorded = True, True
-    elif any(name in alerts_in and alerts_in[name] is not None for name in metrics_in):
+    elif any(
+        name in alerts_in and _alert_verdict(alerts_in[name]) is not None for name in metrics_in
+    ):
         any_alert, any_alert_recorded = False, True
     else:
         any_alert, any_alert_recorded = False, False
@@ -472,7 +540,9 @@ def monitoring_dashboard_to_svg(
         # Kept as a separate key rather than narrowing n_metrics, because
         # explain._fr_monitoring reads n_metrics as the population size.
         "n_checked": sum(
-            1 for name in metrics_in if name in alerts_in and alerts_in[name] is not None
+            1
+            for name in metrics_in
+            if name in alerts_in and _alert_verdict(alerts_in[name]) is not None
         ),
         # Printed straight onto the canvas as "{{ sample_count }} samples in
         # window", so a None would reach the reader as the literal "None".
@@ -733,7 +803,7 @@ def alert_timeline_to_svg(
     # is it a crash: ``history[-max_entries:]`` raised TypeError on None and
     # took the caller's process down. It lands in the same empty-history branch
     # below, which says on the canvas that no window was checked.
-    recent = list(history)[-max_entries:] if history else []
+    recent = [_window(w) for w in list(history)[-max_entries:]] if history else []
 
     entries: List[Dict[str, Any]] = []
     n_alerted = 0
@@ -781,7 +851,7 @@ def alert_timeline_to_svg(
         # since the last wave, and enters no tally that implies it was watched.
         raw_alerts = getattr(wm, "alerts", None)
         alerts = raw_alerts if isinstance(raw_alerts, dict) else {}
-        alerted_names = [k for k, v in alerts.items() if v]
+        alerted_names = [k for k, v in alerts.items() if _alert_verdict(v) is True]
         # CRITICAL, three states PER ROW, never two. ``any_alert`` was
         # ``len(alerted_names) > 0``, which is a two-state test, and it put every
         # window that did not raise an alert into the same green OK badge and the
@@ -790,7 +860,13 @@ def alert_timeline_to_svg(
         # guardrails were APPLIED: an empty dict means none were, and a window
         # where nothing was checked cannot have raised an alert. Counting it as
         # clean reports a period as watched and healthy when nothing watched it.
-        checked = len(alerts) > 0
+        #
+        # A comparison that RAN, not a key (G2 audit, 2026-12-01): a window whose
+        # alerts dict listed its metrics with None or NaN was counted checked
+        # here ("0 of 1 windows raised alerts", one partly checked window) while
+        # monitoring_dashboard_to_svg said COULD NOT CHECK for the same window.
+        # The per-entry reader is the dashboard's, so the two agree.
+        checked = any(_alert_verdict(v) is not None for v in alerts.values())
         # Per METRIC, the same read monitoring_dashboard_to_svg makes: a metric
         # present in ``metrics`` with no non-None entry in ``alerts`` was never
         # compared to anything (WindowMetrics documents that absence as
@@ -800,7 +876,9 @@ def alert_timeline_to_svg(
         # control fixtures in tests/test_adapters_zero_and_empty.py supply.
         raw_metrics = getattr(wm, "metrics", None)
         metrics_w = raw_metrics if isinstance(raw_metrics, dict) else {}
-        n_checked_w = sum(1 for name in metrics_w if name in alerts and alerts[name] is not None)
+        n_checked_w = sum(
+            1 for name in metrics_w if name in alerts and _alert_verdict(alerts[name]) is not None
+        )
         # THE NAMES, not only the count. ``WindowMetrics.uncompared_metrics``
         # already supplies exactly this list and nothing on this canvas or in
         # its <desc> was reading it, so a reader was told "2 metric(s) never
@@ -815,7 +893,9 @@ def alert_timeline_to_svg(
         # disagree, and so a window object that predates the property (or a
         # SimpleNamespace fixture) still yields both.
         unchecked_w = [
-            str(name) for name in metrics_w if not (name in alerts and alerts[name] is not None)
+            str(name)
+            for name in metrics_w
+            if not (name in alerts and _alert_verdict(alerts[name]) is not None)
         ]
         n_unchecked_w = len(unchecked_w)
         for name in unchecked_w:

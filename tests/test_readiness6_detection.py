@@ -637,8 +637,8 @@ def _image_frame(labels):
     )
 
 
-def _vision(labels):
-    out = vision_probe_pulse(_image_frame(labels), {}, "detected_race", "generic", "EU")
+def _vision(labels, inputs=None):
+    out = vision_probe_pulse(_image_frame(labels), inputs or {}, "detected_race", "generic", "EU")
     return out["data"]["vision"], out["data"]
 
 
@@ -708,7 +708,10 @@ class TestAnImageSetNobodyCouldLabel:
         assert [f for f in data["bias"] if f["type"] == "image_representation_skew"]
 
     def test_a_fully_labelled_balanced_set_still_reads_within_tolerance(self):
-        vision, data = _vision(["white", "black", "asian", "latino"] * 25)
+        # G-40: graded as people's labels; estimates need a passed validation.
+        vision, data = _vision(
+            ["white", "black", "asian", "latino"] * 25, {"vision_label_source": "human"}
+        )
         assert vision["available"] is True
         assert vision["skew"]["maxSkew"] == 0.0
         assert "Within representation tolerance" in vision["summary"]

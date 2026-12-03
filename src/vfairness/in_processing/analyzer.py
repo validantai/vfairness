@@ -40,6 +40,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union, cast
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     MetricDirection,
@@ -49,11 +50,20 @@ from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    coerce_to_matrix,
+    read_binary,
+    value_key,
+    value_label,
 )
 
-from .._triage import is_measured
+from .._triage import is_flag, is_measured
 from .constraints import (
+    BoundedGroupLossConstraint,
+    DemographicParityConstraint,
+    EqualizedOddsConstraint,
+    EqualOpportunityConstraint,
     FairnessConstraintType,
+    FalsePositiveRateParityConstraint,
     create_constraint,
 )
 
@@ -83,6 +93,44 @@ _NOT_MEASURED = "not measured (the quantity could not be computed on this data)"
 # FairnessTrainingAnalyzer.evaluate_baseline for the numbers that got past the
 # absolute np.ptp test one ulp away from constant.
 _DEGENERATE_RELATIVE_SPREAD = float(np.sqrt(np.finfo(float).eps))
+
+# A REGRESSION TARGET'S GROUP GAP IS NOT A RATE (G2-R2 audit, 2026-12-01). On a
+# regression base_rate_disparity is the gap between group mean targets in the
+# target's own units, and it was graded against the rate thresholds (0.2 for
+# the issue, 0.1 for the action): the same data read 0.413 in one unit (issue
+# raised), 0.0413 at y * 0.1 (no issue) and 413.1 at y * 1000. A regression is
+# graded on the standardised mean difference instead (the gap over the pooled
+# within-group standard deviation), which no change of unit moves, against
+# Cohen's (1988) conventional small and medium effects, in the roles 0.1 and
+# 0.2 play on a rate.
+_SMD_INVESTIGATE = 0.2
+_SMD_ISSUE = 0.5
+
+
+def _constraint_binarises(constraint: Any) -> bool:
+    """True when ``constraint`` reads a prediction as a 0/1 decision (``>= 0.5``).
+
+    Every rate-parity constraint does, and so does a bounded group loss on its
+    default 0-1 loss. Only a bounded group loss with a caller-supplied
+    ``loss_fn`` reads the raw predictions, which is what a regression needs.
+    """
+    if isinstance(constraint, BoundedGroupLossConstraint):
+        return constraint.loss_fn is constraint._zero_one_loss
+    return True
+
+
+def _constraint_type_name(constraint: Any) -> str:
+    """The ``FairnessConstraintType`` value of ``constraint``, or its class name."""
+    for kind, cls in (
+        ("demographic_parity", DemographicParityConstraint),
+        ("equalized_odds", EqualizedOddsConstraint),
+        ("equal_opportunity", EqualOpportunityConstraint),
+        ("fpr_parity", FalsePositiveRateParityConstraint),
+        ("bounded_group_loss", BoundedGroupLossConstraint),
+    ):
+        if type(constraint) is cls:
+            return kind
+    return type(constraint).__name__
 
 
 def _measured(value: Any) -> bool:
@@ -151,6 +199,18 @@ def _unscorable_rows(*arrays: Any) -> int:
     return int(mask.sum()) if mask is not None else 0
 
 
+def _flag_is_true(value: Any) -> bool:
+    """True for a boolean flag that is set, Python's ``True`` or numpy's.
+
+    ``value is True`` is False for ``numpy.bool_(True)``, which is what
+    ``violation <= tolerance`` yields on numpy floats, so an identity test drops a
+    set flag on the floor as though it were unset (P2 audit, 2026-11-29). A
+    non-boolean (None, 1, "True") is not a flag and answers False, which keeps
+    None in its could-not-check state rather than reading it as set.
+    """
+    return is_flag(value) and bool(value)
+
+
 def _as_measured(value: Any) -> Optional[float]:
     """*value* as a float when it is a real measurement, else None.
 
@@ -215,6 +275,7 @@ class MethodComparison:
     training_time: Optional[float] = None
     parameters: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -234,7 +295,10 @@ class TrainingRecommendation:
 
     Attributes:
         recommended_method: The recommended training method
-        priority: Priority level ('high', 'medium', 'low')
+        priority: Priority level ('high', 'medium', 'low'); None when no
+            method is recommended ("N/A"), because a priority grades advice and
+            none was given (G2-R2 re-audit, 2026-12-01: to_dict carried 'low'
+            beside 'N/A')
         rationale: Explanation for the recommendation
         alternative_methods: Alternative methods to consider
         expected_tradeoff: Expected accuracy-fairness trade-off. A value is None
@@ -245,12 +309,13 @@ class TrainingRecommendation:
     """
 
     recommended_method: str
-    priority: str
+    priority: Optional[str]
     rationale: str
     alternative_methods: List[str] = field(default_factory=list)
     expected_tradeoff: Dict[str, Optional[float]] = field(default_factory=dict)
     implementation_notes: str = ""
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -347,6 +412,12 @@ class FairnessTrainingReport:
         satisfied_line = (
             f"{baseline_satisfied}" if baseline_satisfied is not None else _NOT_ASSESSED
         )
+        if _flag_is_true(self.baseline_metrics.get("degenerate_constant_predictions")):
+            # R-03: the line a reader acts on carries the caveat, not only a key.
+            satisfied_line += (
+                " (VACUOUS: the baseline predicts one label for everybody, which "
+                "satisfies every rate-based constraint by construction)"
+            )
         # The REASON when the producer recorded one, because "no baseline was
         # scored" is the wrong sentence for a baseline that WAS scored and whose
         # R^2 is undefined, or whose rows could not be read. Both now travel in
@@ -378,6 +449,18 @@ class FairnessTrainingReport:
             f"Accuracy: {accuracy_line}",
             f"Fairness Violation: {violation_line}",
             f"Constraint Satisfied: {satisfied_line}",
+        ]
+        # A regression has no rate to constrain (G2-12): the reason, and the gap
+        # between group mean predictions that was measured instead.
+        not_evaluated_reason = str(
+            self.baseline_metrics.get("constraint_not_evaluated_reason") or ""
+        )
+        if not_evaluated_reason:
+            lines.append(f"  (constraint not evaluated: {not_evaluated_reason})")
+        regression_gap = self.baseline_metrics.get("regression_mean_prediction_gap")
+        if _measured(regression_gap):
+            lines.append(f"Group Mean Prediction Gap: {regression_gap:.4f}")
+        lines += [
             "",
             "-" * 70,
             "FAIRNESS ANALYSIS",
@@ -502,7 +585,7 @@ class FairnessTrainingReport:
                 "RECOMMENDATION",
                 "-" * 70,
                 f"Method: {self.recommendation.recommended_method}",
-                f"Priority: {self.recommendation.priority}",
+                f"Priority: {self.recommendation.priority or 'none (no method is recommended)'}",
                 f"Rationale: {self.recommendation.rationale}",
             ]
         )
@@ -523,6 +606,14 @@ class FairnessTrainingReport:
             )
             for i, issue in enumerate(self.critical_issues[:5], 1):
                 lines.append(f"  {i}. [{issue['type']}] {issue['description']}")
+            # The list is cut at five for length, and a cut list read as the whole
+            # list: 8 issues printed as 5, three small-group warnings silently
+            # absent (P2 audit, 2026-11-29). The rest are counted, not dropped.
+            if len(self.critical_issues) > 5:
+                lines.append(
+                    f"  ... and {len(self.critical_issues) - 5} more critical issue(s) not "
+                    "shown here; see report.critical_issues or to_dict()."
+                )
             lines.append("")
 
         # Action items
@@ -536,11 +627,17 @@ class FairnessTrainingReport:
             )
             for i, item in enumerate(self.action_items[:5], 1):
                 lines.append(f"  {i}. {item}")
+            if len(self.action_items) > 5:
+                lines.append(
+                    f"  ... and {len(self.action_items) - 5} more action item(s) not shown "
+                    "here; see report.action_items or to_dict()."
+                )
             lines.append("")
 
         lines.append("=" * 70)
         return "\n".join(lines)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert report to dictionary."""
         return {
@@ -625,16 +722,16 @@ class FairnessTrainingAnalyzer:
         - Agarwal et al. (2018): A Reductions Approach
         - Hardt et al. (2016): Equality of Opportunity
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fairness_training_analysis. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -653,7 +750,7 @@ class FairnessTrainingAnalyzer:
         attribute_name: Optional[str] = None,
         config: Optional[Dict[str, Any]] = None,
     ):
-        self.X = coerce_to_array(X, "X")
+        self.X = coerce_to_matrix(X, "X")
         self.y = coerce_to_array(y, "y")
         self.sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
         check_consistent_length(self.X, self.y, self.sensitive_attr)
@@ -711,6 +808,14 @@ class FairnessTrainingAnalyzer:
             R^2 = 1 - MSE/Var(y) is undefined. ``full_analysis`` carries that
             third state into ``baseline_metrics`` as ``accuracy: None``, which is
             the sentinel the rendering layer reads.
+
+            For ``task_type='regression'`` the rate-based constraint is not run
+            (it would read every prediction >= 0.5 as a positive decision):
+            ``fairness_violation`` and ``constraint_satisfied`` are None,
+            ``parameters['constraint_evaluated']`` is False with
+            ``parameters['constraint_not_evaluated_reason']``, and
+            ``parameters['regression_mean_prediction_gap']`` carries the max
+            minus min of the group mean predictions in the target's units.
         """
         if y_pred is None:
             if model is None:
@@ -752,6 +857,33 @@ class FairnessTrainingAnalyzer:
                 "the fairness constraint is computable on this pair; pass one prediction "
                 "per row of y.".format(y_pred.shape[0], y_true_flat.shape[0])
             )
+
+        # A PROBABILITY IS NOT A PREDICTION, AND 1/2 IS NOT 0/1 (P2 audit,
+        # 2026-11-29). The classification arm scores `y_pred == y` and every
+        # constraint in constraints/base.py counts `== 1` as the positive class,
+        # so both columns have to be 0/1 decisions on the same scale. Measured on
+        # 160 rows in two groups:
+        #   y_pred = predict_proba(X)[:, 1]  -> accuracy 0.0, accuracy_measured
+        #                                       True, fairness_violation 0.2903, 0
+        #                                       warnings (a score never equals a label)
+        #   y coded 1/2, y_pred coded 0/1    -> accuracy 0.1125, accuracy_measured
+        #                                       True, 0 warnings
+        # Refused rather than disclosed, as the row-count mismatch above is: there
+        # is no accuracy and no constraint verdict to compute from either pair.
+        # read_binary leaves an absent row NaN, so the unscorable-row count below
+        # still owns NaN labels and predictions.
+        if self.task_type == "classification":
+            for values, name in ((y_pred, "y_pred"), (y_true_flat, "y")):
+                _, problem = read_binary(values, name)
+                if problem is not None:
+                    raise ValueError(
+                        f"evaluate_baseline: {problem}. The accuracy compares y_pred with "
+                        f"y row by row and the fairness constraint counts 1 as the positive "
+                        f"class, so both have to be 0/1 decisions on the same scale; on any "
+                        f"other scale the accuracy would be a count of coincidences, not a "
+                        f"measurement. Pass model.predict(X) (not predict_proba) and 0/1 "
+                        f"labels."
+                    )
 
         # NOTHING TO SCORE IS NOT A SCORE (BGL4 audit, 2026-09-27). The
         # zero-variance guard below is keyed on np.ptp and np.var of the target,
@@ -924,11 +1056,80 @@ class FairnessTrainingAnalyzer:
             accuracy_measured = False
             accuracy = float("nan")
 
-        violation = self.constraint.compute_violation(y_pred, self.y, self.sensitive_attr)
-        # R4C. The pair is translated once, here, rather than copied raw: a
-        # constraint that could not be evaluated must not leave this method
-        # wearing a measured verdict. See _reported_constraint.
-        reported_violation, reported_satisfied = _reported_constraint(violation)
+        # A CONTINUOUS PREDICTION IS NOT A DECISION (G2 audit, 2026-12-01). Every
+        # constraint this analyzer can build counts `y_pred >= 0.5` as the
+        # positive class (constraints/base.py), so on a regression the rate it
+        # compared was "share of predictions above one half", a quantity nobody
+        # asked for. Measured on 240 rows whose group mean targets are 100.0 and
+        # 0.6, y_pred = y: fairness_violation 0.0333, constraint_satisfied True,
+        # constraint_evaluated True and no warning, a 99-point gap read as a
+        # satisfied parity constraint. compare_methods refuses regression for the
+        # same reason. Refused with the reason beside it, and the regression
+        # quantity that does exist (the gap between group mean predictions, in
+        # the target's own units) is measured instead. A bounded group loss with
+        # a caller-supplied loss_fn reads the raw predictions and is still run.
+        constraint_not_evaluated_reason = ""
+        regression_gap: Optional[float] = None
+        regression_means: Optional[Dict[str, float]] = None
+        regression_gap_reason = ""
+        if self.task_type == "regression" and _constraint_binarises(self.constraint):
+            constraint_type = _constraint_type_name(self.constraint)
+            constraint_not_evaluated_reason = (
+                f"the {constraint_type} constraint compares rates of the positive class "
+                f"and reads a prediction as positive when it is >= 0.5; a regression "
+                f"prediction is a continuous value, so that rate is not a fairness "
+                f"quantity of this model"
+            )
+            reported_violation, reported_satisfied = None, None
+            constraint_evaluated = False
+            regression_gap, regression_means, regression_gap_reason = (
+                self._regression_mean_prediction_gap(y_pred)
+            )
+            warnings.warn(
+                f"evaluate_baseline: task_type='regression', so the constraint was NOT "
+                f"EVALUATED ({constraint_not_evaluated_reason}). Reporting "
+                "fairness_violation=None and constraint_satisfied=None (could not check) "
+                "with parameters['constraint_not_evaluated_reason']; the gap between group "
+                "mean predictions is in parameters['regression_mean_prediction_gap'].",
+                UserWarning,
+                stacklevel=2,
+            )
+        else:
+            violation = self.constraint.compute_violation(y_pred, self.y, self.sensitive_attr)
+            constraint_type = violation.constraint_type
+            constraint_evaluated = not violation.could_not_evaluate
+            # R4C. The pair is translated once, here, rather than copied raw: a
+            # constraint that could not be evaluated must not leave this method
+            # wearing a measured verdict. See _reported_constraint.
+            reported_violation, reported_satisfied = _reported_constraint(violation)
+
+        # THE SAME DEGENERACY compare_methods PUTS ON EVERY METHOD ROW (R-03,
+        # 2026-11-30). A baseline that predicts one label for everybody satisfies
+        # every rate-based constraint by construction. Measured on 240 rows in two
+        # groups with base rates 0.7 and 0.3 and y_pred all ones: violation 0.0,
+        # constraint_satisfied True, no flag and no warning, printed as
+        # "Constraint Satisfied: True" beside method rows that each carried
+        # degenerate_constant_predictions True. Counted over the finite
+        # predictions; None when there is none to count, and None for regression,
+        # where the rule is about 0/1 decisions and compare_methods never runs.
+        n_pred_classes: Optional[int] = None
+        degenerate: Optional[bool] = None
+        if self.task_type == "classification":
+            finite_preds = y_pred[np.isfinite(y_pred.astype(float))]
+            if finite_preds.size:
+                n_pred_classes = int(len(np.unique(finite_preds)))
+                degenerate = n_pred_classes < 2
+        if degenerate:
+            warnings.warn(
+                "evaluate_baseline: the baseline predicts ONE label for all "
+                f"{self.n_samples} row(s), so its fairness numbers are vacuous rather "
+                "than good: a model that makes no decision satisfies every rate-based "
+                "constraint by construction. Read "
+                "parameters['degenerate_constant_predictions'] beside "
+                "constraint_satisfied.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         result = MethodComparison(
             method_name="Baseline (Unconstrained)",
@@ -936,11 +1137,19 @@ class FairnessTrainingAnalyzer:
             fairness_violation=reported_violation,
             constraint_satisfied=reported_satisfied,
             parameters={
-                "constraint_type": violation.constraint_type,
+                "constraint_type": constraint_type,
                 # Named on the object itself, so a consumer holding only this
                 # comparison can tell the third state from a measured breach
                 # without re-deriving it from two None values.
-                "constraint_evaluated": not violation.could_not_evaluate,
+                "constraint_evaluated": constraint_evaluated,
+                # Why the constraint was not run at all; empty when it was.
+                "constraint_not_evaluated_reason": constraint_not_evaluated_reason,
+                # Regression only: max minus min of the group mean predictions,
+                # in the target's units, the per-group means, and why the gap is
+                # None when it is (None and "" on a classification).
+                "regression_mean_prediction_gap": regression_gap,
+                "regression_group_mean_predictions": regression_means,
+                "regression_gap_not_measured_reason": regression_gap_reason,
                 # The same courtesy for the accuracy field, which is typed as a
                 # plain float and so cannot carry None.
                 "accuracy_measured": accuracy_measured,
@@ -948,11 +1157,44 @@ class FairnessTrainingAnalyzer:
                 # withholds the number has the sentence to print in its place.
                 # Empty string when the accuracy was measured.
                 "accuracy_not_measured_reason": accuracy_not_measured_reason,
+                # The keys compare_methods gives each method, so both arms of the
+                # report carry the same degeneracy disclosure.
+                "degenerate_constant_predictions": degenerate,
+                "n_prediction_classes": n_pred_classes,
             },
         )
 
         self._baseline_result = result
         return result
+
+    def _regression_mean_prediction_gap(
+        self, y_pred: np.ndarray
+    ) -> Tuple[Optional[float], Optional[Dict[str, float]], str]:
+        """Max minus min of the group mean predictions, the means, and a reason.
+
+        The regression form of statistical parity, in the target's own units.
+        ``(None, None, reason)`` when a prediction is not a finite number (a
+        mean over the readable ones would be a mean over a different set of
+        rows) or fewer than two groups are present (no pair to compare).
+        """
+        values = np.asarray(y_pred, dtype=float).reshape(-1)
+        n_bad = int(np.sum(~np.isfinite(values)))
+        if n_bad:
+            return (
+                None,
+                None,
+                f"{n_bad} of {values.shape[0]} prediction(s) are not finite numbers",
+            )
+        if self.n_groups < 2:
+            return (
+                None,
+                None,
+                f"only {self.n_groups} group(s) present, so no pair of group means exists",
+            )
+        means = {
+            str(g): float(np.mean(values[self.group_manager.get_mask(g)])) for g in self.groups
+        }
+        return float(max(means.values()) - min(means.values())), means, ""
 
     def compare_methods(
         self,
@@ -1083,8 +1325,8 @@ class FairnessTrainingAnalyzer:
                 # labels is the check the auditor's own note says a caller is
                 # left to perform, and it works for all three methods rather than
                 # only the one that happens to record it. The flag IS read when
-                # present, so it starts travelling the moment the wrapper
-                # forwards it.
+                # present, and since 2026-11-29 every FairClassifier fit path
+                # records it in fairness_metrics, so both channels now agree.
                 #
                 # predict_with_sensitive_attr AND NOT predict, because the two are
                 # different quantities and only one of them is the quantity the
@@ -1122,12 +1364,12 @@ class FairnessTrainingAnalyzer:
                         exc,
                         forwarded,
                     )
-                    degenerate = forwarded if isinstance(forwarded, bool) else None
+                    degenerate = bool(forwarded) if is_flag(forwarded) else None
                 else:
                     if method_preds.size:
                         n_pred_classes = int(len(np.unique(method_preds)))
                         degenerate = n_pred_classes < 2
-                    if forwarded is True:
+                    if _flag_is_true(forwarded):
                         degenerate = True
                     if method_preds.shape[0] == len(np.asarray(self.y).reshape(-1)):
                         n_unscorable_method = _unscorable_rows(self.y, method_preds)
@@ -1446,7 +1688,7 @@ class FairnessTrainingAnalyzer:
             # The VALUE, not the key: `.get(key, default)` does not fire when the
             # key is present holding None, and None here means "nobody looked",
             # which is not evidence that the method did not collapse.
-            return params.get("degenerate_constant_predictions") is True
+            return _flag_is_true(params.get("degenerate_constant_predictions"))
 
         degenerate = [c for c in comparisons if _collapsed(c)]
         gradable = [c for c in comparisons if not _collapsed(c)]
@@ -1459,10 +1701,15 @@ class FairnessTrainingAnalyzer:
             else ""
         )
 
-        # `constraint_satisfied is True` and not truthiness: None is the
-        # not-evaluated state, and it must not be counted as satisfying OR as
-        # failing.
-        satisfying = [c for c in gradable if c.constraint_satisfied is True]
+        # A set flag and not truthiness: None is the not-evaluated state, and it
+        # must not be counted as satisfying OR as failing. And not `is True`
+        # either (P2 audit, 2026-11-29): numpy.bool_(True) is not the object True,
+        # so a satisfying method whose flag came from `viol <= tol` on numpy
+        # floats vanished from the winner AND the alternatives. Measured with
+        # [A: acc 0.9, satisfied np.bool_(True); B: acc 0.7, satisfied True]:
+        # "B", priority high, "Achieves fairness constraint with best accuracy
+        # (0.700)", alternatives [], 0 warnings.
+        satisfying = [c for c in gradable if _flag_is_true(c.constraint_satisfied)]
         ranked = [c for c in gradable if _measured(c.fairness_violation)]
         ungraded = len(gradable) - len(ranked)
         ungraded_note = (
@@ -1559,7 +1806,7 @@ class FairnessTrainingAnalyzer:
             # dropped.
             return TrainingRecommendation(
                 recommended_method="N/A",
-                priority="low",
+                priority=None,
                 rationale=(
                     "{0} method(s) satisfy the fairness constraint, but not one of them "
                     "reported a measurable accuracy, so there is no best method to "
@@ -1609,7 +1856,7 @@ class FairnessTrainingAnalyzer:
             # two different sentences.
             return TrainingRecommendation(
                 recommended_method="N/A",
-                priority="low",
+                priority=None,
                 rationale=(
                     "All {0} method(s) collapsed to a constant prediction, so each one is "
                     "trivially perfectly fair because it made no decision at all. None was "
@@ -1636,7 +1883,7 @@ class FairnessTrainingAnalyzer:
             # withholds the priority chip instead of drawing a verdict.
             return TrainingRecommendation(
                 recommended_method="N/A",
-                priority="low",
+                priority=None,
                 rationale=(
                     f"Not one of the {len(gradable)} method(s) reported a constraint "
                     "result, so none was ranked, none was cleared and none is recommended."
@@ -1651,10 +1898,16 @@ class FairnessTrainingAnalyzer:
                 ),
             )
         else:
+            # NOTHING WAS COMPARED, SO NOTHING IS ADVISED (G2 consolidation,
+            # 2026-12-01). This returned "Unconstrained", which the rendering layer
+            # read as advice given (adapters_training._recommendation_state):
+            # "Unconstrained" with a LOW priority chip, a recommendation to train
+            # without a constraint that no comparison produced. "N/A" is the
+            # sentinel every reader already treats as no advice.
             return TrainingRecommendation(
-                recommended_method="Unconstrained",
-                priority="low",
-                rationale="No fairness methods evaluated",
+                recommended_method="N/A",
+                priority=None,
+                rationale="No fairness method was compared, so none is recommended.",
                 implementation_notes="Run compare_methods() to evaluate fairness options.",
             )
 
@@ -1712,6 +1965,18 @@ class FairnessTrainingAnalyzer:
                 "accuracy_measured": _measured(baseline.accuracy),
                 "accuracy_not_measured_reason": baseline.parameters.get(
                     "accuracy_not_measured_reason", ""
+                ),
+                # True means constraint_satisfied is VACUOUS (R-03).
+                "degenerate_constant_predictions": baseline.parameters.get(
+                    "degenerate_constant_predictions"
+                ),
+                # Regression: why no constraint verdict exists, and the group
+                # mean prediction gap measured in its place (G2-12).
+                "constraint_not_evaluated_reason": baseline.parameters.get(
+                    "constraint_not_evaluated_reason", ""
+                ),
+                "regression_mean_prediction_gap": baseline.parameters.get(
+                    "regression_mean_prediction_gap"
                 ),
             }
 
@@ -1833,8 +2098,50 @@ class FairnessTrainingAnalyzer:
             analysis["base_rate_not_measured_reason"] = reason
         else:
             analysis["base_rate_disparity"] = max(rates) - min(rates)
+            if self.task_type == "regression":
+                analysis["base_rate_disparity_unit"] = (
+                    "target units (the gap between group mean targets, not a rate)"
+                )
+                smd, smd_reason = self._standardised_mean_difference()
+                analysis["standardised_mean_difference"] = smd
+                if smd_reason:
+                    analysis["standardised_mean_difference_not_graded_reason"] = smd_reason
 
         return analysis
+
+    def _standardised_mean_difference(self) -> Tuple[Optional[float], str]:
+        """The regression target's group gap in pooled within-group standard deviations.
+
+        (max group mean - min group mean) / pooled within-group SD, with the
+        pooled SD over every group (sum of squared deviations from each group's
+        own mean, divided by n - k). Returns (None, reason) when the target has
+        no within-group spread to scale by: one row per group, or a spread at
+        floating-point noise relative to the target (the test of
+        _DEGENERATE_RELATIVE_SPREAD, which a change of unit does not move).
+        """
+        y = np.asarray(self.y, dtype=float)
+        means = []
+        sum_sq = 0.0
+        dof = 0
+        for group in self.groups:
+            y_g = y[self.group_manager.get_mask(group)]
+            mean_g = float(np.mean(y_g))
+            means.append(mean_g)
+            sum_sq += float(np.sum((y_g - mean_g) ** 2))
+            dof += int(y_g.size) - 1
+        if dof <= 0:
+            return None, (
+                "no group has two rows, so the target has no within-group spread to "
+                "read the gap between group means against"
+            )
+        pooled_sd = float(np.sqrt(sum_sq / dof))
+        scale = float(np.max(np.abs(y))) if y.size else 0.0
+        if not np.isfinite(pooled_sd) or pooled_sd <= _DEGENERATE_RELATIVE_SPREAD * scale:
+            return None, (
+                "the target does not vary within groups, so the gap between group means "
+                "has no spread to be read against"
+            )
+        return (max(means) - min(means)) / pooled_sd, ""
 
     def _identify_critical_issues(
         self,
@@ -1870,15 +2177,31 @@ class FairnessTrainingAnalyzer:
         # The baseline was scored and its constraint was not evaluated: say so,
         # rather than leaving a silence that reads as "no violation found".
         if baseline_metrics and baseline_metrics.get("constraint_satisfied") is None:
+            # The cause evaluate_baseline recorded, when it recorded one (G2-R
+            # audit, 2026-12-01): on a regression the stated cause was "a group
+            # rate with an empty denominator", which is not why, and the remedy
+            # (collect labels) does not help.
+            stated_cause = str(baseline_metrics.get("constraint_not_evaluated_reason") or "")
             issues.append(
                 {
                     "type": "Constraint Not Evaluated",
                     "severity": "unmeasured",
                     "description": "The baseline fairness constraint could not be evaluated "
-                    "(a group rate with an empty denominator makes the disparity "
-                    "unmeasurable), so the baseline is neither cleared nor in breach",
-                    "recommendation": "Collect labels for the affected group(s), or choose a "
-                    "constraint whose rates are defined on this data.",
+                    + (
+                        f"({stated_cause})"
+                        if stated_cause
+                        else "(a group rate with an empty denominator makes the disparity "
+                        "unmeasurable)"
+                    )
+                    + ", so the baseline is neither cleared nor in breach",
+                    "recommendation": (
+                        "Read the gap between group mean predictions "
+                        "(regression_mean_prediction_gap) as the regression's fairness "
+                        "quantity, or use a constraint that reads the raw predictions."
+                        if stated_cause and self.task_type == "regression"
+                        else "Collect labels for the affected group(s), or choose a "
+                        "constraint whose rates are defined on this data."
+                    ),
                 }
             )
 
@@ -1955,7 +2278,42 @@ class FairnessTrainingAnalyzer:
         # "no finding": the producer answered 0.0 for a single group, and None
         # (its honest answer now) would raise TypeError here instead.
         base_rate_disparity = _as_measured(fairness_analysis.get("base_rate_disparity"))
-        if base_rate_disparity is not None and base_rate_disparity > 0.2:
+        if self.task_type == "regression" and base_rate_disparity is not None:
+            # Graded scale-free, never against the rate threshold (see _SMD_ISSUE).
+            smd = _as_measured(fairness_analysis.get("standardised_mean_difference"))
+            if smd is None:
+                issues.append(
+                    {
+                        "type": "Target Mean Disparity Not Graded",
+                        "severity": "unmeasured",
+                        "description": "The gap between group mean targets "
+                        f"({base_rate_disparity:.4g} target units) was not graded ("
+                        + str(
+                            fairness_analysis.get(
+                                "standardised_mean_difference_not_graded_reason",
+                                "no standardised mean difference",
+                            )
+                        )
+                        + "); a gap in the target's own units has no threshold that "
+                        "holds in every unit",
+                        "recommendation": "Read the gap against the target's own scale "
+                        "before drawing a conclusion about base rates.",
+                    }
+                )
+            elif smd > _SMD_ISSUE:
+                issues.append(
+                    {
+                        "type": "Target Mean Disparity",
+                        "severity": "medium",
+                        "description": f"Group mean targets differ by {smd:.2f} pooled "
+                        f"within-group standard deviations (above {_SMD_ISSUE}, a medium "
+                        "effect), which may make some fairness criteria impossible.",
+                        "recommendation": "Read regression_mean_prediction_gap against this "
+                        "gap: a model that reproduces the target's group gap is not shown "
+                        "to add one of its own.",
+                    }
+                )
+        elif base_rate_disparity is not None and base_rate_disparity > 0.2:
             issues.append(
                 {
                     "type": "Base Rate Disparity",
@@ -2035,14 +2393,33 @@ class FairnessTrainingAnalyzer:
         # `is None` and never truthiness: False here is a MEASURED breach, which
         # the lines above already act on.
         if baseline_metrics.get("constraint_satisfied") is None and baseline_metrics:
-            items.append(
-                "MEASURE: The fairness constraint could not be evaluated on this data; "
-                "collect labels for the affected group(s) or choose a constraint whose "
-                "rates are defined here"
-            )
+            # On a regression labels are not what is missing (G2-R2 audit,
+            # 2026-12-01): the constraint compares rates and was never meant to
+            # be evaluated, as the critical issue above already says.
+            if self.task_type == "regression" and baseline_metrics.get(
+                "constraint_not_evaluated_reason"
+            ):
+                items.append(
+                    "READ: The fairness constraint compares rates and was not evaluated "
+                    "on this regression; read the gap between group mean predictions "
+                    "(regression_mean_prediction_gap) instead"
+                )
+            else:
+                items.append(
+                    "MEASURE: The fairness constraint could not be evaluated on this data; "
+                    "collect labels for the affected group(s) or choose a constraint whose "
+                    "rates are defined here"
+                )
 
         base_rate_disparity = _as_measured(fairness_analysis.get("base_rate_disparity"))
-        if base_rate_disparity is not None and base_rate_disparity > 0.1:
+        if self.task_type == "regression" and base_rate_disparity is not None:
+            smd = _as_measured(fairness_analysis.get("standardised_mean_difference"))
+            if smd is not None and smd > _SMD_INVESTIGATE:
+                items.append(
+                    "INVESTIGATE: Examine causes of the gap between group mean targets "
+                    f"({smd:.2f} pooled standard deviations)"
+                )
+        elif base_rate_disparity is not None and base_rate_disparity > 0.1:
             items.append("INVESTIGATE: Examine causes of base rate disparity")
         elif fairness_analysis and base_rate_disparity is None:
             # An uncomputable disparity is an action, not a silence, exactly as
@@ -2110,23 +2487,18 @@ def _stable_unique(arr: np.ndarray) -> List[Any]:
     return seen
 
 
-def _first_violation(metrics: Optional[Dict[str, Any]]) -> Optional[float]:
-    """Magnitude of the first non-accuracy, higher-is-NOT-better fairness metric.
+def _violation_values(metrics: Optional[Dict[str, Any]]) -> Dict[str, float]:
+    """Every measured violation-type metric in ``metrics``, as magnitudes, in order.
 
     Mirrors the handler's own ``_get_violation`` convention: skip the accuracy
     key and any metric where a HIGHER value is the healthy one (a 0.8 ratio is
-    fair, not a violation of 0.8), and take the absolute value of the first
-    remaining numeric metric.
-
-    Returns None when NO violation-type metric was measurable, which is not the
-    same statement as a violation of 0.0 and must not be rendered as one. The
-    comment below already said so ("answering 0.0 reads as 'no disparity' for a
-    disparity nobody looked at") while the function went on returning 0.0 for
-    exactly that case: an all-NaN metrics dict, or one carrying no
-    violation-type metric at all.
+    fair, not a violation of 0.8), skip a bool and a NaN, and take the absolute
+    value of what remains. An empty dict means NO violation-type metric was
+    measurable, which is not the same statement as a violation of 0.0.
     """
+    values: Dict[str, float] = {}
     if not isinstance(metrics, dict):
-        return None
+        return values
     for k, v in metrics.items():
         if k == "accuracy":
             continue
@@ -2144,14 +2516,150 @@ def _first_violation(metrics: Optional[Dict[str, Any]]) -> Optional[float]:
         # disparity" for a disparity nobody looked at.
         if metric_direction(str(k)) is MetricDirection.HIGHER_IS_BETTER:
             continue
-        if isinstance(v, bool):
+        # THE ONE MEASURED-NUMBER RULE, NOT A TYPE LIST (G2 audit, 2026-12-01).
+        # This was `isinstance(v, (int, float))` and a NaN test, which let an
+        # infinity through and kept out every numpy scalar that is not a float
+        # subclass. Measured on 40 rows: a baseline disparity of inf against
+        # 0.1 gave fairness_gain inf, fairness_improved True and "reduced
+        # disparity by inf", silent; np.float32(0.3) against np.float32(0.1)
+        # gave "NOT ASSESSED: no violation-type fairness metric was measurable".
+        # _as_measured refuses None, NaN, an infinity and a bool and reads any
+        # finite real number, numpy scalars included.
+        fv = _as_measured(v)
+        if fv is not None:
+            values[str(k)] = abs(fv)
+    return values
+
+
+def _unmeasured_violations(metrics: Optional[Dict[str, Any]]) -> List[str]:
+    """Violation-type keys whose value is present as a number but not measured.
+
+    An infinite or NaN disparity, named so the not-assessed reason can say
+    which value it refused rather than only that nothing was measurable.
+    """
+    if not isinstance(metrics, dict):
+        return []
+    named = []
+    for k, v in metrics.items():
+        if k == "accuracy" or metric_direction(str(k)) is MetricDirection.HIGHER_IS_BETTER:
             continue
-        if isinstance(v, (int, float)):
-            fv = float(v)
-            if fv != fv:  # NaN
-                continue
-            return abs(fv)
-    return None
+        if isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, float, np.number)):
+            continue
+        if _as_measured(v) is None:
+            named.append(f"{k}={float(v)!r}")
+    return named
+
+
+def _first_violation(metrics: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Magnitude of the first measured violation-type metric, or None.
+
+    Returns None when NO violation-type metric was measurable, which is not the
+    same statement as a violation of 0.0 and must not be rendered as one: an
+    all-NaN metrics dict, or one carrying no violation-type metric at all.
+
+    NOT FOR COMPARING TWO DICTS. Taken on each side independently it can pick a
+    different metric on each; see :func:`_paired_violation`.
+    """
+    values = _violation_values(metrics)
+    return next(iter(values.values())) if values else None
+
+
+def _paired_violation(
+    before: Optional[Dict[str, Any]],
+    after: Optional[Dict[str, Any]],
+) -> Tuple[Optional[str], Optional[float], Optional[float], str]:
+    """The first violation-type metric measured on BOTH sides, and its two values.
+
+    Returns ``(metric, baseline_value, fair_value, reason)``. ``metric`` is None
+    when no metric was measured on both sides, and ``reason`` then says which
+    side measured what; the two values are each side's first measured metric
+    (possibly different ones, possibly None), for display only.
+
+    ONE METRIC, NAMED (P2 audit, 2026-11-29). ``_first_violation`` was taken on
+    each dict independently, so the two sides of "reduced disparity by X" could be
+    two different metrics. Measured with zero warnings:
+
+        before {dpd: nan,  eod: 0.40}, after {dpd: 0.10, eod: 0.50}
+            -> baseline 0.40 (eod) against fair 0.10 (dpd), fairness_improved
+               True, "reduced disparity by 0.300", while eod ROSE 0.40 -> 0.50
+        before {dpd: 0.30, eod: 0.20}, after {eod: 0.25, dpd: 0.35}
+            -> "reduced disparity by 0.050" with BOTH metrics worse
+
+    The baseline dict's order decides which metric is primary, as it did before;
+    what changed is that the fair side is read on that same key.
+    """
+    base_values = _violation_values(before)
+    fair_values = _violation_values(after)
+    for key, base_value in base_values.items():
+        if key in fair_values:
+            return key, base_value, fair_values[key], ""
+    base_first = next(iter(base_values.values())) if base_values else None
+    fair_first = next(iter(fair_values.values())) if fair_values else None
+    if not base_values or not fair_values:
+        missing = [
+            side
+            for side, values in (("baseline", base_values), ("fair", fair_values))
+            if not values
+        ]
+        reason = (
+            "no violation-type fairness metric was measurable on the "
+            + " and ".join(missing)
+            + (" side" if len(missing) == 1 else " sides")
+        )
+    else:
+        reason = (
+            "no violation-type fairness metric was measured on BOTH sides (baseline "
+            "measured {0}, fair measured {1}), and a disparity on one metric cannot be "
+            "subtracted from a disparity on another".format(
+                sorted(base_values), sorted(fair_values)
+            )
+        )
+    refused = [
+        f"{side} {item}"
+        for side, metrics in (("baseline", before), ("fair", after))
+        for item in _unmeasured_violations(metrics)
+    ]
+    if refused:
+        reason += " ({0} not a measured magnitude)".format(
+            "; ".join(refused) + (" is" if len(refused) == 1 else " are")
+        )
+    return None, base_first, fair_first, reason
+
+
+def _label_scale_problem(labels: np.ndarray, predictions: np.ndarray, where: str) -> str:
+    """Why ``predictions`` are not on the scale of ``labels``, or "" when they are.
+
+    ``np.mean(pred == label)`` counts coincidences, not correct decisions, when the
+    two columns are on different scales: a probability never equals a 0/1 label,
+    so predict_proba output scores an accuracy of exactly 0.0, and 0/1 predictions
+    against 1/2-coded labels score whatever fraction of rows happen to read 1 on
+    both. Two shapes are checked, and anything else (multiclass, text classes with
+    more than two values) is left to the caller's own labels:
+
+    * labels that read as 0/1: the predictions have to read as 0/1 too;
+    * any other label column with exactly two values (1/2, "approved"/"denied"):
+      every prediction has to be one of those two values.
+
+    Absent rows are not a scale problem; ``_unscorable_rows`` owns them.
+    """
+    if labels.shape[0] == 0 or labels.shape[0] != predictions.shape[0]:
+        return ""
+    label_numbers, label_problem = read_binary(labels, "the labels")
+    if label_problem is None and np.isfinite(label_numbers).any():
+        _, pred_problem = read_binary(predictions, where)
+        return pred_problem or ""
+    label_keys = {value_key(v) for v in labels.tolist()} - {None}
+    if len(label_keys) != 2:
+        return ""
+    stray = sorted(
+        {value_label(k) for k in (value_key(v) for v in predictions.tolist()) if k is not None}
+        - {value_label(k) for k in label_keys}
+    )
+    if not stray:
+        return ""
+    return "{0} holds value(s) {1} that are not one of the two labels {2}".format(
+        where, stray[:3], sorted(value_label(k) for k in label_keys)
+    )
 
 
 def _baseline_comparison_verdict(
@@ -2160,8 +2668,13 @@ def _baseline_comparison_verdict(
     accuracy_cost: float,
     not_assessed_reason: str = "",
     accuracy_measured: bool = True,
+    metric: Optional[str] = None,
 ) -> str:
-    """Plain-language one-liner describing the accuracy vs fairness trade-off."""
+    """Plain-language one-liner describing the accuracy vs fairness trade-off.
+
+    ``metric`` names the disparity metric the gain was measured on, so the
+    sentence says which disparity moved rather than "disparity" in general.
+    """
     cost = float(accuracy_cost)
     if fairness_improved is None:
         return (
@@ -2182,14 +2695,19 @@ def _baseline_comparison_verdict(
         cost_phrase = "a {0:.3f} accuracy gain".format(abs(cost))
     else:
         cost_phrase = "no accuracy cost"
+    on_metric = " (measured on {0})".format(metric) if metric else ""
     if fairness_improved:
-        return "Fairness constraints reduced disparity by {0:.3f} at {1}.".format(gain, cost_phrase)
+        return "Fairness constraints reduced disparity by {0:.3f} at {1}{2}.".format(
+            gain, cost_phrase, on_metric
+        )
     if fairness_gain == 0:
-        return "Fairness constraints left disparity unchanged at {0}.".format(cost_phrase)
+        return "Fairness constraints left disparity unchanged at {0}{1}.".format(
+            cost_phrase, on_metric
+        )
 
     return (
-        "Fairness constraints increased disparity by {0:.3f} at {1}; "
-        "the intervention did not help on this metric.".format(gain, cost_phrase)
+        "Fairness constraints increased disparity by {0:.3f} at {1}{2}; "
+        "the intervention did not help on this metric.".format(gain, cost_phrase, on_metric)
     )
 
 
@@ -2223,7 +2741,10 @@ def baseline_comparison_summary(
     Returns:
         Dict with accuracy_cost, accuracy_measured, accuracy_not_measured_reason,
         n_test_rows, fairness_gain, fairness_improved, baseline, fair,
-        per_group_impact and verdict (see module docstring for shapes). THREE
+        per_group_impact, per_group_not_measured_reason (non-empty when the
+        first attribute's group labels do not line up with the test rows) and
+        verdict (see module docstring for shapes). An infinite or NaN disparity
+        is not a measured magnitude and is never subtracted. THREE
         STATES on both axes: ``fairness_improved`` is None and ``fairness_gain``
         NaN when no disparity metric was measurable, and ``accuracy_measured`` is
         False with ``accuracy_cost`` NaN when no row could be scored.
@@ -2252,7 +2773,21 @@ def baseline_comparison_summary(
     # raises ONE warning naming the count, which is the graded behaviour.
     unscored_reasons: Dict[str, str] = {}
 
-    def _scored(y_true: np.ndarray, y_pred: np.ndarray, where: str) -> Tuple[float, str]:
+    # ON THE SAME SCALE AS THE LABELS (P2 audit, 2026-11-29). Measured on 40
+    # rows: probabilities as y_pred_fair scored a fair accuracy of 0.0 with
+    # accuracy_measured True, an accuracy cost of 1.0 and per_group {f: 0.0,
+    # m: 0.0}, because a score never equals a label. Decided once per model on
+    # the whole column and applied to the overall AND the per-group scoring, so
+    # a group whose labels happen to be all 1 cannot pass a check the whole
+    # column fails. See _label_scale_problem.
+    scale_problems = {
+        "baseline": _label_scale_problem(y_test_flat, base_flat, "y_pred_baseline"),
+        "fair": _label_scale_problem(y_test_flat, fair_flat, "y_pred_fair"),
+    }
+
+    def _scored(
+        y_true: np.ndarray, y_pred: np.ndarray, where: str, scale_problem: str = ""
+    ) -> Tuple[float, str]:
         """Row-wise accuracy, or NaN and the reason it is not a measurement.
 
         COUNT LABELS, NOT ROWS (BGL4 audit wave 4, 2026-09-30). The guard this
@@ -2304,6 +2839,11 @@ def baseline_comparison_summary(
                 "{0} of {1} row(s) in {2} carry a non-finite label or prediction, so they "
                 "cannot be scored".format(n_unscorable, true_flat.shape[0], where)
             )
+        if scale_problem:
+            return float("nan"), (
+                "{0}: {1}, so comparing them with the labels row by row counts "
+                "coincidences, not correct decisions".format(where, scale_problem)
+            )
         return float(np.mean(pred_flat == true_flat)), ""
 
     def _overall_accuracy(y_pred: np.ndarray, side: str = "baseline") -> float:
@@ -2320,7 +2860,7 @@ def baseline_comparison_summary(
         # The zero-row case is now the FIRST of three refusals inside _scored,
         # which reaches the unlabelled and the misshapen test set as well; see
         # its docstring for the two runs that got past a row count.
-        value, reason = _scored(y_test_flat, y_pred, "the test set")
+        value, reason = _scored(y_test_flat, y_pred, "the test set", scale_problems[side])
         if reason:
             unscored_reasons[side] = reason
             return float("nan")
@@ -2387,8 +2927,10 @@ def baseline_comparison_summary(
     baseline_acc = _supplied_accuracy(before_metrics, "baseline", "before_metrics", y_pred_baseline)
     fair_acc = _supplied_accuracy(after_metrics, "fair", "after_metrics", y_pred_fair)
 
-    baseline_violation = _first_violation(before_metrics)
-    fair_violation = _first_violation(after_metrics)
+    # One metric on both sides, named. See _paired_violation.
+    violation_metric, baseline_violation, fair_violation, pairing_reason = _paired_violation(
+        before_metrics, after_metrics
+    )
 
     # An accuracy nobody could score leaves nothing to subtract, the same
     # argument the fairness half below makes. See _overall_accuracy on why 0.0
@@ -2432,17 +2974,8 @@ def baseline_comparison_summary(
     # is a finding about an intervention nobody evaluated, and it is the exact
     # sentence a reader would quote to justify shipping the fair model.
     fairness_improved: Optional[bool]
-    if baseline_violation is None or fair_violation is None:
-        missing = [
-            side
-            for side, value in (("baseline", baseline_violation), ("fair", fair_violation))
-            if value is None
-        ]
-        not_assessed_reason = (
-            "no violation-type fairness metric was measurable on the "
-            + " and ".join(missing)
-            + (" side" if len(missing) == 1 else " sides")
-        )
+    if violation_metric is None or baseline_violation is None or fair_violation is None:
+        not_assessed_reason = pairing_reason
         warnings.warn(
             f"baseline_comparison_summary: {not_assessed_reason}, so fairness_gain "
             f"cannot be computed. Reporting fairness_improved=None (could not check), "
@@ -2471,12 +3004,34 @@ def baseline_comparison_summary(
     # Scored through the same _scored as the overall accuracy, per group, so the
     # two writers cannot disagree.
     n_groups_unmeasured = 0
+    # Why the per-group table is empty when groups were supplied; "" otherwise.
+    per_group_not_measured_reason = ""
     if sensitive_by_attr:
         attr_names = list(sensitive_by_attr.keys())
         multi = len(attr_names) > 1
         first_attr = attr_names[0]
         sens = np.asarray(sensitive_by_attr[first_attr]).reshape(-1)
-        if len(sens) == len(y_test_flat):
+        # A GROUP COLUMN THAT DOES NOT LINE UP IS NOT AN EMPTY TABLE (G2 audit,
+        # 2026-12-01). This `if` had no else: 30 group labels for 40 test rows
+        # returned per_group_impact [] and per_group_accuracy {} with no warning,
+        # which reads as "no group was supplied" rather than "the groups could
+        # not be matched to the rows".
+        if len(sens) != len(y_test_flat):
+            per_group_not_measured_reason = (
+                "sensitive_by_attr[{0!r}] carries {1} group label(s) for {2} test row(s), "
+                "so the groups cannot be matched to the rows".format(
+                    first_attr, len(sens), len(y_test_flat)
+                )
+            )
+            warnings.warn(
+                "baseline_comparison_summary: the per-group accuracy table was NOT "
+                "MEASURED ({0}). per_group_impact is empty with "
+                "per_group_not_measured_reason beside it; the overall comparison "
+                "is unaffected.".format(per_group_not_measured_reason),
+                UserWarning,
+                stacklevel=2,
+            )
+        else:
             for g in _stable_unique(sens):
                 mask = sens == g
                 n_g = int(np.sum(mask))
@@ -2487,11 +3042,13 @@ def baseline_comparison_summary(
                     y_test_flat[mask],
                     base_flat[mask] if base_flat.shape[0] == y_test_flat.shape[0] else base_flat,
                     "group {0!r} of the baseline model".format(key),
+                    scale_problems["baseline"],
                 )
                 acc_f, reason_f = _scored(
                     y_test_flat[mask],
                     fair_flat[mask] if fair_flat.shape[0] == y_test_flat.shape[0] else fair_flat,
                     "group {0!r} of the fair model".format(key),
+                    scale_problems["fair"],
                 )
                 group_measured = _measured(acc_b) and _measured(acc_f)
                 if not group_measured:
@@ -2529,6 +3086,7 @@ def baseline_comparison_summary(
         accuracy_cost,
         not_assessed_reason,
         accuracy_measured=accuracy_measured,
+        metric=violation_metric,
     )
 
     return {
@@ -2543,6 +3101,11 @@ def baseline_comparison_summary(
         "n_test_rows": int(len(y_test)),
         "fairness_gain": fairness_gain,
         "fairness_improved": fairness_improved,
+        # The metric fairness_gain was computed on, the same on both sides, or
+        # None when no metric was measured on both (fairness_improved is then
+        # None too, and baseline/fair "violation" are each side's own first
+        # measured metric, shown for reference and not comparable).
+        "violation_metric": violation_metric,
         "baseline": {
             "accuracy": baseline_acc,
             "violation": baseline_violation,
@@ -2554,5 +3117,7 @@ def baseline_comparison_summary(
             "per_group_accuracy": per_group_fair,
         },
         "per_group_impact": per_group_impact,
+        # Non-empty when groups were supplied and the table could not be built.
+        "per_group_not_measured_reason": per_group_not_measured_reason,
         "verdict": verdict,
     }

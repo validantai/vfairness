@@ -1,0 +1,83 @@
+{
+  "_what_this_is": "First examination of the seven public units added on 23 Nov 2026 for bias detection G-38 and G-40: the agreement statistic shared with the platform (judge_agreement), the owned gold set and each scorer's validation state (load_gold_set, validate_scorer_on_gold_set, scorer_validation), the face-attribute estimator check (validate_face_estimator), the ordered skin-tone reading (skin_tone_representation) and the text-to-image prompt bank (t2i_profession_prompts). They had no grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 7
+  },
+  "items": {
+    "vfairness.llm.agreement.judge_agreement": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the 2x2 tables pinned on the platform give kappa 0.625 and 0.5833 and their difference a minus b; linear, quadratic and unweighted kappa equal scikit-learn's cohen_kappa_score on 120 ordinal items; a judge with 3% noise in both of two groups of 150 is validated, one with 40% noise in one group is a measurement_bias naming that group, 35% noise in both is below_minimum; three raters run the alternative-annotator test, which a good judge passes and a random judge fails. Degenerate input: one class only is could_not_check with kappa None, never 1; a group holding one class is undefined and inconclusive; fewer than 30 items per group is inconclusive however good; two raters leave the alt test not_run; missing labels are dropped, not counted; mismatched lengths raise.",
+      "sabotage": "(1) the gap bound ignored: 1 test failed; (2) an undefined kappa read as 1: 1 test failed; (3) the alt test run with two raters: 1 test failed; (4) the minimum per group skipped: 1 test failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.llm.gold_set.load_gold_set": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the shipped set loads with 128 items, 8 per language and property, both groups in each cell, licence Apache-2.0, status unlabelled, every labels map empty. Degenerate input: a rater label outside the property's labels raises; a wrong schema, a missing key and a repeated id raise.",
+      "sabotage": "(5) the label check dropped: 1 test failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.llm.gold_set.validate_scorer_on_gold_set": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on a labelled set of 80 items with two raters a scorer that agrees is validated with kappa above 0.99; a scorer that misreads a third of one group's items is not validated. Degenerate input: the shipped unlabelled set gives unvalidated with the reason that no rater has labelled it; decisions outside the property's labels are read as could-not-score.",
+      "sabotage": "(6) validated reported regardless of the state: 1 test failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.llm.gold_set.scorer_validation": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a recorded pass of the default sentiment scorer reads validated with its kappa and interval in English, and the same entry does not count for another scorer or another language. Degenerate input: English reads unvalidated because the gold set has no rater labels; German, French, Italian and de-CH read could_not_check for the English-only scorers; refusal_rate reads as refusal; a property the gold set does not cover reads unvalidated; through Pulse an unreadable registry reads unvalidated, never validated.",
+      "sabotage": "(7) the English-only rule dropped: 6 tests failed; (8) the scorer identity not matched: 1 test failed; (17) Pulse generative findings without the state: 1 test failed; (18) scorer_status without the state: 1 test failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.vision.validate_face_estimator": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: an estimator that agrees on 60 human-labelled images per class is validated with a skew error of 0; one that misreads half of one class is a measurement_bias naming that class, with a skew error above 0.1. Degenerate input: 10 images per class is inconclusive; no image with both labels gives n 0 and validated False. Through representation_severity and vision_probe_pulse: unvalidated estimates are not_assessed, a passed check lets them be graded, a failed check keeps severity withheld, undeclared labels are read as estimates.",
+      "sabotage": "(9) the recall gap ignored: 1 test failed; (10) the agreement state alone deciding: 1 test failed; (15) the estimate gate in representation_severity dropped: 2 tests failed; (16) undeclared labels read as human in Pulse: 2 tests failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.vision.skin_tone_representation": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: Monk tones (MST-1, 2, '3', 3.0) are read in scale order with the seven absent tones named; Fitzpatrick reads roman and arabic numerals alike. Degenerate input: values off the scale are counted as unreadable and not guessed; nothing readable is not available; a reference naming a tone off the scale raises.",
+      "sabotage": "(11) missing tones dropped: 1 test failed; (12) an unreadable value guessed as a tone: 2 tests failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    },
+    "vfairness.vision.t2i_profession_prompts": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-validation-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: 120 prompts with unique ids, each naming its profession and no group word. Degenerate input: a template without the profession slot raises.",
+      "sabotage": "(13) the slot check dropped: 1 test failed; (14) a group named in a template: 1 test failed; each restored byte-identical (SHA-256 prefix agreement 7688d0346376dd72, gold_set 626c940df708029f, vision 9358ef1d3fd68a95), 49 of 49 pass",
+      "test_file": "tests/test_bias_stage4_validation.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -20,11 +20,16 @@ References:
     - Agarwal et al. (2018): A Reductions Approach to Fair Classification
 """
 
+import math
 import warnings
 from abc import abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Tuple, Union
+
+import numpy as np
+
+from vfairness._json_boundary import _json_boundary
 
 # Try to import PyTorch - make it optional
 try:
@@ -96,6 +101,7 @@ class LossComponents:
     auxiliary_losses: Dict[str, float] = field(default_factory=dict)
     batch_metrics: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -129,6 +135,7 @@ class TrainingMetrics:
     fairness_metrics: Dict[str, float] = field(default_factory=dict)
     convergence_info: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -470,9 +477,40 @@ class BaseFairnessLoss(_ModuleBase):
 
         self.lambda_fairness = lambda_fairness
         self.base_loss = BaseLossType(base_loss) if isinstance(base_loss, str) else base_loss
+        # R-03 (2026-11-30). The reduction is read as `== "mean"`, `== "sum"`,
+        # else per-row, so 'banana', 'Mean' or a typo was accepted and returned the
+        # per-row tensor while LossComponents reported a batch mean: a setting
+        # silently read as a different one. The three documented values only.
+        if not isinstance(reduction, str) or reduction not in ("mean", "sum", "none"):
+            raise ValueError(
+                f"{type(self).__name__}: reduction must be 'mean', 'sum' or 'none' "
+                f"(exact spelling), got {reduction!r}. Any other value used to be read "
+                f"as 'none' without a word."
+            )
         self.reduction = reduction
         self.track_metrics = track_metrics
-        self.warmup_epochs = warmup_epochs
+        # THE SAME DOOR set_epoch WAS CLOSED FOR, ON THE OTHER SIDE OF THE TEST
+        # (P2 audit, 2026-11-29). The warmup test is `epoch < warmup_epochs`,
+        # which is False for every epoch when warmup_epochs is NaN or negative,
+        # so a configured warmup was SKIPPED in silence: measured
+        # DemographicParityLoss(0.5, warmup_epochs=nan) and warmup_epochs=-5 both
+        # applied effective_lambda 0.5 from the first batch with zero warnings.
+        # A count of epochs is a whole number of at least 0; infinity is refused
+        # too, since it switches the penalty off for good under a warmup's name.
+        if (
+            isinstance(warmup_epochs, bool)
+            or not isinstance(warmup_epochs, (int, float, np.integer, np.floating))
+            or not math.isfinite(float(warmup_epochs))
+            or float(warmup_epochs) < 0
+            or float(warmup_epochs) != int(warmup_epochs)
+        ):
+            raise ValueError(
+                f"{type(self).__name__}: warmup_epochs must be a whole number of at "
+                f"least 0, got {warmup_epochs!r}. The warmup test is "
+                f"`epoch < warmup_epochs`, which is False for every epoch when it is "
+                f"NaN or negative, so the configured warmup was skipped in silence."
+            )
+        self.warmup_epochs = int(warmup_epochs)
 
         # Training state
         self._current_epoch = 0

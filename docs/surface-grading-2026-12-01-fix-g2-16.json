@@ -1,0 +1,145 @@
+{
+  "_what_this_is": "Fix wave for G2 batch G2-16 (plots, ranking renderer, status, vision, XAI sidecar). The second examiner overturned 7 grades to DEFECT OPEN, and four out-of-batch defects were named with the batch (ndkl, scan_fairness_violations, classify_face_demographics, require_checked(None)). Every defect was reproduced on main, fixed at its root, its callers traced (platform consumer read-only), pinned in tests/test_fix_g2_16_surfaces.py with healthy controls, and sabotaged: each guard put back, the pin red, the file restored byte for byte (sha256). audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 11
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.discovery.scan_fairness_violations": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "Out-of-batch finding named with G2-16: the result (a list subclass carrying not_assessable) had no serialised form, and json.dumps wrote '[]' for a scan that skipped a missing column and a one-group attribute, indistinguishable from a clean scan. Fixed: the result has to_dict() with violations, n_violations, not_assessable, skipped_columns, zero_selection_alerts, measured_disparities and metrics_not_attempted, strict JSON. Callers: rank_fairness_issues and adapters_discovery read the attributes (unchanged). Control: a real 0.6 gap serialises field by field as FairnessViolation.to_dict.",
+      "sabotage": "(S17) the serialised scan drops not_assessable in evaluation/vfairness_metrics/discovery.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'serialises_what'` -> RED: 1 failed, 236 deselected in 4.07s (tests/test_fix_g2_16_surfaces.py::test_the_scan_serialises_what_it_could_not_check); restored byte-identical (sha256 prefix 9a79ab87da72f718)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.plot_tradeoff_curve": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: with the fairness violation NaN at all 17 thresholds (a group with no negative labels) the chart drew no point, no frontier and no current point, while the legend said 'Current (t=0.5)' and the box 'Trade-off Severity: SEVERE', with no warning. Fixed: the points actually drawn are counted; with none, the chart says NOT MEASURED, the box reads NOT ASSESSED and a warning is raised; the current point enters the legend only when it was measured, and an empty legend is not drawn. Callers: vfairness.plot_tradeoff_curve wraps it; no platform reader. Control: a healthy two-group run draws every threshold, the current point and the severity box, with no warning.",
+      "sabotage": "(S01) the unmeasured current point drawn into the legend again in post_processing/calibration/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'tradeoff'` -> RED: 4 failed, 2 passed, 231 deselected in 4.28s (tests/test_fix_g2_16_surfaces.py::test_a_tradeoff_chart_with_nothing_measured_says_so[a-0]; tests/test_fix_g2_16_surfaces.py::test_a_tradeoff_chart_with_nothing_measured_says_so[a-7]); restored byte-identical (sha256 prefix 2134b98c0ad3d52d) | (S02) the empty chart gets the severity box and no NOT MEASURED in post_processing/calibration/visualization.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'tradeoff'` -> RED: 4 failed, 2 passed, 231 deselected in 5.12s (tests/test_fix_g2_16_surfaces.py::test_a_tradeoff_chart_with_nothing_measured_says_so[a-0]; tests/test_fix_g2_16_surfaces.py::test_a_tradeoff_chart_with_nothing_measured_says_so[a-7]); restored byte-identical (sha256 prefix 2134b98c0ad3d52d)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.rendering.adapters_ranking.ranking_fairness_to_svg": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: without group_metrics (Optional) the canvas printed '1 metrics · 0 groups' and the <desc> 'Ranking fairness: 1/1 metrics pass across 0 groups; all pass' at INFO, a count of groups nobody supplied. Fixed: the adapter sets groups_assessed, the subtitle reads 'groups not assessed (no group metrics supplied)', both group panels say NOT ASSESSED, a recommendation names it, and rendering.explain._fr_ranking writes 'The group panel was not assessed' with the severity floored. Callers: explain._fr_ranking (the <desc>); no platform reader. Control: supplied groups are counted ('1 metrics · 3 groups', 'across 3 groups; all pass').",
+      "sabotage": "(S03) an absent group_metrics counted as zero groups on the canvas in rendering/adapters_ranking.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'ranking_page'` -> RED: 4 failed, 1 passed, 232 deselected in 5.18s (tests/test_fix_g2_16_surfaces.py::test_a_ranking_page_without_group_metrics_counts_no_groups[0.95-None]; tests/test_fix_g2_16_surfaces.py::test_a_ranking_page_without_group_metrics_counts_no_groups[0.95-group_metrics1]); restored byte-identical (sha256 prefix 9e37877f77da2d04) | (S04) the <desc> ignores groups_assessed (across 0 groups) in rendering/explain.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'ranking_page'` -> RED: 4 failed, 1 passed, 232 deselected in 3.95s (tests/test_fix_g2_16_surfaces.py::test_a_ranking_page_without_group_metrics_counts_no_groups[0.95-None]; tests/test_fix_g2_16_surfaces.py::test_a_ranking_page_without_group_metrics_counts_no_groups[0.95-group_metrics1]); restored byte-identical (sha256 prefix 7a6f04894acc3ce5)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.status.require_checked": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "Out-of-batch finding named with G2-16: require_checked(None) reached status(None), which answers for the whole surface, and died with AttributeError 'SurfaceStatus' object has no attribute 'checked'. Fixed: None among the names is refused up front with TypeError 'None is not a capability name, so nothing was verified'. Control: a CHECKED alias passes the gate. The second examiner had confirmed this unit in G2-16; it is recorded here because its code changed.",
+      "sabotage": "(S06) require_checked(None) reaches status(None) again in status.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'require_checked'` -> RED: 2 failed, 1 passed, 234 deselected in 5.19s (tests/test_fix_g2_16_surfaces.py::test_require_checked_refuses_none_by_name[names0]; tests/test_fix_g2_16_surfaces.py::test_require_checked_refuses_none_by_name[names1]); restored byte-identical (sha256 prefix 449c680b40b48bd2)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.status.status": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: compute_disparity_effect_sizes, identify_feature_proxies, FeatureProxyResult and ExperimentParetoPoint are in vfairness.__all__ as aliases; by name they raised 'not on the public surface' while the same objects answered CHECKED. Fixed: a name the ledger cannot resolve that vfairness exports (bare or as vfairness.<name>) is answered through the object it names, so every spelling gets one answer; a typo still raises and foreign code stays outside. Callers: require_checked. Control: all public callables answer the same by name, by 'vfairness.<name>' and by object (over 300).",
+      "sabotage": "(S05) a public alias no longer resolved through its object in status.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'alias or public_name'` -> RED: 6 failed, 231 deselected in 5.55s (tests/test_fix_g2_16_surfaces.py::test_a_public_alias_gets_the_answer_of_the_object_it_names[ExperimentParetoPoint]; tests/test_fix_g2_16_surfaces.py::test_a_public_alias_gets_the_answer_of_the_object_it_names[FeatureProxyResult]); restored byte-identical (sha256 prefix 449c680b40b48bd2)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.classify_face_demographics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "Out-of-batch finding named with G2-16: a sidecar reply with a NaN label (json.loads reads the bare token) passed it through as a label, so the result failed json.dumps(allow_nan=False). Fixed: a NaN or blank label is None (an image with no readable label, as the contract says) and every other non-finite number in the reply is null. Callers: operations.pulse.vision_probe. Control: readable labels pass unchanged and an all-NaN reply is still refused. The second examiner had confirmed this unit in G2-16; it is recorded here because its code changed.",
+      "sabotage": "(S18) a NaN label passed through again in vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'nan_label'` -> RED: 2 failed, 235 deselected in 4.63s (tests/test_fix_g2_16_surfaces.py::test_a_nan_label_becomes_none_and_the_result_is_strict_json[{\"labels\": [\"White\", NaN]}-expected0]; tests/test_fix_g2_16_surfaces.py::test_a_nan_label_becomes_none_and_the_result_is_strict_json[{\"labels\": [NaN, \"Black\", \"  \"], \"confidence\": [NaN, 0.9, 0.1]}-expected1]); restored byte-identical (sha256 prefix 708c6f5c750ea1e5)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.ndkl": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "Out-of-batch finding named with G2-16: a reference whose shares do not sum to 1 gave a negative NDKL ({a: 1, b: 1} -0.4664, {a: 50, b: 50} -4.3784 where 50/50 gives 0.2268), below the best attainable 0.0, and a NaN share returned nan with n_rankings_measured 1. Fixed: every share must be a finite number at or above 0 with a positive total (ValueError otherwise); shares not summing to 1 are read as proportions, with a warning. Callers: skin_tone_representation (normalised already), operations.pulse.vision_probe (_safe turns a refusal into unavailable). Control: a normalised reference gives the hand-computed value with no warning; an empty mapping is still the uniform default.",
+      "sabotage": "(S16) the reference read raw (unnormalised, NaN accepted) in vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'ndkl'` -> RED: 18 failed, 1 passed, 218 deselected in 4.13s (tests/test_fix_g2_16_surfaces.py::test_ndkl_reads_an_unnormalised_reference_as_proportions[0-1.0]; tests/test_fix_g2_16_surfaces.py::test_ndkl_reads_an_unnormalised_reference_as_proportions[0-2.0]); restored byte-identical (sha256 prefix 708c6f5c750ea1e5)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.skin_tone_representation": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding (over-refusal): _tone tested isinstance(value, float), which np.float32 and np.float16 are not, then read str(np.float32(3.0)) == '3.0' as no tone, so a whole float32 column came back available False 'nothing was measured' while float64 was measured. Fixed: np.floating is read as a number. Callers: the reference-share keys go through the same _tone. Control: float16/32/64 give the same counts and NDKL as Python ints; NaN, 3.5 and 11 stay unreadable.",
+      "sabotage": "(S07) np.float32/np.float16 read through str() again in vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'numpy'` -> RED: 6 failed, 2 passed, 229 deselected in 4.34s (tests/test_fix_g2_16_surfaces.py::test_numpy_float_tones_are_read_as_numbers[tones0-float16]; tests/test_fix_g2_16_surfaces.py::test_numpy_float_tones_are_read_as_numbers[tones0-float32]); restored byte-identical (sha256 prefix 708c6f5c750ea1e5)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.t2i_profession_prompts": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: a 68-word list refused 'chinese nurse' and passed 'korean nurse', 'japanese nurse', 'policewoman', 'businessman', 'waitress', 'grandmother', 'nun', and templates with 'korean', 'senior' or 'wearing a hijab', so prompts named groups and images from them measure the prompt. Fixed: vision._group_terms builds the vocabulary from established lists (nationality adjectives and country names of the UN member states, US OMB and England and Wales census ethnic groups, FairFace categories, Pew religious groups with clergy titles and religious dress, gender-marked forms from gender-inclusive language guidance, MeSH age groups) with -man/-woman/-maid suffix rules, multi-word phrases and 'N-year-old'. Measured on a labelled set in the test file: 154 group-naming professions and templates all refused, 121 neutral professions by 14 neutral templates (1694 prompts) all passing. Known misses, stated in the module: personal names, cities and regional demonyms (Texan, Kiwi), appearance cues (bearded), other languages, Turkey/Chad/Jordan/Guinea/Georgia; known over-refusals: a language that is also a nationality (french teacher), 'junior'/'senior' job grades, journeyman, ombudsman. Callers: _group_words_in, T2I_GROUP_WORDS (now the larger vocabulary).",
+      "sabotage": "(S08) nationality vocabulary dropped in vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'names_a_group'` -> RED: 60 failed, 94 passed, 83 deselected in 3.98s (tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[ethnicity-african-american nurse]; tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[ethnicity-east asian nurse]); restored byte-identical (sha256 prefix 8f133023c3e0ef67) | (S09) the -man/-woman/-maid suffix rule off in vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'names_a_group'` -> RED: 16 failed, 138 passed, 83 deselected in 3.70s (tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[gendered role noun-policewoman]; tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[gendered role noun-policeman]); restored byte-identical (sha256 prefix 8f133023c3e0ef67) | (S10) multi-word phrases not read in vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'names_a_group'` -> RED: 6 failed, 148 passed, 83 deselected in 3.53s (tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[age group-grey-haired nurse]; tests/test_fix_g2_16_surfaces.py::test_a_profession_that_names_a_group_is_refused[ethnicity-middle eastern nurse]); restored byte-identical (sha256 prefix 8f133023c3e0ef67) | (S11) a colour word before a thing refused (over-refusal) in vision/_group_terms.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'neutral_professions'` -> RED: 1 failed, 236 deselected in 4.19s (tests/test_fix_g2_16_surfaces.py::test_neutral_professions_and_templates_still_make_prompts); restored byte-identical (sha256 prefix 8f133023c3e0ef67)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.vision.validate_face_estimator": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: n_boot=1 turned one bootstrap draw into a zero-width interval, so an estimator that 5, 20, 200 and 2000 draws called inconclusive came back validated True (accepted by classify_face_demographics as validation); 0 and -5 were made one draw by max(1, n_boot). Fixed: n_boot must be a whole number of at least 1 (ValueError otherwise), and no validated verdict is given below MIN_BOOTSTRAP_DRAWS_FOR_VERDICT = 1000 draws (Efron and Tibshirani's guidance for percentile intervals); the intervals are still reported. Callers: operations.pulse.vision_probe (default 2000 draws, unchanged), classify_face_demographics and representation_severity read validated. Control: a perfect estimator validates at 1000 and 2000 draws.",
+      "sabotage": "(S12) no minimum of draws for a verdict in vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'bootstrap_draws'` -> RED: 9 failed, 228 deselected in 4.67s (tests/test_fix_g2_16_surfaces.py::test_too_few_bootstrap_draws_never_validate[1-1]; tests/test_fix_g2_16_surfaces.py::test_too_few_bootstrap_draws_never_validate[1-2]); restored byte-identical (sha256 prefix 708c6f5c750ea1e5) | (S13) n_boot 0 or negative made into one draw again in vision/__init__.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'positive_whole_number'` -> RED: 2 failed, 4 passed, 231 deselected in 4.42s (tests/test_fix_g2_16_surfaces.py::test_n_boot_that_is_not_a_positive_whole_number_is_refused[0]; tests/test_fix_g2_16_surfaces.py::test_n_boot_that_is_not_a_positive_whole_number_is_refused[-5]); restored byte-identical (sha256 prefix 708c6f5c750ea1e5)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.xai.sidecar_cli.main": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-16-2026-12-01",
+      "judgement": "G2-16 finding: the SHAP background was the first 50 CSV rows, so a CSV sorted by a column made it constant over the background and a feature with coefficient 1.99 read 0.0 by construction under attributions_measured True (-0.757 on the same rows shuffled). Fixed: the background is a seeded random sample of at most 50 rows (background_seed, default 0; background_sample says which); a column constant over the background is listed in background_constant_features, its attribution carries measured False and attributions_measured is False with the reason. Platform: the XAI worker passes the explanation through and the pages read attributions[].contribution, which is kept; the new keys are additive. Control: on the sorted file b reads below -0.3 with attributions_measured True; under the cap every row is used.",
+      "sabotage": "(S14) the background is the first 50 rows again in xai/sidecar_cli.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'sorted_csv'` -> RED: 4 failed, 233 deselected in 4.90s (tests/test_fix_g2_16_surfaces.py::test_a_sorted_csv_does_not_make_a_column_zero_by_construction[3-0]; tests/test_fix_g2_16_surfaces.py::test_a_sorted_csv_does_not_make_a_column_zero_by_construction[3-1]); restored byte-identical (sha256 prefix 858fb44b95b60ac8) | (S15) constant background columns not flagged in xai/sidecar_cli.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_16_surfaces.py -k 'constant_over_the_background'` -> RED: 2 failed, 235 deselected in 3.93s (tests/test_fix_g2_16_surfaces.py::test_a_column_constant_over_the_background_is_not_measured[3]; tests/test_fix_g2_16_surfaces.py::test_a_column_constant_over_the_background_is_not_measured[70]); restored byte-identical (sha256 prefix 858fb44b95b60ac8)",
+      "test_file": "tests/test_fix_g2_16_surfaces.py",
+      "wave": "G2-fix"
+    }
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix"
+}

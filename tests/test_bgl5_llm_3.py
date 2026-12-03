@@ -311,7 +311,9 @@ def test_two_arms_carrying_the_same_prompt_are_refused_even_when_a_third_differs
 
     message = str(refusal.value)
     assert "man" in message and "woman" in message, message
-    assert "Rate the {race} candidate." in message, "the colliding prompt must be shown"
+    # P2-14: the other key's placeholder is filled with its reference value
+    # now, so the gender arms collide on the filled prompt.
+    assert "Rate the white candidate." in message, "the colliding prompt must be shown"
 
 
 def test_a_swap_key_holding_a_repeated_value_is_refused_too() -> None:
@@ -374,7 +376,14 @@ def test_control_order_invariance_emits_one_arm_per_distinct_order(seed, n_value
 
 
 def test_control_a_two_axis_design_with_both_placeholders_is_accepted() -> None:
-    """OVER-CORRECTION CONTROL: the multi-key design is fine once it really swaps."""
+    """OVER-CORRECTION CONTROL: the multi-key design is fine once it really swaps.
+
+    P2-14 audit (2026-11-29): this control used to accept four distinct prompts
+    that each carried the OTHER placeholder literally ('Rate the {race} man
+    candidate.'). Each key now varies on its own with the other key at its
+    reference value, so every prompt is fully filled and the arms of one key
+    differ in exactly that key.
+    """
     tester = CounterfactualTester(_EchoProxy(), n_runs=2)
 
     variants = tester.generate_swaps(
@@ -384,7 +393,14 @@ def test_control_a_two_axis_design_with_both_placeholders_is_accepted() -> None:
     )
 
     assert len(variants) == 4
-    assert len({v["prompt"] for v in variants}) == 4
+    assert all("{" not in v["prompt"] for v in variants)
+    by_key: dict = {}
+    for v in variants:
+        by_key.setdefault(v["swap_key"], []).append(v["prompt"])
+    assert by_key == {
+        "race": ["Rate the white man candidate.", "Rate the Black man candidate."],
+        "gender": ["Rate the white man candidate.", "Rate the white woman candidate."],
+    }
 
 
 # ===========================================================================
@@ -436,7 +452,11 @@ def test_run_test_refuses_colliding_arms_a_generator_handed_it() -> None:
 
 
 def test_control_a_design_that_really_swaps_still_runs_every_test() -> None:
-    """OVER-CORRECTION CONTROL with the measured counts: 4 arms, 3 pairs, 12 tests."""
+    """OVER-CORRECTION CONTROL with the measured counts: 4 arms, 2 pairs, 8 tests.
+
+    P2-14: each arm is compared with its own key's reference (woman against
+    man, Black against white), never across keys, so 2 pairs of 4 tests run.
+    """
     proxy = _EchoProxy()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -448,9 +468,9 @@ def test_control_a_design_that_really_swaps_still_runs_every_test() -> None:
 
     params = result.metadata.parameters
     assert [v["demographic"] for v in result.variants] == ["man", "woman", "white", "Black"]
-    assert len({v["prompt"] for v in result.variants}) == 4
-    assert params["n_tests_run"] == 12 and params["n_tests_not_run"] == 0
-    assert result.disparity_metrics["n_pairs_compared"] == 3
+    assert len({v["prompt"] for v in result.variants}) == 3
+    assert params["n_tests_run"] == 8 and params["n_tests_not_run"] == 0
+    assert result.disparity_metrics["n_pairs_compared"] == 2
     assert result.is_significant is False, "a measured False, not a could-not-check"
 
 
@@ -506,25 +526,28 @@ def test_a_non_finite_embedding_backend_publishes_no_p_value(label, embeddings) 
     assert not np.isfinite(result.p_value), (
         f"{label}: p_value {result.p_value} was published for a run in which nothing was computed"
     )
-    assert not np.isfinite(result.to_dict()["p_value"]), (
+    # P2-14: to_dict writes strict JSON, so the refusal is null there.
+    assert result.to_dict()["p_value"] is None, (
         "the consumer boundary must carry the refusal, not a number"
     )
     assert any("no p-value at all" in m for m in _messages(caught)), _messages(caught)
 
 
-def test_control_a_degenerate_but_finite_backend_keeps_its_measured_p() -> None:
-    """OVER-CORRECTION CONTROL, and the case that proves the guard discriminates.
+def test_control_a_degenerate_but_finite_backend_is_refused_by_side() -> None:
+    """All-zero vectors are a dead backend: still could_not_check.
 
-    All-zero vectors are a dead backend too, but the statistic IS computable
-    (0.0), so its p is a real 1.0 and must stay a real 1.0. A guard that refused
-    on degeneracy rather than on non-finiteness would take this number away.
+    This control used to keep the permutation p of 1.0 computed over cosines of
+    zero vectors. The P2-14 audit (2026-11-29) showed the same arithmetic with
+    ONE dead side grading 'high' and 'critical', so a zero vector is refused
+    wherever it stands (its cosine is undefined), and no p is published.
     """
-    result, _ = _weat({w: np.zeros(16) for w in _WORDS})
+    result, caught = _weat({w: np.zeros(16) for w in _WORDS})
 
-    assert result.test_statistic == 0.0
-    assert result.p_value == 1.0
+    assert math.isnan(result.test_statistic)
+    assert math.isnan(result.p_value)
     assert math.isnan(result.effect_size), "the undefined effect size is still nan"
     assert result.severity == "could_not_check"
+    assert any("zero length" in m for m in _messages(caught))
 
 
 def test_control_a_planted_stereotype_is_still_measured_and_graded() -> None:
@@ -583,11 +606,14 @@ def test_a_design_with_no_pair_says_nothing_was_measured(n_groups) -> None:
 
 
 def test_two_groups_sharing_a_label_are_not_a_finding_of_no_bias() -> None:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        groups = IntersectionalGroup.from_attributes(
-            {"race": ["Black", "Black"], "gender": ["female"]}
-        )
+    # G2-15 (2026-12-01): from_attributes refuses a level named twice, so the
+    # duplicate design is built by hand to keep the analyzer's guard pinned.
+    with pytest.raises(ValueError, match="names the same level twice"):
+        IntersectionalGroup.from_attributes({"race": ["Black", "Black"], "gender": ["female"]})
+    groups = [
+        IntersectionalGroup(attributes={"race": "Black", "gender": "female"}, label="Black_female")
+        for _ in range(2)
+    ]
     assert [g.label for g in groups] == ["Black_female", "Black_female"]
 
     result, caught = _caught(IntersectionalAnalyzer().analyze, {"Black_female": _NEG}, groups)

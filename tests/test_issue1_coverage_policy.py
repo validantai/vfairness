@@ -36,6 +36,7 @@ import re
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness import (
     CoverageItem,
     CoveragePolicy,
@@ -58,8 +59,15 @@ EOD = "equalized_odds_difference"
 DIR = "disparate_impact_ratio"
 
 
+# Every row repeated this often (2026-11-16): the gate reads its verdict off the
+# interval, and cells of 100 cannot show a gap is within 0.1, so the fair fixture
+# would be INCONCLUSIVE rather than the permitted control. Repeating every row
+# keeps every cell's rate exactly as it was.
+SCALE = 60
+
+
 def _cells():
-    """Four cells of 100: every single-attribute group at 0.5, the cells at 0.8/0.2/0.2/0.8."""
+    """Four cells of 6,000: every single-attribute group at 0.5, the cells at 0.8/0.2/0.2/0.8."""
     sex = np.array(["f"] * 200 + ["m"] * 200)
     race = np.array((["x"] * 100 + ["y"] * 100) * 2)
     rate = {("f", "x"): 0.8, ("f", "y"): 0.2, ("m", "x"): 0.2, ("m", "y"): 0.8}
@@ -67,7 +75,7 @@ def _cells():
         [1 if i % 10 < rate[(s, r)] * 10 else 0 for i, (s, r) in enumerate(zip(sex, race))]
     )
     fair = np.array([i % 2 for i in range(400)])
-    return sex, race, unfair, fair
+    return tuple(np.repeat(a, SCALE) for a in (sex, race, unfair, fair))
 
 
 def _small_cells():
@@ -191,11 +199,14 @@ class TestTheSixCases:
         )
         cell = _item(thin, "sex", "race")
         assert cell.state is CoverageState.INSUFFICIENT_EVIDENCE
-        assert cell.outcome is MeasuredOutcome.PASS
+        # Five-person cells cannot show a gap is within 0.3: their interval
+        # reaches across it, so the outcome is inconclusive (2026-11-16), where the
+        # point-estimate rule called it a pass.
+        assert cell.outcome is MeasuredOutcome.INCONCLUSIVE
         assert cell.undersized == (("f_y", 5), ("m_x", 5))
-        # The configured minimum of 1 could flag nothing, and the measurement
-        # approves; the policy counted against its own 30.
-        assert thin.measurement.approved is True
+        # The configured minimum of 1 could flag nothing; the measurement is now
+        # refused on the interval, and the policy also counted against its own 30.
+        assert thin.measurement.approved is False
         assert thin.permitted is False
 
         _, _, unfair, _ = _cells()
@@ -419,14 +430,14 @@ def test_a_value_that_could_not_be_measured_is_insufficient_evidence():
 
 
 def test_a_rate_denominator_below_the_policy_minimum_is_insufficient_evidence():
-    """A cell of 100 rows with three positive labels: its true-positive rate rests on 3."""
+    """A cell with three positive labels: its true-positive rate rests on 3."""
     sex, race, _, _ = _cells()
-    y = np.zeros(400, dtype=int)
+    y = np.zeros(len(sex), dtype=int)
     cell_fy = np.where((sex == "f") & (race == "y"))[0]
     y[cell_fy[:3]] = 1
     for other in (("f", "x"), ("m", "x"), ("m", "y")):
         idx = np.where((sex == other[0]) & (race == other[1]))[0]
-        y[idx[:50]] = 1
+        y[idx[: len(idx) // 2]] = 1
     gate = ModelFairnessGate(
         config=GateConfig(metrics=[EOD], thresholds={EOD: 0.1}, min_group_size=2)
     )
@@ -440,9 +451,16 @@ def test_a_rate_denominator_below_the_policy_minimum_is_insufficient_evidence():
         ),
     )
 
-    # The configured floor of 2 lets the measurement approve...
-    assert decision.measurement.approved is True
-    # ...and the policy's floor of 30 does not.
+    # The configured floor of 2 lets the measurement grade the cell, and a
+    # true-positive rate on 3 people cannot show the gap is within 0.1, so the
+    # measurement itself is inconclusive there (2026-11-16)...
+    assert decision.measurement.approved is False
+    assert any(
+        ev.verdict == "inconclusive"
+        for level in decision.measurement.level_results.values()
+        for ev in level.metric_evaluations
+    )
+    # ...and the policy's floor of 30 names the denominator.
     cell = _item(decision, "sex", "race")
     assert cell.state is CoverageState.INSUFFICIENT_EVIDENCE
     assert "rests on rates measured over fewer rows than the policy's minimum" in cell.reason
@@ -453,7 +471,11 @@ def test_numbers_from_a_compute_metrics_fn_carry_a_note_about_what_was_not_count
     sex, race, _, fair = _cells()
     gate = ModelFairnessGate(
         config=GateConfig(metrics=[DPD], thresholds={DPD: 0.1}),
-        compute_metrics_fn=lambda yt, yp, a: {DPD: 0.01},
+        # The gate's own statistics through a compute_metrics_fn, so each number
+        # is one the gate can give an interval (a constant would be unverifiable).
+        compute_metrics_fn=lambda yt, yp, a: ModelFairnessGate()._compute_default_metrics(
+            yt, yp, a
+        ),
     )
     decision = gate.evaluate_against_policy(
         _policy(),
@@ -538,9 +560,9 @@ def test_control_conditional_keeps_its_meaning_and_maps_to_a_neutral_check():
 def test_control_a_blocked_measurement_is_never_permitted():
     """Required items all pass, an extra supplied attribute breaches: not permitted."""
     sex, race, _, fair = _cells()
-    region = np.array(["n"] * 200 + ["s"] * 200)
+    region = np.repeat(np.array(["n"] * 200 + ["s"] * 200), SCALE)
     skewed = fair.copy()
-    skewed[:200] = 1
+    skewed[: len(skewed) // 2] = 1
     decision = _run(skewed, {"sex": sex, "race": race, "region": region})
     assert decision.measurement.approved is False
     assert decision.permitted is False
@@ -561,9 +583,9 @@ def test_control_the_plain_card_is_unchanged():
 def test_the_flat_entry_points_record_their_scope():
     _, _, _, fair = _cells()
     gate = ModelFairnessGate(config=GateConfig(metrics=[DPD], thresholds={DPD: 0.1}))
-    flat = gate.evaluate(fair, fair, np.array(["a", "b"] * 200))
+    flat = gate.evaluate(fair, fair, np.array(["a", "b"] * (len(fair) // 2)))
     assert flat.evaluated_scope.levels[0].name == "flat"
-    numbers = gate.evaluate_from_metrics({DPD: 0.01})
+    numbers = gate.evaluate_from_metrics(**exact_evidence({DPD: 0.01}))
     assert numbers.evaluated_scope.levels[0].name == "provided_metrics"
     assert flat.to_dict()["evaluated_scope"]["levels"][0]["thresholds"] == {DPD: 0.1}
 

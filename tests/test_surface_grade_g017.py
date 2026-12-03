@@ -341,7 +341,7 @@ class TestTheRemainingSurfaces:
         data = opt.result_.to_dict()
         assert data["is_feasible"] is None, "None is could-not-check; False would be a verdict"
         assert data["constraint_violations"][0]["is_satisfied"] is None
-        assert math.isnan(data["constraint_violations"][0]["violation"])
+        assert data["constraint_violations"][0]["violation"] is None
 
     def test_control_to_dict_carries_a_real_verdict_when_there_is_one(self):
         y_true, y_prob, groups = _two_groups_with_a_real_gap()

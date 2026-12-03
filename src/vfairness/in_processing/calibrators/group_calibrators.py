@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured
 
 # Try to import PyTorch
@@ -117,6 +118,60 @@ def _finite_rows(values: "torch.Tensor") -> "torch.Tensor":
     return ok.reshape(-1)
 
 
+def _calibration_rows(
+    logits: "torch.Tensor", y_true: "torch.Tensor", name: str
+) -> "tuple[torch.Tensor, torch.Tensor]":
+    """One logit and one 0/1 label per row, or a refusal naming what is wrong.
+
+    A SHAPE THE BINS BROADCAST IS NOT A CALIBRATION ERROR (P2 audit,
+    2026-11-29). ``nn.Linear(k, 1)`` returns (n, 1) logits and a label vector
+    is (n,), the exact pair :func:`_finite_rows` documents. The group slice of
+    the logits stayed (k, 1) while the labels' slice was (k,), so
+    ``in_bin * y_g`` broadcast to a k x k matrix and the "accuracy" of every bin
+    became a mean over every row's label crossed with every other row. Measured
+    on 60 rows in two groups of 30, seed 0, default weight 0.1: flat inputs
+    0.005304 (an independent recompute of the same soft ECE agrees), the same
+    logits as an (n, 1) column 2.309335 with zero warnings, 435 times the true
+    value and above the 0.1 ceiling the weight allows. A single-column tensor is
+    the same n numbers in the same order, so it is flattened; a tensor with
+    more than one value per row is not a binary logit and is refused.
+
+    AND A LABEL THAT IS NOT 0 OR 1 IS NOT AN OUTCOME FREQUENCY. Each bin
+    compares its mean confidence with the mean of its labels, which is an
+    observed frequency only for 0/1 labels. Labels coded {1, 2} gave 0.151304
+    and {-1, 1} gave 0.067955 on the same batch, both silent. A non-finite label
+    stays as it is, because the ``usable`` mask in the caller already excludes
+    and counts that row.
+    """
+    if logits.dim() == 2 and logits.shape[1] == 1:
+        logits = logits.reshape(-1)
+    if y_true.dim() == 2 and y_true.shape[1] == 1:
+        y_true = y_true.reshape(-1)
+    if logits.dim() != 1 or y_true.dim() != 1:
+        raise ValueError(
+            f"{name}: logits of shape {tuple(logits.shape)} and labels of shape "
+            f"{tuple(y_true.shape)} are not one binary logit and one label per row. "
+            f"Pass (n,) or (n, 1) for each."
+        )
+    if logits.shape[0] != y_true.shape[0]:
+        raise ValueError(
+            f"{name}: {logits.shape[0]} logit(s) but {y_true.shape[0]} label(s), so they "
+            f"cannot be compared row by row."
+        )
+    labels = y_true.float()
+    finite = labels[torch.isfinite(labels)]
+    off_grid = finite[(finite != 0.0) & (finite != 1.0)]
+    if off_grid.numel():
+        shown = sorted({float(v) for v in off_grid[:1000].tolist()})[:3]
+        raise ValueError(
+            f"{name}: {int(off_grid.numel())} of {int(labels.numel())} label(s) are not "
+            f"0 or 1 (for example {shown}). A bin's accuracy is the mean of its labels, "
+            f"which is an observed outcome frequency only for 0/1 labels, so these would "
+            f"return a number that is not a calibration error. Code the labels 0/1."
+        )
+    return logits, y_true
+
+
 def _warn_unknown_group_ids(group_ids: "torch.Tensor", n_groups: int, name: str) -> None:
     """Warn when samples carry group ids outside range(n_groups).
 
@@ -175,6 +230,7 @@ class CalibrationState:
     # contrast: no entries claims nothing.
     global_ece: float = float("nan")
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -212,9 +268,14 @@ class TemperatureScalingCalibrator(_CalibratorBase):
     References:
         - Guo et al. (2017): On Calibration of Modern Neural Networks
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: temperature_scaling_calibrator. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -314,9 +375,14 @@ class PlattScalingCalibrator(_CalibratorBase):
     References:
         - Platt (2000): Probabilistic Outputs for SVMs
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: platt_scaling_calibrator. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -413,14 +479,14 @@ class BetaCalibrator(_CalibratorBase):
     References:
         - Kull et al. (2017): Beta Calibration
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: in_processing_beta_calibrator. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -521,9 +587,14 @@ class FocalCalibrator(_CalibratorBase):
         - Lin et al. (2017): Focal Loss for Dense Object Detection
         - Mukhoti et al. (2020): Calibrating Deep Neural Networks Using Focal Loss
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: focal_calibrator. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -651,16 +722,14 @@ class TrainableGroupCalibrator(_CalibratorBase):
         >>> cal_loss = calibrator.calibration_loss(calibrated_logits, y, group_ids)
         >>> total_loss = task_loss + cal_loss
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: trainable_group_calibrator. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -866,6 +935,14 @@ class TrainableGroupCalibrator(_CalibratorBase):
                 f"`n_usable_rows < min_group_size` test is False for every group and no "
                 f"floor is applied at all. Pass a nonnegative integer."
             )
+
+        logits, y_true = _calibration_rows(
+            logits, y_true, f"{type(self).__name__}.calibration_loss"
+        )
+        if group_ids.dim() == 2 and group_ids.shape[1] == 1:
+            # The same column-to-row reading as the logits, so the group mask
+            # below has the rows' own shape.
+            group_ids = group_ids.reshape(-1)
 
         probs = torch.sigmoid(logits)
 

@@ -32,8 +32,11 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+from vfairness.evaluation.vfairness_metrics._statistics import validate_parameter
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
+    read_binary,
 )
 
 from ..._triage import is_flag
@@ -65,6 +68,21 @@ def finite_or_nan(value: Any) -> float:
     except (TypeError, ValueError):
         return float("nan")
     return out if np.isfinite(out) else float("nan")
+
+
+def _nulls_for_unmeasured(values: Dict[str, Any]) -> Dict[str, Any]:
+    """``values`` with every non-finite NUMBER replaced by None, for JSON.
+
+    Only a float that is NaN or infinite is touched; anything else (a measured
+    number, a numeric string carried in from JSON) is written as it is.
+    """
+    out: Dict[str, Any] = {}
+    for key, value in values.items():
+        if isinstance(value, (float, np.floating)) and not np.isfinite(value):
+            out[key] = None
+        else:
+            out[key] = value
+    return out
 
 
 def _attribute_contrast_reason(attr_series: pd.Series) -> Optional[str]:
@@ -445,15 +463,25 @@ class TransformationResult:
     fit_metrics: Dict[str, Any] = field(default_factory=dict)
     warnings: List[str] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        An unmeasured correlation is written as null, never as a bare NaN:
+        ``json.dumps(..., allow_nan=False)`` raises on NaN and a lenient
+        serialiser writes ``NaN``, which is not JSON (P2 audit, 2026-11-29).
+        G2-08 (2026-12-01): only the two correlation dicts were nulled, so a NaN
+        in ``fit_metrics`` (a metric the fit could not measure) was written bare
+        and the whole record failed strict JSON. The shared boundary rule now
+        covers every field.
+        """
         return {
             "method": self.method,
             "n_features_original": self.n_features_original,
             "n_features_transformed": self.n_features_transformed,
             "n_samples": self.n_samples,
-            "correlation_before": self.correlation_before,
-            "correlation_after": self.correlation_after,
+            "correlation_before": _nulls_for_unmeasured(self.correlation_before),
+            "correlation_after": _nulls_for_unmeasured(self.correlation_after),
             "features_removed": self.features_removed,
             "features_modified": self.features_modified,
             "fit_metrics": self.fit_metrics,
@@ -480,6 +508,15 @@ class TransformationResult:
         flags. In the other direction ``np.isfinite("0.8")`` RAISES, so a pair
         of correlations that had been through JSON or CSV crashed this property
         with a TypeError while the chart drew them as real numbers.
+
+        THE STRENGTH OF A CORRELATION IS ITS MAGNITUDE (P2 audit, 2026-11-29).
+        The branches below test ``before > 0``, so a SIGNED correlation fell into
+        the "nothing before and nothing after" arm: -0.5 -> -0.1 published a 0.0
+        reduction (the chart printed "race: 0.0%") for what is an 80% reduction,
+        and -0.5 -> 0.3 warned that the attribute "had no correlation before
+        (-0.5)". The in-library producers write non-negative associations, but a
+        dict built from JSON or CSV can carry a signed r. Both sides are read as
+        magnitudes, which leaves every non-negative input exactly as it was.
         """
         reduction = {}
         for attr in self.correlation_before:
@@ -488,8 +525,8 @@ class TransformationResult:
                 # measured"; it is excluded, never reported as a 0.0 reduction.
                 # finite_or_nan collapses every other absence (None, a bool, a
                 # non-numeric string, an infinity) into that same NaN.
-                before = finite_or_nan(self.correlation_before[attr])
-                after = finite_or_nan(self.correlation_after[attr])
+                before = abs(finite_or_nan(self.correlation_before[attr]))
+                after = abs(finite_or_nan(self.correlation_after[attr]))
                 if math.isnan(before) or math.isnan(after):
                     continue
                 if before > 0:
@@ -540,6 +577,7 @@ class FeatureImportanceResult:
     recommendation: Literal["keep", "modify", "remove", "monitor"]
     rationale: str
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -754,7 +792,7 @@ class CorrelationReducer(BaseFeatureTransformer):
         ... )
         >>> X_fair = reducer.fit_transform(X)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -1322,16 +1360,14 @@ class FeatureSuppressor(BaseFeatureTransformer):
         ... )
         >>> X_fair = suppressor.fit_transform(X)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: feature_suppression. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1389,6 +1425,21 @@ class FeatureSuppressor(BaseFeatureTransformer):
         Returns:
             self: The fitted suppressor
         """
+        # A NAN THRESHOLD CERTIFIES EVERY COLUMN (P2 audit, 2026-11-29). Every
+        # comparison against NaN is False, so a perfect proxy (eta 1.0) was
+        # neither removed nor listed as not assessed, with warnings == []. The
+        # sibling selector get_high_correlations refuses the same NaN. The
+        # association is a magnitude in [0, 1]; 0 suppresses every measured
+        # column, which is a choice, not a vacuum, so it is accepted.
+        validate_parameter(
+            self.correlation_threshold,
+            "correlation_threshold",
+            low=0.0,
+            high=1.0,
+            low_inclusive=True,
+            high_inclusive=True,
+            fn="FeatureSuppressor.fit",
+        )
         attrs = self._validate_protected_attributes(X, protected_attributes)
         self.protected_attributes = attrs
 
@@ -1488,6 +1539,22 @@ class FeatureSuppressor(BaseFeatureTransformer):
                         "the column has no finite value, so its mean is nan and there is "
                         "no mask value to write"
                     )
+                # A MASK THAT WRITES THE VALUE ALREADY THERE MOVES NOTHING (P2
+                # audit, 2026-11-29). A constant column's mean IS every cell, so
+                # transform() returned it byte-identical while features_modified
+                # named it and features_not_suppressed stayed empty: measured with
+                # features_to_suppress=['proxy'] on 200 rows of proxy=7.0. The
+                # 'noise' branch below already refuses that shape. A column with a
+                # missing cell does move (the cell is filled), so it is kept.
+                if self.strategy == "mask" and col in self._mask_values:
+                    col_now = df[col].to_numpy(dtype=float)
+                    if bool(np.all(col_now == self._mask_values[col])):
+                        del self._mask_values[col]
+                        suppression_failures[col] = (
+                            f"every value already equals the mask value "
+                            f"{float(col_now[0])!r} (a constant column), so masking "
+                            "writes what is there and the column would come back unchanged"
+                        )
                 if self.strategy == "noise":
                     # BGL stage 4 (2026-09-27): the refusal above is written
                     # `elif self.strategy == "mask"`, so it could not fire for
@@ -1578,6 +1645,21 @@ class FeatureSuppressor(BaseFeatureTransformer):
                         self._bin_edges[col] = edges
                     except (ValueError, TypeError) as exc:
                         suppression_failures[col] = f"{exc.__class__.__name__}: {exc}"
+                    else:
+                        # The same rule as the mask above, for the one input where
+                        # binning returns the column it was given: values that are
+                        # already their own bin indices (0..n_bins-1 binned into
+                        # n_bins bins). features_modified lists only columns whose
+                        # output differs; this is the exact digitize transform()
+                        # applies.
+                        col_now = df[col].to_numpy(dtype=float)
+                        binned = np.digitize(col_now, edges[1:-1]).astype(float)
+                        if bool(np.array_equal(binned, col_now)):
+                            del self._bin_edges[col]
+                            suppression_failures[col] = (
+                                "every value is already its own bin index, so binning "
+                                "would return the column unchanged"
+                            )
 
         correlation_before, before_reasons = self._measure_with_reasons(
             df, feature_cols, attrs, stage="before"
@@ -1804,16 +1886,14 @@ class ResidualTransformer(BaseFeatureTransformer):
     References:
         - Feldman et al. (2015): Certifying and Removing Disparate Impact
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: residual_transform. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1871,6 +1951,22 @@ class ResidualTransformer(BaseFeatureTransformer):
         Returns:
             self: The fitted transformer
         """
+        # SMOOTHING IS A SHRINKAGE WEIGHT IN [0, 1] (P2 audit, 2026-11-29). It is
+        # applied as smoothing * global + (1 - smoothing) * group, so outside that
+        # range it is not shrinkage: smoothing=2.0 pushed every group mean AWAY
+        # from the global mean and raised the association (0.230 to 0.384) while
+        # both columns were reported residualized, and smoothing=nan failed the
+        # `> 0` test and silently ran as 0. 1.0 is inside the range and is handled
+        # below as the setting that residualizes nothing.
+        validate_parameter(
+            self.smoothing,
+            "smoothing",
+            low=0.0,
+            high=1.0,
+            low_inclusive=True,
+            high_inclusive=True,
+            fn="ResidualTransformer.fit",
+        )
         attrs = self._validate_protected_attributes(X, protected_attributes)
         self.protected_attributes = attrs
 
@@ -1971,6 +2067,35 @@ class ResidualTransformer(BaseFeatureTransformer):
         features_not_residualized = [
             c for c in feature_cols if len(self._group_means.get(c, {})) < 2
         ]
+        # A SHIFT OF ZERO IS NOT A RESIDUALIZATION (P2 audit, 2026-11-29). With
+        # two or more group means the check above passes, yet when every one of
+        # them equals the global mean, X - E[X|A] + E[X] returns the column it was
+        # given. smoothing=1.0 does exactly that by construction: measured on 200
+        # rows, max|out - in| 2.2e-16 on both columns, correlation_after equal to
+        # correlation_before, and features_modified ['f1', 'f2'] with no warning.
+        # The shift is compared at float resolution, because x - m + g differs
+        # from x by an ulp even when m == g.
+        features_unmoved = [
+            c
+            for c in feature_cols
+            if c not in features_not_residualized
+            and math.isfinite(self._global_means.get(c, float("nan")))
+            and all(
+                abs(m - self._global_means[c])
+                <= 4 * np.spacing(max(abs(m), abs(self._global_means[c]), 1e-300))
+                for m in self._group_means[c].values()
+            )
+        ]
+        #: ``{column: reason}`` for every feature column this fit did NOT
+        #: residualize, the not-assessed record beside features_modified.
+        self.features_not_residualized_: Dict[str, str] = {
+            c: "fewer than 2 groups have a conditional mean" for c in features_not_residualized
+        }
+        for c in features_unmoved:
+            self.features_not_residualized_[c] = (
+                f"every conditional mean equals the global mean (smoothing={self.smoothing}), "
+                "so there is no between-group shift to remove"
+            )
 
         # BGL stage 2 (2026-09-16): the reasons travel with the numbers now. A
         # single-level attribute used to publish correlation_before={'race': 0.0},
@@ -2009,6 +2134,10 @@ class ResidualTransformer(BaseFeatureTransformer):
                 f"for it ({_detail}). A nan mean is not a mean: those rows are a "
                 f"could-not-check rather than a group that needed no adjustment."
             )
+            # On the Python channel too (R-04 audit, 2026-11-30): this message
+            # reached fit_result.warnings only, so a caller reading warnings saw
+            # nothing at fit for a group it would later get back un-residualized.
+            warnings.warn(f"ResidualTransformer: {result_warnings[-1]}")
 
         if features_not_residualized:
             result_warnings.append(
@@ -2022,6 +2151,23 @@ class ResidualTransformer(BaseFeatureTransformer):
                 "group comparison, and their association with the protected attribute(s) "
                 "is unchanged. They are left out of features_modified rather than "
                 "reported as residualized. Treat them as could-not-check."
+            )
+            warnings.warn(f"ResidualTransformer: {result_warnings[-1]}")
+        if features_unmoved:
+            result_warnings.append(
+                f"every conditional mean of {attr!r} equals the global mean on "
+                f"{len(features_unmoved)} of {len(feature_cols)} feature(s) "
+                f"{features_unmoved[:8]}"
+                + (" ..." if len(features_unmoved) > 8 else "")
+                + (
+                    f" (smoothing={self.smoothing} shrinks every group mean onto the global mean)"
+                    if self.smoothing == 1.0
+                    else ""
+                )
+                + ": the residualization shifts nothing, so transform() returns those "
+                "columns unchanged and their association with the protected attribute is "
+                "untouched. They are left out of features_modified and named in "
+                "features_not_residualized_."
             )
             warnings.warn(f"ResidualTransformer: {result_warnings[-1]}")
         if n_rows_without_group:
@@ -2067,7 +2213,7 @@ class ResidualTransformer(BaseFeatureTransformer):
             n_samples=len(df),
             correlation_before=correlation_before,
             correlation_after=correlation_after,
-            features_modified=[c for c in feature_cols if c not in features_not_residualized],
+            features_modified=[c for c in feature_cols if c not in self.features_not_residualized_],
             # fit_metrics stays exactly {"conditioned_on": attr}: an existing pin
             # (test_audit6_lane2_feature_engineering.py) asserts that dict whole,
             # and the refusal has its own channel anyway. An attribute that could
@@ -2148,6 +2294,39 @@ class ResidualTransformer(BaseFeatureTransformer):
                     "That is a could-not-check for those rows, not a group that needed "
                     "no adjustment."
                 )
+        # A GROUP CAN LACK A MEAN FOR ONE COLUMN ONLY (R-04 audit, 2026-11-30). A
+        # group with a conditional mean for some columns stays in _fitted_groups,
+        # so the check above never fires for the column it has none for, and
+        # `.get(group, global_mean)` below returns those rows unchanged. Measured
+        # on 60 rows, group 'c' with all-NaN f2 at fit and real f2 at transform:
+        # zero warnings, max|out - in| over c's f2 exactly 0.0 while a's moved
+        # 1.03, and f2 in features_modified. The column stays there because the
+        # groups that DO have a mean were genuinely residualized (the same choice
+        # as for rows with a missing group); the rows that pass through are named.
+        # Only rows carrying a value count: a NaN cell comes back NaN, not as an
+        # un-residualized number.
+        partial: List[str] = []
+        for col in feature_cols:
+            no_mean_here = [
+                g
+                for g in getattr(self, "groups_without_a_conditional_mean_", {}).get(col, [])
+                if g in self._fitted_groups
+            ]
+            if not no_mean_here:
+                continue
+            passing = df[attr].isin(no_mean_here).to_numpy() & df[col].notna().to_numpy()
+            if passing.any():
+                partial.append(
+                    f"{col!r}: {int(passing.sum())} row(s) of {sorted(map(str, no_mean_here))}"
+                )
+        if partial:
+            warnings.warn(
+                f"ResidualTransformer: group(s) of {attr!r} had no observation of a "
+                f"feature column at fit, so they have no conditional mean for it and "
+                f"their rows pass through UN-RESIDUALIZED in that column while the "
+                f"other groups' rows are residualized ({'; '.join(partial)}). That is "
+                "a could-not-check for those rows, not a residual."
+            )
         if n_rows_without_group:
             warnings.warn(
                 f"ResidualTransformer: {n_rows_without_group} of {len(df)} row(s) have no "
@@ -2234,9 +2413,14 @@ class IntersectionalTransformer(BaseFeatureTransformer):
         - Crenshaw (1989): Demarginalizing the Intersection of Race and Sex
         - Buolamwini & Gebru (2018): Gender Shades
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: intersectional_transform. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -2578,16 +2762,14 @@ class ReweightingTransformer(BaseFeatureTransformer):
     References:
         - Kamiran & Calders (2012): Data Preprocessing for Discrimination-Aware Mining
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: reweighting. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2692,6 +2874,12 @@ class ReweightingTransformer(BaseFeatureTransformer):
         # intersectional group key AND the label instead.
         attr = attrs[0]
         group_counts = df[attr].value_counts()
+        # AN UNUSED CATEGORY IS NOT AN OBSERVED GROUP (P2 audit, 2026-11-29).
+        # value_counts() on a pandas Categorical lists every declared category,
+        # including one no row carries, with a count of 0. It entered n_groups and
+        # then the weight n / (n_groups * 0), and the fit raised ZeroDivisionError
+        # on data holding two perfectly observable groups.
+        group_counts = group_counts[group_counts > 0]
         n_samples = len(df)
         n_groups = len(group_counts)
         # What the observed-group count is counted ON. The group-marginal methods
@@ -2708,6 +2896,8 @@ class ReweightingTransformer(BaseFeatureTransformer):
         self._n_labels_observed = None
         # Observed count per weight key, feeding the sum-to-n normalization.
         key_counts: Dict[Any, int] = {}
+        # 'custom' only: the groups its target_distribution leaves without a share.
+        uncovered_note: Optional[str] = None
 
         if self.method == "inverse_frequency":
             # Weight inversely proportional to group frequency
@@ -2731,6 +2921,25 @@ class ReweightingTransformer(BaseFeatureTransformer):
             y_arr = np.asarray(y)
             if len(y_arr) != n_samples:
                 raise ValueError(f"y has length {len(y_arr)}, expected {n_samples} to match X")
+            # A SCORE IS NOT A CLASS (P2 audit, 2026-11-29). Kamiran & Calders
+            # condition on a discrete label; handed 200 probability scores,
+            # np.unique made 200 one-row "classes", every cell weight came out
+            # 1.0 and the fit read as a sample already at parity, with
+            # warnings == []. A label is any discrete code (0/1, 1/2, text); a
+            # numeric y with a non-integral value is a score and is refused.
+            if y_arr.dtype.kind in "fc":
+                y_num = y_arr.astype(float)
+                present = y_num[~np.isnan(y_num)]
+                non_integral = present[~np.isfinite(present) | (present != np.round(present))]
+                if non_integral.size:
+                    raise ValueError(
+                        "method='target_parity' conditions on a discrete label, and y holds "
+                        f"{non_integral.size} of {present.size} value(s) that are not whole "
+                        f"numbers (for example {sorted(set(non_integral.tolist()))[:3]}). A "
+                        "probability or a score has to be thresholded into class labels "
+                        "first; read as classes, every row would be its own class and every "
+                        "weight would be 1.0 by construction."
+                    )
             group_series = self._group_key_series(df)
             group_keys = group_series.to_numpy()
             label_values, label_counts = np.unique(y_arr, return_counts=True)
@@ -2778,6 +2987,21 @@ class ReweightingTransformer(BaseFeatureTransformer):
         elif self.method == "custom":
             if self.target_distribution is None:
                 raise ValueError("target_distribution required for 'custom' method")
+            # A TARGET SHARE IS A FINITE, NON-NEGATIVE NUMBER (P2 audit,
+            # 2026-11-29). The normalisation below divides by the sum over every
+            # covered group, so ONE NaN share made every weight NaN, the valid
+            # group's included, a negative share gave weights of -inf and +inf, and
+            # an infinite one gave NaN and 0.0, all with warnings == []. A share of
+            # 0 is a deliberate choice (drop that group's influence) and is kept.
+            for group, target_prob in self.target_distribution.items():
+                validate_parameter(
+                    target_prob,
+                    f"target_distribution[{group!r}]",
+                    low=0.0,
+                    high=None,
+                    low_inclusive=True,
+                    fn="ReweightingTransformer.fit",
+                )
             for group, target_prob in self.target_distribution.items():
                 if group in group_counts:
                     current_prob = group_counts[group] / n_samples
@@ -2792,13 +3016,24 @@ class ReweightingTransformer(BaseFeatureTransformer):
                     f"target_distribution keys {sorted(map(str, self.target_distribution))} "
                     f"match none of the observed groups {sorted(map(str, group_counts.index))}"
                 )
+            if not any(w > 0 for w in self._group_weights.values()):
+                raise ValueError(
+                    "target_distribution gives every observed group it names a share of 0, "
+                    "so there is no weight to normalise against: every row would lose its "
+                    "influence."
+                )
             uncovered = [g for g in group_counts.index if g not in self.target_distribution]
             if uncovered:
-                warnings.warn(
+                # G2-08 (2026-12-01): said on the Python channel only, so the
+                # serialised record (fit_result.warnings) was [] over rows that
+                # get no weight. Carried on both channels now, as every other
+                # disclosure of this fit is.
+                uncovered_note = (
                     "ReweightingTransformer(method='custom'): target_distribution has no "
                     f"entry for observed group(s) {uncovered}; their rows will get a NaN "
                     "sample weight (no target share was given), not 1.0."
                 )
+                warnings.warn(uncovered_note)
         else:
             raise ValueError(f"Unsupported reweighting method {self.method!r}")
 
@@ -2863,6 +3098,8 @@ class ReweightingTransformer(BaseFeatureTransformer):
             n_rows_without_group = int(df[attr].isna().sum())
 
         fit_warnings: List[str] = []
+        if uncovered_note is not None:
+            fit_warnings.append(uncovered_note)
         if n_rows_without_group:
             fit_warnings.append(
                 f"{n_rows_without_group} row(s) have a missing value in {list(attrs)}, so they "
@@ -3081,9 +3318,14 @@ class DisparateImpactRemover(BaseFeatureTransformer):
         ... )
         >>> X_fair = remover.fit_transform(X)
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: disparate_impact_removal. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -3409,9 +3651,14 @@ class LabelMassager(BaseFeatureTransformer):
         >>> massager.fit(X, y)
         >>> y_fair = massager.get_massaged_labels(X, y)
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: label_massaging. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -3456,6 +3703,38 @@ class LabelMassager(BaseFeatureTransformer):
         # ``deprived_group_ == favored_group_``, which is ALSO true when two groups
         # happen to tie on the positive rate, and that case is a real measurement.
         self._n_groups_fitted: Optional[int] = None
+
+    @staticmethod
+    def _read_labels(y: ArrayLike, n_rows: int, where: str) -> np.ndarray:
+        """``y`` as an int array of 0/1 labels, or a refusal.
+
+        THE FLIPS ARE 0 -> 1 AND 1 -> 0, SO THE LABELS MUST BE 0 AND 1 (P2 audit,
+        2026-11-29). ``astype(int)`` accepted any code: labels -1/1 came back with
+        a class 0 that never existed (30 rows demoted to it, none promoted, no
+        warning), and a missing label was cast to an integer class (0 here) and
+        took part in the flips with only numpy's "invalid value encountered in
+        cast". A 0/1 code read by value (``True``, ``"1"``, ``1.0``) is accepted;
+        anything else, a missing label included, is refused with the reason,
+        because a relabelled array has no integer to hold "unknown".
+        """
+        n_y = len(np.asarray(y))
+        if n_y != n_rows:
+            raise ValueError(f"y has length {n_y}, expected {n_rows} to match X")
+        numbers, problem = read_binary(y, "y")
+        if problem is not None:
+            raise ValueError(
+                f"LabelMassager.{where}: {problem}. Massaging promotes 0 -> 1 and demotes "
+                "1 -> 0, so any other code would be rewritten into a class it never had."
+            )
+        n_missing = int(np.isnan(numbers).sum())
+        if n_missing:
+            raise ValueError(
+                f"LabelMassager.{where}: y holds {n_missing} missing label(s). A missing "
+                "label is neither 0 nor 1, so it can be neither promoted nor demoted, and "
+                "casting it to an integer would invent a class for it. Drop those rows "
+                "first."
+            )
+        return numbers.astype(int)
 
     def _numeric_feature_frame(self, df: pd.DataFrame, attrs: List[str]) -> pd.DataFrame:
         """Numeric, non-protected feature columns used to train the ranker."""
@@ -3507,7 +3786,7 @@ class LabelMassager(BaseFeatureTransformer):
         feature_cols = self._extract_feature_columns(df, attrs)
         self.feature_names_out_ = feature_cols.copy()
 
-        y_arr = np.asarray(y).astype(int)
+        y_arr = self._read_labels(y, len(df), "fit")
         group_keys = self._group_key_series(df)
         groups = list(pd.unique(group_keys.dropna()))
         self._n_groups_fitted = len(groups)
@@ -3791,6 +4070,9 @@ class LabelMassager(BaseFeatureTransformer):
         """
         self._check_is_fitted()
         df = self._to_dataframe(X, self.feature_names_in_)
+        # Read and checked before anything else, so a -1/1 or a missing label is
+        # refused on every path, including the could-not-check ones below.
+        y = self._read_labels(y, len(df), "get_massaged_labels")
         # BGL stage 2b (2026-09-17): this path was silent when the ranker could
         # not be trained, while the constant-score path warned. A caller who did
         # not run fit() in the same scope got an unchanged y back with nothing
@@ -3962,9 +4244,14 @@ class Resampler(BaseFeatureTransformer):
         >>> resampler.fit(X, y)
         >>> X_bal, y_bal = resampler.get_resampled_data(X, y)
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: resampling. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -4076,6 +4363,15 @@ class Resampler(BaseFeatureTransformer):
         assert self.protected_attributes is not None  # set in fit()
         df = self._to_dataframe(X, self.feature_names_in_).reset_index(drop=True)
         y_arr = np.asarray(y)
+        # A LABEL VECTOR OF THE WRONG LENGTH IS REFUSED (P2 audit, 2026-11-29).
+        # The cell keys below are built with zip(), which stops at the shorter
+        # input, so a y of 150 for 200 rows silently dropped rows 150..199 from
+        # every cell AND from the returned frame, with
+        # n_rows_without_a_recorded_group 0 and no warning about the 50 lost
+        # observations. The siblings ReweightingTransformer and LabelMassager
+        # raise for this; so does this method now.
+        if len(y_arr) != len(df):
+            raise ValueError(f"y has length {len(y_arr)}, expected {len(df)} to match X")
         rng = np.random.default_rng(self.random_state)
 
         # Intersectional group key across ALL protected attributes, so multi-attribute
@@ -4325,13 +4621,15 @@ class Resampler(BaseFeatureTransformer):
         # group to balance against, and while it was counted as one this refusal
         # could not fire on the frame it was written for (see _group_key_series).
         observed_group_keys = sorted({str(g) for g in group_vals if not pd.isna(g)})
+        single_group: Optional[str] = None
         if len(observed_group_keys) < 2:
-            disclosures.append(
+            single_group = (
                 "between-group balance was NOT measured: only one protected group "
                 f"({observed_group_keys}) appears in these rows, so there is no second "
                 "group to balance against. Whatever the cell sizes are now, this run "
                 "neither equalised nor could equalise group representation."
             )
+            disclosures.append(single_group)
         if absent:
             disclosures.append(
                 f"not group-balanced: {len(absent)} (group, label) cell(s) have no "
@@ -4395,7 +4693,11 @@ class Resampler(BaseFeatureTransformer):
             # campaign's defect running backwards. None is the third state, not the
             # absence of the key: a reader can tell "this run checked" from "this
             # field was never populated".
-            "could_not_check": None,
+            # P2 audit (2026-11-29): a ONE-GROUP frame is a could-not-check for
+            # the between-group balance this class exists to deliver, and the
+            # warning said so while this key stayed None, so a reader of the
+            # metrics channel saw a measured run. The same sentence goes here.
+            "could_not_check": single_group,
         }
         self.fit_result.fit_metrics.update(self.resample_result)
         # Replace the previous call's disclosures rather than stacking them.
@@ -4441,9 +4743,14 @@ class FairRepresentationTransformer(BaseFeatureTransformer):
         - Louizos et al. (2016): The Variational Fair Autoencoder.
         - Madras et al. (2018): Learning Adversarially Fair and Transferable Reps.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fair_representation. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -4519,6 +4826,39 @@ class FairRepresentationTransformer(BaseFeatureTransformer):
                 "FairRepresentationTransformer requires torch. Install with "
                 "`pip install torch` to learn fair representations."
             ) from exc
+
+        # DEGENERATE TRAINING SETTINGS STILL READ AS A FAIR REPRESENTATION (P2
+        # audit, 2026-11-29). Measured on 200 rows, each with
+        # fit_result.warnings == [] and features_modified naming every feature:
+        # epochs=0 trained nothing (and epochs was not even recorded),
+        # lambda_fairness=nan returned an all-NaN representation, and
+        # lambda_fairness=-5 turned the gradient reversal around so the encoder
+        # made the group MORE predictable. lambda_fairness=0 is an ordinary
+        # autoencoder, a legitimate baseline, so it is accepted and disclosed.
+        validate_parameter(
+            self.lambda_fairness,
+            "lambda_fairness",
+            low=0.0,
+            high=None,
+            low_inclusive=True,
+            fn="FairRepresentationTransformer.fit",
+        )
+        validate_parameter(
+            self.alpha_reconstruction,
+            "alpha_reconstruction",
+            low=0.0,
+            high=None,
+            low_inclusive=True,
+            fn="FairRepresentationTransformer.fit",
+        )
+        validate_parameter(
+            self.epochs,
+            "epochs",
+            low=1.0,
+            high=None,
+            low_inclusive=True,
+            fn="FairRepresentationTransformer.fit",
+        )
 
         attrs = self._validate_protected_attributes(X, protected_attributes)
         self.protected_attributes = attrs
@@ -4665,9 +5005,29 @@ class FairRepresentationTransformer(BaseFeatureTransformer):
             opt.step()
 
         encoder.eval()
+        # A representation that is not a number is not a representation. The
+        # settings above are checked, but a valid learning rate can still diverge;
+        # an encoder whose output on its own training rows is not finite is
+        # refused rather than handed to transform().
+        with torch.no_grad():
+            fit_codes = encoder(Xt).numpy()
+        if not bool(np.isfinite(fit_codes).all()):
+            raise ValueError(
+                "FairRepresentationTransformer.fit: training diverged; the encoder "
+                f"returns {int((~np.isfinite(fit_codes)).sum())} non-finite value(s) on "
+                f"its own {len(df)} training row(s) (lr={self.lr}, "
+                f"lambda_fairness={self.lambda_fairness}). Lower lr and refit."
+            )
         self._encoder = encoder
 
         fit_warnings: List[str] = []
+        if self.lambda_fairness == 0.0:
+            fit_warnings.append(
+                "lambda_fairness=0 puts no weight on the adversary, so NO invariance "
+                "pressure reached the encoder: the representation is an ordinary "
+                "autoencoding, not a fair one."
+            )
+            warnings.warn(f"FairRepresentationTransformer: {fit_warnings[-1]}")
         dropped = [c for c in feature_cols if c not in self._numeric_features]
         if dropped:
             fit_warnings.append(
@@ -4718,6 +5078,8 @@ class FairRepresentationTransformer(BaseFeatureTransformer):
                 "representation_dim": rep_dim,
                 "lambda_fairness": self.lambda_fairness,
                 "alpha_reconstruction": self.alpha_reconstruction,
+                "epochs": self.epochs,
+                "lr": self.lr,
                 "n_groups": n_groups_observed,
                 "adversary_output_dim": int(adversary_out_dim),
                 "n_rows_without_a_recorded_group": n_rows_without_group,

@@ -1,0 +1,32 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "justice",
+  "jurisdiction": "eu",
+  "entries": [
+    {
+      "id": "library-justice-regulatory-0",
+      "jurisdiction": "eu",
+      "countries": [],
+      "kind": "regulation",
+      "grounds": [],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "EU AI Act Annex III(6): law enforcement is high-risk",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "EU AI Act Annex III(6): law enforcement is high-risk",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    }
+  ]
+}

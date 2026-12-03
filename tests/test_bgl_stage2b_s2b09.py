@@ -268,22 +268,34 @@ class TestAnalyzerThresholdGuard:
 
 
 class TestTradeOffWithAnUnmeasurableArm:
-    def test_an_uncomputable_calibration_error_is_not_ranked_as_no_cost(self):
+    def test_an_uncomputable_calibration_error_is_not_ranked_as_no_cost(self, monkeypatch):
         """BEFORE: scores on a 0-100 scale put no row in a calibration bin, so
         original_ece was 0.0 (perfect calibration, fabricated), ece_change was
         +0.46875 against it, and all five methods were ranked and recommended
         on that comparison. `max(0, nan)` would also have read the missing
-        value as 'no calibration cost'."""
+        value as 'no calibration cost'.
+
+        P2-10 (2026-11-29): such scores are now refused at construction, since
+        every positive rate is a cut on the probability scale (they put every
+        row above 0.5). The uncomputable-calibration branch is reached instead
+        by making the calibration error itself NaN on in-range scores."""
+        from vfairness.exceptions import InvalidDataError
+        from vfairness.post_processing.reweighting import analyzer as analyzer_module
+
         rng = np.random.default_rng(7)
         sens = np.array(["A"] * 80 + ["B"] * 80)
         y_true = rng.integers(0, 2, 160)
         y_prob = np.concatenate([rng.uniform(60, 95, 80), rng.uniform(10, 45, 80)])
+        with pytest.raises(InvalidDataError, match=r"\[0, 1\]"):
+            ReweightingAnalyzer(y_true, y_prob, sens)
 
+        y_prob = y_prob / 100.0
+        monkeypatch.setattr(
+            analyzer_module, "_compute_calibration_error", lambda *a, **k: float("nan")
+        )
         result, _ = _caught(
             ReweightingAnalyzer(y_true, y_prob, sens).analyze_method, "multiplicative"
         )
-        # The fixture reaches the branch: no row is in [0, 1].
-        assert result.calibration_metrics["original_ece_rows_used"] == 0
         assert math.isnan(result.calibration_metrics["original_ece"])
         assert result.calibration_metrics["original_ece"] != 0.0
         # Decisions were still possible, so this is NOT the all-NaN path.

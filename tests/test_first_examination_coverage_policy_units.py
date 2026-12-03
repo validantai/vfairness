@@ -43,7 +43,17 @@ from vfairness.operations.cicd.gate import (
 DPD = "demographic_parity_difference"
 
 
+# Every row repeated this often (2026-11-16): the gate reads its verdict off the
+# interval, and cells of 100 cannot show a gap is within 0.1. Repeating rows keeps
+# every cell's rate exactly as it was.
+SCALE = 60
+
+
 def _cells():
+    return tuple(np.repeat(a, SCALE) for a in _cells_of_100())
+
+
+def _cells_of_100():
     sex = np.array(["f"] * 200 + ["m"] * 200)
     race = np.array((["x"] * 100 + ["y"] * 100) * 2)
     rate = {("f", "x"): 0.8, ("f", "y"): 0.2, ("m", "x"): 0.2, ("m", "y"): 0.8}
@@ -97,9 +107,11 @@ def test_coverage_state_has_exactly_the_four_states_and_prints_them_in_words():
     assert CoverageState.ASSESSED.label == "assessed"
 
 
-def test_measured_outcome_has_exactly_three_outcomes_and_prints_them_in_words():
-    assert [o.value for o in MeasuredOutcome] == ["pass", "fail", "not_measured"]
+def test_measured_outcome_has_exactly_four_outcomes_and_prints_them_in_words():
+    # "inconclusive" since 2026-11-16: measured and compared, interval across the bound.
+    assert [o.value for o in MeasuredOutcome] == ["pass", "fail", "not_measured", "inconclusive"]
     assert MeasuredOutcome.NOT_MEASURED.label == "not measured"
+    assert MeasuredOutcome.INCONCLUSIVE.label == "inconclusive"
 
 
 # --- CoveragePolicy ------------------------------------------------------------
@@ -229,8 +241,10 @@ def test_policy_decision_markdown_report_carries_the_policy_and_the_measurement(
 def test_assess_coverage_re_judges_a_stored_measurement_against_a_newer_policy():
     sex, race, _, fair = _cells()
     y = fair.copy()
-    y[:100] = 1  # f_x selected at 1.0: every attribute and the cell now carry a gap
-    gate = _gate(threshold=0.5)
+    y[: 100 * SCALE] = 1  # f_x selected at 1.0: every attribute and the cell now carry a gap
+    # 0.6, not 0.5 (2026-11-16): the cell gap is exactly 0.5, and a gap sitting on
+    # its bound can never be shown to be within it once the verdict reads an interval.
+    gate = _gate(threshold=0.6)
     hconfig = HierarchicalGateConfig(default_intersection_threshold_multiplier=1.0)
     stored = gate.evaluate_hierarchical(
         y, y, {"sex": sex, "race": race}, hierarchical_config=hconfig
@@ -243,12 +257,12 @@ def test_assess_coverage_re_judges_a_stored_measurement_against_a_newer_policy()
         gate_config=gate.config,
         hierarchical_config=hconfig,
     )
-    v1 = assess_coverage(_policy(required_metrics={DPD: 0.5}), stored, **kwargs)
-    v2 = assess_coverage(_policy(version="2", required_metrics={DPD: 0.6}), stored, **kwargs)
-    # The newer version accepts a looser bound, so the configured 0.5 is at least as strict.
+    v1 = assess_coverage(_policy(required_metrics={DPD: 0.6}), stored, **kwargs)
+    v2 = assess_coverage(_policy(version="2", required_metrics={DPD: 0.7}), stored, **kwargs)
+    # The newer version accepts a looser bound, so the configured 0.6 is at least as strict.
     assert v1.permitted is True and v2.permitted is True
     v3 = assess_coverage(_policy(version="3", required_metrics={DPD: 0.2}), stored, **kwargs)
-    # A stricter version: the configured 0.5 is looser, and the measured cell gap is a breach.
+    # A stricter version: the configured 0.6 is looser, and the measured cell gap is a breach.
     assert v3.permitted is False
     cell = [i for i in v3.items if i.attributes == ("sex", "race")][0]
     assert cell.state is CoverageState.OMITTED_BY_CONFIGURATION

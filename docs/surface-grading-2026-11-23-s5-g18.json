@@ -1,0 +1,83 @@
+{
+  "_what_this_is": "First examination of the seven public units added on 23 Nov 2026 for bias detection G-18: differential prediction (Cleary) and feature-level DIF (Swaminathan and Rogers), and the regression engine they share with the later conditional tests. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 7
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._stats_engine.compare": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the likelihood-ratio and F tests behind every differential prediction and DIF reading above. Degenerate input: a fit that did not converge gives pvalue None with the reason, never a number.",
+      "sabotage": "(9) the F statistic computed without its numerator degrees of freedom: 2 tests failed; restored byte-identical (SHA-256 prefix _stats_engine 0a4a91552deb1520), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._stats_engine.finite_or_none": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a finite float comes back as itself. Degenerate input: NaN, infinity, None and text come back None.",
+      "sabotage": "(11) NaN passed through: 1 test failed; restored byte-identical (SHA-256 prefix _stats_engine 0a4a91552deb1520), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._stats_engine.fit": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: logistic, linear and ordinal fits through it carry every result above (differential_prediction, feature_dif). Degenerate input: a perfectly separated outcome comes back converged False, so no coefficient is read; a fit statsmodels flags for separation is marked unreadable with the reason even when it reports convergence.",
+      "sabotage": "(4) the separation warning ignored: 1 test failed; restored byte-identical (SHA-256 prefix _stats_engine 0a4a91552deb1520), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._stats_engine.nagelkerke": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a strong predictor reads between 0.8 and 1, a weak one below 0.05. Degenerate input: an unread fit gives NaN.",
+      "sabotage": "(8) the division by the Cox and Snell ceiling removed: 1 test failed; restored byte-identical (SHA-256 prefix _stats_engine 0a4a91552deb1520), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._stats_engine.statsmodels_available": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: True with statsmodels installed. Degenerate input: False when statsmodels.api cannot be imported.",
+      "sabotage": "(12) True returned on an import failure: 1 test failed; restored byte-identical (SHA-256 prefix _stats_engine 0a4a91552deb1520), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.differential_prediction.differential_prediction": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on 6,000 rows two groups that differ by 0.5 SD in the score but share one prediction line are not_shown; a raised intercept of 0.4 log-odds for B is found with B under-predicted and A over-predicted and its interval covers 0.4; a slope difference of 0.4 is rejected by the slope test with its interval covering 0.4; only slopes apart gives depends_on_score; a continuous outcome is fitted linearly with F tests, and its intercept and slope differences equal the differences of each group's own least-squares line to 1e-9; a probability score is read on the logit scale. Degenerate input: one group, a constant score, groups under the minimum size and a perfectly separated outcome each give could_not_check with available False and the reason; without statsmodels the reason names the stats extra; rows without a group are dropped and counted, a tiny real group is listed as excluded. The planted-bias case diff_prediction measures the false rate, intercept power, slope power, direction and interval coverage over 100 seeds per setting.",
+      "sabotage": "(1) the omnibus test compared against the separate-intercepts model: 4 tests failed; (2) the direction read with its sign flipped: 2 tests failed; (3) the predictor left uncentred: 1 test failed; (10) the missing-statsmodels check removed: 1 test failed; each restored byte-identical (SHA-256 prefix differential_prediction 4b1352ec36d47ac3), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.differential_prediction.feature_dif": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-differential-prediction-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: ten Rasch items under a 0.5 SD group difference in the trait show no DIF on 5,000 rows matched on the total score; an item with a 0.5 difficulty shift for B is the only one found, named uniform, with a negative group shift; an item with discrimination 0.4 for B and 1.6 for A is found and named non_uniform; purification takes the flagged item out of the matching score; adjusted p-values are never below the raw ones and the family is the ten items; a five-level feature gets an ordinal logistic model; a column can be the matching variable. Degenerate input: an unordered text feature is could_not_check with the reason; missing columns and an unknown correction raise; without statsmodels the reason names the stats extra; a rest score under impact that flags half the items stops purification with a note. The planted-bias case dif_items measures the per-item and any-item false rates, power and the uniform/non-uniform naming over 40 seeds per setting.",
+      "sabotage": "(5) the decision read on the uncorrected p-value: 2 tests failed; (6) the non-uniform test reading the wrong model pair: 1 test failed; (7) purification switched off: 2 tests failed; each restored byte-identical (SHA-256 prefix differential_prediction 4b1352ec36d47ac3), 34 of 34 pass",
+      "test_file": "tests/test_bias_stage5_differential_prediction.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -122,6 +122,13 @@
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
                                     </span>
                                 </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
+                                    </span>
+                                </a>
                                 <a href="../quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
                                     <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
                                     <span class="nav-dropdown__text">
@@ -218,6 +225,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -261,6 +272,7 @@
                 <a href="../sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                 <a href="../sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                 <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                 <a href="../quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                 <a href="../release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
             </div></div>
@@ -585,7 +597,7 @@ flowchart LR
                     <div class="callout callout-info">
                         <div class="callout-title">Adapter Pattern</div>
                         <p>
-                            Each adapter function (e.g. <code>fairness_dashboard_to_svg()</code>) accepts a module result object,
+                            Each adapter function (e.g. <code>monitoring_dashboard_to_svg()</code>) accepts a module result object,
                             flattens it into a plain dict of template variables, and calls <code>render_svg(template_name, data)</code>.
                             All adapters support a <code>save_path</code> parameter and return the SVG markup as a string.
                             Ten adapters take <code>example=True</code>, which renders a sample with an
@@ -790,9 +802,9 @@ flowchart LR
                                     <td>Combine the two groups' Wilson score limits (Newcombe 1998, method 10), so both groups' uncertainty enters. A bootstrap of a group with no positives resamples only zeros and reads falsely narrow. The confirmation uses the interval's dual p-value, corrected for the pair being the most extreme of several comparisons, so it never contradicts the printed interval. See <a href="../api-reference/index.html#assurance-gap-rules">how a gap is confirmed</a>.</td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Not implemented</strong></td>
-                                    <td>a Bayesian interval for a DISPARITY metric</td>
-                                    <td>The <code>*_with_ci</code> family always runs the stratified bootstrap. <code>method='bayesian'</code> is accepted for API compatibility, warns that no Bayesian estimator exists, and runs the same bootstrap with doubled resamples; <code>StatisticalResult.method</code> never reports <code>'bayesian'</code>.</td>
+                                    <td><strong>Chosen by metric type</strong></td>
+                                    <td>the <code>*_with_ci</code> family, including a Bayesian interval for a rate DISPARITY</td>
+                                    <td>The <code>*_with_ci</code> family chooses the interval by metric type: Newcombe for a gap between two groups' rates, Katz for a ratio of rates, the stratified bootstrap where no closed form exists. <code>method='bayesian'</code> gives a rate metric the Jeffreys posterior of each group's rate and is refused for any other metric; <code>StatisticalResult.method</code> names the interval that was built.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -869,7 +881,8 @@ flowchart LR
                         <li>A metric that could not be measured returns NaN and lands in <code>assessment.not_assessable_metrics</code>, outside the n/N count in the summary.</li>
                         <li>A group too small to assess lands in <code>assessment.insufficient_evidence_groups</code> with its size and a reason, and is named in the summary rather than folded into the verdict.</li>
                         <li>A run left with fewer than two comparable groups is marked <code>assessable: False</code> with <code>fairness_score: None</code>. Not <code>0.0</code>, which would read as a measured, maximal violation.</li>
-                        <li>The release gates fail closed. <code>assert_fairness</code> refuses a NaN metric as <em>not measurable</em> rather than comparing it to a threshold, and <code>ModelFairnessGate</code> blocks on a metric it could not compute instead of approving an unevaluated check.</li>
+                        <li>A run where the group-size floor withheld a group also reports <code>fairness_score: None</code>, because it does not certify that attribute. The share over the groups that were measured is kept apart in <code>fairness_score_partial</code>.</li>
+                        <li>The release gates fail closed. <code>assert_fairness</code> refuses a NaN metric as <em>not measurable</em> rather than comparing it to a threshold, and <code>ModelFairnessGate</code> blocks on a metric it could not compute instead of approving an unevaluated check. The gate reads each metric's interval: within when the 90% interval lies inside the tolerance, beyond when the 95% interval lies wholly outside it, inconclusive otherwise. An inconclusive blocking metric blocks; it is never approved.</li>
                         <li>Charts do the same. An adapter given nothing to plot renders a <em>could not check</em> panel in place of the plot, with no badge, no colour and no headline figure.</li>
                     </ul>
 
@@ -936,7 +949,7 @@ flowchart LR
                             <strong>Gap:</strong> Minority subgroups most in need of fairness analysis are most likely to be excluded. Intersectional groups (e.g., Black women over 60) almost always fall below 30 samples, so their metrics are missing from the results even though the exclusion is reported.
                         </div>
                         <div class="limitation-mitigation">
-                            <strong>Mitigation:</strong> Check <code>data_info.invalid_groups</code> (or <code>excluded_groups</code>) before drawing conclusions. Lower <code>min_group_size</code> for exploratory analysis (e.g., to 10), but interpret results with appropriate caveats. For a small group's RATE, use the credible intervals that exist: <code>get_group_metrics_with_ci(method='bayesian')</code>, <code>bayesian_proportion_ci</code> or <code>bayesian_difference_ci</code>. Note that <code>method='bayesian'</code> on a DISPARITY metric is not implemented: it warns and runs the stratified bootstrap with doubled resamples. Collect larger datasets where possible.
+                            <strong>Mitigation:</strong> Check <code>data_info.invalid_groups</code> (or <code>excluded_groups</code>) before drawing conclusions. Lower <code>min_group_size</code> for exploratory analysis (e.g., to 10), but interpret results with appropriate caveats. For a small group's RATE, use the credible intervals that exist: <code>get_group_metrics_with_ci(method='bayesian')</code>, <code>bayesian_proportion_ci</code> or <code>bayesian_difference_ci</code>. On a rate DISPARITY (a gap or ratio of selection, true-positive, false-positive, false-negative or predictive-value rates), <code>method='bayesian'</code> gives the Jeffreys posterior of each group's rate; on any other metric it raises <code>ConfigurationError</code>. <code>evaluation.vfairness_metrics.pooled_group_rates</code> puts each small group's or cell's raw rate beside a partially pooled estimate with its interval; a pooled rate is context only and never passes or fails a bound. Collect larger datasets where possible.
                         </div>
                     </div>
                 </section>
@@ -1039,7 +1052,7 @@ flowchart TB
                     <ul>
                         <li>Example: Using arrest records (biased by differential policing)</li>
                         <li>Example: HOLC redlining maps (1930s) still affecting ZIP code-based decisions</li>
-                        <li>Detection: Historical pattern analysis in vfairness (43 column-name patterns as of v0.1.0, across US, EU, EU AI Act &amp; CH, plus an <code>attribute_historical_pattern(attribute, domain)</code> cross-walk that maps documented race / gender / age / national-origin / religion / disability / geographic-proxy precedents across hiring, lending, healthcare, justice, insurance and education, so a statistical disparity finding is recognised as a historical pattern even when its evidence text never uses the word "historical")</li>
+                        <li>Detection: Historical pattern analysis in vfairness (43 column-name patterns as of v0.1.0, across US, EU, EU AI Act &amp; CH, plus an <code>attribute_historical_pattern(attribute, domain)</code> cross-walk that maps documented race / gender / age / national-origin / religion / disability / geographic-proxy precedents across hiring, lending, healthcare, justice, insurance and education, so a statistical disparity finding is recognised as a historical pattern even when its evidence text never uses the word "historical"). A column-name match is a prior: the finding keeps the pattern's risk level only when the column is measurably associated with a declared protected attribute, and is reported at low as a name prior otherwise. The cross-walk is a table lookup and says so (<code>measurement_status</code> "looked_up").</li>
                     </ul>
 
                     <h4>Representation Bias</h4>
@@ -1082,15 +1095,15 @@ flowchart TB
                     <div class="callout callout-limitation">
                         <div class="callout-title">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-                            Geographic Data is US-Only
+                            Geographic Data Is Limited
                             <span class="limitation-label">Limitation</span>
                         </div>
-                        <p>HOLC redlining data covers only <strong>~40 US cities</strong> with a few dozen hardcoded ZIP-to-grade mappings. There is no European, Swiss, or APAC geographic discrimination data.</p>
+                        <p>The library ships <strong>no geographic grade data</strong>. The HOLC fetch and the hard-coded ZIP-to-grade table were removed (the Mapping Inequality data is licensed CC BY-NC-SA 4.0; the ZIP table cited no source). What it ships are area deprivation indices for <code>area_deprivation_screen()</code>: the English Indices of Deprivation 2025 and the Welsh WIMD 2025 by LSOA 2021, the Scottish SIMD 2020v2 by data zone, and the German GISD 2023 by municipality, district and postcode. The screen reports the favourable rate by deprivation decile with a trend test, labelled area disadvantage, not historical discrimination.</p>
                         <div class="limitation-gap">
-                            <strong>Gap:</strong> Non-US users receive zero geographic discrimination analysis. Even within the US, coverage is limited to select cities. ZIP-to-HOLC mappings are approximations: modern ZIP codes don't align with 1930s HOLC boundaries.
+                            <strong>Gap:</strong> No geographic reference data covers the United States, Switzerland (Swiss-SEP is licensed for research under contract only, so the screen returns could not check), France or APAC. Modern ZIP codes do not follow 1930s HOLC boundaries in any case.
                         </div>
                         <div class="limitation-mitigation">
-                            <strong>Mitigation:</strong> For production US analysis, use the <code>fetch_holc_data()</code> API function for spatial boundary data from the Mapping Inequality Project. For European geographies, build custom risk datasets using national statistics (BFS Gemeindetypologie for Switzerland, UK Index of Multiple Deprivation, French Politique de la Ville zones).
+                            <strong>Mitigation:</strong> <code>check_geographic_redlining_risk()</code> screens a geographic column against your own outcomes without any external data. To grade by HOLC area, join licensed boundary data to your rows and pass the result to <code>assess_geographic_feature_risk(..., grade_lookup=...)</code>. For a geography without a packaged index, pass a licensed index of your own to <code>area_deprivation_screen(..., index=..., index_source=...)</code>, for example built from the BFS Gemeindetypologie for Switzerland or the French Politique de la Ville zones.
                         </div>
                     </div>
 
@@ -1429,7 +1442,7 @@ graph TD
 
                     <div class="callout callout-warning">
                         <div class="callout-title">Caution</div>
-                        <p>Causal models require domain expertise and cannot be learned purely from data. Incorrect causal assumptions can lead to interventions that worsen fairness. Always validate causal graphs with domain experts.</p>
+                        <p>Causal models require domain expertise and cannot be learned purely from data. Incorrect causal assumptions can lead to interventions that worsen fairness. Always validate causal graphs with domain experts. <code>check_graph_against_data()</code> in <code>vfairness.operations.causal</code> tests the independences a stated graph implies against the measured data: it can contradict a graph, never prove it. <code>scm_counterfactual_fairness()</code> computes counterfactual fairness under a stated graph and linear equations, and with <code>unfair_paths</code> path-specific counterfactual fairness.</p>
                     </div>
 
                     <h4>Key References</h4>
@@ -1500,11 +1513,11 @@ flowchart LR
                         <li>Outcomes become future training data</li>
                         <li>Bias becomes amplified in next model version</li>
                     </ol>
-                    <p>Monitoring should track whether model predictions correlate with future outcomes in ways that suggest feedback effects.</p>
+                    <p>Monitoring should track whether model predictions correlate with future outcomes in ways that suggest feedback effects. <code>feedback_loop_simulation()</code> in <code>vfairness.operations.feedback_loop</code> simulates the runaway feedback loop of Ensign et al. (2018) for a process that learns only from what it chose to look at, and <code>feedback_loop_from_log()</code> estimates its inputs from logged decisions and outcomes.</p>
 
                     <div class="callout callout-info">
                         <div class="callout-title">vfairness Built-In Monitoring</div>
-                        <p>The <code>vfairness.operations.monitoring</code> module provides production-ready fairness monitoring including <code>FairnessDriftDetector</code> (multi-scale wavelet + KS drift detection), <code>AdaptiveThresholdManager</code> (variance-adjusted alerting), and <code>FairnessAlertPrioritizer</code> (severity-ranked alert triaging). Four dedicated SVG templates visualise monitoring state: <code>monitoring_dashboard</code>, <code>drift_report</code>, <code>alert_timeline</code>, and <code>temporal_analysis</code>. External tools (Evidently AI, MLflow dashboards) can complement vfairness monitoring for infrastructure-level observability.</p>
+                        <p>The <code>vfairness.operations.monitoring</code> module provides production-ready fairness monitoring including <code>FairnessDriftDetector</code> (multi-scale wavelet + KS drift detection), <code>AdaptiveThresholdManager</code> (variance-adjusted alerting), <code>FairnessAlertPrioritizer</code> (severity-ranked alert triaging), and <code>betting_fairness_audit</code> (an anytime-valid test of each group's gap to its reference, which may be read after every new decision). Four dedicated SVG templates visualise monitoring state: <code>monitoring_dashboard</code>, <code>drift_report</code>, <code>alert_timeline</code>, and <code>temporal_analysis</code>. External tools (Evidently AI, MLflow dashboards) can complement vfairness monitoring for infrastructure-level observability.</p>
                     </div>
                 </section>
 
@@ -1667,7 +1680,7 @@ flowchart LR
                     <h3>Key Concepts</h3>
                     <ul>
                         <li><strong>Hierarchical intersectional checking</strong>: Fairness gates evaluate models at three nested levels: overall, single-attribute, and intersectional. A model that appears fair in aggregate can still harm specific intersections (e.g., older women, young Black men). Multi-level checking catches harm that single-level gates miss.</li>
-                        <li><strong>Per-intersection threshold multipliers</strong>: Vulnerable subgroups may warrant stricter fairness standards. A multiplier of 1.2&times; on the base threshold means intersectional groups must pass a 20% tighter bar, reflecting the compounding nature of multi-axis discrimination.</li>
+                        <li><strong>Per-intersection threshold multipliers</strong>: <code>HierarchicalGateConfig</code> scales the base threshold at intersections. Its default multiplier of 1.2&times; turns a 0.1 threshold into 0.12, a looser bar for the smaller intersection cells; a multiplier below 1, or an entry in <code>per_intersection_thresholds</code>, sets a stricter one for a subgroup that warrants it.</li>
                         <li><strong>Small-sample reliability</strong>: Fairness metrics computed on groups with fewer than ~30 samples are statistically unreliable. Automated warnings flag under-powered groups so that teams do not draw false conclusions, either positive or negative, from noisy estimates.</li>
                         <li><strong>Shift-left testing</strong>: The earlier a fairness problem is caught, the cheaper it is to fix. Pre-commit hooks enforce documentation standards; unit-test fairness assertions catch regressions during local development; CI/CD gates prevent unfair models from being merged or deployed.</li>
                         <li><strong>Experiment tracking for fairness</strong>: Logging fairness metrics alongside accuracy metrics (in MLflow or W&amp;B) enables teams to compare fairness across model versions, preventing silent regressions during hyperparameter tuning or architecture changes.</li>
@@ -1708,7 +1721,8 @@ flowchart LR
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="../release-pipeline/index.html">Release Pipeline (0.2.0, published 2026-10-26)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="../release-pipeline/index.html">Release Pipeline (0.3.0, published 2026-12-04)</a></li>
                             <li><a href="references.html">Academic References</a></li>
                             <li><a href="changelog.html">Changelog</a></li>
                         </ul>

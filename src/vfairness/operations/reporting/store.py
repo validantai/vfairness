@@ -69,6 +69,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
 # Enums & Config
 
 
@@ -213,9 +215,12 @@ class HealthScore:
         Traffic-light label: ``"green"`` (≥ 80), ``"yellow"`` (50–79),
         ``"red"`` (< 50).
     trend : str
-        ``"improving"``, ``"stable"``, or ``"degrading"``.
-    trend_slope : float
-        Rate of change per day of the composite score.
+        ``"improving"``, ``"stable"``, ``"degrading"``, or ``"unknown"`` when
+        there is no comparable previous window.
+    trend_slope : float or None
+        Rate of change per day of the composite score. ``None`` exactly when
+        ``trend`` is ``"unknown"``: no slope was measured, which is not a flat
+        one.
     components : dict
         Breakdown by sub-score: *metric_compliance*, *alert_frequency*,
         *drift_stability*. A component with NO evidence behind it is ABSENT from
@@ -238,7 +243,7 @@ class HealthScore:
     score: Optional[float]
     status: str
     trend: str
-    trend_slope: float
+    trend_slope: Optional[float]
     components: Dict[str, float]
     timestamp: datetime
     explanation: str
@@ -257,6 +262,7 @@ class HealthScore:
     #: and the whole score is withheld. BGL7 B4-rep-pre-w2, 2026-09-29.
     n_undatable_metrics: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "score": self.score,
@@ -340,6 +346,51 @@ def _classify_privacy(
     return PrivacyLevel.EXACT
 
 
+def _check_privacy_config(config: "MetricsStoreConfig") -> None:
+    """Refuse privacy parameters no group size or noise draw can be read against.
+
+    P2-02, 2026-11-29. Measured before on one record of value 0.30:
+    ``k_anonymity_threshold=nan`` published a group of 5 unsuppressed as
+    ``exact`` (every comparison with NaN is False, so the record fell through
+    the suppressed and noisy bands), ``dp_epsilon=inf`` made the Laplace scale
+    0 and labelled the unnoised 0.30 ``noisy``, a NaN epsilon labelled a NaN
+    ``noisy``, and ``dp_epsilon=0`` raised ZeroDivisionError from
+    ``get_metrics``. Each of those is a privacy claim nothing checked, so the
+    store refuses them where it is built and again where they are used (the
+    config is a mutable dataclass).
+
+    Raises:
+        ValueError: a threshold that is NaN, negative or not a number, or an
+            epsilon that is not a finite number above zero.
+    """
+    problems = []
+    for name in ("k_anonymity_threshold", "noisy_threshold"):
+        raw = getattr(config, name)
+        if (
+            isinstance(raw, (bool, np.bool_))
+            or not isinstance(raw, (int, float, np.number))
+            or np.isnan(raw)
+            or raw < 0
+        ):
+            problems.append(f"{name}={raw!r} (a group size bound, so a number >= 0)")
+    eps = config.dp_epsilon
+    if (
+        isinstance(eps, (bool, np.bool_))
+        or not isinstance(eps, (int, float, np.number))
+        or not np.isfinite(eps)
+        or eps <= 0
+    ):
+        problems.append(
+            f"dp_epsilon={eps!r} (the Laplace scale is 1/epsilon, so a finite number > 0)"
+        )
+    if problems:
+        raise ValueError(
+            "MetricsStoreConfig carries privacy parameter(s) no release can be checked "
+            f"against: {'; '.join(problems)}. A value released under them would carry "
+            "a privacy level nothing verified."
+        )
+
+
 # Metrics are documented as bounded in [0, 1]; the noisy value is clipped back
 # into that range. Clipping is post-processing of a differentially private
 # release, so it cannot weaken the guarantee (Dwork & Roth 2014, Prop. 2.1).
@@ -394,6 +445,7 @@ def _apply_privacy(
     could be corrected in one place and stay wrong in production. Now there is
     one rule with one caller.
     """
+    _check_privacy_config(config)  # at use too: the config is mutable (P2-02)
     if not config.enable_privacy or "group_size" not in df.columns:
         return df
 
@@ -525,16 +577,14 @@ class MetricsStore:
     >>> print(hs.status)
     'green'
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: metrics_store. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -543,6 +593,7 @@ class MetricsStore:
 
     def __init__(self, config: Optional[MetricsStoreConfig] = None) -> None:
         self.config = config or MetricsStoreConfig()
+        _check_privacy_config(self.config)
         # Secret key fixing the record-to-noise mapping for this store. Drawn
         # once here, never per query. `secrets`, not `np.random`: it is a
         # privacy key, and anyone who can guess it can subtract the noise.
@@ -594,6 +645,8 @@ class MetricsStore:
         a group had been left out, so a dashboard reading this store sees one bar
         and no absence.
         """
+        from ..monitoring.tracker import _alert_recorded
+
         count = 0
         ts = snap.timestamp
 
@@ -617,7 +670,10 @@ class MetricsStore:
                     # built-ins both breaching scored 50.0; adding three
                     # maximally unfair custom metrics RAISED it to 71.4. No
                     # determination is None (could not check), never False.
-                    alert=snap.alerts.get(key),
+                    # A NaN entry (a None after a DataFrame or CSV round trip)
+                    # is no determination either, read as WindowMetrics reads
+                    # it: stored as-is it became bool(nan), a breach. P2-04.
+                    alert=(snap.alerts.get(key) if _alert_recorded(snap.alerts.get(key)) else None),
                     # The window IS the population this metric was computed
                     # over, so its sample_count is this record's own size.
                     group_size_measured=True,
@@ -994,6 +1050,7 @@ class MetricsStore:
         # the WEAKER tier, which is the safe direction.
         withheld = 0
         if _PRIVACY_LEVEL_COLUMN in df.columns:
+            _check_privacy_config(self.config)  # the bounds below decide a release
             level = df[_PRIVACY_LEVEL_COLUMN].astype(str)
             sizes = (
                 df["group_size"].map(_group_size_or_unknown)
@@ -1816,7 +1873,7 @@ class MetricsStore:
                 score=None,
                 status="not_assessed",
                 trend="unknown",
-                trend_slope=0.0,
+                trend_slope=None,
                 components=undatable_partial,
                 timestamp=now,
                 explanation=(
@@ -1861,7 +1918,7 @@ class MetricsStore:
                 score=None,
                 status="not_assessed",
                 trend="unknown",
-                trend_slope=0.0,
+                trend_slope=None,
                 components={},
                 timestamp=now,
                 explanation=(
@@ -1990,7 +2047,7 @@ class MetricsStore:
                 score=None,
                 status="not_assessed",
                 trend="unknown",
-                trend_slope=0.0,
+                trend_slope=None,
                 components=partial,
                 timestamp=now,
                 explanation=(
@@ -2046,7 +2103,7 @@ class MetricsStore:
                 score=None,
                 status="not_assessed",
                 trend="unknown",
-                trend_slope=0.0,
+                trend_slope=None,
                 components={},
                 timestamp=now,
                 explanation=(
@@ -2322,7 +2379,11 @@ class MetricsStore:
             score=score,
             status=status,
             trend=trend,
-            trend_slope=round(slope, 4),
+            # P2-02, 2026-11-29. None, not 0.0, wherever the trend is unknown:
+            # every renderer printed the 0.0 as "slope: +0.0000/day", a measured
+            # flat slope beside the word unknown. The four withheld-score
+            # returns above carry None for the same reason.
+            trend_slope=None if prev_not_assessable else round(slope, 4),
             components=components,
             timestamp=now,
             explanation=explanation,
@@ -2574,9 +2635,15 @@ def _now_like_records(records: Sequence[Any]) -> datetime:
     means a fixed offset, so reconciling those two would require guessing which
     the caller meant, and pandas' refusal is the honest answer there.
     """
+    # P2-02, 2026-11-29. READ through _readable_time_value, the module's one
+    # reader of an instant. ``ingest_dataframe`` keeps an ISO-8601 'Z' string as
+    # a str, and ``getattr(str, 'tzinfo')`` is None, so this returned a naive
+    # now for exactly the store the docstring above names, and
+    # compute_health_score, to_html and to_standalone_html raised "Invalid
+    # comparison between dtype=datetime64[us, UTC] and Timestamp".
     for record in records:
-        raw = getattr(record, "timestamp", None)
-        tzinfo = getattr(raw, "tzinfo", None)
+        ts = _readable_time_value(getattr(record, "timestamp", None))
+        tzinfo = ts.tzinfo if ts is not None else None
         if tzinfo is not None:
             return datetime.now(tz=tzinfo)
     return datetime.now()

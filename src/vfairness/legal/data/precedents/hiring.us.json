@@ -1,0 +1,215 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "library-hiring-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Bertrand & Mullainathan (2004), 'Are Emily and Greg More Employable than Lakisha and Jamal?', American Economic Review",
+        "short": null,
+        "url": null,
+        "year": 2004,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Bertrand & Mullainathan (2004), 'Are Emily and Greg More Employable than Lakisha and Jamal?', American Economic Review",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2004
+    },
+    {
+      "id": "library-hiring-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "incident",
+      "grounds": [
+        "gender"
+      ],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Dastin (2018), Reuters: Amazon scrapped a recruiting tool that penalised resumes containing the word 'women's'",
+        "short": null,
+        "url": null,
+        "year": 2018,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Dastin (2018), Reuters: Amazon scrapped a recruiting tool that penalised resumes containing the word 'women's'",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2018
+    },
+    {
+      "id": "library-hiring-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Raghavan, Barocas, Kleinberg & Levy (2020), 'Mitigating Bias in Algorithmic Hiring', FAccT",
+        "short": null,
+        "url": null,
+        "year": 2020,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Raghavan, Barocas, Kleinberg & Levy (2020), 'Mitigating Bias in Algorithmic Hiring', FAccT",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2020
+    },
+    {
+      "id": "library-hiring-regulatory-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US EEOC Title VII / Uniform Guidelines (four-fifths rule)",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US EEOC Title VII / Uniform Guidelines (four-fifths rule)",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-hiring-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Bertrand and Mullainathan 2004 (AER): resume callback disparity by name",
+        "short": null,
+        "url": null,
+        "year": 2004,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Bertrand and Mullainathan 2004 (AER): resume callback disparity by name",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2004
+    },
+    {
+      "id": "pulse-hiring-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "incident",
+      "grounds": [
+        "gender"
+      ],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Reuters 2018: Amazon scrapped a resume tool penalizing the word women's",
+        "short": null,
+        "url": null,
+        "year": 2018,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Reuters 2018: Amazon scrapped a resume tool penalizing the word women's",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2018
+    },
+    {
+      "id": "pulse-hiring-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "case_law",
+      "grounds": [],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Griggs v. Duke Power Co., 401 U.S. 424 (1971): disparate impact doctrine for employment screens",
+        "short": null,
+        "url": null,
+        "year": 1971,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Griggs v. Duke Power Co., 401 U.S. 424 (1971): disparate impact doctrine for employment screens",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 1971
+    },
+    {
+      "id": "pulse-hiring-citations-3",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "guidance",
+      "grounds": [],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "EEOC Uniform Guidelines on Employee Selection Procedures (1978): the four-fifths rule",
+        "short": null,
+        "url": null,
+        "year": 1978,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "EEOC Uniform Guidelines on Employee Selection Procedures (1978): the four-fifths rule",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 1978
+    }
+  ]
+}

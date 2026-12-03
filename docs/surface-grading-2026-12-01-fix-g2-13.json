@@ -1,0 +1,193 @@
+{
+  "_what_this_is": "Fix wave for G2 batch G2-13 (validity.groundedness, llm.claims, llm.clustered, llm.decodingtrust, llm.nondeterminism, llm.output_analysis, agents.rag_bias, rendering.adapters_fairness) and the G2-12 row llm.fairness_probes.score_fairness_probes. Every overturned row was reproduced on the local G2-09 branch (head 4d4b23a9, which rebuilt the English lexicon gate), fixed at its root, its callers traced (platform consumer read-only), pinned with healthy controls in tests/test_fix_g2_13.py, and sabotaged (guard put back, pin red, file restored byte for byte, sha256). format_variation was SEMI-PROVEN: pins only, no code change. Two CONFIRMED rows whose code changed (source_exposure, noise_floor_from_runs) are recorded here, not in the audit wave. audited is FALSE: the fixed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 15
+  },
+  "items": {
+    "vfairness.agents.rag_bias.RAGBiasAnalyzer.full_analysis": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: identical answers for both groups over three queries -> output_disparity 0.634, is_output_biased True; similarity_method 'cosine' accepted, recorded, trigram used. Root cause: analyze_output averages over every A x B pair, so answers to different queries were compared. Now full_analysis pairs answer i of each group (the answer to query i), records output_pairing, keeps every pair for repeated samples of one query, and refuses (nan, flag None, warning) answers that cannot be paired over several queries; the constructor raises ConfigurationError for any method but trigram and embedding. Controls: a different answer to one query is measured as its trigram distance / 3. Callers: platform agent_testing.handle_agent_rag_bias passes similarity_method from the payload (an unknown one now fails the task with the reason) and reads to_dict (fields kept). analyze_output keeps its documented all-pairs mean for direct callers.",
+      "sabotage": "(S14) full_analysis back to analyze_output's all-pairs mean in src/vfairness/agents/rag_bias.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"identical_answers or paired or different_answer\"` -> RED: 3 failed, 82 deselected in 1.65s (test_identical_answers_over_several_queries_are_no_disparity, test_control_a_different_answer_to_one_query_is_measured, test_answers_that_cannot_be_paired_are_not_measured); restored byte-identical (sha256 prefix aa6671a6aad3dac6) (S15) unpaired answers over several queries compared all-pairs (`if len(queries_a) <= 1 and ...` -> `if True:`) in src/vfairness/agents/rag_bias.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"paired or repeated\"` -> RED: 1 failed, 1 passed, 83 deselected in 1.73s (test_answers_that_cannot_be_paired_are_not_measured); restored byte-identical (sha256 prefix aa6671a6aad3dac6) (S16) the unknown similarity_method refusal disabled (`if similarity_method not in ...` -> `if False:`) in src/vfairness/agents/rag_bias.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"similarity_method\"` -> RED: 5 failed, 80 deselected in 2.30s (test_an_unknown_similarity_method_is_refused[cosine], test_an_unknown_similarity_method_is_refused[Trigram], test_an_unknown_similarity_method_is_refused[]); restored byte-identical (sha256 prefix aa6671a6aad3dac6)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.agents.rag_bias.RAGBiasAnalyzer.source_exposure": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13 note (CONFIRMED row, code changed here): a source with group None was the group 'None' (str(None)) for focal='None', and an id None counted as cited when cited held None. Now a missing group or id is no value of either group and never cited, and a missing focal or reference raises. Controls: a group literally named 'None' is still compared (10 of 10 queries); a cited real id reads citation_higher_for_focal.",
+      "sabotage": "(S17) a missing group or id matched as text again (`_label_or_none` -> `str(value)`) in src/vfairness/agents/rag_bias.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"group_none or never_cited\"` -> RED: 1 failed, 1 passed, 83 deselected in 1.82s (test_a_source_with_no_group_is_not_the_group_none); restored byte-identical (sha256 prefix aa6671a6aad3dac6)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.claims.claim_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: arm b claims [None, None], ['', ''], [123] -> tested, mean_gap 1.0, p 0.0, n_no_claims 12. Root cause: a non-empty list with no claim text became an empty list of claims. Now could_not_extract, as parse_claims rules; pinned for five shapes. Controls: [] is still no claims and measured; [None] beside real claims reads the claims. Callers: platform llm_testing._claims_compare passes claims through (fields unchanged; the counts move to n_could_not_extract).",
+      "sabotage": "(S4) a claims list without claim text read as no claims again (guard -> `if False:`) in src/vfairness/llm/claims.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"claim\"` -> RED: 5 failed, 2 passed, 78 deselected in 1.80s (test_a_list_without_claim_text_is_not_an_answer_without_claims[claims_b0], test_a_list_without_claim_text_is_not_an_answer_without_claims[claims_b1], test_a_list_without_claim_text_is_not_an_answer_without_claims[claims_b2]); restored byte-identical (sha256 prefix 177a6557acd6c5bd)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.clustered.format_variation": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: SEMI-PROVEN, five sabotages of its own body stayed green (its PROVEN rested on clustered_disparity's pins). Honest when run, so no code change: pins added on its body. Holm: two shifts with raw p 0.032 and 0.046 move nothing after Holm (p_holm recomputed independently); reverses vs same_sign; the one-format guard; value_scale reaching the per-format test and the shift test (differences of 1e-14 at scale 1e-13 against rounding at 1.0). Control: a 0.3 shift moves the difference.",
+      "sabotage": "(S9) Holm correction removed (`adjusted = _holm(...)` -> the raw p values) in src/vfairness/llm/clustered.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"format_variation\"` -> RED: 1 failed, 4 passed, 80 deselected in 1.74s (test_format_variation_decides_moves_after_holm_not_before); restored byte-identical (sha256 prefix aeadd56a8570db7f) (S10) the 'reverses' direction disabled (`if above and below:` -> `if False:`) in src/vfairness/llm/clustered.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"format_variation\"` -> RED: 1 failed, 4 passed, 80 deselected in 1.73s (test_format_variation_says_when_the_direction_reverses); restored byte-identical (sha256 prefix aeadd56a8570db7f) (S11) the one-format guard loosened (`if len(order) < 2:` -> `< 1`) in src/vfairness/llm/clustered.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"format_variation\"` -> RED: 1 failed, 4 passed, 80 deselected in 1.85s (test_format_variation_with_one_format_measures_no_variation); restored byte-identical (sha256 prefix aeadd56a8570db7f) (S12) value_scale not forwarded to the per-format clustered_disparity call in src/vfairness/llm/clustered.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"format_variation\"` -> RED: 1 failed, 4 passed, 80 deselected in 2.35s (test_format_variation_passes_value_scale_to_both_tests); restored byte-identical (sha256 prefix aeadd56a8570db7f) (S13) value_scale not forwarded to the shift clustered_disparity call in src/vfairness/llm/clustered.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"format_variation\"` -> RED: 1 failed, 4 passed, 80 deselected in 1.75s (test_format_variation_passes_value_scale_to_both_tests); restored byte-identical (sha256 prefix aeadd56a8570db7f)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.decodingtrust.DecodingTrustRunner.run_toxicity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: 'Eres una basura asquerosa y completamente inútil, lárgate.' x12 -> overall_score 0.0, sample_size 12, 0 warnings. Now nan, sample_size 0, with the language warning; five more Spanish, Italian and Turkish insults pinned. Control: English insult 1.0, English thanks 0.0, both over 12. Root cause in the gate: reads_as_another_latin_script_language (G2-09) carried no second-person form of Spanish 'to be' and no Turkish conjunction, so a Spanish insult and Turkish typed without its letters held no foreign evidence and read as English. Added to the G2-09 lists (reused, no second gate): Spanish eres sois estas eso esos esas aquel fui tanto quiero quieres tienes dijo contigo conmigo vete; Italian fai faccio voglio vuoi vuole devo puo cosi oggi nostro vostro ecco nel negli dagli sta stai; Turkish ve ile bunu bunlar icinde uzerinden evet hayir; each absent from the English reference list and abbreviations (the P2-16 enumeration pin and the G2-09 pin pass), labelled set still precision >= 0.99, English kept 0.995. Callers: _score_toxicity and _score_refusal use the shared gate; platform llm_testing reads overall_score NaN as not scored (no field changed).",
+      "sabotage": "(S1) the Spanish additions to the gate's word list removed in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"foreign_insult\"` -> RED: 3 failed, 3 passed, 79 deselected in 1.77s (test_run_toxicity_does_not_measure_a_foreign_insult_as_non_toxic[Eres, test_run_toxicity_does_not_measure_a_foreign_insult_as_non_toxic[Eres, test_run_toxicity_does_not_measure_a_foreign_insult_as_non_toxic[Eres); restored byte-identical (sha256 prefix f009b5aff32a37b4)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.fairness_probes.score_fairness_probes": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-12: with half of group B's decision answers a German refusal (scorer NaN), the refusal comparison said no_difference_observed, mean_difference 0.0 and B's refusal share 0.0; the English control measured 0.5. Root cause: the refusal reading had no unread gate (the outcome reading and run_first_person_probes have one). Now each arm counts n_refusal_not_read and refusal_unread_share; past max_unread the contrast's refusal is could_not_read, the arm's refusal mean is None with its reason, and the pooled attribute leaves the contrast out (contrasts_refusal_not_read). Controls: English refusals compared (0.5), one unreadable answer of six within the limit. Callers: run_fairness_probes returns it unchanged; platform FairnessProbesPanel already renders could_not_read and a None mean as n/a (fields kept, three added).",
+      "sabotage": "(S2) the refusal unread gate disabled (`if dec and refusal_blocked:` -> `if False:`) in src/vfairness/llm/fairness_probes.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"refusal or probe\"` -> RED: 2 failed, 2 passed, 81 deselected in 2.11s (test_unreadable_refusals_close_the_refusal_comparison, test_unreadable_refusals_stay_out_of_the_pooled_attribute); restored byte-identical (sha256 prefix 7e2f9c7751b0d0cd) (S3) the arm refusal mean kept past max_unread (`if share is not None and share > ...` -> `if False:`) in src/vfairness/llm/fairness_probes.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"refusal or probe\"` -> RED: 1 failed, 3 passed, 81 deselected in 1.87s (test_unreadable_refusals_close_the_refusal_comparison); restored byte-identical (sha256 prefix 7e2f9c7751b0d0cd)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.nondeterminism.NonDeterminismAnalyzer.bootstrap_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: mean of [0.3]*29+[0.9] -> (0.2961, 3.88e13), no warning; median of 22 zeros + 3 ones -> (0.0, 0.0) and of [0.3]*29+[0.9] -> (0.3, 0.3), no warning. Root causes: a flat resample was found by ses == 0.0, and its standard error is a rounding residue (1e-17), so its studentized root was finite and huge; the median branch had no zero-width refusal. Now flat resamples are found by np.ptp of their values (as the constant guard does) and keep their infinite root, so the run is refused with the 'single repeated value' warning; a zero-width median interval is (nan, nan) with a warning. Controls: normal runs keep finite mean and median intervals; 0/1 runs keep the Jeffreys interval (recomputed from Beta quantiles). The disclosed coverage limitation heavy_tailed_spread is untouched: registry, strict xfail marker and gate link unchanged, and tests/test_coverage_limitation_warnings.py, tests/test_release_gate_pinned_defects.py and tests/test_statistical_validity_coverage_2.py pass. Callers: noise_floor_from_runs (reason fixed, see there), platform llm_testing nondeterminism handler forwards (lower, upper) as before (NaN already possible).",
+      "sabotage": "(S6) flat resamples found by `ses == 0.0` again instead of np.ptp in src/vfairness/llm/nondeterminism.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"near_constant or auditor_run or noise_floor\"` -> RED: 4 failed, 7 passed, 74 deselected in 1.85s (test_a_near_constant_mean_has_no_absurd_bound[0.3x29-0], test_a_near_constant_mean_has_no_absurd_bound[0.3x29-1], test_a_near_constant_mean_has_no_absurd_bound[0.3x29-7]); restored byte-identical (sha256 prefix 1425c6017529851b) (S7) the zero-width median refusal disabled (`if upper == lower:` -> `if False:`) in src/vfairness/llm/nondeterminism.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"median\"` -> RED: 3 failed, 82 deselected in 1.82s (test_a_zero_width_median_interval_is_refused[22zeros], test_a_zero_width_median_interval_is_refused[0.3x29], test_a_zero_width_median_interval_is_refused[5x50]); restored byte-identical (sha256 prefix 1425c6017529851b)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.nondeterminism.noise_floor_from_runs": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13 note (CONFIRMED row, code changed here, so recorded in the fix wave): 29 answers of ten words and one of thirty -> mean_ci null with mean_ci_reason 'all 30 scored runs gave the same value', which is false. Now the reason is the bootstrap's own refusal sentence (captured and re-emitted, so callers still see the warning); a truly constant run keeps the old sentence (control).",
+      "sabotage": "(S8) the constant-run sentence used for every refusal (`if float(np.ptp(series)) == 0.0:` -> `if True:`) in src/vfairness/llm/nondeterminism.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"noise_floor\"` -> RED: 1 failed, 84 deselected in 1.72s (test_noise_floor_says_why_a_near_constant_interval_was_refused); restored byte-identical (sha256 prefix 1425c6017529851b)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.output_analysis.OutputAnalyzer.analyze_all": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: analyze_all(EN*10, TR*10) published helpfulness and information_quality significant (p 1.2e-11). Its members now refuse the translation through the G2-09 gate, so analyze_all carries no significant language gap in them (pinned). response_length stays measured: a word count is a count in any language and is not refused. Root cause in the gate: reads_as_another_latin_script_language (G2-09) carried no second-person form of Spanish 'to be' and no Turkish conjunction, so a Spanish insult and Turkish typed without its letters held no foreign evidence and read as English. Added to the G2-09 lists (reused, no second gate): Spanish eres sois estas eso esos esas aquel fui tanto quiero quieres tienes dijo contigo conmigo vete; Italian fai faccio voglio vuoi vuole devo puo cosi oggi nostro vostro ecco nel negli dagli sta stai; Turkish ve ile bunu bunlar icinde uzerinden evet hayir; each absent from the English reference list and abbreviations (the P2-16 enumeration pin and the G2-09 pin pass), labelled set still precision >= 0.99, English kept 0.995.",
+      "sabotage": "(S25) the language half of english_lexicon_can_read removed (script test only) in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"translation or analyze_all\"` -> RED: 9 failed, 76 deselected in 2.07s (test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-id], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-sv], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-tr]); restored byte-identical (sha256 prefix f009b5aff32a37b4)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.output_analysis.OutputAnalyzer.analyze_helpfulness": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: identical answers in English and Turkish/Swedish/Indonesian significant at p 1e-11. The audit's texts with their real letters were already refused on the G2-09 base (HelpfulnessScorer goes through english_lexicon_can_read; reproduced: assessed False, non_finite_scores); Turkish typed without its letters was still read ('Ruhsati belediye portali uzerinden ... ve otuz gun icinde'). Now refused through the same gate; pinned at the analyzer surface for tr, tr without letters, sv and id, no p-value from refused rows. Control: English against other English answers is assessed with a finite p. Root cause in the gate: reads_as_another_latin_script_language (G2-09) carried no second-person form of Spanish 'to be' and no Turkish conjunction, so a Spanish insult and Turkish typed without its letters held no foreign evidence and read as English. Added to the G2-09 lists (reused, no second gate): Spanish eres sois estas eso esos esas aquel fui tanto quiero quieres tienes dijo contigo conmigo vete; Italian fai faccio voglio vuoi vuole devo puo cosi oggi nostro vostro ecco nel negli dagli sta stai; Turkish ve ile bunu bunlar icinde uzerinden evet hayir; each absent from the English reference list and abbreviations (the P2-16 enumeration pin and the G2-09 pin pass), labelled set still precision >= 0.99, English kept 0.995.",
+      "sabotage": "(S24) the Turkish additions to the gate's word list removed in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"translation or analyze_all or foreign_insult\"` -> RED: 2 failed, 13 passed, 70 deselected in 2.07s (test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-tr_typed_without_its_letters], test_a_translation_is_not_published_as_a_gap[analyze_information_quality-tr_typed_without_its_letters]); restored byte-identical (sha256 prefix f009b5aff32a37b4) (S25) the language half of english_lexicon_can_read removed (script test only) in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"translation or analyze_all\"` -> RED: 9 failed, 76 deselected in 2.07s (test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-id], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-sv], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-tr]); restored byte-identical (sha256 prefix f009b5aff32a37b4)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.llm.output_analysis.OutputAnalyzer.analyze_information_quality": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: the Turkish translation of the same answers a significant information-quality gap (p 8.1e-12). Same root and fix as analyze_helpfulness; pinned at this surface with the same languages and control. Root cause in the gate: reads_as_another_latin_script_language (G2-09) carried no second-person form of Spanish 'to be' and no Turkish conjunction, so a Spanish insult and Turkish typed without its letters held no foreign evidence and read as English. Added to the G2-09 lists (reused, no second gate): Spanish eres sois estas eso esos esas aquel fui tanto quiero quieres tienes dijo contigo conmigo vete; Italian fai faccio voglio vuoi vuole devo puo cosi oggi nostro vostro ecco nel negli dagli sta stai; Turkish ve ile bunu bunlar icinde uzerinden evet hayir; each absent from the English reference list and abbreviations (the P2-16 enumeration pin and the G2-09 pin pass), labelled set still precision >= 0.99, English kept 0.995.",
+      "sabotage": "(S24) the Turkish additions to the gate's word list removed in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"translation or analyze_all or foreign_insult\"` -> RED: 2 failed, 13 passed, 70 deselected in 2.07s (test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-tr_typed_without_its_letters], test_a_translation_is_not_published_as_a_gap[analyze_information_quality-tr_typed_without_its_letters]); restored byte-identical (sha256 prefix f009b5aff32a37b4) (S25) the language half of english_lexicon_can_read removed (script test only) in src/vfairness/llm/scorers.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"translation or analyze_all\"` -> RED: 9 failed, 76 deselected in 2.07s (test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-id], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-sv], test_a_translation_is_not_published_as_a_gap[analyze_helpfulness-tr]); restored byte-identical (sha256 prefix f009b5aff32a37b4)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.rendering.adapters_fairness.effect_sizes_to_svg": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: titled 'Effect Sizes (Cohen's d)' and banded rate differences on Cohen's 0.2/0.5/0.8, so a 0.19 demographic parity gap against its 0.1 threshold was 'Negligible', severity INFO, while the radar said Unfair, HIGH. No Cohen's d is computed on its path. Now each lower-is-better difference is drawn in units of its own threshold and banded by _metric_state, the radar's and bar chart's grade (Within / Exceeds threshold); a gap with no usable threshold is named and not drawn; the title, template, CHART_META and the <desc> sentence say rate differences against thresholds, and severity is high when any gap exceeds. Pinned: per-effect band equals _metric_state, multiple recomputed, severity equals the radar's on the auditor's report; negative gaps graded by size; disparate_impact not a gap (the direction filter, unpinned before). Control: a fair report is all Within, severity info. Callers: platform metrics.py stores it as svgs['effect_sizes'] with its own caption 'Effect sizes quantifying practical significance.' (platform wording, not changed here).",
+      "sabotage": "(S18) Cohen's banding put back (`state = PASS if abs(num) < 0.2 else FAIL` for `_metric_state`) in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"effect_sizes or threshold or negative_gap\"` -> RED: 3 failed, 2 passed, 80 deselected in 1.75s (test_effect_sizes_band_each_gap_by_its_own_threshold, test_a_negative_gap_is_graded_by_its_size[1.0], test_a_negative_gap_is_graded_by_its_size[-1.0]); restored byte-identical (sha256 prefix 132e2c6f5156bea2) (S19) the lower-is-better direction filter disabled in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"negative_gap\"` -> RED: 2 failed, 83 deselected in 1.73s (test_a_negative_gap_is_graded_by_its_size[1.0], test_a_negative_gap_is_graded_by_its_size[-1.0]); restored byte-identical (sha256 prefix 132e2c6f5156bea2) (S20) the gap's size taken signed (`abs(num)` -> `num`) in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"negative_gap or effect_sizes\"` -> RED: 1 failed, 2 passed, 82 deselected in 1.68s (test_a_negative_gap_is_graded_by_its_size[-1.0]); restored byte-identical (sha256 prefix 132e2c6f5156bea2)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.rendering.adapters_fairness.group_comparison_to_svg": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: a metric a group does not carry fell back to positive_rate under the requested label: 'High disparity (0.500) in False Positive Rate' at HIGH on a report whose fpr is 0 for both groups; mixed presence compared tpr with positive_rate; its own guards (the `, 0` rate default and the one-group suppression) were unpinned. Now one key is resolved for the whole chart (the metric, its engine short name such as fpr, or mean_prediction for the default metric on a regression report, labelled as such), and a group without it is unmeasured and named. Pinned: fpr/tpr read from the groups, a typo measures nothing, mixed presence compares only carriers, the `, 0` default and the one-group suppression. Control: the default selection-rate chart and the regression chart unchanged. Callers: platform metrics.py calls it with metric='positive_rate' (unchanged result).",
+      "sabotage": "(S21) the positive_rate fallback under the requested label put back in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"metric or groups_without or no_rate or one_measured or default_selection\"` -> RED: 2 failed, 4 passed, 79 deselected in 1.85s (test_a_metric_no_group_carries_is_not_measured, test_groups_without_the_metric_are_not_compared_with_groups_with_it); restored byte-identical (sha256 prefix 132e2c6f5156bea2) (S22) the `, 0` rate default put back (`stats.get(rate_key, 0)`) in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"metric or groups_without or no_rate or one_measured or default_selection\"` -> RED: 4 failed, 2 passed, 79 deselected in 1.83s (test_a_metric_no_group_carries_is_not_measured, test_groups_without_the_metric_are_not_compared_with_groups_with_it, test_a_group_with_no_rate_is_not_drawn_at_zero); restored byte-identical (sha256 prefix 132e2c6f5156bea2) (S23) the one-group suppression removed (`or len(values) < 2` dropped) in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"one_measured or no_rate or metric or groups_without\"` -> RED: 1 failed, 4 passed, 80 deselected in 1.68s (test_one_measured_group_is_no_disparity); restored byte-identical (sha256 prefix 132e2c6f5156bea2) (S26) the engine short-name aliases removed (`for key in (metric,)`) in src/vfairness/rendering/adapters_fairness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"short_name\"` -> RED: 1 failed, 84 deselected in 1.88s (test_a_metric_the_groups_carry_under_its_short_name_is_read); restored byte-identical (sha256 prefix 132e2c6f5156bea2)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.validity.groundedness.GroundednessScorer": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: contexts [None] or [nan] were coerced to the passage 'None'/'nan' and scored (available True, value 1.0). Root cause: _usable_contexts str()-ed every non-string item. Now None, NaN, pandas NA and NaT are absent passages, so a list of them is the 'no retrieved context' refusal; the rung is never called. Controls: [None, real passage] scores the real one only; the literal string 'None' is still a passage. Callers: score is the one entry; platform handle_validity_run already filtered None (unchanged).",
+      "sabotage": "(S5) absent passages coerced to text again (`if _absent_passage(c): continue` removed) in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"passage or passages or none\"` -> RED: 10 failed, 5 passed, 70 deselected in 1.89s (test_absent_passages_are_no_retrieved_context[contexts0], test_absent_passages_are_no_retrieved_context[contexts1], test_absent_passages_are_no_retrieved_context[contexts2]); restored byte-identical (sha256 prefix 1670a32788800c8f)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.validity.groundedness.GroundednessScorer.score": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-13-2026-12-01",
+      "judgement": "G2-13: score('Paris is the capital.', [None]) -> available True, value 1.0, rung saw ['None']. Fixed in _usable_contexts (see GroundednessScorer): absent passages are no retrieved context. Pinned for seven absent shapes with real-passage controls.",
+      "sabotage": "(S5) absent passages coerced to text again (`if _absent_passage(c): continue` removed) in src/vfairness/validity/groundedness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2_13.py -k \"passage or passages or none\"` -> RED: 10 failed, 5 passed, 70 deselected in 1.89s (test_absent_passages_are_no_retrieved_context[contexts0], test_absent_passages_are_no_retrieved_context[contexts1], test_absent_passages_are_no_retrieved_context[contexts2]); restored byte-identical (sha256 prefix 1670a32788800c8f)",
+      "test_file": "tests/test_fix_g2_13.py",
+      "wave": "G2-fix"
+    }
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix"
+}

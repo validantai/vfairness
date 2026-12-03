@@ -1,0 +1,42 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "fr",
+  "entries": [
+    {
+      "id": "quillian2019-france",
+      "jurisdiction": "fr",
+      "countries": [
+        "FR"
+      ],
+      "kind": "meta_analysis",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": "France had the highest level of hiring discrimination against non-white minorities of the nine countries studied, with a discrimination ratio 43 percent higher than that of the United States (a difference significant at p < 0.001).",
+      "effect_size": {
+        "measure": "country discrimination ratio relative to the United States (Table 3, model 2)",
+        "value": 1.43,
+        "ci": null,
+        "ci_level": null,
+        "k_experiments": null
+      },
+      "source": {
+        "citation": "Quillian, L., Heath, A., Pager, D., Midtbøen, A. H., Fleischmann, F. & Hexel, O. (2019). Do Some Countries Discriminate More than Others? Evidence from 97 Field Experiments of Racial Discrimination in Hiring. Sociological Science 6: 467-496. doi:10.15195/v6.a18",
+        "short": "Quillian et al. 2019 (Sociological Science)",
+        "url": "https://sociologicalscience.com/download/vol-6/june/SocSci_v6_467to496.pdf",
+        "year": 2019,
+        "read": "2026-11-24",
+        "note": "Open-access article under a Creative Commons Attribution licence (as printed on p. 467); figures cited.",
+        "locator": "p. 482 (text) and Figure 2, p. 483"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2019
+    }
+  ]
+}

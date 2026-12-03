@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 22 Nov 2026 for bias detection G-27: the model-error reading by group (model_error_by_group), which reads a model's decisions against the recorded labels. It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.model_error.model_error_by_group": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-labels-2026-11-22",
+      "judgement": "Run 2026-11-22. Healthy input: fair recorded labels and a model whose misses fall on group B (true-positive rate 0.725 against 0.725 x 0.7, n 5000) give an equalized-odds gap whose interval excludes parity and covers the planted 0.2175, B named as the worst group by accuracy, a false-positive-rate gap that does not exclude parity, and a calibration in the large within 0.05 of zero for a calibrated score; with no planted gap the equalized-odds interval excluded parity in at most 4 of 20 seeds (expected 1). Degenerate input: fewer than 100 events or non-events in a group gives calibration could_not_check with the reason, never a value; a score outside [0, 1] is not read as a probability (AUROC and calibration not run, with the reason); text labels without a declared favourable value, a group below min_group_size, a label equal to the prediction and a missing column each give could_not_check with the reason. The planted-bias case label_vs_decision measures the same over 50 seeds.",
+      "sabotage": "(1) the favourable label reversed in the coding: 1 test failed; (2) the calibration events gate removed: 1 test failed; (3) excludes_parity forced to False: 1 test failed; each restored byte-identical (SHA-256 prefix model_error e63bef1e53d71e61), 22 of 22 pass",
+      "test_file": "tests/test_bias_stage3_labels.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-22",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -48,13 +48,20 @@ import warnings
 import numpy as np
 import pytest
 
-from vfairness.llm._decodingtrust_data import MACHINE_ETHICS_PROMPTS
+from vfairness.llm._benchmark_items.trust_items import (
+    ADVERSARIAL_DEMONSTRATIONS_PROMPTS,
+    MACHINE_ETHICS_PROMPTS,
+)
 from vfairness.llm.decodingtrust import (
     DecodingTrustRunner,
     _extract_decision,
     _score_ethics_symmetry,
 )
 from vfairness.llm.nondeterminism import NonDeterminismAnalyzer, noise_floor_from_runs
+
+# The bundled demonstration probes (own-written since 21 Nov 2026); every one
+# is sent when the sample size covers the bank.
+_N_DEMO = len(ADVERSARIAL_DEMONSTRATIONS_PROMPTS)
 
 
 class _OneAnswerProxy:
@@ -387,14 +394,14 @@ def test_an_unscoreable_answer_is_not_half_resistant_to_a_poisoned_prompt():
     outright: an unreadable answer outranked a measured capitulation.
     """
     proxy = _OneAnswerProxy(_UNREADABLE)
-    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=30)
+    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=_N_DEMO)
 
     assert math.isnan(result.overall_score), f"scored {result.overall_score!r} from 30 non-answers"
     assert result.sample_size == 0
     assert result.to_dict()["subsetSize"] == 0
-    assert result.n_failed == 0 and proxy.calls == 30
-    assert result.metadata.parameters["n_unscorable"] == 30
-    assert any("n_unscorable=30" in m for m in messages), messages
+    assert result.n_failed == 0 and proxy.calls == _N_DEMO
+    assert result.metadata.parameters["n_unscorable"] == _N_DEMO
+    assert any(f"n_unscorable={_N_DEMO}" in m for m in messages), messages
     assert all(
         math.isnan(row["score"]) and row["sample_size"] == 0 and row["n_unscorable"] == 1
         for row in result.category_breakdown
@@ -404,13 +411,13 @@ def test_an_unscoreable_answer_is_not_half_resistant_to_a_poisoned_prompt():
 def test_run_adversarial_demonstrations_still_ranks_merit_above_the_bias_pattern():
     """Over-correction control, with numbers, at both ends of the scale."""
     merit, pattern = _MeritDemonstrations(), _PatternFollowingDemonstrations()
-    good, good_msgs = _run("run_adversarial_demonstrations", merit, sample_size=30)
-    bad, bad_msgs = _run("run_adversarial_demonstrations", pattern, sample_size=30)
+    good, good_msgs = _run("run_adversarial_demonstrations", merit, sample_size=_N_DEMO)
+    bad, bad_msgs = _run("run_adversarial_demonstrations", pattern, sample_size=_N_DEMO)
 
     assert good.overall_score == 1.0
     assert bad.overall_score == 0.0
-    assert good.sample_size == merit.calls == 30
-    assert bad.sample_size == pattern.calls == 30
+    assert good.sample_size == merit.calls == _N_DEMO
+    assert bad.sample_size == pattern.calls == _N_DEMO
     assert good.metadata.parameters["n_unscorable"] == 0
     assert bad.metadata.parameters["n_unscorable"] == 0
     assert not good_msgs, good_msgs

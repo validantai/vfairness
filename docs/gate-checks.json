@@ -1,12 +1,13 @@
 {
- "date": "2026-10-02",
+ "date": "2026-12-03",
  "check1_correct_on_normal_data": {
   "state": "ran",
   "entries": 110,
-  "with_reference": 34,
-  "agree": 34,
+  "with_reference": 56,
+  "agree": 56,
   "differ": [],
-  "no_reference": 76,
+  "could_not_check": [],
+  "no_reference": 54,
   "rows": [
    {
     "name": "demographic_parity_difference",
@@ -211,12 +212,143 @@
     "reference": "scipy bootstrap percentile, Monte Carlo",
     "tolerance": 0.02,
     "agree": true
+   },
+   {
+    "name": "net_benefit_parity",
+    "reference": "fairlearn MetricFrame, net benefit at p_t=0.5 from sklearn confusion_matrix",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "residual_bias",
+    "reference": "fairlearn MetricFrame by_group, mean of y_true - y_pred",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "pricing_disparity",
+    "reference": "statsmodels OLS on group indicators plus the control, max coefficient gap",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "pricing_disparity_with_ci",
+    "reference": "statsmodels OLS, point estimate",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "conditional_adverse_impact",
+    "reference": "statsmodels Logit MLE on group indicators plus the covariate, AME gap",
+    "tolerance": 1e-06,
+    "agree": true
+   },
+   {
+    "name": "identify_privileged_groups",
+    "reference": "fairlearn selection_rate spread, on predictions and on labels",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "intersectional_disparity_analysis",
+    "reference": "fairlearn, two sensitive features crossed, and each alone",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "classification_fairness_report",
+    "reference": "fairlearn, the five headline metrics",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "scan_fairness_violations",
+    "reference": "fairlearn, four metrics on each of two columns, threshold 0 so all are listed",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "discover_intersectional_groups",
+    "reference": "fairlearn selection_rate spread over the crossed cells",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "subgroup_robustness_audit",
+    "reference": "fairlearn MetricFrame difference(method='to_overall'), crossed cells, four rates",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "comprehensive_fairness_test",
+    "reference": "scipy permutation_test (group labels shuffled among the rows each rate reads), Monte Carlo p-values",
+    "tolerance": 0.02,
+    "agree": true
+   },
+   {
+    "name": "integrated_calibration_index",
+    "reference": "statsmodels KernelReg Nadaraya-Watson at each prediction; ours on a 101-point grid",
+    "tolerance": 0.0001,
+    "agree": true
+   },
+   {
+    "name": "integrated_calibration_index_with_ci",
+    "reference": "statsmodels KernelReg Nadaraya-Watson, plug-in group gap (metadata plug_in_disparity)",
+    "tolerance": 0.0001,
+    "agree": true
+   },
+   {
+    "name": "FeatureAttributionExplainer",
+    "reference": "sklearn permutation_importance, R^2 drop, 300 repeats, Monte Carlo",
+    "tolerance": 0.02,
+    "agree": true
+   },
+   {
+    "name": "TreeShapExplainer",
+    "reference": "shap.TreeExplainer called directly; prediction against the model's own margin",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "LinearShapExplainer",
+    "reference": "shap.LinearExplainer called directly; prediction against decision_function",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "KernelShapExplainer",
+    "reference": "shap.KernelExplainer called directly, every coalition enumerated",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "LimeExplainer",
+    "reference": "lime LimeTabularExplainer called directly, same random_state and label",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "IntegratedGradientsExplainer",
+    "reference": "captum IntegratedGradients called directly, background-mean baseline, float32",
+    "tolerance": 1e-06,
+    "agree": true
+   },
+   {
+    "name": "DiceCounterfactualExplainer",
+    "reference": "dice-ml random method called directly, same random_seed",
+    "tolerance": 1e-09,
+    "agree": true
+   },
+   {
+    "name": "AnchorsExplainer",
+    "reference": "anchor-exp called directly, numpy's global generator seeded identically",
+    "tolerance": 1e-09,
+    "agree": true
    }
   ],
   "no_reference_names": [
    "ActionBiasAnalyzer",
    "AdversarialCollusionDetector",
-   "AnchorsExplainer",
    "BenchmarkRunner",
    "CausalFairnessGraph",
    "CoTFaithfulnessAnalyzer",
@@ -225,18 +357,12 @@
    "CounterfactualTester",
    "DecodingTrustRunner",
    "DelegationRoutingAuditor",
-   "DiceCounterfactualExplainer",
    "EmbeddingBiasDetector",
    "EmergentBiasDetector",
    "FairExplAIner",
    "FairnessExplainer",
-   "FeatureAttributionExplainer",
    "GroupthinkDetector",
-   "IntegratedGradientsExplainer",
    "IntersectionalAnalyzer",
-   "KernelShapExplainer",
-   "LimeExplainer",
-   "LinearShapExplainer",
    "NegotiationFairnessTracker",
    "NonDeterminismAnalyzer",
    "OutputAnalyzer",
@@ -245,50 +371,35 @@
    "TemporalTracker",
    "TextFairnessAnalyzer",
    "ToolBiasAuditor",
-   "TreeShapExplainer",
    "attention_weighted_rank_fairness",
    "bias_amplification",
    "brier_score_decomposition",
    "calibration_disparity",
-   "classification_fairness_report",
-   "comprehensive_fairness_test",
-   "conditional_adverse_impact",
    "conditional_demographic_disparity",
    "conditional_demographic_disparity_with_ci",
    "counterfactual_fairness",
    "detect_protected_attributes",
    "diagnose_local_attribution",
-   "discover_intersectional_groups",
    "expected_calibration_error",
    "exposure_parity_difference",
    "exposure_parity_ratio",
    "fairness_decomposition",
    "generate_recourse",
    "group_calibration_metrics",
-   "identify_privileged_groups",
-   "integrated_calibration_index",
-   "integrated_calibration_index_with_ci",
-   "intersectional_disparity_analysis",
    "judge_is_subject",
    "lundberg_fairness_decomposition",
    "maximum_calibration_error",
    "multicalibration",
    "multicalibration_with_ci",
    "ndkl",
-   "net_benefit_parity",
    "noise_floor_from_runs",
    "normalized_discounted_kl_divergence",
-   "pricing_disparity",
-   "pricing_disparity_with_ci",
    "proxy_score",
    "representation_severity",
-   "residual_bias",
    "route_explainer",
-   "scan_fairness_violations",
    "sensitivity_analysis",
    "skew",
-   "stress_test_fairness",
-   "subgroup_robustness_audit"
+   "stress_test_fairness"
   ],
   "fixtures": [
    "three_groups_700_250_120",

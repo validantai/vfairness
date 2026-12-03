@@ -43,6 +43,8 @@ The defects, in the order they are pinned below:
     equal, a zero-width 95 percent interval.
 """
 
+import dataclasses
+import json
 import math
 import warnings
 
@@ -317,6 +319,19 @@ class TestARecommendationNeedsAComparisonUnderIt:
             warnings.simplefilter("ignore")
             result = exp.run_full_analysis()
         assert result.n_intersections == 0 and result.n_excluded == 2
+        # Since the P2-21 fix wave the producer computes power at the
+        # configured floor, so an intersection excluded below it carries no
+        # power figure (NaN) and could not let a deploy through that way any
+        # more. The figures the old floor of 30 published are put back here, so
+        # the power modifier stays satisfied and cannot be the reason the pins
+        # below see a downgrade.
+        assert all(math.isnan(v) for v in result.power_results.values())
+        result = dataclasses.replace(
+            result,
+            power_results={
+                str(k): v for k, v in exp.calculate_intersectional_power(min_group_size=30).items()
+            },
+        )
         assert all(v >= 0.8 for v in result.power_results.values()), (
             "the fixture needs well-powered intersections, or the power modifier "
             "downgrades the deploy for an unrelated reason and the pin proves nothing"
@@ -557,7 +572,9 @@ class TestProportionMediatedNeedsAnEffectToApportion:
         )
         assert decomposition.steps_satisfied["step1_treatment_to_outcome"] is False
         assert math.isnan(decomposition.proportion_mediated)
-        assert math.isnan(decomposition.to_dict()["proportion_mediated"])
+        # At the JSON boundary the third state is null, never the bare NaN
+        # token a strict parser refuses (BGL4 audit), and never a number.
+        assert decomposition.to_dict()["proportion_mediated"] is None
         assert any("step 1" in m for m in messages), messages
         # The effects themselves ARE measured and are still reported.
         assert math.isfinite(decomposition.total_effect)
@@ -782,13 +799,23 @@ class TestAnAbsentDemographicValueIsNotADemographicGroup:
 class TestSpilloverDisclosesRowsItCouldNotPlace:
     def _analysis(self, with_missing):
         rng = np.random.default_rng(77)
-        cl = ["P"] * 30 + ["M"] * 30
-        y = list(rng.normal(0, 1, 60))
+        # Four clusters a side: the test compares cluster means since G2-09, and
+        # since G2-R3 by randomisation over which clusters are mixed, which needs
+        # more than 2 v 2 clusters (six assignments) to reach 0.05.
+        mixed = ["M1", "M2", "M3", "M4"]
+        cl = [c for c in ["P1", "P2", "P3", "P4"] + mixed for _ in range(15)]
+        y = list(rng.normal(0, 1, 120))
         if with_missing:
             cl = cl + [np.nan] * 20
             y = y + list(rng.normal(5, 1, 20))  # a mean five sigma from the rest
         control = pd.DataFrame({"g": ["f"] * len(cl), "cl": cl, "y": y})
-        treatment = pd.DataFrame({"g": ["f"] * 30, "cl": ["M"] * 30, "y": rng.normal(0.5, 1, 30)})
+        treatment = pd.DataFrame(
+            {
+                "g": ["f"] * 60,
+                "cl": [c for c in mixed for _ in range(15)],
+                "y": rng.normal(0.5, 1, 60),
+            }
+        )
         exp = _experiment(control, treatment, min_group_size=10, n_bootstrap=50)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -946,12 +973,17 @@ class TestThePowerDataclassesDoNotMintValues:
         )
 
         power = PowerResult(("f",), float("nan"), 63, None).to_dict()
-        assert math.isnan(power["power"]) and power["is_powered"] is None
+        # Null at the JSON boundary since the BGL4 follow-up (the bare NaN token
+        # is not JSON); the key is present and it is still not a number.
+        assert "power" in power and power["power"] is None and power["is_powered"] is None
         sprt = SequentialTestResult(
             ("f",), SPRTDecision.COULD_NOT_CHECK, float("nan"), 2.77, -2.25, False
         ).to_dict()
         assert sprt["decision"] == "could_not_check"
-        assert math.isnan(sprt["log_likelihood_ratio"])
+        # Null at the JSON boundary, like power above: present, not a number,
+        # and readable by a strict parser.
+        assert "log_likelihood_ratio" in sprt and sprt["log_likelihood_ratio"] is None
+        json.dumps(sprt, allow_nan=False)
         # The boundaries ARE measured and must not be blanked with the ratio.
         assert sprt["upper_boundary"] == 2.77 and sprt["lower_boundary"] == -2.25
 

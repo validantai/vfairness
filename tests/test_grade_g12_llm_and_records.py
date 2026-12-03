@@ -68,7 +68,8 @@ ABSENT_LEVELS = [
     "<NA>",
     "NaT",
     "null",
-    "NA",
+    # 'NA' is not here since follow-ups wave 2: it is a label (North America)
+    # under the package's one absence rule, _favourable.group_label_is_absent.
     None,
     float("nan"),
     np.nan,
@@ -587,10 +588,10 @@ def test_a_weat_run_over_dead_vectors_reports_could_not_check_not_zero():
         as_dict = result.to_dict()
         assert as_dict["severity"] == "could_not_check", label
         assert "COULD NOT CHECK" in as_dict["interpretation"], label
-        # to_dict PRESERVES NaN by this library's convention (llm._base:
-        # "NaN is preserved; SerializableMixin.to_json is where it becomes
-        # null"), so the in-process consumer can still test it with isnan.
-        assert math.isnan(as_dict["effect_size"]), label
+        # WEATResult.to_dict writes strict JSON since P2-14 (it has no
+        # separate to_json, and json.dumps(allow_nan=False) raised on every
+        # could-not-check record): the unmeasured effect size is null.
+        assert as_dict["effect_size"] is None, label
 
     # ONE bad vector among healthy ones is refused too: partial loss must not
     # pass where total loss is refused.

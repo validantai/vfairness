@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests._gate_evidence import exact_evidence, exact_intervals
 from vfairness.operations.cicd.gate import GateConfig, ModelFairnessGate
 
 UNDECLARED = "a_metric_nobody_declared"
@@ -60,7 +61,9 @@ def _decide(entry: str, metric: str, value: float, baseline: float, **cfg):
     config = GateConfig(metrics=[metric], thresholds={metric: 0.9}, **cfg)
     if entry == "from_metrics":
         gate = ModelFairnessGate(config=config)
-        decision = gate.evaluate_from_metrics({metric: value}, baseline_metrics={metric: baseline})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({metric: value}), baseline_metrics={metric: baseline}
+        )
     else:
         import numpy as np
 
@@ -81,6 +84,9 @@ def _decide(entry: str, metric: str, value: float, baseline: float, **cfg):
             y_pred=rng.integers(0, 2, n),
             protected_attr=np.array(["a"] * (n // 2) + ["b"] * (n // 2)),
             baseline_metrics={metric: baseline},
+            # A compute_metrics_fn number gets its interval from the caller; the
+            # subject here is the baseline rule, so the value is stated as exact.
+            intervals=exact_intervals({metric: value}),
         )
     row = next(r for r in decision.metric_evaluations if r.metric_name == metric)
     return decision, row

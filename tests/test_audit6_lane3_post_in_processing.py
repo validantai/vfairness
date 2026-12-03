@@ -815,4 +815,5 @@ class TestF16TradeoffAnalysis:
         assert rec.alternative_methods == ["m1"]
         # the internal call site after the removal still runs end to end
         report = an.full_analysis(base_estimator=None)
-        assert report.recommendation.recommended_method == "Unconstrained"
+        # Nothing compared, no advice (G2 consolidation: was "Unconstrained").
+        assert report.recommendation.recommended_method == "N/A"

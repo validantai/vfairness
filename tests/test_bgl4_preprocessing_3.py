@@ -64,6 +64,13 @@ from vfairness.preprocessing.protected_binning import (  # noqa: E402
 )
 
 
+def _requested(entries):
+    """Components that were requested and could not be assessed. Since G-44 a
+    component nobody asked for is listed as well, with the reason 'not
+    requested', so these pins filter it out."""
+    return [e for e in entries if not e["reason"].startswith("not requested")]
+
+
 def _caught(fn, *args, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -105,21 +112,28 @@ class TestRedliningCoverageIsOnlyThreeStateWhenEVERYUnitIsNull:
         assert df["zip"].nunique() == 60
 
         result, messages = _caught(
-            check_geographic_redlining_risk, df, "zip", outcome_column="approved"
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
 
         # INVERTED: the four defective values, one by one.
         assert result["assessment_coverage"] == "partial"
-        assert [e["component"] for e in result["components_not_assessed"]] == ["outcome_disparity"]
+        assert [e["component"] for e in _requested(result["components_not_assessed"])] == [
+            "outcome_disparity"
+        ]
         assert "finite over 1 of 60" in result["components_not_assessed"][0]["reason"]
         assert result["outcome_analysis"]["outcome_range"] is None
         assert result["outcome_analysis"]["n_geographic_units"] == 60
         assert result["outcome_analysis"]["n_geographic_units_with_a_finite_mean"] == 1
         assert any("LOWER BOUND" in m for m in messages)
         # The tell that used to be the ONLY one, and was buried inside
-        # outcome_analysis: a std over a single unit is NaN. It is still NaN, and
-        # the top level now says so too.
-        assert not np.isfinite(result["outcome_analysis"]["mean_by_geo_std"])
+        # outcome_analysis: a std over a single unit is unmeasured. It reads None
+        # since P2-08 (a bare NaN broke strict JSON), and the top level says so too.
+        assert result["outcome_analysis"]["mean_by_geo_std"] is None
 
 
 class TestRepresentationRatioHasNoThirdStateForALabelThatMatchesNothing:
@@ -142,20 +156,22 @@ class TestRepresentationRatioHasNoThirdStateForALabelThatMatchesNothing:
         """
         df = pd.DataFrame({"sex": np.array([1.0] * 150 + [0.0] * 150)})
 
-        result, messages = _caught(calculate_representation_ratio, df, "sex", 1, 0.5)
-
-        # INVERTED. actual_count stays 0 because that IS what the comparison
-        # counted; every graded field derived from it is now None.
-        assert result["actual_count"] == 0
-        assert result["actual_proportion"] is None
-        assert result["representation_ratio"] is None
-        assert result["is_underrepresented"] is None
-        assert result["label_status"] == "did_not_match_any_level"
-        assert result["observed_levels"] == ["0.0", "1.0"]
-        assert any("matches 150 of 300 row(s)" in m for m in messages)
-        # The same call with the float spelling finds the group: the data is not
-        # what is wrong here.
+        # Since G2-R2 (2026-12-01) a label matches BY VALUE, so the integer 1 IS
+        # the float level 1.0 and the group is measured, not refused. Since G2-R3
+        # (2026-12-01) a non-integral number is matched by value too, at float32
+        # precision, so "0.50" IS the level 0.5 of a 0.5 / 1.5 column: measured
+        # at 150 rows where it used to be refused as a label spelt differently.
+        measured = calculate_representation_ratio(df, "sex", 1, 0.5)
+        assert measured["actual_count"] == 150
+        assert measured["representation_ratio"] == pytest.approx(1.0)
+        assert measured["label_status"] == "matched"
         assert calculate_representation_ratio(df, "sex", 1.0, 0.5)["actual_count"] == 150
+
+        halves = pd.DataFrame({"sex": np.array([0.5] * 150 + [1.5] * 150)})
+        result = calculate_representation_ratio(halves, "sex", "0.50", 0.5)
+        assert result["actual_count"] == 150
+        assert result["representation_ratio"] == pytest.approx(1.0)
+        assert result["label_status"] == "matched"
 
     def test_a_single_row_gets_a_graded_verdict_the_module_itself_refuses(self):
         """``_analyze_single_attribute`` in this same module refuses anything

@@ -44,7 +44,36 @@ class DiscriminationPath:
     verdict: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        # Variable names as plain values: a numpy integer is a real name (see
+        # _checked_name) and json.dumps refuses it.
+        out = asdict(self)
+        for key in ("source", "target"):
+            out[key] = _plain_name(out[key])
+        for key in ("path", "mediators"):
+            out[key] = [_plain_name(n) for n in out[key]]
+        return out
+
+
+def _plain_name(name: Any) -> Any:
+    """A variable name as a plain Python value, for serialised output.
+
+    P2 re-audit R-05, 2026-11-30: a graph whose protected variable was named
+    ``np.int64(3)`` (accepted as a real name) made ``json.dumps(summary())``
+    raise ``TypeError: Object of type int64 is not JSON serializable``. Numpy
+    scalars become their Python value; every other name is returned unchanged.
+    """
+    if type(name).__module__ == "numpy" and callable(getattr(name, "item", None)):
+        return name.item()
+    return name
+
+
+def _names(nodes: Sequence[Any]) -> List[Any]:
+    """Variable names for a sentence: plain values, in a stable order.
+
+    Ordered by text, so a graph that mixes text and numeric names (both are
+    accepted) is not a TypeError from ``sorted``.
+    """
+    return sorted((_plain_name(n) for n in nodes), key=str)
 
 
 class _PathScanResult(list):
@@ -72,6 +101,26 @@ class _PathScanResult(list):
 #: outright by :func:`_checked_name`. Deliberately case-sensitive and
 #: deliberately WITHOUT bare 'NA', which is a legitimate name (North America).
 _ABSENT_LITERALS = {"None", "nan", "NaN", "NaT", "<NA>", "null", "NULL"}
+
+
+def _is_absent_scalar(name: Any) -> bool:
+    """Is *name* a missing value of any type: NaN, NaT, pd.NA?
+
+    One test for every door, instead of a list of reprs. P2 audit, 2026-11-29:
+    the repr list held ``'nan'`` and ``'NaT'``, but numpy 2 prints
+    ``np.float32(nan)``, ``np.float16(nan)``, ``np.datetime64('NaT','generic')``
+    and ``np.timedelta64('NaT')``, and only ``np.float64`` subclasses float, so all
+    four were accepted as names: ``add_variable(np.float32('nan'),
+    protected=True)`` made a graph with no real protected variable read assessable
+    at severity 'info'. What every missing value shares is that it does not equal
+    itself (NaN of any width, NaT of either kind, ``decimal`` NaN, complex NaN);
+    pd.NA cannot even answer, and raises TypeError when its comparison is read as
+    a truth value.
+    """
+    try:
+        return bool(name != name)
+    except TypeError:
+        return True
 
 
 def _checked_name(name: Any, role: str = "variable") -> Any:
@@ -104,11 +153,9 @@ def _checked_name(name: Any, role: str = "variable") -> Any:
             f"The {role} name cannot be NaN. An absent name is not a variable: it would be "
             f"counted as a declared role and make the graph look assessable."
         )
-    if not isinstance(name, str) and repr(name) in ("<NA>", "NaT", "nan", "None"):
-        # pd.NA / pd.NaT / a numpy NaN scalar, recognised by repr so this
-        # networkx-only module does not have to import pandas to do it.
+    if not isinstance(name, str) and _is_absent_scalar(name):
         raise ValueError(
-            f"The {role} name cannot be {name!r} (an absent pandas value). An absent name is "
+            f"The {role} name cannot be {name!r} (an absent value). An absent name is "
             f"not a variable: it would be counted as a declared role and make the graph "
             f"look assessable."
         )
@@ -168,9 +215,14 @@ class CausalFairnessGraph:
     and is STALE until that ledger, its evidence file and the published tables are
     regenerated together. Read this paragraph, not the stamp, for what is known.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: causal_fairness_graph. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -282,8 +334,9 @@ class CausalFairnessGraph:
         Five reasons, each one a by-construction impossibility rather than a
         judgement: an empty graph, a graph with no edges at all, no variable
         marked protected, no variable marked outcome, the only protected variable
-        also being the only outcome, and no edge pointing into any declared
-        outcome. See the measured cases in the comments below.
+        also being the only outcome, and a declared outcome with no edge
+        pointing into it (named per outcome). See the measured cases in the
+        comments below.
 
         BGL-C (2026-09-17). Measured on four graphs that carry no protected or
         no outcome role, including one built entirely with ``add_edge`` (which
@@ -343,11 +396,31 @@ class CausalFairnessGraph:
         # its_clean_verdict pins that reading (its 'gender' has no out-edge). The
         # outcome is the target of every question this class asks, so a decision
         # with no modelled parents leaves all of them unanswerable.
-        if outcome and not any(self.graph.in_degree(y) for y in outcome):
+        #
+        # PER OUTCOME (P2 re-audit R-05, 2026-11-30). This was one any() over
+        # every outcome, so it fired only when NO outcome had a parent. Measured
+        # on gender=protected, hiring and salary both outcomes, age -> hiring and
+        # the typo gender -> salry: discrimination_paths() [] with
+        # not_assessable [], summary() severity 'info', has_direct_discrimination
+        # False and no warning, while the same typo on a one-outcome graph was
+        # refused. A reversed salary -> gender read clean the same way. Each
+        # outcome nothing determines is now named; the outcomes that do have
+        # parents are still traced (see discrimination_paths).
+        isolated = [y for y in outcome if not self.graph.in_degree(y)]
+        if outcome and len(isolated) == len(outcome):
             reasons.append(
-                f"no edge points INTO any declared outcome variable {sorted(outcome)}, so "
+                f"no edge points INTO any declared outcome variable {_names(outcome)}, so "
                 "nothing in this graph determines the outcome and no pathway ending there "
                 "can exist by construction (check for a misspelt edge target or an edge "
+                "pointing the wrong way)"
+            )
+        elif isolated:
+            reasons.append(
+                f"no edge points INTO the declared outcome variable(s) {_names(isolated)}, "
+                "so nothing in this graph determines them and no pathway ending there can "
+                "exist by construction; the other outcome(s) "
+                f"{_names([y for y in outcome if y not in isolated])} were traced, so this "
+                "graph is only partly assessed (check for a misspelt edge target or an edge "
                 "pointing the wrong way)"
             )
 
@@ -365,7 +438,7 @@ class CausalFairnessGraph:
             )
         if protected and outcome and not [(p, y) for p in protected for y in outcome if p != y]:
             reasons.append(
-                f"the only protected variable(s) {sorted(protected)} are also the only "
+                f"the only protected variable(s) {_names(protected)} are also the only "
                 "outcome variable(s), so there is no distinct source/target pair to trace"
             )
         return reasons
@@ -376,6 +449,13 @@ class CausalFairnessGraph:
         Returns a list that also carries ``not_assessable``: a non-empty
         ``not_assessable`` with an empty list means NOTHING WAS TRACED, which is
         not the same answer as a traced graph with no pathway in it.
+
+        When only SOME declared outcomes have no parent, the others are still
+        traced and their pathways returned: a pathway found there is a real
+        finding, and withholding it because a second outcome was mistyped would
+        hide it. ``not_assessable`` then names the outcomes that were not traced,
+        so the list is not complete and its absence of a pathway clears nothing.
+        Every other reason leaves no pathway to trace by construction.
         """
         nx = self._nx
         results = _PathScanResult()
@@ -385,12 +465,11 @@ class CausalFairnessGraph:
             warnings.warn(
                 "CausalFairnessGraph could not be assessed: "
                 + "; ".join(reasons)
-                + ". An empty pathway list here means no pathway was traced, not that "
+                + ". A missing pathway here means no pathway was traced, not that "
                 "the system is free of discrimination pathways.",
                 UserWarning,
                 stacklevel=2,
             )
-            return results
         for p in self.protected_nodes():
             for y in self.outcome_nodes():
                 if p == y or not nx.has_path(self.graph, p, y):
@@ -422,6 +501,20 @@ class CausalFairnessGraph:
                     f"has an independent, justified business meaning."
                 ),
             )
+        elif any(self._role(n, "protected") for n in intermediates):
+            # G2 audit (2026-12-01): race -> gender -> hiring read "If those are
+            # legitimate mediators, this path may be explainable", although its only
+            # intermediate is itself protected and can be no legitimate mediator.
+            protected = [n for n in intermediates if self._role(n, "protected")]
+            kind, verdict = (
+                "indirect",
+                (
+                    f"INDIRECT effect: '{src}' influences '{target}' via "
+                    f"{intermediates}, and {protected} is itself protected, so this path "
+                    f"runs through a protected attribute and cannot be explained as "
+                    f"running through a legitimate mediator."
+                ),
+            )
         else:
             kind, verdict = (
                 "indirect",
@@ -445,12 +538,15 @@ class CausalFairnessGraph:
 
         None is the third state and is never False: a graph with no protected
         role declared has not been cleared of direct discrimination, it has not
-        been examined for it.
+        been examined for it. A direct pathway found on a partly assessed graph
+        (see :meth:`discrimination_paths`) is True: that finding was traced.
         """
         paths = self.discrimination_paths()
+        if any(d.kind == "direct" for d in paths):
+            return True
         if getattr(paths, "not_assessable", []):
             return None
-        return any(d.kind == "direct" for d in paths)
+        return False
 
     def summary(self) -> Dict[str, Any]:
         paths = self.discrimination_paths()
@@ -458,16 +554,40 @@ class CausalFairnessGraph:
         by_kind: Dict[str, int] = {"direct": 0, "indirect": 0, "proxy": 0}
         for d in paths:
             by_kind[d.kind] = by_kind.get(d.kind, 0) + 1
-        if reasons:
-            # Not "info". "info" is the grade a graph earns by being read and
-            # found free of pathways; this one was not read.
-            severity = "unknown"
-        elif by_kind["direct"] or by_kind["proxy"]:
+        if by_kind["direct"] or by_kind["proxy"]:
+            # The top grade stands on what was traced: an outcome that could not
+            # be traced can only add to it (partly assessed graph).
             severity = "high"
+        elif reasons:
+            # Not "info". "info" is the grade a graph earns by being read and
+            # found free of pathways; this one was not read, or not all of it.
+            severity = "unknown"
         elif by_kind["indirect"]:
             severity = "medium"
         else:
             severity = "info"
+        if by_kind["direct"]:
+            has_direct: Optional[bool] = True
+        elif reasons:
+            has_direct = None
+        else:
+            has_direct = False
+        # HOW MUCH OF THE GRAPH THESE ANSWERS COVER (integration of the R-05 and
+        # leftovers waves, 2026-11-30). With one outcome cut off and another traced,
+        # a direct pathway on the traced one reads severity 'high' and
+        # has_direct_discrimination True, and "assessable": False beside them read
+        # as if nothing had been assessed. "partial" says the True stands on the
+        # traced outcomes only and names the ones nobody traced.
+        outcomes = self.outcome_nodes()
+        untraced = [y for y in outcomes if not self.graph.in_degree(y)]
+        traced = [y for y in outcomes if y not in untraced]
+        if not reasons:
+            assessment, outcomes_traced, outcomes_not_traced = "complete", outcomes, []
+        elif untraced and traced and len(reasons) == 1:
+            # The only reason is the cut-off outcomes: the rest was traced.
+            assessment, outcomes_traced, outcomes_not_traced = "partial", traced, untraced
+        else:
+            assessment, outcomes_traced, outcomes_not_traced = "not_assessed", [], outcomes
         return {
             "n_paths": len(paths),
             "counts": by_kind,
@@ -475,9 +595,14 @@ class CausalFairnessGraph:
             # None, never False, when nothing was traced. Both fields below are
             # explicit so a reader can tell the third state from a measurement
             # without opening this file.
-            "has_direct_discrimination": None if reasons else by_kind["direct"] > 0,
+            "has_direct_discrimination": has_direct,
             "assessable": not reasons,
             "not_assessable": reasons,
+            # "complete", "partial" (some outcomes traced, the others named below)
+            # or "not_assessed" (nothing traced).
+            "assessment": assessment,
+            "outcomes_traced": [_plain_name(y) for y in outcomes_traced],
+            "outcomes_not_traced": [_plain_name(y) for y in outcomes_not_traced],
             # Roles a later add_variable() call cleared. A cleared proxy role
             # DOWNGRADES this very severity, so it belongs where the severity
             # is read, not only in a Python warning nobody kept. See
@@ -490,5 +615,24 @@ class CausalFairnessGraph:
 
     def to_gml(self) -> str:
         """Serialise to GML (the same format the causal estimation handlers
-        and the frontend DAG serialiser use)."""
-        return "\n".join(self._nx.generate_gml(self.graph))
+        and the frontend DAG serialiser use).
+
+        A GML label is text, so every name is written as its text. Two names
+        with the same text (the number 3 and the text '3') would be one label
+        twice, a file no reader can parse back, and are refused with a
+        ValueError naming them. G2 audit (2026-12-01): a numpy integer name
+        raised NetworkXError 'is not a string', and 3 beside '3' wrote two nodes
+        both labelled "3".
+        """
+        nx = self._nx
+        labels: Dict[Any, str] = {n: str(_plain_name(n)) for n in self.graph.nodes}
+        seen: Dict[str, Any] = {}
+        for node, label in labels.items():
+            if label in seen:
+                raise ValueError(
+                    f"The variables {_plain_name(seen[label])!r} and {_plain_name(node)!r} "
+                    f"would both be written as the GML label '{label}', so the graph "
+                    f"could not be read back; rename one of them."
+                )
+            seen[label] = node
+        return "\n".join(nx.generate_gml(nx.relabel_nodes(self.graph, labels, copy=True)))

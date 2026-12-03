@@ -1,14 +1,23 @@
 """
 A. Historical Pattern Detection
 
-Detects bias patterns rooted in historical discrimination by cross-referencing
-dataset features with known discriminatory patterns and practices.
+Matches column names against a catalogue of known patterns of historical
+discrimination, then grades each match on whether the column is measurably
+associated with a declared protected attribute.
 
 Key capabilities:
-- Identify features linked to historical discrimination (redlining, segregation, etc.)
-- Detect temporal bias patterns in time-series data
-- Cross-reference geographic features with historical discrimination maps
-- Flag features that encode historical inequities
+- Flag columns NAMED like a known pattern (redlining, name-based screening,
+  criminal-record screening and others). The name match is a prior
+  (``prior_risk_level``), reported at LOW with ``evidence_kind="name_prior"``
+  until an association is shown.
+- Measure that association (bias-corrected Cramér's V, correlation ratio or
+  absolute Pearson r) with a permutation p-value, Benjamini-Hochberg corrected
+  over the pairs tested; only a measured association lets a finding keep its
+  catalogue level.
+- Screen a geographic column for outcome differences between areas, with
+  small areas pooled and area rates shrunk.
+- Look up documented precedent for a domain or an (attribute, domain) pair.
+  Those are table lookups, not measurements.
 
 Academic References:
     - Barocas, S. & Selbst, A.D. (2016). Big Data's Disparate Impact.
@@ -57,8 +66,8 @@ Official Data Sources & Databases:
 
 Note:
     The patterns in this module are based on academic research and documented
-    historical practices. For actual integration with official databases (e.g.,
-    HOLC maps, HMDA data), see the `geographic_data` module.
+    historical practices. The package holds no geographic grade data; see the
+    `geographic_data` module for what it does hold.
 """
 
 import logging
@@ -70,7 +79,9 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 
-from vfairness._names import name_token_list, tokens_contain
+from vfairness import _association as _assoc
+from vfairness._json_boundary import _json_boundary
+from vfairness._names import PROTECTED_ATTR_SYNONYMS, name_token_list, tokens_contain
 from vfairness._not_assessed import NOT_ASSESSED
 
 
@@ -99,9 +110,18 @@ class HistoricalPatternResult:
         confidence: Confidence score (0-1) in the detection
         recommendations: Suggested actions to address the risk
         evidence: Supporting evidence for the detection. May carry
-            ``protected_correlations`` (measured) and
+            ``protected_correlations`` (attribute -> measured association in
+            [0, 1]), ``protected_associations`` (attribute -> estimator, value,
+            p-value and Benjamini-Hochberg q-value) and
             ``protected_correlations_not_assessable`` (attribute -> why no
-            correlation could be taken); the second is never a 0.0 in the first.
+            association could be taken); the last is never a 0.0 in the first.
+        prior_risk_level: The catalogue level the name match carries. A prior,
+            not a measurement.
+        evidence_kind: ``"measured_association"`` when the column is
+            measurably associated with a declared protected attribute (and
+            ``risk_level`` then equals ``prior_risk_level``), or
+            ``"name_prior"`` when only the name matched (``risk_level`` is then
+            LOW: named like a known pattern, association not shown).
     """
 
     feature: str
@@ -113,12 +133,19 @@ class HistoricalPatternResult:
     confidence: float
     recommendations: List[str]
     evidence: Dict[str, Any] = field(default_factory=dict)
+    prior_risk_level: Optional[HistoricalRiskLevel] = None
+    evidence_kind: str = "name_prior"
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
             "feature": self.feature,
             "risk_level": self.risk_level.value,
+            "prior_risk_level": (
+                self.prior_risk_level.value if self.prior_risk_level is not None else None
+            ),
+            "evidence_kind": self.evidence_kind,
             "pattern_type": self.pattern_type,
             "description": self.description,
             "historical_context": self.historical_context,
@@ -2151,6 +2178,27 @@ def _match_keyword(column: str, keywords: List[str]) -> Optional[str]:
     return None
 
 
+#: The value of ``HistoricalPatternResult.evidence_kind`` for a column that only
+#: MATCHED BY NAME. Shared with the proxy screen and the scan handler.
+NAME_PRIOR = "name_prior"
+#: The value for a column measurably associated with a declared protected
+#: attribute.
+MEASURED_ASSOCIATION = "measured_association"
+
+#: Words in a pattern's ``pattern_type`` that make its columns geography, which
+#: is nominal whatever its dtype: a ZIP code or a municipality number is a
+#: place, never a quantity.
+_GEOGRAPHIC_PATTERN_WORDS = (
+    "geographic",
+    "redlining",
+    "neighborhood",
+    "neighbourhood",
+    "municipal",
+)
+
+_NAME_PRIOR_TEXT = "named like a known pattern, association not shown"
+
+
 def detect_historical_patterns(
     df: pd.DataFrame,
     *,
@@ -2158,119 +2206,228 @@ def detect_historical_patterns(
     custom_patterns: Optional[Dict[str, Dict]] = None,
     min_confidence: float = 0.3,
     include_value_analysis: bool = True,
+    association_threshold: float = 0.3,
+    alpha: float = 0.05,
+    n_permutations: int = 199,
+    nominal_columns: Optional[List[str]] = None,
+    random_state: Optional[int] = 0,
 ) -> List[HistoricalPatternResult]:
     """
-    Detect features that may encode historical discrimination patterns.
+    Flag columns named like known patterns of historical discrimination, and
+    grade each one on a measured association with a declared protected attribute.
 
-    This function analyzes dataset columns to identify features linked to
-    known patterns of historical discrimination (redlining, segregation,
-    employment discrimination, etc.).
+    Two steps, and only the second is a measurement:
+
+    1. Column NAMES are matched (whole tokens) against
+       ``HISTORICAL_RISK_PATTERNS`` (plus ``custom_patterns``). A match carries
+       the catalogue level as ``prior_risk_level``.
+    2. Each matched column is measured against every declared protected
+       attribute with ``association_strength`` (bias-corrected Cramér's V,
+       correlation ratio or absolute Pearson r) and a permutation p-value of
+       that statistic; the p-values of all (column, attribute) pairs are
+       corrected together with Benjamini-Hochberg.
+
+    A finding keeps its catalogue level as ``risk_level`` (which can then be
+    HIGH or CRITICAL) only when at least one attribute reaches
+    ``association_threshold`` with a q-value below ``alpha``; its
+    ``evidence_kind`` is then ``"measured_association"``. Otherwise the finding
+    is ``evidence_kind="name_prior"`` at ``HistoricalRiskLevel.LOW``: named
+    like a known pattern, association not shown. Without
+    ``protected_attributes`` nothing can be measured and every match is a name
+    prior.
 
     Args:
         df: DataFrame to analyze
-        protected_attributes: Optional list of known protected attribute columns
-                            (used for correlation analysis)
-        custom_patterns: Optional dictionary of custom historical patterns to check
-                        (format matches HISTORICAL_RISK_PATTERNS)
-        min_confidence: Minimum confidence threshold for reporting findings
-        include_value_analysis: Whether to analyze column values for additional signals
+        protected_attributes: Declared protected attribute columns to measure
+            each matched column against
+        custom_patterns: Optional dictionary of custom historical patterns to
+            check (format matches HISTORICAL_RISK_PATTERNS)
+        min_confidence: Minimum name-match confidence for reporting a match
+        include_value_analysis: Whether the column's cardinality adjusts the
+            name-match confidence
+        association_threshold: Minimum association for a measured finding
+        alpha: Level the Benjamini-Hochberg q-value is compared with
+        n_permutations: Permutation draws per pair (0 skips the test; no
+            finding can then count as measured, because nothing was tested)
+        nominal_columns: Columns read as categories whatever their dtype.
+            Columns matching a geographic pattern are always read as nominal.
+        random_state: Seed of the permutation draws
 
     Returns:
         List of HistoricalPatternResult objects, sorted by risk level.
 
-        When ``protected_attributes`` is given, each finding's ``evidence`` may
-        carry two keys. ``protected_correlations`` holds the correlations that
-        were MEASURED, over the rows where both columns were observed.
-        ``protected_correlations_not_assessable`` names every attribute whose
-        correlation could NOT be taken, with the reason: those attributes are
-        absent from ``protected_correlations`` and never raise ``confidence``,
-        and absent is not the same as uncorrelated. A single UserWarning at the
-        end of the call repeats them, for callers who watch warnings instead of
-        payloads.
+        ``evidence`` carries the column's distinct-value count
+        (``n_unique_values``), never its values. When ``protected_attributes``
+        is given it may carry ``protected_correlations`` (attribute ->
+        measured association in [0, 1]), ``protected_associations`` (attribute
+        -> estimator, value, p-value, q-value, rows) and
+        ``protected_correlations_not_assessable`` (attribute -> why no
+        association could be taken). An attribute absent from the first is not
+        uncorrelated; a single UserWarning at the end of the call repeats the
+        not-assessable ones.
 
     Example:
-        >>> results = detect_historical_patterns(df)
+        >>> results = detect_historical_patterns(df, protected_attributes=["race"])
         >>> for r in results:
-        ...     print(f"{r.feature}: {r.risk_level.value} - {r.pattern_type}")
+        ...     print(f"{r.feature}: {r.risk_level.value} ({r.evidence_kind})")
         ...     print(f"  Context: {r.historical_context[:100]}...")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: detect_historical_patterns. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
-    results = []
-    # feature -> {protected attribute: why its correlation could not be taken}.
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        apply_multiple_testing_correction,
+    )
+
+    # feature -> {protected attribute: why its association could not be taken}.
     # Carried on each finding's `evidence` AND warned about once at the end, so
     # it survives both a reader who only looks at the payload and one who only
     # watches warnings.
     correlations_not_assessable: Dict[str, Dict[str, str]] = {}
+    nominal = set(nominal_columns or [])
 
     all_patterns = dict(HISTORICAL_RISK_PATTERNS)
     if custom_patterns:
         all_patterns.update(custom_patterns)
 
+    # Step 1: the name matches, a prior.
+    matches: List[Dict[str, Any]] = []
     for col in df.columns:
         for pattern_name, pattern_info in all_patterns.items():
             matched_keyword = _match_keyword(col, pattern_info.get("keywords", []))
-
-            if matched_keyword:
-                confidence = _calculate_historical_confidence(
-                    df, col, pattern_info, matched_keyword, include_value_analysis
-                )
-
-                if confidence >= min_confidence:
-                    evidence = {
-                        "matched_keyword": matched_keyword,
-                        "column_name": col,
-                        "n_unique_values": df[col].nunique(),
-                        "sample_values": df[col].dropna().unique()[:5].tolist(),
+            if not matched_keyword:
+                continue
+            confidence = _calculate_historical_confidence(
+                df, col, pattern_info, matched_keyword, include_value_analysis
+            )
+            if confidence >= min_confidence:
+                pattern_type = str(pattern_info.get("pattern_type", "Unknown"))
+                matches.append(
+                    {
+                        "col": col,
+                        "pattern_name": pattern_name,
+                        "info": pattern_info,
+                        "keyword": matched_keyword,
+                        "confidence": confidence,
+                        "nominal": col in nominal
+                        or any(w in pattern_type.lower() for w in _GEOGRAPHIC_PATTERN_WORDS),
                     }
+                )
+                break  # Only match one pattern per column
 
-                    if protected_attributes:
-                        correlations = _compute_protected_correlations(
-                            df, col, protected_attributes
-                        )
-                        if correlations:
-                            evidence["protected_correlations"] = dict(correlations)
-                            max_corr = max(abs(c) for c in correlations.values())
-                            if max_corr > 0.3:
-                                confidence = min(1.0, confidence + 0.2)
-                        # THREE STATES. An attribute whose correlation could not
-                        # be taken is not an attribute that correlates weakly:
-                        # it never reaches the confidence bump above, and if it
-                        # is merely ABSENT from `protected_correlations` the
-                        # reader cannot tell which of the two happened. Named
-                        # here, on the evidence a reader already looks at.
-                        unassessable = getattr(correlations, "not_assessable", {})
-                        if unassessable:
-                            evidence["protected_correlations_not_assessable"] = dict(unassessable)
-                            correlations_not_assessable[col] = dict(unassessable)
+    # Step 2: the measurement, one family over every (column, attribute) pair.
+    attrs = [a for a in (protected_attributes or [])]
+    for m in matches:
+        if attrs:
+            m["assoc"] = _compute_protected_correlations(
+                df,
+                m["col"],
+                attrs,
+                column_nominal=m["nominal"],
+                nominal_columns=sorted(nominal),
+                n_permutations=n_permutations,
+                random_state=random_state,
+            )
+        else:
+            m["assoc"] = _CorrelationResult()
+    family = [
+        (m, attr)
+        for m in matches
+        for attr, detail in m["assoc"].details.items()
+        if detail.get("pvalue") is not None
+    ]
+    if family:
+        mt = apply_multiple_testing_correction(
+            np.array([m["assoc"].details[a]["pvalue"] for m, a in family], dtype=float),
+            method="benjamini_hochberg",
+            alpha=alpha,
+        )
+        for (m, attr), q in zip(family, mt.adjusted_p_values):
+            m["assoc"].details[attr]["qvalue"] = float(q) if np.isfinite(q) else None
+            m["assoc"].details[attr]["family_size"] = len(family)
 
-                    result = HistoricalPatternResult(
-                        feature=col,
-                        risk_level=pattern_info.get("risk_level", HistoricalRiskLevel.MEDIUM),
-                        pattern_type=pattern_info.get("pattern_type", "Unknown"),
-                        description=f"Column '{col}' matches historical pattern '{pattern_name}' "
-                        f"(matched keyword: '{matched_keyword}')",
-                        historical_context=pattern_info.get("historical_context", ""),
-                        affected_groups=pattern_info.get("affected_groups", []),
-                        confidence=confidence,
-                        recommendations=pattern_info.get("recommendations", []),
-                        evidence=evidence,
-                    )
-                    results.append(result)
-                    break  # Only match one pattern per column
+    # Step 3: the findings.
+    results = []
+    for m in matches:
+        col, info, assoc = m["col"], m["info"], m["assoc"]
+        prior = info.get("risk_level", HistoricalRiskLevel.MEDIUM)
+        confidence = m["confidence"]
+        evidence: Dict[str, Any] = {
+            "matched_keyword": m["keyword"],
+            "column_name": col,
+            # A COUNT, never the values: the first five distinct values of a
+            # name, religion or offence column used to be copied into every
+            # payload that carried this finding.
+            "n_unique_values": int(df[col].nunique()),
+            "read_as": "nominal" if m["nominal"] else "from dtype",
+        }
+        shown = [
+            attr
+            for attr, d in assoc.details.items()
+            if d.get("qvalue") is not None
+            and d["qvalue"] < alpha
+            and d["value"] >= association_threshold
+        ]
+        if len(assoc):
+            evidence["protected_correlations"] = dict(assoc)
+            evidence["protected_associations"] = {a: dict(d) for a, d in assoc.details.items()}
+        if shown:
+            confidence = min(1.0, confidence + 0.2)
+        # THREE STATES. An attribute whose association could not be taken is
+        # not an attribute that is weakly associated.
+        if assoc.not_assessable:
+            evidence["protected_correlations_not_assessable"] = dict(assoc.not_assessable)
+            correlations_not_assessable[col] = dict(assoc.not_assessable)
+
+        if shown:
+            evidence_kind = MEASURED_ASSOCIATION
+            risk_level = prior
+            description = (
+                f"Column '{col}' matches historical pattern '{m['pattern_name']}' "
+                f"(matched keyword: '{m['keyword']}') and is associated with "
+                f"{', '.join(repr(a) for a in shown)}"
+            )
+        else:
+            evidence_kind = NAME_PRIOR
+            risk_level = HistoricalRiskLevel.LOW if prior is not HistoricalRiskLevel.NONE else prior
+            description = (
+                f"Column '{col}' is {_NAME_PRIOR_TEXT} ('{m['pattern_name']}', "
+                f"matched keyword: '{m['keyword']}')"
+                + (
+                    ""
+                    if attrs
+                    else "; no protected attribute was declared, so none could be measured"
+                )
+            )
+        evidence["evidence_kind"] = evidence_kind
+
+        results.append(
+            HistoricalPatternResult(
+                feature=col,
+                risk_level=risk_level,
+                pattern_type=info.get("pattern_type", "Unknown"),
+                description=description,
+                historical_context=info.get("historical_context", ""),
+                affected_groups=info.get("affected_groups", []),
+                confidence=confidence,
+                recommendations=info.get("recommendations", []),
+                evidence=evidence,
+                prior_risk_level=prior,
+                evidence_kind=evidence_kind,
+            )
+        )
 
     risk_order = {
         HistoricalRiskLevel.CRITICAL: 0,
@@ -2291,8 +2448,9 @@ def detect_historical_patterns(
             )
             + (" ..." if len(correlations_not_assessable) > 5 else "")
             + ". Those attributes are absent from 'protected_correlations' and did "
-            "not raise the reported confidence; absent is not the same as "
-            "uncorrelated. See evidence['protected_correlations_not_assessable'].",
+            "not raise the reported confidence or lift the finding above a name "
+            "prior; absent is not the same as uncorrelated. See "
+            "evidence['protected_correlations_not_assessable'].",
             UserWarning,
             stacklevel=2,
         )
@@ -2354,41 +2512,37 @@ _MIN_CORRELATION_OVERLAP = 10
 
 
 class _CorrelationResult(Dict[str, float]):
-    """Correlations that can also say which attributes could NOT be correlated.
+    """Associations that can also say which attributes could NOT be measured.
 
     House style, matching ``_ScanResult`` / ``_IntersectionalResult`` in
-    ``evaluation.vfairness_metrics.discovery``: this stays a plain dict for every
-    existing caller, and carries the could-not-check reasons for the ones that
-    ask. It exists because an ABSENT correlation and a WEAK correlation are
-    different answers, and the caller raises its reported confidence on the
-    strength of the first kind while reading the second kind as reassurance.
+    ``evaluation.vfairness_metrics.discovery``: this stays a plain dict
+    (attribute -> association in [0, 1]) for every existing caller, and carries
+    the could-not-check reasons and the per-attribute detail for the ones that
+    ask. It exists because an ABSENT association and a WEAK one are different
+    answers.
     """
 
     not_assessable: Dict[str, str]
+    #: attribute -> {"estimator", "value", "pvalue", "n_permutations", "n"}
+    details: Dict[str, Dict[str, Any]]
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.not_assessable = {}
+        self.details = {}
 
 
 def _encode_for_correlation(series: pd.Series) -> np.ndarray:
     """Encode one column as floats, LEAVING MISSING VALUES MISSING.
 
+    Kept as the guard that refuses a duplicated column name (``df[name]`` is then
+    a DataFrame). The association itself is taken by ``association_strength``.
+
     BGL-U01 (2026-09-17). Non-numeric columns were encoded with
     ``pd.Categorical(series).codes``, which hands every missing value the integer
-    sentinel ``-1``. ``pd.isna`` on an integer code array is ``False`` everywhere,
-    so the overlap mask below could not drop those rows and the "correlation" was
-    taken over rows where the column had never been observed: it measured the
-    MISSINGNESS PATTERN and reported it as a property of the column.
-
-    Measured at the public entry (``detect_historical_patterns``) on 400 rows
-    whose ``zipcode`` was recorded only for white applicants, so that among the
-    rows where zipcode WAS observed race is constant and no zipcode/race
-    correlation exists to be taken at all (this same function answers ``{}`` when
-    handed exactly those rows): ``evidence['protected_correlations']`` came back
-    ``{'race': 0.8115}``, that number cleared the 0.3 gate in the caller, and the
-    reported ``confidence`` rose from 0.80 to 1.0 with nothing on any channel
-    saying the column was half empty.
+    sentinel ``-1``, so the "correlation" was taken over rows where the column had
+    never been observed: it measured the MISSINGNESS PATTERN and reported it as a
+    property of the column.
     """
     if not isinstance(series, pd.Series):
         # `df[name]` hands back a DataFrame when the frame carries that column
@@ -2410,21 +2564,32 @@ def _compute_protected_correlations(
     df: pd.DataFrame,
     column: str,
     protected_attributes: List[str],
-) -> Dict[str, float]:
-    """Correlate a column with protected attributes over OBSERVED rows only.
+    *,
+    column_nominal: bool = False,
+    nominal_columns: Optional[List[str]] = None,
+    n_permutations: int = 0,
+    random_state: Optional[int] = 0,
+) -> _CorrelationResult:
+    """Associate a column with protected attributes over OBSERVED rows only.
 
-    Returns attribute -> Pearson r, computed over the rows where both values
-    were actually observed. An attribute whose correlation could not be taken is
-    ABSENT from that mapping and named in ``.not_assessable`` with the reason;
-    it is never given a 0.0 stand-in, because 0.0 on this scale means "measured,
-    and unrelated" and is the most reassuring answer available.
+    Returns attribute -> association in [0, 1] from ``association_strength``
+    (bias-corrected Cramér's V for two nominal columns, the correlation ratio
+    for a numeric and a nominal one, absolute Pearson r for two numeric ones),
+    with ``.details`` holding the estimator, the permutation p-value (when
+    ``n_permutations`` > 0) and the row count. It used to be Pearson r on
+    category codes, which depends on the arbitrary order the codes were
+    assigned in. An attribute whose association could not be taken is ABSENT
+    from the mapping and named in ``.not_assessable`` with the reason; it is
+    never given a 0.0 stand-in.
     """
+    from vfairness.evaluation.vfairness_metrics.discovery import association_strength
+
     correlations = _CorrelationResult()
+    nominal = set(nominal_columns or [])
 
     try:
-        series_encoded = _encode_for_correlation(df[column])
+        _encode_for_correlation(df[column])
     except Exception as exc:
-        logging.getLogger(__name__).debug("optional computation failed; skipping", exc_info=True)
         for attr in protected_attributes:
             if attr != column:
                 correlations.not_assessable[attr] = (
@@ -2438,31 +2603,28 @@ def _compute_protected_correlations(
         if attr not in df.columns:
             correlations.not_assessable[attr] = "not a column of this frame"
             continue
-
         try:
-            attr_encoded = _encode_for_correlation(df[attr])
+            _encode_for_correlation(df[attr])
         except Exception as exc:
             correlations.not_assessable[attr] = (
                 f"column {attr!r} could not be encoded ({type(exc).__name__}: {exc})"
             )
             continue
 
-        mask = ~(np.isnan(series_encoded) | np.isnan(attr_encoded))
-        n_overlap = int(mask.sum())
+        attr_nominal = attr in nominal
+        left, right, _ln, _rn = _assoc.aligned_pair(
+            df[column], df[attr], column_nominal, attr_nominal
+        )
+        n_overlap = int(len(left))
         if n_overlap < _MIN_CORRELATION_OVERLAP:
             correlations.not_assessable[attr] = (
-                f"only {n_overlap} of {len(mask)} row(s) have both {column!r} and "
+                f"only {n_overlap} of {len(df)} row(s) have both {column!r} and "
                 f"{attr!r} observed, below the minimum of "
                 f"{_MIN_CORRELATION_OVERLAP} needed to correlate them"
             )
             continue
-
-        left = series_encoded[mask]
-        right = attr_encoded[mask]
-        # np.ptp, never `np.var(...) == 0.0`: an accumulated statistic is exactly
-        # zero only for the round numbers that happen to be powers of two.
-        if np.ptp(left) == 0 or np.ptp(right) == 0:
-            constant = column if np.ptp(left) == 0 else attr
+        if left.nunique() < 2 or right.nunique() < 2:
+            constant = column if left.nunique() < 2 else attr
             correlations.not_assessable[attr] = (
                 f"{constant!r} is constant over the {n_overlap} row(s) where both "
                 f"{column!r} and {attr!r} are observed, so their correlation is "
@@ -2470,17 +2632,38 @@ def _compute_protected_correlations(
             )
             continue
 
-        with np.errstate(invalid="ignore", divide="ignore"):
-            corr = np.corrcoef(left, right)[0, 1]
-
-        if np.isnan(corr):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            value = association_strength(
+                left, right, a_nominal=column_nominal, b_nominal=attr_nominal
+            )
+        if not np.isfinite(value):
+            why = str(caught[-1].message) if caught else "the association is not defined"
             correlations.not_assessable[attr] = (
-                f"the correlation of {column!r} with {attr!r} came back undefined "
-                f"over the {n_overlap} row(s) where both are observed"
+                f"the association of {column!r} with {attr!r} could not be measured "
+                f"over the {n_overlap} row(s) where both are observed ({why[:200]})"
             )
             continue
 
-        correlations[attr] = round(float(corr), 4)
+        pvalue: Optional[float] = None
+        n_perm = 0
+        if n_permutations > 0:
+            pvalue, n_perm = _assoc.permutation_pvalue(
+                left,
+                right,
+                a_nominal=column_nominal,
+                b_nominal=attr_nominal,
+                n_permutations=n_permutations,
+                random_state=random_state,
+            )
+        correlations[attr] = round(float(value), 4)
+        correlations.details[attr] = {
+            "estimator": _assoc.estimator_for(_ln, _rn),
+            "value": float(value),
+            "pvalue": pvalue,
+            "n_permutations": n_perm,
+            "n": n_overlap,
+        }
 
     return correlations
 
@@ -2511,56 +2694,264 @@ def _absent_label_mask(series: "pd.Series") -> "pd.Series":
         return series.isna()
 
 
+#: Name of the unit that holds every geographic unit below ``min_unit_size``.
+POOLED_UNIT = "(pooled small units)"
+
+
+def _unit_summary(
+    geo: pd.Series, outcome: pd.Series, min_unit_size: int, shrinkage_strength: float
+) -> Dict[str, Any]:
+    """Per-unit outcome means after pooling small units and shrinking.
+
+    Units with fewer than ``min_unit_size`` rows are pooled into one unit,
+    :data:`POOLED_UNIT`, so a handful of rows can never make a unit of its own.
+    Each unit mean is then shrunk towards the overall mean,
+    ``(n * mean + k * overall) / (n + k)`` with ``k = shrinkage_strength``: a
+    unit's own rows count fully only once there are many more of them than
+    ``k``.
+    """
+    frame = pd.DataFrame({"g": geo.astype("object").astype(str), "y": outcome})
+    frame = frame.dropna()
+    n_units_observed = int(frame["g"].nunique())
+    sizes = frame.groupby("g")["y"].size()
+    small = sizes[sizes < min_unit_size].index
+    pooled_names = sorted(str(u) for u in small)
+    if len(small):
+        frame.loc[frame["g"].isin(small), "g"] = POOLED_UNIT
+    grouped = frame.groupby("g")["y"]
+    n = grouped.size().astype(float)
+    mean = grouped.mean()
+    var = grouped.var(ddof=1).fillna(0.0)
+    overall = float(frame["y"].mean()) if len(frame) else float("nan")
+    k = float(shrinkage_strength)
+    shrunk = (n * mean + k * overall) / (n + k)
+    return {
+        "frame": frame,
+        "n": n,
+        "mean": mean,
+        "var": var,
+        "shrunk": shrunk,
+        "overall": overall,
+        "pooled_names": pooled_names,
+        "n_units_observed": n_units_observed,
+    }
+
+
+def _between_unit_f_test(frame: pd.DataFrame) -> "tuple[Optional[float], Optional[str]]":
+    """One-way F test that the unit means of ``frame`` (columns ``g``, ``y``) differ.
+
+    Returns ``(p, None)``, or ``(None, why)`` when no test can be made. Units
+    with no spread inside them are compared exactly: equal means give p 1,
+    different means p 0.
+    """
+    from scipy import stats
+
+    grouped = frame.groupby("g")["y"]
+    n = grouped.size().astype(float)
+    k, total = int(len(n)), float(n.sum())
+    if k < 2:
+        return None, "fewer than two units to compare"
+    if total - k < 1:
+        return None, "no unit holds two rows, so there is no within-unit spread to test against"
+    means = grouped.mean()
+    grand = float(frame["y"].mean())
+    ss_between = float((n * (means - grand) ** 2).sum())
+    ss_within = float(((frame["y"] - grouped.transform("mean")) ** 2).sum())
+    if not (np.isfinite(ss_between) and np.isfinite(ss_within)):
+        return None, "the sums of squares are not finite"
+    if ss_within <= 0.0:
+        return (0.0 if ss_between > 0.0 else 1.0), None
+    f_stat = (ss_between / (k - 1)) / (ss_within / (total - k))
+    return float(stats.f.sf(f_stat, k - 1, total - k)), None
+
+
+def _unit_against_rest_tests(frame: pd.DataFrame) -> Dict[str, float]:
+    """Each unit of ``frame`` (columns ``g``, ``y``) against all other rows, Holm-adjusted.
+
+    The omnibus F test spreads one unit's departure over every unit's degrees
+    of freedom: one zip of 40 rows approved at 10% against 50% everywhere else
+    among 100 zips was withheld in 26 of 40 seeds (G2-R3 re-audit,
+    2026-12-01). This tests each unit's mean against the mean of the other rows
+    with Welch's t, the unit's variance floored at the pooled within-unit
+    variance (a unit of 20 binary rows with no positive has a variance of 0,
+    which would make any difference infinitely significant), and the p-values
+    are adjusted over the units by Holm's step-down, which holds the chance of
+    any false unit at alpha. Returns the adjusted p-value of each unit that
+    could be tested (units of one row, or with nothing else to compare against,
+    are not).
+    """
+    from scipy import stats
+
+    grouped = frame.groupby("g")["y"]
+    n = grouped.size().astype(float)
+    k, total = int(len(n)), float(n.sum())
+    if k < 2 or total - k < 1:
+        return {}
+    var = grouped.var(ddof=1).fillna(0.0)
+    pooled = float(((n - 1.0) * var).sum() / (total - k))
+    y = frame["y"].to_numpy(dtype=float)
+    g_of = frame["g"].to_numpy()
+    raw: Dict[str, float] = {}
+    for g in n.index:
+        inside = g_of == g
+        unit, rest = y[inside], y[~inside]
+        if unit.size < 2 or rest.size < 2:
+            continue
+        a = max(float(unit.var(ddof=1)), pooled) / unit.size
+        b = float(rest.var(ddof=1)) / rest.size
+        se2 = a + b
+        if not (np.isfinite(se2) and se2 > 0):
+            continue
+        t = (float(unit.mean()) - float(rest.mean())) / np.sqrt(se2)
+        # Welch-Satterthwaite degrees of freedom on the variances used.
+        df = se2**2 / (a**2 / (unit.size - 1.0) + b**2 / (rest.size - 1.0))
+        raw[str(g)] = float(2.0 * stats.t.sf(abs(t), df))
+    if not raw:
+        return {}
+    order = sorted(raw, key=lambda g: raw[g])
+    m = len(order)
+    adjusted: Dict[str, float] = {}
+    running = 0.0
+    for i, g in enumerate(order):
+        running = max(running, min(1.0, (m - i) * raw[g]))
+        adjusted[g] = running
+    return adjusted
+
+
 def check_geographic_redlining_risk(
     df: pd.DataFrame,
     geographic_column: str,
     outcome_column: Optional[str] = None,
     demographic_column: Optional[str] = None,
+    *,
+    min_unit_size: int = 20,
+    shrinkage_strength: Optional[float] = None,
+    reference_unit: Optional[str] = None,
+    gap_threshold: float = 0.15,
+    association_threshold: float = 0.3,
+    alpha: float = 0.05,
+    n_permutations: int = 199,
+    random_state: Optional[int] = 0,
 ) -> Dict[str, Any]:
     """
-    Specialized check for geographic redlining patterns.
+    Screen a geographic column for outcome differences between areas and for
+    association with a demographic attribute.
 
-    Analyzes a geographic column for patterns consistent with historical
-    redlining by examining outcome disparities across geographic units
-    and their correlation with demographic composition.
+    Three components, each reported as measured, partially measured or not
+    assessed:
+
+    * ``granularity``: how many geographic units there are.
+    * ``outcome_disparity``: units with fewer than ``min_unit_size`` rows are
+      pooled into one named unit (:data:`POOLED_UNIT`, members listed in
+      ``outcome_analysis["pooled_units"]``), each unit's mean outcome is shrunk
+      towards the overall mean with ``shrinkage_strength`` pseudo-rows (default:
+      ``min_unit_size``), and every unit is compared with a STATED reference:
+      ``reference_unit`` when given, otherwise the overall mean of the rows
+      compared. The finding fires when a shrunk unit mean differs from the
+      reference by more than ``gap_threshold`` (a convention, not a calibrated
+      line) and the units measurably differ: the one-way F test over the units,
+      or the test of a unit against all other rows (Welch t, Holm-adjusted over
+      the units), below ``alpha``. The spread over units is also reported as a debiased between-unit
+      standard deviation, the observed variance of the unit means minus their
+      average sampling variance (Lum, Zhang and Bower, FAccT 2022), because the
+      raw spread of many small-unit means is biased upwards.
+    * ``demographic_association``: the association between the (pooled)
+      geography and ``demographic_column`` with ``association_strength``
+      (bias-corrected Cramér's V for a nominal attribute, the correlation ratio
+      for a numeric one), with a permutation p-value. The finding fires at
+      ``association_threshold`` with p below ``alpha``.
+
+    A component that was not requested (no ``outcome_column`` or no
+    ``demographic_column``) is listed in ``components_not_assessed`` as "not
+    requested", so ``assessment_coverage`` reads ``"complete"`` only when all
+    three were measured.
 
     Args:
         df: DataFrame to analyze
-        geographic_column: Column containing geographic identifiers
-        outcome_column: Optional column with outcomes to analyze
-        demographic_column: Optional column with demographic information
+        geographic_column: Column containing geographic identifiers (read as
+            categories whatever their dtype)
+        outcome_column: Optional numeric outcome (e.g. 0/1 approval)
+        demographic_column: Optional demographic attribute
+        min_unit_size: Rows a unit needs to stand on its own
+        shrinkage_strength: Pseudo-rows at the overall mean added to each unit
+        reference_unit: The unit every other is compared with (default: the
+            overall mean)
+        gap_threshold: Shrunk gap from the reference that counts as a finding,
+            a share: an outcome outside 0 to 1 has each gap divided by the
+            distance between its two values, or for a continuous outcome by its
+            central 95% range (2.5th to 97.5th percentile), first
+            (``outcome_analysis["gap_scale"]``)
+        association_threshold: Association that counts as a finding
+        alpha: Level for the association's permutation p-value
+        n_permutations: Permutation draws for that p-value (0 skips it; the
+            association then cannot count as a finding)
+        random_state: Seed of the permutation draws
 
     Returns:
         Dictionary with redlining risk analysis results.
 
         ``redlining_risk_score`` is three-state. It is a float when at least one
-        of the three components below was measured, and ``None`` when not one of
-        them was, which is UNMEASURED and not a score of zero. Whichever it is,
-        ``components_not_assessed`` names every requested component that could
-        not be measured and why, ``components_partially_assessed`` names every
-        component that WAS measured but only over part of the data, and
-        ``assessment_coverage`` is ``"complete"``, ``"partial"`` or
-        ``"not_assessed"``. The score is a SUM, so a component that could not be
-        taken withholds its contribution exactly like a component that was taken
-        and came back clean, and only these keys tell those apart.
+        component was measured, and ``None`` when not one was, which is
+        UNMEASURED and not a score of zero. ``components_not_assessed`` names
+        every component that could not be measured or was not requested, and
+        why; ``components_partially_assessed`` names every component measured
+        over part of the data only; ``assessment_coverage`` is ``"complete"``,
+        ``"partial"`` or ``"not_assessed"``. The score is a SUM, so a component
+        that was not taken withholds its contribution exactly like one that was
+        taken and came back clean, and only these keys tell those apart.
 
-        ``outcome_analysis['outcome_range']`` is itself three-state: a float when
-        at least two geographic units carry a finite mean, and ``None`` when
-        fewer do, because a range is a comparison and one unit is not one.
-        ``n_geographic_units_with_a_finite_mean`` states how many units the range
-        was taken over.
+        ``outcome_analysis`` carries ``reference``, ``reference_mean``,
+        ``max_abs_gap_vs_reference``, ``unit_with_max_gap``,
+        ``between_unit_sd_debiased``, the largest gaps (``largest_gaps``), the
+        unit counts and the pooling. ``outcome_range`` (max minus min of the
+        RAW unit means after pooling) is kept for continuity and is not what
+        the finding reads; it is ``None`` when fewer than two units carry a
+        finite mean, because a range is a comparison.
 
-        The ROW axis is disclosed beside the unit axis, because the exclusion
-        happens at row level and a count of units cannot express it. A row whose
-        geography is absent through ANY of its doors (None, float nan, ``pd.NA``,
-        ``pd.NaT``, the blank or whitespace-only string, or a literal spelling of
-        absence such as ``'None'``, which ``str()`` mints and which used to become
-        a geographic unit of its own) belongs to no geographic unit. Those rows are
-        counted in ``n_rows_with_no_readable_geography``, the rows that were graded
-        in ``n_rows_with_a_readable_geography``, and their exclusion is recorded in
-        ``components_partially_assessed`` so ``assessment_coverage`` cannot read
-        ``"complete"`` over part of a file.
+        The ROW axis is disclosed beside the unit axis. A row whose geography is
+        absent through ANY of its doors (None, float nan, ``pd.NA``, ``pd.NaT``,
+        the blank or whitespace-only string, or a literal spelling of absence
+        such as ``'None'``) belongs to no geographic unit; those rows are counted
+        in ``n_rows_with_no_readable_geography`` and their exclusion is recorded
+        in ``components_partially_assessed``.
+
+    Raises:
+        ConfigurationError: when ``gap_threshold`` is not a finite number of at
+            least 0, ``association_threshold`` is not in [0, 1], ``alpha`` is not
+            in (0, 1), ``min_unit_size`` is not a finite number of at least 1,
+            ``shrinkage_strength`` is not a finite number of at least 0, or
+            ``n_permutations`` is negative. Every one of them used to be read
+            as given: a NaN threshold or level made every comparison False and
+            published a 34-point gap, or a near-perfect association, as a score
+            of 0.0 with the component counted as assessed (P2 audit).
     """
+
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        validate_alpha,
+        validate_parameter,
+    )
+
+    _fn = "check_geographic_redlining_risk"
+    gap_threshold = validate_parameter(
+        gap_threshold, "gap_threshold", high=None, low_inclusive=True, fn=_fn
+    )
+    association_threshold = validate_parameter(
+        association_threshold,
+        "association_threshold",
+        low_inclusive=True,
+        high_inclusive=True,
+        fn=_fn,
+    )
+    alpha = validate_alpha(alpha, fn=_fn)
+    validate_parameter(
+        min_unit_size, "min_unit_size", low=1.0, high=None, low_inclusive=True, fn=_fn
+    )
+    if shrinkage_strength is not None:
+        validate_parameter(
+            shrinkage_strength, "shrinkage_strength", high=None, low_inclusive=True, fn=_fn
+        )
+    validate_parameter(n_permutations, "n_permutations", high=None, low_inclusive=True, fn=_fn)
+    k_shrink = float(min_unit_size if shrinkage_strength is None else shrinkage_strength)
     results: Dict[str, Any] = {
         "geographic_column": geographic_column,
         "redlining_risk_score": 0.0,
@@ -2580,55 +2971,15 @@ def check_geographic_redlining_risk(
         ]
         return results
 
-    # BGL3 2026-09-27. Each of the three components below contributes to a SUM
-    # that starts at 0.0, so a component that could NOT be taken leaves the
-    # score reading exactly like a component that was taken and found nothing.
-    # Measured on 600 rows keyed by 60 ZIPs whose outcome column was entirely
-    # NULL: redlining_risk_score 0.0, findings [], recommendations [], not one
-    # warning, while outcome_range was nan and nothing had been compared. Same
-    # 0.0 with the outcome column holding 'yes'/'no' strings, where the groupby
-    # raised and the old bare `except` logged it at DEBUG and dropped
-    # 'outcome_analysis' from the result altogether, and same 0.0 with the
-    # geographic column entirely NULL, where there was no geography to read.
     assessed: List[str] = []
     not_assessed: List[Dict[str, str]] = []
-    # A component that WAS measured, on part of the data only. Neither of the two
-    # lists above can hold it: it is not a refusal and it is not whole coverage.
     partially_assessed: List[Dict[str, str]] = []
 
-    # THE GEOGRAPHIC KEY'S OWN MISSINGNESS, BGL-F5 2026-09-30, and it is TWO
-    # doors in one line, one in each direction.
-    #
-    # (a) SILENTLY DROPPED. `df.groupby(col)` drops rows whose key is NaN and
-    #     `Series.nunique()` excludes them too, so those rows left no trace
-    #     anywhere in the result. Measured on 60 rows over 6 ZIPs at a flat 0.50
-    #     approval rate: score 0.0, assessment_coverage 'complete',
-    #     outcome_analysis {'mean_by_geo_std': 0.0, 'outcome_range': 0.0,
-    #     'n_geographic_units': 6, 'n_geographic_units_with_a_finite_mean': 6},
-    #     not_assessed [], partial [], warnings []. Add 60 MORE rows whose zip is
-    #     None and which are 100 percent DENIED, i.e. half the file and the whole
-    #     disparity, and the published result is BYTE-IDENTICAL, with no key
-    #     anywhere counting rows. The disclosure the earlier fix added counts
-    #     UNITS while the exclusion happens at ROW level, so it read complete by
-    #     construction.
-    #
-    # (b) A UNIT THAT DOES NOT EXIST, the mirror door. `str()` of an absent value
-    #     is content, so the literal 'None', the blank string and whitespace are
-    #     NOT dropped: they become a geographic unit. Measured on the same 6 ZIPs
-    #     plus 60 rows whose zip is the string 'None' and which are 100 percent
-    #     denied: score 0.4, n_geographic_units 7, 7 of 7 with a finite mean,
-    #     outcome_range 0.5, assessment_coverage 'complete', findings ['Large
-    #     outcome disparity across geographic units (range: 50.00%). Potential
-    #     redlining pattern.'] and ZERO warnings. A redlining finding against a
-    #     place that is not a place. Identical for '' and for '   '.
-    #
-    # Both are closed the same way, because both are the same mistake about what a
-    # geography IS: absence is recognised through every one of its doors, those
-    # rows are excluded from the units AND counted at ROW level where a reader
-    # looks, and their exclusion is declared a partial assessment. The standard is
-    # the one detect_temporal_drift sets for its own time column: "their exclusion
-    # is a could-not-check, not evidence that they match the rows that were
-    # compared".
+    # THE GEOGRAPHIC KEY'S OWN MISSINGNESS (BGL-F5 2026-09-30): absence is
+    # recognised through every one of its doors, those rows are excluded from
+    # the units AND counted at ROW level, and their exclusion is declared a
+    # partial assessment. A literal 'None' used to become a unit of its own
+    # and carry a redlining finding against a place that is not a place.
     geo_absent = _absent_label_mask(df[geographic_column])
     n_rows_no_geo = int(geo_absent.sum())
     n_rows_with_geo = int(len(df)) - n_rows_no_geo
@@ -2659,7 +3010,7 @@ def check_geographic_redlining_risk(
     geo_series = geo_df[geographic_column]
     n_unique_geos = geo_series.nunique()
 
-    # Check cardinality (too few or too many geographic units is suspicious)
+    # Component 1: granularity.
     if n_unique_geos < 1:
         not_assessed.append(
             {
@@ -2683,82 +3034,311 @@ def check_geographic_redlining_risk(
             )
             results["redlining_risk_score"] += 0.3
 
+    # Component 2: outcome differences between units, against a stated reference.
     if outcome_column and outcome_column in df.columns:
         try:
-            # geo_df, not df: a row with no readable geography is in no unit.
-            outcome_by_geo = geo_df.groupby(geographic_column)[outcome_column].mean()
-            outcome_std = outcome_by_geo.std()
-            outcome_range = outcome_by_geo.max() - outcome_by_geo.min()
+            y = pd.to_numeric(geo_df[outcome_column], errors="raise")
+            # Rows with a unit and no outcome are in no unit mean: counted, and
+            # those inside units that WERE compared declared below (a unit with
+            # no outcome at all is already declared as a unit not observed).
+            # 240 such rows used to vanish with no count and no warning.
+            no_outcome = y.isna().to_numpy()
+            observed_units = set(geo_series[~no_outcome].astype("object").astype(str))
+            in_observed = geo_series.astype("object").astype(str).isin(observed_units).to_numpy()
+            results["n_rows_with_no_outcome"] = int(no_outcome.sum())
+            n_no_outcome = int((no_outcome & in_observed).sum())
+            # THE SCALE THE GAP IS READ ON (G2 audit and G2-R re-audit,
+            # 2026-12-01; see below where it is applied), fixed before the unit
+            # means are taken, because a continuous outcome is also READ on it.
+            y_seen = y[~no_outcome].astype(float)
+            y_lo = float(y_seen.min()) if len(y_seen) else float("nan")
+            y_hi = float(y_seen.max()) if len(y_seen) else float("nan")
+            rescaled = y_lo < 0.0 or y_hi > 1.0
+            two_valued = int(y_seen.nunique()) <= 2
+            n_winsorised = 0
+            y_read = y
+            if not rescaled:
+                span = 1.0
+            elif two_valued:
+                span = y_hi - y_lo
+            else:
+                q_lo, q_hi = (float(v) for v in np.quantile(y_seen, [0.025, 0.975]))
+                span = q_hi - q_lo
+                # THE UNIT MEANS ARE READ ON THE SAME CENTRAL RANGE (G2-R2
+                # re-audit, 2026-12-01). The divisor left out the extreme rows
+                # while the unit means still held them, so one data-entry income
+                # of 2,000,000 among 600 rows of pure noise moved its zip's mean
+                # by a third of the central range and read "Potential redlining
+                # pattern" in 20 of 20 seeds, beside a debiased between-unit SD
+                # of 0.0; Pareto(1.5) incomes did the same in 15 of 20. Each row
+                # is winsorised to the central 95% range before the unit means,
+                # so a handful of rows can move neither the scale nor the means.
+                y_read = y.astype(float).clip(lower=q_lo, upper=q_hi)
+                n_winsorised = int(((y_seen < q_lo) | (y_seen > q_hi)).sum())
+            summary = _unit_summary(geo_series, y_read, min_unit_size, k_shrink)
+            n_u, mean_u, var_u, shrunk = (
+                summary["n"],
+                summary["mean"],
+                summary["var"],
+                summary["shrunk"],
+            )
+            n_units_total = int(geo_series.nunique())
+            n_units_compared = int(mean_u.notna().sum())
+            if reference_unit is not None:
+                ref_key = str(reference_unit)
+                if ref_key not in shrunk.index:
+                    raise ValueError(
+                        f"reference_unit {reference_unit!r} is not a unit with at least "
+                        f"{min_unit_size} rows and an observed outcome"
+                    )
+                reference_label = f"unit {ref_key!r}"
+                reference_mean = float(shrunk[ref_key])
+            else:
+                ref_key = None
+                reference_label = "overall mean of the rows compared"
+                reference_mean = float(summary["overall"])
 
-            # BGL5 2026-09-27. A RANGE IS A COMPARISON, SO IT NEEDS TWO UNITS.
-            # `Series.max()` and `Series.min()` SKIP NaN, so the finiteness test
-            # below was satisfied by any single observed geographic unit, and the
-            # refusal reached only a column that was null in EVERY unit.
-            # Measured on 600 rows keyed by 60 ZIPs where exactly one ZIP kept an
-            # observed outcome (13 of 600 rows): assessment_coverage 'complete',
-            # components_not_assessed [], redlining_risk_score 0.0,
-            # outcome_analysis {'mean_by_geo_std': nan, 'outcome_range': 0.0,
-            # 'n_geographic_units': 60}, findings [] and not one warning, i.e. a
-            # clean all-clear taken over 1 of 60 units. Same output for a frame
-            # with a single geographic unit and for two units where one was
-            # entirely NULL. It now reports assessment_coverage 'partial' with
-            # outcome_disparity in components_not_assessed, outcome_range None,
-            # and a warning; the 60-unit control below still scores 0.4 silently.
-            n_units_total = int(len(outcome_by_geo))
-            n_units_measured = int(outcome_by_geo.notna().sum())
-            range_is_a_comparison = n_units_measured >= 2 and bool(np.isfinite(outcome_range))
-            if not range_is_a_comparison:
+            n_units_observed = summary["n_units_observed"]
+            gap_scale: Optional[Dict[str, Any]] = None
+            between_p: Optional[float] = None
+            unit_p: Dict[str, float] = {}
+            units_shown: set = set()
+            gap_withheld: Optional[str] = None
+            if n_units_compared < 2 or not np.isfinite(reference_mean):
                 not_assessed.append(
                     {
                         "component": "outcome_disparity",
                         "reason": (
-                            f"the per-geography mean of '{outcome_column}' is finite "
-                            f"over {n_units_measured} of {n_units_total} geographic "
-                            "unit(s), and a range across geographic units needs at "
-                            "least 2, so no between-unit comparison could be taken"
+                            f"the per-geography mean of '{outcome_column}' is finite over "
+                            f"{n_units_observed} of {n_units_total} geographic unit(s), which "
+                            f"leaves {n_units_compared} unit(s) after pooling units with "
+                            f"fewer than {min_unit_size} rows, and a comparison between "
+                            "units needs at least 2"
                         ),
                     }
                 )
+                outcome_range = None
+                gaps = pd.Series(dtype=float)
+                sd_debiased = None
             else:
                 assessed.append("outcome_disparity")
-                if outcome_range > 0.3:  # Significant disparity
+                gaps = (shrunk - reference_mean).drop(index=[ref_key] if ref_key else [])
+                outcome_range = float(mean_u.max() - mean_u.min())
+                # Lum, Zhang and Bower (2022): the variance of the observed unit
+                # means overstates the variance of the true ones by the average
+                # sampling variance; subtract it, floored at zero.
+                observed_var = float(mean_u.var(ddof=1))
+                sampling_var = float((var_u / n_u).mean())
+                sd_debiased = float(np.sqrt(np.maximum(0.0, observed_var - sampling_var)))
+                # A GAP IS A FINDING ONLY WHERE THE UNITS MEASURABLY DIFFER (G2-R2
+                # re-audit, 2026-12-01): a shrunk gap past the threshold read
+                # "Potential redlining pattern" beside a debiased between-unit SD
+                # of 0.0. The between-unit variation, on the outcome as read
+                # above, must be above zero and its one-way F test below alpha.
+                between_p, between_why = _between_unit_f_test(summary["frame"])
+                variation_shown = sd_debiased > 0.0 and between_p is not None and between_p < alpha
+                # OR ONE UNIT MEASURABLY DIFFERS FROM THE REST (G2-R3 re-audit,
+                # 2026-12-01): the omnibus F test dilutes a single extreme unit
+                # among many, and one zip at 10% against 50% read "the units do
+                # not measurably differ" in 26 of 40 seeds. Each unit is also
+                # tested against the other rows, Holm-adjusted over the units;
+                # a gap stands when either test shows it, and when only the unit
+                # test does, the finding names a unit it shows.
+                unit_p = _unit_against_rest_tests(summary["frame"])
+                units_shown = {u for u, p in unit_p.items() if p < alpha}
+                # At least two units were compared and at most one of them is
+                # the reference, so there is always a gap to take.
+                max_gap = float(gaps.abs().max())
+                gaps_for_finding = gaps
+                if not variation_shown:
+                    shown_gaps = gaps[[str(u) in units_shown for u in gaps.index]]
+                    if len(shown_gaps):
+                        gaps_for_finding = shown_gaps
+                        max_gap = float(shown_gaps.abs().max())
+                        variation_shown = True
+                # THE THRESHOLD IS A SHARE (G2 audit, 2026-12-01). gap_threshold
+                # 0.15 is a difference of two rates, and it was applied to the raw
+                # outcome: pure noise coded 0/100 (debiased between-unit SD 0.0)
+                # read "+597.22%" and a redlining finding. An outcome outside 0..1
+                # is read as a share of its observed range, which is exactly its
+                # rate when it holds two values (0/100, 1/2).
+                #
+                # BUT NOT OF ITS FULL RANGE WHEN IT IS CONTINUOUS (G2-R re-audit,
+                # 2026-12-01). Divided by max minus min, one extreme row decided the
+                # reading: a single income of 200,000 among 600 rows hid a 25,000
+                # (50%) lower mean income in one zip (score 0.0, no finding), and a
+                # 15,000 (30%) drop was never found. A two-valued outcome keeps the
+                # range between its two codes (that IS its rate); an outcome with
+                # more values is read against its central 95% range (2.5th to 97.5th
+                # percentile), which a handful of extreme rows cannot move. The
+                # span was fixed above, before the unit means.
+                if not rescaled:
+                    gap_scale = {"unit": "share", "observed_min": y_lo, "observed_max": y_hi}
+                elif two_valued:
+                    gap_scale = {
+                        "unit": "share_of_observed_range",
+                        "observed_min": y_lo,
+                        "observed_max": y_hi,
+                        "basis": (
+                            f"'{outcome_column}' holds two values outside 0 to 1, so each gap "
+                            f"is divided by the distance between them ({y_lo:g} to {y_hi:g}), "
+                            "which makes it a rate, before it is compared with gap_threshold"
+                        ),
+                    }
+                else:
+                    gap_scale = {
+                        "unit": "share_of_central_95_percent_range",
+                        "observed_min": y_lo,
+                        "observed_max": y_hi,
+                        "central_range": [q_lo, q_hi],
+                        "n_rows_winsorised": n_winsorised,
+                        "basis": (
+                            f"'{outcome_column}' is continuous and lies outside 0 to 1, so "
+                            f"each row is held to its central 95% range ({q_lo:g} to "
+                            f"{q_hi:g}, the 2.5th to 97.5th percentile; {n_winsorised} "
+                            "row(s) beyond it were set to its edge) before the unit means "
+                            "are taken, and each gap is divided by that range before it is "
+                            "compared with gap_threshold; the full range would let a few "
+                            "extreme rows decide the reading"
+                        ),
+                    }
+                if not span > 0:
+                    # A continuous outcome whose central 95% holds one value (almost
+                    # every row the same number) has no spread to read a gap
+                    # against: no finding, and the component says why.
+                    assessed.remove("outcome_disparity")
+                    not_assessed.append(
+                        {
+                            "component": "outcome_disparity",
+                            "reason": (
+                                f"the central 95% of '{outcome_column}' holds a single value, "
+                                "so there is no spread to express a gap as a share of, and "
+                                "gap_threshold cannot be applied"
+                            ),
+                        }
+                    )
+                elif max_gap / span > gap_threshold and not variation_shown:
+                    gap_withheld = (
+                        f"the largest gap is {max_gap / span:.2%} of the scale, past "
+                        f"gap_threshold, but the units do not measurably differ "
+                        + (
+                            f"(between-unit F test p = {between_p:.3g}, debiased "
+                            f"between-unit SD {sd_debiased:.4g}, alpha {alpha:g})"
+                            if between_p is not None
+                            else f"({between_why})"
+                        )
+                        + (
+                            " and no unit differs from the other rows (smallest Holm-adjusted p "
+                            f"of a unit against the rest {min(unit_p.values()):.3g} over "
+                            f"{len(unit_p)} units)"
+                            if unit_p
+                            else ""
+                        )
+                        + ", so it is not reported as a finding"
+                    )
+                elif max_gap / span > gap_threshold:
+                    worst = str(gaps_for_finding.abs().idxmax())
+                    size = (
+                        f"{gaps[worst]:+.2%}"
+                        if not rescaled
+                        else (
+                            f"{gaps[worst]:+.4g}, {gaps[worst] / span:+.2%} of the "
+                            + ("observed" if two_valued else "central 95%")
+                            + f" range of '{outcome_column}',"
+                        )
+                    )
                     results["findings"].append(
-                        f"Large outcome disparity across geographic units "
-                        f"(range: {outcome_range:.2%}). Potential redlining pattern."
+                        f"Geographic outcome disparity: unit {worst!r} differs from the "
+                        f"{reference_label} by {size} after shrinkage "
+                        f"(threshold {gap_threshold:.0%}, a convention). Potential "
+                        "redlining pattern."
                     )
                     results["redlining_risk_score"] += 0.4
-                if n_units_measured < n_units_total:
-                    # Measured over a SUBSET of the geography: the widest gap in
-                    # the unobserved units cannot be smaller than this one, so the
-                    # range is a lower bound and the coverage is partial. Named as
-                    # its own state, because calling it "not assessed" would
-                    # discard a real comparison.
+                if n_units_observed < n_units_total:
+                    # Units whose outcome was never observed are not in the
+                    # comparison: the largest gap among them is unknown.
                     partially_assessed.append(
                         {
                             "component": "outcome_disparity",
                             "reason": (
                                 f"the per-geography mean of '{outcome_column}' is "
-                                f"finite over {n_units_measured} of {n_units_total} "
-                                "geographic unit(s), so the range is a LOWER BOUND "
-                                "taken over the units that were observed"
+                                f"finite over {n_units_observed} of {n_units_total} "
+                                "geographic unit(s), so the comparison is taken over the "
+                                "units that were observed and its largest gap is a "
+                                "LOWER BOUND"
+                            ),
+                        }
+                    )
+                if n_no_outcome:
+                    partially_assessed.append(
+                        {
+                            "component": "outcome_disparity",
+                            "reason": (
+                                f"{n_no_outcome} row(s) in units that were compared carry "
+                                f"no value in '{outcome_column}', so they are in no unit "
+                                "mean and each unit is read over its other rows"
+                            ),
+                        }
+                    )
+                if summary["pooled_names"]:
+                    partially_assessed.append(
+                        {
+                            "component": "outcome_disparity",
+                            "reason": (
+                                f"{len(summary['pooled_names'])} unit(s) with fewer than "
+                                f"{min_unit_size} rows were pooled into "
+                                f"{POOLED_UNIT!r}, so they are compared as one unit, "
+                                "not one by one"
                             ),
                         }
                     )
 
+            largest = gaps.reindex(gaps.abs().sort_values(ascending=False).index)[:10]
             results["outcome_analysis"] = {
-                "mean_by_geo_std": round(outcome_std, 4),
-                # None, not a number, when no between-unit range exists: a
-                # rounded 0.0 taken over one unit is the strongest all-clear this
-                # field can carry.
-                "outcome_range": (round(outcome_range, 4) if range_is_a_comparison else None),
+                "reference": reference_label,
+                "reference_mean": round(reference_mean, 4) if np.isfinite(reference_mean) else None,
+                "max_abs_gap_vs_reference": (
+                    round(float(gaps.abs().max()), 4) if len(gaps) else None
+                ),
+                # The scale gap_threshold was read on: the outcome's own (a share)
+                # or a share of its observed range. None when no gap was taken.
+                "gap_scale": gap_scale,
+                "unit_with_max_gap": (str(gaps.abs().idxmax()) if len(gaps) else None),
+                "largest_gaps": {str(k): round(float(v), 4) for k, v in largest.items()},
+                "between_unit_sd_debiased": (
+                    round(sd_debiased, 4) if sd_debiased is not None else None
+                ),
+                # The one-way F test of the between-unit variation on the outcome
+                # as read; a gap past the threshold is a finding only when it is
+                # below alpha (None when no comparison or no test could be made).
+                "between_unit_f_test_p": (
+                    round(float(between_p), 6) if between_p is not None else None
+                ),
+                # Each unit against the other rows (Welch t, the unit's variance
+                # floored at the pooled within-unit variance), Holm-adjusted over
+                # the units: the units shown to differ and the smallest adjusted
+                # p (None when no unit could be tested or no comparison was made).
+                "units_differing_from_rest": sorted(units_shown),
+                "unit_vs_rest_min_adjusted_p": (
+                    round(float(min(unit_p.values())), 6) if unit_p else None
+                ),
+                "unit_vs_rest_n_units_tested": len(unit_p),
+                "gap_not_a_finding": gap_withheld,
+                "outcome_range": (round(outcome_range, 4) if outcome_range is not None else None),
+                # None, not NaN: one unit has no spread, and a bare NaN breaks
+                # strict JSON where the other unmeasured keys here read None.
+                "mean_by_geo_std": round(float(mean_u.std()), 4) if len(mean_u) > 1 else None,
                 "n_geographic_units": n_unique_geos,
-                "n_geographic_units_with_a_finite_mean": n_units_measured,
+                "n_geographic_units_with_a_finite_mean": n_units_observed,
+                "n_units_compared": n_units_compared,
+                "n_units_pooled": len(summary["pooled_names"]),
+                "pooled_units": summary["pooled_names"][:20],
+                "min_unit_size": min_unit_size,
+                "shrinkage_strength": k_shrink,
             }
         except Exception as exc:
             # Named on the result, not swallowed into a debug log. The one thing
-            # this catches in practice is a non-numeric outcome column, which is
-            # a real refusal the caller can act on; at DEBUG level it reached
-            # nobody and the score read 0.0.
+            # this catches in practice is a non-numeric outcome column.
             logging.getLogger(__name__).warning(
                 "geographic outcome analysis failed; reporting could-not-check "
                 "rather than a score of zero for it",
@@ -2780,53 +3360,90 @@ def check_geographic_redlining_risk(
                 "reason": f"column '{outcome_column}' is not present in the DataFrame",
             }
         )
+    else:
+        not_assessed.append(
+            {
+                "component": "outcome_disparity",
+                "reason": "not requested: no outcome_column was given",
+            }
+        )
 
+    # Component 3: association between the geography and a demographic attribute.
     if demographic_column and demographic_column in df.columns:
         try:
-            # geo_df, not df, for the same reason as the groupby above.
-            corr = _compute_protected_correlations(geo_df, geographic_column, [demographic_column])
-            if corr and abs(list(corr.values())[0]) > 0.3:
-                results["findings"].append(
-                    f"Geographic column correlates with demographic attribute "
-                    f"(r={list(corr.values())[0]:.2f}). Indicates segregation pattern."
-                )
-                results["redlining_risk_score"] += 0.3
-                results["demographic_correlation"] = dict(corr)
-            # BGL-U01. This risk score is a SUM, so a correlation that could not
-            # be taken subtracts 0.3 from it exactly like a correlation that was
-            # taken and came back weak. The reader has to be able to tell those
-            # apart, and an absent `demographic_correlation` key cannot.
-            unassessable = getattr(corr, "not_assessable", {})
-            if unassessable:
-                results["demographic_correlation_not_assessable"] = dict(unassessable)
-            if corr:
-                assessed.append("demographic_correlation")
+            geo_codes = geo_df[geographic_column].astype("object").astype(str)
+            sizes = geo_codes.value_counts()
+            small = sizes[sizes < min_unit_size].index
+            pooled_frame = pd.DataFrame(
+                {
+                    geographic_column: geo_codes.where(~geo_codes.isin(small), POOLED_UNIT),
+                    demographic_column: geo_df[demographic_column],
+                }
+            )
+            assoc = _compute_protected_correlations(
+                pooled_frame,
+                geographic_column,
+                [demographic_column],
+                column_nominal=True,
+                n_permutations=n_permutations,
+                random_state=random_state,
+            )
+            if assoc.not_assessable:
+                results["demographic_association_not_assessable"] = dict(assoc.not_assessable)
+            if demographic_column in assoc:
+                detail = dict(assoc.details[demographic_column])
+                detail["n_units_after_pooling"] = int(pooled_frame[geographic_column].nunique())
+                value, pvalue = detail["value"], detail["pvalue"]
+                results["demographic_association"] = dict(assoc)
+                results["demographic_association_detail"] = detail
+                if value >= association_threshold and pvalue is None:
+                    # Strong enough to count, and no permutation p-value to say
+                    # whether it is more than chance (n_permutations=0): the
+                    # finding is undecided, so the component is not counted as
+                    # assessed with a clean result.
+                    not_assessed.append(
+                        {
+                            "component": "demographic_association",
+                            "reason": (
+                                f"the association with '{demographic_column}' is "
+                                f"{value:.2f}, at or above association_threshold "
+                                f"{association_threshold:g}, and no permutation p-value was "
+                                f"taken (n_permutations={n_permutations}), so whether it "
+                                "counts as a finding is not decided"
+                            ),
+                        }
+                    )
+                else:
+                    assessed.append("demographic_association")
+                if value >= association_threshold and pvalue is not None and pvalue < alpha:
+                    results["findings"].append(
+                        f"Geographic column is associated with '{demographic_column}' "
+                        f"(association {value:.2f}, permutation p {pvalue:.3g}). "
+                        f"Indicates a segregation pattern."
+                    )
+                    results["redlining_risk_score"] += 0.3
             else:
                 not_assessed.append(
                     {
-                        "component": "demographic_correlation",
+                        "component": "demographic_association",
                         "reason": (
-                            f"no correlation between '{geographic_column}' and "
-                            f"'{demographic_column}' could be taken"
-                            + (
-                                f": {'; '.join(str(v) for v in unassessable.values())}"
-                                if unassessable
-                                else ""
-                            )
+                            f"no association between '{geographic_column}' and "
+                            f"'{demographic_column}' could be taken: "
+                            + "; ".join(str(v) for v in assoc.not_assessable.values())
                         ),
                     }
                 )
         except Exception as exc:
             logging.getLogger(__name__).warning(
-                "geographic demographic correlation failed; reporting "
+                "geographic demographic association failed; reporting "
                 "could-not-check rather than a score of zero for it",
                 exc_info=True,
             )
             not_assessed.append(
                 {
-                    "component": "demographic_correlation",
+                    "component": "demographic_association",
                     "reason": (
-                        f"the correlation with '{demographic_column}' could not be "
+                        f"the association with '{demographic_column}' could not be "
                         f"computed ({type(exc).__name__}: {exc})"
                     ),
                 }
@@ -2834,8 +3451,15 @@ def check_geographic_redlining_risk(
     elif demographic_column:
         not_assessed.append(
             {
-                "component": "demographic_correlation",
+                "component": "demographic_association",
                 "reason": f"column '{demographic_column}' is not present in the DataFrame",
+            }
+        )
+    else:
+        not_assessed.append(
+            {
+                "component": "demographic_association",
+                "reason": "not requested: no demographic_column was given",
             }
         )
 
@@ -2849,9 +3473,7 @@ def check_geographic_redlining_risk(
         results["assessment_coverage"] = "complete"
 
     if not assessed:
-        # None, not 0.0. Nothing was compared, so there is no score; a 0.0 here
-        # is the strongest all-clear this number can give and it would be the
-        # only thing most readers look at.
+        # None, not 0.0. Nothing was compared, so there is no score.
         results["redlining_risk_score"] = None
         warnings.warn(
             f"check_geographic_redlining_risk: not one component of the redlining "
@@ -2864,17 +3486,25 @@ def check_geographic_redlining_risk(
         )
         return results
 
-    if not_assessed:
+    unrequested = [e for e in not_assessed if e["reason"].startswith("not requested")]
+    failed = [e for e in not_assessed if not e["reason"].startswith("not requested")]
+    if failed:
         warnings.warn(
             f"check_geographic_redlining_risk: {len(assessed)} of "
             f"{len(assessed) + len(not_assessed)} component(s) of the redlining score "
             f"were measured for '{geographic_column}'; these were NOT: "
-            f"{'; '.join(e['component'] + ' (' + e['reason'] + ')' for e in not_assessed)}. "
+            f"{'; '.join(e['component'] + ' (' + e['reason'] + ')' for e in failed)}. "
             f"The score is a SUM, so it is missing their contribution and is a LOWER "
             f"BOUND, not a measurement of the whole. See "
             f"result['components_not_assessed'].",
             UserWarning,
             stacklevel=2,
+        )
+    if unrequested:
+        results["recommendations"].append(
+            "Not assessed because not requested: "
+            + ", ".join(e["component"] for e in unrequested)
+            + ". The score is a lower bound without them."
         )
 
     if partially_assessed:
@@ -2895,13 +3525,12 @@ def check_geographic_redlining_risk(
             "Consider removing or aggregating geographic feature",
             "Apply fairness constraints if geographic feature is necessary",
             "Test model predictions for geographic disparities",
-            "Cross-reference with historical redlining maps if available",
-        ]
+        ] + results["recommendations"]
     elif results["redlining_risk_score"] >= 0.3:
         results["recommendations"] = [
             "Monitor geographic feature for disparate impact",
             "Consider using broader geographic aggregations",
-        ]
+        ] + results["recommendations"]
 
     return results
 
@@ -2913,117 +3542,23 @@ def check_geographic_redlining_risk(
 # have documented disparate-impact precedent (citations); observed
 # disparities here are consistent with that, not anomalous."
 #
-# Every citation below is a real, canonical, peer-reviewed or
-# regulator-of-record source. Per the platform rule, NOTHING here is
-# invented: no fabricated metrics, only the existence of the precedent.
+# The precedents live in ONE store shared with Pulse (G-45):
+# vfairness/legal/data/precedents/, one file per domain and jurisdiction, every
+# entry with its source. A claim without a source is refused when the store
+# loads. This mapping keeps the domain keys and the labels the resolution below
+# needs; the citations are selected per jurisdiction in
+# domain_historical_context().
+
+from vfairness.legal.precedents import (  # noqa: E402
+    _display_text,
+    _domains,
+    _public_entry,
+    select_precedents,
+)
 
 _DOMAIN_HISTORICAL_PRECEDENT: Dict[str, Dict[str, Any]] = {
-    "hiring": {
-        "label": "Hiring / employment",
-        "summary": (
-            "Hiring algorithms have documented, repeatable "
-            "disparate-impact patterns against women, Black "
-            "candidates and older applicants. Observed disparities "
-            "in a hiring dataset are typically consistent with these "
-            "documented patterns, not anomalous to them."
-        ),
-        "citations": [
-            "Bertrand & Mullainathan (2004), 'Are Emily and Greg More "
-            "Employable than Lakisha and Jamal?', American Economic Review",
-            "Dastin (2018), Reuters: Amazon scrapped a recruiting tool that "
-            "penalised resumes containing the word 'women's'",
-            "Raghavan, Barocas, Kleinberg & Levy (2020), 'Mitigating Bias in "
-            "Algorithmic Hiring', FAccT",
-        ],
-        "regulatory": [
-            "NYC Local Law 144 (automated employment decision tools, bias audit)",
-            "US EEOC Title VII / Uniform Guidelines (four-fifths rule)",
-            "EU AI Act Annex III(4): employment is high-risk",
-        ],
-    },
-    "lending": {
-        "label": "Credit / lending",
-        "summary": (
-            "Credit models inherit decades of redlining and "
-            "disparate-impact precedent; proxies (ZIP, neighbourhood) "
-            "routinely reconstruct race even when race is excluded."
-        ),
-        "citations": [
-            "Hurtado & Sakong (2024) and the long ECOA/Reg-B line; "
-            "FHA/HOLC redlining (1930s-): Rothstein (2017), 'The Color of "
-            "Law'",
-            "Bartlett, Morse, Stanton & Wallace (2022), 'Consumer-Lending "
-            "Discrimination in the FinTech Era', Journal of Financial "
-            "Economics",
-        ],
-        "regulatory": [
-            "US ECOA / Regulation B (adverse-action reasons)",
-            "Fair Housing Act",
-            "EU AI Act Annex III(5)(b): creditworthiness is high-risk",
-        ],
-    },
-    "healthcare": {
-        "label": "Healthcare",
-        "summary": (
-            "Health risk algorithms have a landmark documented case "
-            "of cost-based proxies systematically under-serving Black "
-            "patients at equal sickness."
-        ),
-        "citations": [
-            "Obermeyer, Powers, Vogeli & Mullainathan (2019), 'Dissecting "
-            "racial bias in an algorithm used to manage the health of "
-            "populations', Science",
-        ],
-        "regulatory": [
-            "EU AI Act Annex III: safety components / essential services",
-            "US Section 1557 ACA non-discrimination",
-        ],
-    },
-    "justice": {
-        "label": "Criminal justice / recidivism",
-        "summary": (
-            "Recidivism risk scores have a landmark documented "
-            "finding of higher false-positive rates for Black "
-            "defendants."
-        ),
-        "citations": [
-            "Angwin, Larson, Mattu & Kirchner (2016), ProPublica, 'Machine Bias' (COMPAS)",
-            "Chouldechova (2017), 'Fair prediction with disparate impact', "
-            "Big Data: the impossibility result",
-        ],
-        "regulatory": [
-            "EU AI Act Annex III(6): law enforcement is high-risk",
-            "US due-process / equal-protection",
-        ],
-    },
-    "education": {
-        "label": "Education / admissions",
-        "summary": (
-            "Admissions and education models carry legacy-preference "
-            "and standardised-test disparities that advantage "
-            "historically privileged groups."
-        ),
-        "citations": [
-            "Buolamwini & Gebru (2018), 'Gender Shades', PMLR (for any face/photo-derived feature)",
-        ],
-        "regulatory": ["EU AI Act Annex III(3): education is high-risk"],
-    },
-    "insurance": {
-        "label": "Insurance",
-        "summary": (
-            "Insurance pricing/underwriting models inherit "
-            "geographic and socioeconomic proxies with documented "
-            "disparate impact."
-        ),
-        "citations": [
-            "NAIC and state DOI actions on proxy discrimination in "
-            "actuarial models; Rothstein (2017), 'The Color of Law'",
-        ],
-        "regulatory": [
-            "State insurance anti-discrimination law",
-            "EU AI Act Annex III(5)(c): life/health insurance risk assessment",
-        ],
-    },
+    key: {"label": rec["label"], "summary": rec["library_summary"]}
+    for key, rec in _domains().items()
 }
 
 _DOMAIN_ALIASES = {
@@ -3144,15 +3679,27 @@ def _domain_terms_matched(
 
 def domain_historical_context(
     domain: str,
-    jurisdiction: str = "",
+    jurisdiction: Any = "",
 ) -> Optional[Dict[str, Any]]:
-    """Domain-level documented-precedent banner (spec §3.1).
+    """Domain-level documented-precedent banner (spec §3.1), selected by jurisdiction.
 
     Returns a curated, citation-backed context for the regulated domain, or
     None if the domain is unknown (no fabrication: silence beats an
     invented precedent). Citations are real canonical sources only.
 
-    THREE STATES, NEVER TWO. ``None`` is "no documented precedent". A returned
+    JURISDICTION SELECTS, IT IS NOT ECHOED (G-45). The entries come from the
+    store shared with Pulse (:mod:`vfairness.legal.precedents`), and only those
+    that apply where the system is used are cited: a Swiss hiring audit cites
+    the Swiss and pooled European evidence, not US case law. ``entries`` holds
+    the structured entries (claim, grounds, jurisdiction, effect size, source
+    with its locator); ``citations`` and ``regulatory`` list their citations.
+    ``precedent_status`` says which of three things happened: ``entries``,
+    ``no_entries_for_jurisdiction`` (the store holds this domain, but nothing for
+    this jurisdiction, which is NOT evidence that no precedent exists there), or
+    ``jurisdiction_not_resolved``. Without a jurisdiction every entry is listed,
+    each tagged, and ``jurisdiction_basis`` says none was declared.
+
+    THREE STATES, NEVER TWO. ``None`` is "domain unknown to the store". A returned
     dict is a precedent, and it says which kind: ``domain_match_is_ambiguous`` is
     False when the phrase resolved to exactly one documented domain, and True when
     it carried SEVERAL, in which case ``domains_matched`` lists them all, the
@@ -3176,9 +3723,49 @@ def domain_historical_context(
     rec = _DOMAIN_HISTORICAL_PRECEDENT.get(key)
     if not rec:
         return None
-    out = dict(rec)
-    out["domain"] = key
-    out["jurisdiction"] = jurisdiction or ""
+    sel = select_precedents(key, jurisdiction, consumer="library")
+    entries = sel["entries"]
+    citations = [
+        _display_text(e, "library") for e in entries if e.get("library_role") == "citation"
+    ]
+    regulatory = [
+        _display_text(e, "library") for e in entries if e.get("library_role") == "regulatory"
+    ]
+    us_cited = any(
+        e["jurisdiction"] == "us" and e.get("library_role") == "citation" for e in entries
+    )
+    claims = [str(e["claim"]) for e in entries if e.get("claim")]
+    if sel["status"] != "entries":
+        summary = (
+            f"This store holds no documented precedent for {rec['label'].lower()} that applies to "
+            f"the declared jurisdiction ({sel['jurisdiction_basis']}). That is not evidence that "
+            f"none exists there; it holds entries for: {', '.join(sel['jurisdictions_in_store']) or 'none'}."
+        )
+    elif us_cited and sel["jurisdiction"] in (None, "us", "us-ny", "us-ca"):
+        # The original banner, whose claims rest on the US citations it lists.
+        summary = rec["summary"]
+    elif claims:
+        summary = " ".join(claims)
+    else:
+        summary = (
+            f"This store holds no study for {rec['label'].lower()} that applies here; the "
+            "regulatory pointers below do."
+        )
+    out: Dict[str, Any] = {
+        "label": rec["label"],
+        "summary": summary,
+        "citations": citations,
+        "regulatory": regulatory,
+        "domain": key,
+        "jurisdiction": jurisdiction if isinstance(jurisdiction, str) else (jurisdiction or ""),
+        "jurisdiction_key": sel["jurisdiction"],
+        "jurisdiction_basis": sel["jurisdiction_basis"],
+        "applicable_jurisdictions": list(sel["applicable_jurisdictions"]),
+        "jurisdictions_in_store": list(sel["jurisdictions_in_store"]),
+        "precedent_status": sel["status"],
+        "entries": [_public_entry(e) for e in entries],
+        "lookup": "the packaged precedent store (vfairness/legal/data/precedents); a lookup, not a measurement",
+    }
     out["domains_matched"] = list(matched) if matched else [key]
     ambiguous = len(out["domains_matched"]) > 1
     out["domain_match_is_ambiguous"] = ambiguous
@@ -3308,18 +3895,37 @@ def _classify_attribute_classes(name: Optional[str]) -> List[str]:
     tokens = name_token_list(name)
     if not tokens:
         return []
+    aliases = _attribute_class_aliases()
     joined = "_".join(tokens)
-    if joined in _ATTR_CLASS_ALIASES:
-        return [_ATTR_CLASS_ALIASES[joined]]
+    if joined in aliases:
+        return [aliases[joined]]
     # Longest alias first, so a multi-word alias ('census_tract', 'skin_color')
     # wins over a single-token one it contains.
     out: List[str] = []
-    for alias in sorted(_ATTR_CLASS_ALIASES, key=lambda a: -len(name_token_list(a))):
+    for alias in sorted(aliases, key=lambda a: -len(name_token_list(a))):
         if tokens_contain(tokens, alias):
-            cls = _ATTR_CLASS_ALIASES[alias]
+            cls = aliases[alias]
             if cls not in out:
                 out.append(cls)
     return out
+
+
+def _attribute_class_aliases() -> Dict[str, str]:
+    """This module's aliases plus the library's shared synonym table.
+
+    ``vfairness._names.PROTECTED_ATTR_SYNONYMS`` is the one place the library
+    records that 'sex', 'geschlecht' and 'genero' mean gender, or 'ethnicity' and
+    'herkunft' mean race. This module kept its own shorter list, so 'geschlecht'
+    resolved to gender in the proxy screen and to nothing here, and the
+    precedent lookup answered None for it. Only synonyms of a class this module
+    has patterns for are taken ('income' has none here).
+    """
+    merged = dict(_ATTR_CLASS_ALIASES)
+    classes = set(_ATTR_CLASS_ALIASES.values())
+    for synonym, cls in PROTECTED_ATTR_SYNONYMS.items():
+        if cls in classes:
+            merged.setdefault(synonym, cls)
+    return merged
 
 
 # Per-(attribute_class, domain) named historical pattern + citation, layered
@@ -3379,16 +3985,6 @@ _ATTR_DOMAIN_PATTERNS: Dict[str, Dict[str, Dict[str, Any]]] = {
             ),
             "citations": ["NAIC / state DOI proxy-discrimination actions"],
         },
-        "education": {
-            "pattern_id": "education_race",
-            "label": "Race in admissions",
-            "summary": (
-                "Admissions models inherit standardised-test and "
-                "legacy-preference disparities that disadvantage "
-                "historically excluded racial groups."
-            ),
-            "citations": ["Buolamwini & Gebru (2018), Gender Shades"],
-        },
     },
     "gender": {
         "hiring": {
@@ -3430,14 +4026,6 @@ _ATTR_DOMAIN_PATTERNS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "pricing."
             ),
             "citations": ["CJEU Test-Achats (2011)"],
-        },
-        "education": {
-            "pattern_id": "education_gender",
-            "label": "Gender in education / admissions",
-            "summary": (
-                "STEM admissions and recommendation models carry documented gender disparities."
-            ),
-            "citations": ["EU AI Act Annex III(3)"],
         },
     },
     "age": {
@@ -3581,25 +4169,50 @@ _ATTR_DOMAIN_PATTERNS: Dict[str, Dict[str, Dict[str, Any]]] = {
 }
 
 
+#: ``lookup_status`` values of :func:`attribute_historical_pattern`.
+LOOKUP_IN_TABLE = "in_table"
+LOOKUP_NOT_IN_TABLE = "not_in_table"
+LOOKUP_ATTRIBUTE_NOT_CLASSIFIED = "attribute_not_classified"
+LOOKUP_ATTRIBUTE_AMBIGUOUS = "attribute_ambiguous"
+
+
 def attribute_historical_pattern(
     attribute: Optional[str],
     domain: Optional[str],
     jurisdiction: str = "",
+    *,
+    with_status: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """Resolve (attribute, domain) to a structured historical pattern.
+    """Look up (attribute, domain) in this module's table of documented patterns.
 
-    Returns a dict with `pattern_id`, `label`, `summary`, `citations`,
-    `attribute_class`, `domain`, `jurisdiction`, or None when the combination
-    has no documented precedent (silence beats invention).
+    A TABLE LOOKUP, NOT A MEASUREMENT, and the table is small: a handful of
+    citations per (attribute class, domain), mostly from US law and US studies.
+    The table itself is not keyed by jurisdiction; when ``jurisdiction`` is
+    given, ``jurisdiction_entries`` adds the entries of the shared precedent
+    store (:mod:`vfairness.legal.precedents`) for this domain, this attribute's
+    ground and that jurisdiction (G-45), each with its source, and
+    ``jurisdiction_entries_status`` says whether any applied.
 
-    THREE STATES, NEVER TWO. ``None`` means "no documented precedent". A dict with
-    a ``pattern_id`` is a precedent. A dict whose ``pattern_id`` is None and whose
-    ``measurement_status`` is ``'could_not_check'`` is the third state: the
-    attribute name carried MORE THAN ONE protected class (named in
-    ``attribute_classes_matched``), so which legal analysis applies could not be
-    determined, no precedent and no citation is reported, and ``not_matched_reason``
-    says why where a reader looks. BGL-F5 2026-09-30, see
-    :func:`_classify_attribute_classes` for the measured before-state.
+    Returns a dict with ``pattern_id``, ``label``, ``summary``, ``citations``,
+    ``attribute_class``, ``domain``, ``jurisdiction``, ``lookup_status`` and
+    ``measurement_status`` ("looked_up") when the table holds an entry.
+
+    When it does not, the answer is one of three different things, and none of
+    them is "no documented precedent exists":
+
+    * ``"not_in_table"``: the attribute resolved to a class, but this table
+      holds no entry for that class in that domain;
+    * ``"attribute_not_classified"``: the attribute name resolved to no
+      protected class (or no domain was given), so nothing was looked up;
+    * ``"attribute_ambiguous"``: the name carries more than one protected class
+      (``attribute_classes_matched``), so which entry applies could not be
+      decided (BGL-F5 2026-09-30, see :func:`_classify_attribute_classes`).
+
+    The ambiguous state always comes back as a dict whose ``pattern_id`` is None.
+    The other two come back as ``None`` by default, which existing callers read
+    as "no envelope to attach"; pass ``with_status=True`` to get a dict for them
+    too, carrying ``lookup_status`` and ``not_matched_reason``, with
+    ``pattern_id`` None and no citations.
     """
     classes = _classify_attribute_classes(attribute)
     if len(classes) > 1 and domain:
@@ -3626,6 +4239,7 @@ def attribute_historical_pattern(
             "citations": [],
             "attribute_class": None,
             "attribute_classes_matched": list(classes),
+            "lookup_status": LOOKUP_ATTRIBUTE_AMBIGUOUS,
             "measurement_status": "could_not_check",
             "not_matched_reason": reason,
             "domain": str(domain).strip().lower(),
@@ -3633,7 +4247,16 @@ def attribute_historical_pattern(
         }
     cls = classes[0] if classes else None
     if not cls or not domain:
-        return None
+        if not with_status:
+            return None
+        reason = (
+            f"{attribute!r} resolved to no protected attribute class, so no pattern was looked up"
+            if not cls
+            else "no domain was given, so no pattern was looked up"
+        )
+        return _no_entry(
+            attribute, domain, jurisdiction, LOOKUP_ATTRIBUTE_NOT_CLASSIFIED, reason, classes
+        )
     dkey = str(domain).strip().lower()
     dkey = _DOMAIN_ALIASES.get(dkey, dkey)
     if dkey not in _ATTR_DOMAIN_PATTERNS.get(cls, {}):
@@ -3655,17 +4278,31 @@ def attribute_historical_pattern(
         _matched_domains = [dkey]
     rec = _ATTR_DOMAIN_PATTERNS.get(cls, {}).get(dkey)
     if not rec:
-        return None
+        if not with_status:
+            return None
+        return _no_entry(
+            attribute,
+            domain,
+            jurisdiction,
+            LOOKUP_NOT_IN_TABLE,
+            f"this table holds no entry for {cls!r} in {dkey!r}; that is not evidence "
+            "that no precedent exists",
+            classes,
+            attribute_class=cls,
+        )
     out = dict(rec)
     out["attribute_class"] = cls
     out["domain"] = dkey
     out["jurisdiction"] = jurisdiction or ""
-    # The three states on the surface, not inferred from a None return: this one
-    # IS a measured precedent, and it says which attribute class and which domain
-    # it was measured for. BGL-F5 2026-09-30.
+    # The states on the surface, not inferred from a None return: this one IS an
+    # entry of the table, and it says which attribute class and which domain it
+    # was looked up for. It is a lookup, so it says "looked_up", not "measured"
+    # (G-45, G-58): nothing in the data was measured to produce it.
     out["attribute_classes_matched"] = list(classes)
-    out["measurement_status"] = "measured"
+    out["lookup_status"] = LOOKUP_IN_TABLE
+    out["measurement_status"] = "looked_up"
     out["domains_matched"] = list(_matched_domains) or [dkey]
+    _attach_jurisdiction_entries(out, cls, dkey, jurisdiction)
     out["domain_match_is_ambiguous"] = len(out["domains_matched"]) > 1
     if out["domain_match_is_ambiguous"]:
         _others = [d for d in out["domains_matched"] if d != dkey]
@@ -3678,4 +4315,63 @@ def attribute_historical_pattern(
         warnings.warn(
             f"attribute_historical_pattern: {out['disclosure']}", UserWarning, stacklevel=2
         )
+    return out
+
+
+#: Attribute classes of the pattern table, mapped onto the grounds of the store.
+_CLASS_TO_GROUNDS: Dict[str, List[str]] = {
+    "race": ["race_ethnicity"],
+    "national_origin": ["national_origin"],
+    "gender": ["gender"],
+    "age": ["age"],
+    "disability": ["disability"],
+    "religion": ["religion"],
+}
+
+
+def _attach_jurisdiction_entries(
+    out: Dict[str, Any], cls: Optional[str], domain: Optional[str], jurisdiction: Any
+) -> None:
+    """Add the store's entries for this ground, domain and jurisdiction (G-45)."""
+    if not jurisdiction or not cls or not domain:
+        return
+    grounds = _CLASS_TO_GROUNDS.get(cls)
+    if not grounds or domain not in _DOMAIN_HISTORICAL_PRECEDENT:
+        out["jurisdiction_entries"] = []
+        out["jurisdiction_entries_status"] = "no_ground_in_store"
+        return
+    sel = select_precedents(domain, jurisdiction, consumer="library", grounds=grounds)
+    out["jurisdiction_entries"] = [_public_entry(e) for e in sel["entries"]]
+    out["jurisdiction_entries_status"] = sel["status"]
+    out["jurisdiction_basis"] = sel["jurisdiction_basis"]
+
+
+def _no_entry(
+    attribute: Optional[str],
+    domain: Optional[str],
+    jurisdiction: str,
+    status: str,
+    reason: str,
+    classes: List[str],
+    attribute_class: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The ``with_status=True`` envelope for a lookup that found no entry."""
+    out: Dict[str, Any] = {
+        "pattern_id": None,
+        "label": "No entry in this table",
+        "summary": reason,
+        "citations": [],
+        "attribute_class": attribute_class,
+        "attribute_classes_matched": list(classes),
+        "lookup_status": status,
+        "measurement_status": "not_looked_up"
+        if status == LOOKUP_ATTRIBUTE_NOT_CLASSIFIED
+        else "looked_up",
+        "not_matched_reason": reason,
+        "domain": str(domain or "").strip().lower(),
+        "jurisdiction": jurisdiction or "",
+    }
+    if status == LOOKUP_NOT_IN_TABLE:
+        dkey = _DOMAIN_ALIASES.get(out["domain"], out["domain"])
+        _attach_jurisdiction_entries(out, attribute_class, dkey, jurisdiction)
     return out

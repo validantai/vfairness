@@ -310,21 +310,90 @@ def test_crosswalk_discloses_the_pair_it_could_not_measure():
     assert all(p["feature"] != "sparse_city" for p in proxies["proxies"])
 
 
-def test_crosswalk_still_measures_a_real_association_exactly():
-    """CONTROL, in the SAME run as the refusal above: 'dept' is weakly but
-    genuinely associated with 'group' and the crosswalk must still report its
-    exact Cramer's V, above its own 0.015 floor."""
+def _reference_bergsma_v(counts) -> float:
+    """Bergsma's bias-corrected Cramer's V, written out here as well."""
+    t = np.asarray(counts, dtype=float)
+    n = t.sum()
+    expected = np.outer(t.sum(axis=1), t.sum(axis=0)) / n
+    chi2 = (((t - expected) ** 2) / expected).sum()
+    r, k = t.shape
+    phi2 = max(0.0, chi2 / n - (k - 1) * (r - 1) / (n - 1))
+    rc, kc = r - (r - 1) ** 2 / (n - 1), k - (k - 1) ** 2 / (n - 1)
+    return float(math.sqrt(phi2 / min(rc - 1, kc - 1)))
+
+
+def test_crosswalk_does_not_grade_an_association_it_cannot_tell_from_chance():
+    """In the SAME run as the refusal above. 'dept' was drawn at 0.58 against
+    0.42, and this sample realised [[90, 105], [110, 95]]: uncorrected V 0.075,
+    chi-square p 0.16. The crosswalk graded the uncorrected V with no test and
+    called it "medium"; since follow-ups 4 (2026-11-29) it grades only an
+    association significant at 0.05, so 'dept' is not shown, and is counted."""
+    from scipy.stats import chi2_contingency
+
     df = _tabular_df()
+    counts = pd.crosstab(df["dept"], df["group"]).to_numpy()
+    assert chi2_contingency(counts)[1] > 0.05
     proxies = run_pulse(df, {"protected_attributes": ["group"]})["data"]["proxies"]
-    links = [p for p in proxies["proxies"] if p.get("linkSource") == "crosswalk"]
-    assert links, "the crosswalk must still create the links it can measure"
-    dept = [p for p in links if p["feature"] == "dept"]
+    assert all(p["feature"] != "dept" for p in proxies["proxies"])
+    assert proxies["notSignificantCount"] >= 1
+    assert proxies["significanceLevel"] == pytest.approx(0.05)
+    assert "not shown" in proxies["summary"]
+
+
+def test_crosswalk_still_measures_a_real_association_exactly():
+    """CONTROL: a 'dept' drawn at 0.62 against 0.38 is significant, and the
+    crosswalk reports its exact bias-corrected V (recomputed here from the
+    counts), its p-value and the severity its tier gives."""
+    from scipy.stats import chi2_contingency
+
+    df = _tabular_df()
+    rng = np.random.default_rng(5)
+    df["dept"] = np.where(
+        rng.random(len(df)) < np.where(df["group"] == "A", 0.62, 0.38), "sales", "ops"
+    )
+    proxies = run_pulse(df, {"protected_attributes": ["group"]})["data"]["proxies"]
+    dept = [
+        p
+        for p in proxies["proxies"]
+        if p["feature"] == "dept" and p.get("linkSource") == "crosswalk"
+    ]
     assert len(dept) == 1
-    expected = _reference_cramers_v(pd.crosstab(df["dept"], df["group"]).to_numpy())
     assert dept[0]["method"] == "cramers_v"
-    assert dept[0]["strength"] == pytest.approx(expected, rel=1e-12)
-    assert dept[0]["strength"] > 0.015
-    assert dept[0]["severity"] == "medium"
+    counts = pd.crosstab(df["dept"], df["group"]).to_numpy()
+    expected = _reference_bergsma_v(counts)
+    assert dept[0]["strength"] == pytest.approx(expected, rel=1e-9)
+    assert dept[0]["strength"] < _reference_cramers_v(counts)
+    assert dept[0]["pValue"] == pytest.approx(chi2_contingency(counts)[1], rel=1e-9)
+    assert dept[0]["pValue"] < 0.05
+    # Follow-ups 5: the tier reads the one-sided 95% lower bound of V (the
+    # noncentral chi-square of the Pearson statistic, inverted by bisection),
+    # not the point estimate.
+    from scipy.stats import chi2 as _chi2
+    from scipy.stats import ncx2
+
+    t = counts.astype(float)
+    stat = chi2_contingency(t, correction=False)[0]
+    df_ = (t.shape[0] - 1) * (t.shape[1] - 1)
+    lo, hi = 0.0, 10 * stat + 50
+    if _chi2.sf(stat, df_) < 0.05:
+        for _ in range(200):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if ncx2.sf(stat, df_, mid) < 0.05 else (lo, mid)
+    else:
+        lo = 0.0
+    bound = (lo / (t.sum() * (min(t.shape) - 1))) ** 0.5
+    assert dept[0]["strengthLowerBound"] == pytest.approx(bound, abs=1e-6)
+    want = (
+        "critical"
+        if bound >= 0.30
+        else "high"
+        if bound >= 0.15
+        else "medium"
+        if bound >= 0.07
+        else "warn"
+    )
+    assert dept[0]["severity"] == want
+    assert dept[0]["pValue"] <= dept[0]["pValueAdjusted"] < 0.05
 
 
 # ── the sibling default at the same call site ───────────────────────────────

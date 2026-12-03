@@ -34,7 +34,7 @@ surfaces, and 1 cross-cutting infrastructure package) covering the full AI fairn
 
 6. **LLM Fairness Testing** (vfairness.llm)
    - Counterfactual prompt testing (demographic swapping)
-   - Benchmark evaluation (BBQ, BOLD)
+   - Benchmark screens (BBQ excerpt; own items after BOLD and HolisticBias)
    - Output analysis (sentiment, toxicity, refusal rate)
    - Non-determinism management (noise offset calculations)
 
@@ -147,7 +147,7 @@ Library Comparisons:
     - MLOps integration (MLflow, pytest)
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __author__ = "Glinz & Company GmbH (validant.ai)"
 
 # NEW MODULE STRUCTURE (Recommended for new code)
@@ -178,7 +178,7 @@ __author__ = "Glinz & Company GmbH (validant.ai)"
 # │
 # ├── llm/                    # LLM Fairness Testing
 # │   ├── counterfactual/     # Counterfactual prompt testing
-# │   ├── benchmarks/         # BBQ, BOLD benchmark runners
+# │   ├── benchmarks/         # BBQ excerpt and own-item benchmark screens
 # │   ├── output_analysis/    # Sentiment, toxicity, refusal analysis
 # │   ├── nondeterminism/     # Noise floor characterization
 # │   └── api_proxy/          # Unified LLM API abstraction
@@ -225,6 +225,7 @@ from .evaluation.vfairness_metrics._statistics import (
     # Bayesian methods
     bayesian_proportion_ci,
     benjamini_hochberg_correction,
+    benjamini_yekutieli_correction,
     # Multiple testing corrections
     bonferroni_correction,
     # Bootstrap methods
@@ -277,6 +278,15 @@ from .evaluation.vfairness_metrics.classification import (
     worst_group_accuracy,
 )
 
+# Public API - Explained/unexplained decomposition (G-21)
+from .evaluation.vfairness_metrics.decomposition import disparity_decomposition
+
+# Public API - Conditional fairness tests (G-18; statsmodels via the stats extra)
+from .evaluation.vfairness_metrics.differential_prediction import (
+    differential_prediction,
+    feature_dif,
+)
+
 # Public API - Auto-Discovery
 from .evaluation.vfairness_metrics.discovery import (
     ColumnRole,
@@ -319,6 +329,9 @@ from .evaluation.vfairness_metrics.intersectional import (
     intersectional_disparity_analysis,
 )
 
+# Public API - Outcome test with an infra-marginality guard (G-23)
+from .evaluation.vfairness_metrics.outcome_test import outcome_test
+
 # Public API - Ranking Metrics
 from .evaluation.vfairness_metrics.ranking import (
     RankingFairnessResult,
@@ -332,7 +345,10 @@ from .evaluation.vfairness_metrics.ranking import (
 # Public API - Regression Metrics (point estimates)
 # Public API - Regression Metrics with CI
 from .evaluation.vfairness_metrics.regression import (
+    LegitimateFactor,
+    LegitimateFactorSet,
     compute_regression_effect_sizes,
+    legitimate_factor_gap,
     mae_parity_difference,
     mae_parity_difference_with_ci,
     mean_prediction_difference,
@@ -358,6 +374,12 @@ from .evaluation.vfairness_metrics.report_types import (
     FairnessReport,
     InsufficientEvidenceGroup,
     MetricStatusEntry,
+)
+
+# Public API - Stratified analysis (G-20; statsmodels via the stats extra)
+from .evaluation.vfairness_metrics.stratified import (
+    stratified_disparity,
+    stratified_disparity_screen,
 )
 
 # Public API - Exception hierarchy (VB-API-5)
@@ -609,6 +631,7 @@ from .post_processing.threshold_optimization import (
 # Public API - Bias Detection Module (comprehensive bias detection)
 from .preprocessing.bias_detection import (
     HISTORICAL_RISK_PATTERNS,
+    AuditPlan,
     BiasAuditReport,
     # Main detector class
     BiasDetector,
@@ -631,6 +654,7 @@ from .preprocessing.bias_detection import (
     domain_historical_context,
     # D. Proxy Variable Identification
     identify_proxy_variables,
+    label_choice_test,
     multivariate_proxy_leakage,
     run_disparity_tests,
 )
@@ -848,10 +872,14 @@ def preview_palette(*args, **kwargs):
 
 
 def get_palettes():
-    """Get dictionary of available color palettes."""
+    """Get dictionary of available color palettes (a copy: editing it changes no chart)."""
+    import copy
+
     from .evaluation.vfairness_metrics.visualization import PALETTES
 
-    return PALETTES
+    # A deep copy: this returned the live registry, so a caller adding or editing
+    # a palette changed every later chart's colours and get_available_styles().
+    return copy.deepcopy(PALETTES)
 
 
 __all__ = [
@@ -882,6 +910,8 @@ __all__ = [
     "conditional_demographic_disparity",
     "auroc_parity",
     "net_benefit_parity",
+    # Outcome test with an infra-marginality guard (G-23)
+    "outcome_test",
     "conditional_adverse_impact",
     # Classification metrics with CI
     "demographic_parity_difference_with_ci",
@@ -896,6 +926,14 @@ __all__ = [
     "calibration_difference",
     "get_group_metrics_with_ci",
     "selection_rate_disparity_matrix",
+    # Conditional fairness tests (G-18)
+    "differential_prediction",
+    "feature_dif",
+    # Stratified analysis (G-20)
+    "stratified_disparity",
+    "stratified_disparity_screen",
+    # Explained/unexplained decomposition (G-21)
+    "disparity_decomposition",
     # Regression metrics (point estimates)
     "mae_parity_difference",
     "rmse_parity_difference",
@@ -904,6 +942,10 @@ __all__ = [
     "residual_bias",
     "pricing_disparity",
     "pricing_disparity_with_ci",
+    # Governed legitimate-factor regression (G-22)
+    "LegitimateFactor",
+    "LegitimateFactorSet",
+    "legitimate_factor_gap",
     # Regression metrics with CI
     "mae_parity_difference_with_ci",
     "rmse_parity_difference_with_ci",
@@ -949,6 +991,7 @@ __all__ = [
     "bayesian_mean_ci",
     "bonferroni_correction",
     "benjamini_hochberg_correction",
+    "benjamini_yekutieli_correction",
     "apply_multiple_testing_correction",
     "cohens_d",
     "risk_ratio",
@@ -1015,6 +1058,7 @@ __all__ = [
     "SubgroupAuditResult",
     "comprehensive_fairness_test",
     # Bias Detection Module
+    "AuditPlan",
     "BiasDetector",
     "BiasAuditReport",
     "detect_historical_patterns",
@@ -1028,6 +1072,7 @@ __all__ = [
     "analyze_statistical_disparities",
     "detect_temporal_drift",
     "detect_specification_bias",
+    "label_choice_test",
     "StatisticalDisparityResult",
     "run_disparity_tests",
     "compute_disparity_effect_sizes",

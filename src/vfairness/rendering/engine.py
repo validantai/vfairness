@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, NoReturn
 
+from .._triage import is_flag
 from ..branding import branding_enabled
 
 # Template directory
@@ -172,8 +173,14 @@ def _to_float(v):
     ``pct(nan)`` is ``"nan%"``, which reads as a percentage; and ``True`` is an
     ``int``, so ``f4(True)`` was ``"1.0000"``, the best value on an accuracy
     axis.
+
+    The flag test is ``is_flag``, not ``isinstance(v, bool)``. ``np.bool_`` is
+    not a Python bool, and it is what every boolean DataFrame column yields, so
+    the old test let it through: measured 2026-11-29, ``risk_label(np.True_)``
+    printed HIGH in red, ``pct`` printed "100%", ``f3`` "1.000" and
+    ``bar_width`` a full 300px bar, while ``True`` itself correctly gave "N/A".
     """
-    if v is None or isinstance(v, bool):
+    if v is None or is_flag(v):
         return None
     try:
         num = float(v)

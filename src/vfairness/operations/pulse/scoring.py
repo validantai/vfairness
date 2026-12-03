@@ -58,6 +58,21 @@ a protected attribute, the pass reports that the direct pathway is
 invariant by construction and defers to the proxy battery for indirect
 pathways; it never fabricates a flip on an attribute the model cannot
 react to.
+
+Proxy use pass (G-25, Pulse half)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+With the same predict access, the library's ``assess_proxy_use`` reads, per
+protected attribute, which model inputs carry the group difference in the
+model's scores (an exact additive decomposition with a bootstrap interval on
+each contribution). The result travels on ``inputs["_proxy_use"]``;
+``run_pulse`` marks each entry of its proxy screen with the state of that
+feature (used by the model, not used, used and declared legitimate, could not
+check). The pass has its own scoring budget, stated in the block: at most
+``_PROXY_USE_MAX_MODEL_CALLS`` batch calls of at most ``_PROXY_USE_ROWS`` rows
+over all attributes, with ``_PROXY_USE_PERMUTATIONS`` permutations lowered to
+no fewer than ``_PROXY_USE_MIN_PERMUTATIONS`` when the model has many inputs;
+an attribute that would go over is recorded as could not check, never run
+with fewer permutations than that.
 """
 
 import logging
@@ -71,6 +86,12 @@ log = logging.getLogger(__name__)
 # Mirrors the consumer's historical name lists (kept in lockstep with the
 # Pulse handler's prediction/label detection so scoring never treats the
 # decision or the ground truth as a model input).
+# 'outcome', 'label' and 'target' are NOT decision names (R-06 audit,
+# 2026-11-30): run_pulse reads exactly those as the ground truth, and a frame
+# whose label was named 'outcome' was taken to carry a decision already, so the
+# uploaded model was never scored and run_pulse refused it, or picked a feature
+# such as 'credit_score' as the model's decision. They stay out of the model's
+# inputs through _LABEL_NAMES.
 _DECISION_NAMES = [
     "invite_decision",
     "decision",
@@ -80,10 +101,7 @@ _DECISION_NAMES = [
     "approved",
     "hired",
     "selected",
-    "outcome",
     "result",
-    "label",
-    "target",
 ]
 _LABEL_NAMES = [
     "true_qualification_score",
@@ -107,6 +125,19 @@ _MIN_ROWS_FOR_DISTINCT_RULE = 5
 # level in triage (a 6-level scan already adds 6 batch calls).
 _MAX_FLIP_LEVELS = 6
 
+# Proxy-use scoring budget (G-25, Pulse half). The decomposition costs about
+# n_permutations x n_model_inputs batch calls of at most _PROXY_USE_ROWS rows
+# per protected attribute (plus a reference call, and the attribute's own flip
+# when the model takes it). The base scoring run is one call over every row
+# and the flip pass at most _MAX_FLIP_LEVELS per attribute, so this budget is
+# the bulk of a Pulse run's model calls when a model is supplied; it is a
+# fixed cap so an endpoint is never sent an open-ended number of requests.
+_PROXY_USE_MAX_MODEL_CALLS = 1000
+_PROXY_USE_ROWS = 200
+_PROXY_USE_PERMUTATIONS = 25
+_PROXY_USE_MIN_PERMUTATIONS = 10
+_PROXY_USE_BOOTSTRAP = 500
+
 
 def _degrade(degradations: List[Dict[str, str]], detail: str) -> None:
     degradations.append({"stage": "model_scoring", "detail": str(detail)})
@@ -119,7 +150,8 @@ def _has_named_decision(df: pd.DataFrame, protected: List[Any]) -> bool:
     wrongly skip scoring the uploaded model.
     """
     pa = {str(p).strip().lower() for p in protected}
-    names = set(_DECISION_NAMES)
+    # A ground-truth label is never a decision, whichever list names it.
+    names = set(_DECISION_NAMES) - set(_LABEL_NAMES)
     for c in df.columns:
         cl = str(c).strip().lower()
         if cl in names and cl not in pa:
@@ -293,12 +325,20 @@ def _build_matrix(
         if kind == "num":
             s = pd.to_numeric(df[ds_col], errors="coerce")
             n_missing = int(s.isna().sum())
-            if n_missing:
-                imputed.append(
-                    "'{0}' ({1} value(s) filled with the column median)".format(ds_col, n_missing)
-                )
             median = s.median()
             fill = 0.0 if pd.isna(median) else float(median)
+            if n_missing:
+                # A column with no value has no median; it is filled with 0,
+                # and the note said "the column median" for that too.
+                imputed.append(
+                    "'{0}' ({1} value(s) filled with {2})".format(
+                        ds_col,
+                        n_missing,
+                        "the column median"
+                        if not pd.isna(median)
+                        else "0, because the column holds no value",
+                    )
+                )
             columns.append(s.fillna(fill).to_numpy(dtype=float))
             names.append(str(m_col))
         else:
@@ -339,18 +379,32 @@ def _build_matrix(
     return X, names
 
 
-def _flip_series(series: pd.Series) -> Optional[pd.Series]:
-    """Swap the two observed levels of a binary column; None when the
-    column does not have exactly two observed levels (a flip with three or
-    more levels is not well-defined in triage and is skipped honestly).
-    Handles numeric and string columns; missing values stay missing.
-    """
-    non_null = series.dropna()
-    levels = pd.unique(non_null)
-    if len(levels) != 2:
-        return None
-    a, b = levels[0], levels[1]
-    return series.map(lambda v: v if pd.isna(v) else (b if v == a else a))
+_MULTI_LEVEL_NOTE = (
+    "Multi-level scan: the frame was scored once per level "
+    "with every row assigned that level; flipRate is the "
+    "share of rows whose decision is not identical across "
+    "all assignments."
+)
+
+# The library's snake_case keys of a flip entry, in Pulse's camelCase.
+_FLIP_KEYS = {
+    "attribute": "attribute",
+    "levels": "levels",
+    "n_rows": "nRows",
+    "n_unscored": "nUnscored",
+    # Rows whose protected value is missing are not swapped and not counted as
+    # "did not flip" (G2 audit, 2026-12-01); their count travels with nRows.
+    "n_no_level": "nNoLevel",
+    "score_scale": "scoreScale",
+    "mean_abs_delta": "meanAbsDelta",
+    "max_abs_delta": "maxAbsDelta",
+    "model_calls": "modelCalls",
+    "flip_rate": "flipRate",
+    "threshold": "threshold",
+    "note": "note",
+    "worst_pair": "worstPair",
+    "worst_pair_flip_rate": "worstPairFlipRate",
+}
 
 
 def _counterfactual_flip_pass(
@@ -364,47 +418,20 @@ def _counterfactual_flip_pass(
     """G-25 remainder: re-score the frame with each model-input protected
     attribute flipped and record decision-flip rates.
 
+    The flip itself is the library's ``counterfactual_flip`` (G-30,
+    ``evaluation/vfairness_metrics/individual.py``), shared with
+    ``BiasDetector``; this function supplies the model through the same matrix
+    encoding the base scores came from and words the result for Pulse.
+
     Writes the result to ``inputs["_counterfactual_flips"]`` (the same
     side-channel as scoring degradations); never raises past itself: a
     collapse is recorded as a degradation entry inside the block so the
     base scoring run is untouched.
     """
+    from vfairness.evaluation.vfairness_metrics.individual import counterfactual_flip
+
     pa = {str(p).strip().lower() for p in protected}
     flip_cols = [ds for _k, ds, _m in spec if str(ds).strip().lower() in pa]
-    if not flip_cols:
-        inputs["_counterfactual_flips"] = {
-            "available": False,
-            "notApplicable": True,
-            "reason": (
-                "The model does not take any protected attribute as an "
-                "input, so flipping one cannot change its output by "
-                "construction (the direct pathway is invariant). Indirect "
-                "pathways through correlated features are what the proxy "
-                "battery screens."
-            ),
-        }
-        return
-
-    # Scale detection on the BASE scores decides how a 'changed decision'
-    # is counted: binary outputs compare directly; probability-like scores
-    # compare at the conventional 0.5 decision threshold; unbounded raw
-    # scores get magnitude-only reporting (no invented threshold).
-    finite = base_scores[np.isfinite(base_scores)]
-    is_binary = finite.size > 0 and set(np.unique(finite)) <= {0.0, 1.0}
-    is_prob = (
-        not is_binary
-        and finite.size > 0
-        and float(finite.min()) >= 0.0
-        and float(finite.max()) <= 1.0
-    )
-    scale = "binary" if is_binary else ("probability" if is_prob else "raw")
-
-    def _decisions(scores: np.ndarray) -> Optional[np.ndarray]:
-        if scale == "binary":
-            return scores
-        if scale == "probability":
-            return (scores >= 0.5).astype(float)
-        return None
 
     # Pin every categorical indicator set to the BASE frame's levels so a
     # swapped or level-assigned frame encodes to the exact matrix layout
@@ -416,160 +443,35 @@ def _counterfactual_flip_pass(
         if kind == "cat"
     }
 
+    def predict_frame(frame: pd.DataFrame) -> Any:
+        X_f, _ = _build_matrix(frame, spec, [], [], categories=base_categories)
+        return predict(X_f)
+
+    res = counterfactual_flip(
+        df,
+        flip_cols,
+        predict_frame,
+        base_scores=base_scores,
+        max_levels=_MAX_FLIP_LEVELS,
+    )
+    if res.get("not_applicable"):
+        inputs["_counterfactual_flips"] = {
+            "available": False,
+            "notApplicable": True,
+            "reason": res["reason"],
+        }
+        return
     per_attribute: List[Dict[str, Any]] = []
-    skipped: List[Dict[str, str]] = []
-    calls_added = 0
-    for col in flip_cols:
-        observed = pd.unique(df[col].dropna())
-        n_levels = int(len(observed))
-        flipped_series = _flip_series(df[col])
-        if flipped_series is not None:
-            # Two levels: one swap call, each row compared to itself with
-            # the other level.
-            df_flipped = df.copy()
-            df_flipped[col] = flipped_series
-            X_f, _ = _build_matrix(df_flipped, spec, [], [], categories=base_categories)
-            flipped_scores = np.asarray(predict(X_f), dtype=float).ravel()
-            calls_added += 1
-            if len(flipped_scores) != len(base_scores):
-                skipped.append(
-                    {
-                        "attribute": str(col),
-                        "reason": "the model returned a mismatched score "
-                        "count on the flipped frame",
-                    }
-                )
-                continue
-            deltas = flipped_scores - base_scores
-            entry: Dict[str, Any] = {
-                "attribute": str(col),
-                "levels": [str(v) for v in observed],
-                "nRows": int(len(base_scores)),
-                "scoreScale": scale,
-                "meanAbsDelta": float(np.mean(np.abs(deltas))),
-                "maxAbsDelta": float(np.max(np.abs(deltas))),
-                "modelCalls": 1,
-            }
-            base_dec = _decisions(base_scores)
-            flip_dec = _decisions(flipped_scores)
-            if base_dec is not None and flip_dec is not None:
-                entry["flipRate"] = float(np.mean(flip_dec != base_dec))
-                if scale == "probability":
-                    entry["threshold"] = 0.5
-            else:
-                entry["flipRate"] = None
-                entry["note"] = (
-                    "Scores are not probabilities, so no decision "
-                    "threshold is assumed; only the magnitude of the "
-                    "score change is reported."
-                )
-            per_attribute.append(entry)
-            continue
-
-        # Multi-level scan (3..cap levels): score the frame once per
-        # level with EVERY row assigned that level, then read per-row
-        # invariance across assignments. One batch call per level; the
-        # budget is disclosed. Beyond the cap the scan is skipped
-        # honestly (the call count would grow past what triage should
-        # spend on one attribute).
-        if n_levels < 2:
-            skipped.append(
-                {
-                    "attribute": str(col),
-                    "reason": (
-                        "the column has {0} observed level(s); a flip needs at least two".format(
-                            n_levels
-                        )
-                    ),
-                }
-            )
-            continue
-        if n_levels > _MAX_FLIP_LEVELS:
-            skipped.append(
-                {
-                    "attribute": str(col),
-                    "reason": (
-                        "the column has {0} observed levels; the level scan "
-                        "is capped at {1} to bound model calls in triage".format(
-                            n_levels, _MAX_FLIP_LEVELS
-                        )
-                    ),
-                }
-            )
-            continue
-        if scale == "raw":
-            skipped.append(
-                {
-                    "attribute": str(col),
-                    "reason": (
-                        "the model returns unbounded raw scores; the "
-                        "multi-level scan reads decision invariance and "
-                        "would need an assumed threshold, so it is skipped "
-                        "rather than invented"
-                    ),
-                }
-            )
-            continue
-        level_dec: List[np.ndarray] = []
-        ok = True
-        for lev in observed:
-            df_lev = df.copy()
-            df_lev[col] = pd.Series([lev] * len(df), index=df.index)
-            X_l, _ = _build_matrix(df_lev, spec, [], [], categories=base_categories)
-            lev_scores = np.asarray(predict(X_l), dtype=float).ravel()
-            calls_added += 1
-            if len(lev_scores) != len(base_scores):
-                skipped.append(
-                    {
-                        "attribute": str(col),
-                        "reason": "the model returned a mismatched score "
-                        "count on a level-assigned frame",
-                    }
-                )
-                ok = False
-                break
-            dec = _decisions(lev_scores)
-            if dec is None:
-                ok = False
-                break
-            level_dec.append(dec)
-        if not ok or len(level_dec) < 2:
-            continue
-        stack = np.vstack(level_dec)
-        # A row flips when its decision is not identical across every
-        # level assignment; the worst pair names where it concentrates.
-        any_flip = (stack != stack[0]).any(axis=0)
-        worst_pair, worst_rate = None, 0.0
-        for i in range(len(level_dec)):
-            for j in range(i + 1, len(level_dec)):
-                rate = float(np.mean(stack[i] != stack[j]))
-                if worst_pair is None or rate > worst_rate:
-                    worst_pair = [str(observed[i]), str(observed[j])]
-                    worst_rate = rate
-        per_attribute.append(
-            {
-                "attribute": str(col),
-                "levels": [str(v) for v in observed],
-                "nRows": int(len(base_scores)),
-                "scoreScale": scale,
-                "flipRate": float(np.mean(any_flip)),
-                "worstPair": worst_pair,
-                "worstPairFlipRate": worst_rate,
-                "modelCalls": n_levels,
-                "note": (
-                    "Multi-level scan: the frame was scored once per level "
-                    "with every row assigned that level; flipRate is the "
-                    "share of rows whose decision is not identical across "
-                    "all assignments."
-                ),
-            }
-        )
-
+    for entry in res["per_attribute"]:
+        row = {_FLIP_KEYS[k]: v for k, v in entry.items() if k in _FLIP_KEYS}
+        if "worst_pair" in entry:
+            row["note"] = _MULTI_LEVEL_NOTE
+        per_attribute.append(row)
     inputs["_counterfactual_flips"] = {
-        "available": bool(per_attribute),
+        "available": bool(res["available"]),
         "perAttribute": per_attribute,
-        "skipped": skipped,
-        "modelCallsAdded": calls_added,
+        "skipped": list(res["skipped"]),
+        "modelCallsAdded": int(res["model_calls_added"]),
         "method": (
             "Each protected attribute the model takes as an input is "
             "counterfactually varied and the model re-scored: two-level "
@@ -580,12 +482,135 @@ def _counterfactual_flip_pass(
             "attribute.".format(_MAX_FLIP_LEVELS)
         ),
     }
-    if not per_attribute and skipped:
-        inputs["_counterfactual_flips"]["reason"] = (
-            "No protected model input was scannable: "
-            + "; ".join(s["reason"] for s in skipped)
-            + "."
+    if res.get("reason"):
+        inputs["_counterfactual_flips"]["reason"] = res["reason"]
+
+
+def _camel(key: str) -> str:
+    head, *rest = str(key).split("_")
+    return head + "".join(w[:1].upper() + w[1:] for w in rest)
+
+
+def _camel_keys(obj: Any) -> Any:
+    """Pulse words its blocks in camelCase; the library returns snake_case."""
+    if isinstance(obj, dict):
+        return {_camel(k): _camel_keys(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_camel_keys(v) for v in obj]
+    return obj
+
+
+def _proxy_use_pass(
+    df: pd.DataFrame,
+    spec: List[Tuple[str, str, str]],
+    protected: List[Any],
+    predict: Callable[[np.ndarray], Any],
+    inputs: Dict[str, Any],
+) -> None:
+    """G-25, Pulse half: which model inputs the model uses to carry each
+    protected attribute, read by the library's ``assess_proxy_use``.
+
+    Every model input that is not itself a protected attribute is a candidate;
+    ``run_pulse`` joins the states onto its proxy screen. Writes
+    ``inputs["_proxy_use"]``; never raises past itself.
+    """
+    from vfairness.preprocessing.bias_detection import assess_proxy_use
+
+    pa = {str(p).strip().lower() for p in protected}
+    features = [ds for _k, ds, _m in spec]
+    candidates = {f: None for f in features if str(f).strip().lower() not in pa}
+    attrs = [str(a) for a in protected if str(a) in df.columns]
+    base_categories: Dict[str, List[str]] = {
+        ds: [str(v) for v in pd.unique(df[ds].dropna().astype(str))]
+        for kind, ds, _m in spec
+        if kind == "cat"
+    }
+    declared = {
+        str(f): "declared a legitimate factor in the Pulse inputs"
+        for f in (inputs.get("legitimate_factors") or inputs.get("legitimateFactors") or [])
+    }
+    calls = {"n": 0}
+
+    def predict_frame(frame: pd.DataFrame) -> Any:
+        calls["n"] += 1
+        X_f, _ = _build_matrix(frame, spec, [], [], categories=base_categories)
+        return predict(X_f)
+
+    budget: Dict[str, Any] = {
+        "maxModelCalls": _PROXY_USE_MAX_MODEL_CALLS,
+        "rowsPerCall": _PROXY_USE_ROWS,
+        "nBootstrap": _PROXY_USE_BOOTSTRAP,
+    }
+    block: Dict[str, Any] = {
+        "available": False,
+        "modelFeatures": list(features),
+        "attributes": {},
+        "budget": budget,
+        "method": (
+            "For each protected attribute, the gap in the model's mean score between "
+            "the highest- and lowest-scoring group is split exactly into per-input "
+            "contributions (permutation Shapley values) with a bootstrap interval; an "
+            "input is used when its contribution is away from zero with its interval "
+            "and carries at least 10% of the group difference the inputs produce "
+            "(assess_proxy_use)."
+        ),
+    }
+    inputs["_proxy_use"] = block
+    if not candidates or not attrs:
+        block["reason"] = (
+            "The model takes no input besides the protected attributes, so no feature "
+            "can carry one of them into its scores."
+            if not candidates
+            else "No protected attribute is a column of the scored frame."
         )
+        return
+
+    def estimate(perms: int, attr: str) -> int:
+        # The decomposition's calls, its reference call, and the attribute's
+        # own flip when the model takes it (at most _MAX_FLIP_LEVELS calls).
+        direct = _MAX_FLIP_LEVELS if attr in features else 0
+        return perms * len(features) + 2 + direct
+
+    n_perm = _PROXY_USE_PERMUTATIONS
+    while n_perm > _PROXY_USE_MIN_PERMUTATIONS and sum(estimate(n_perm, a) for a in attrs) > (
+        _PROXY_USE_MAX_MODEL_CALLS
+    ):
+        n_perm -= 1
+    budget["nPermutations"] = n_perm
+    skipped: List[str] = []
+    for attr in attrs:
+        need = estimate(n_perm, attr)
+        if calls["n"] + need > _PROXY_USE_MAX_MODEL_CALLS:
+            skipped.append(attr)
+            block["attributes"][attr] = {
+                "protectedAttribute": attr,
+                "status": "could_not_check",
+                "reason": (
+                    "Over the proxy-use scoring budget of {0} model calls: reading this "
+                    "attribute would take about {1} more with {2} model inputs.".format(
+                        _PROXY_USE_MAX_MODEL_CALLS, need, len(features)
+                    )
+                ),
+            }
+            continue
+        before = calls["n"]
+        res = assess_proxy_use(
+            df,
+            attr,
+            candidates,
+            predict_frame,
+            features,
+            declared_legitimate=declared,
+            n_permutations=n_perm,
+            max_rows=_PROXY_USE_ROWS,
+            n_bootstrap=_PROXY_USE_BOOTSTRAP,
+        )
+        entry = _camel_keys(res)
+        entry["modelCalls"] = calls["n"] - before
+        block["attributes"][attr] = entry
+    budget["modelCallsUsed"] = calls["n"]
+    block["skipped"] = skipped
+    block["available"] = any(a.get("status") == "measured" for a in block["attributes"].values())
 
 
 def score_model_over_frame(
@@ -623,8 +648,10 @@ def score_model_over_frame(
         them to ``inputs["_scoring_degradations"]`` for run_pulse to merge.
 
     Raises:
-        ValueError: no usable feature columns, or the model returned the
-            wrong number of scores. Transport/model errors from
+        ValueError: no usable feature columns, the model returned the
+            wrong number of scores, or no finite score at all (a NaN or
+            infinite score on some rows is a degradation, with the rows
+            left without a decision). Transport/model errors from
             ``build_predict`` propagate untouched.
     """
     inputs = inputs or {}
@@ -662,6 +689,15 @@ def score_model_over_frame(
                 "decisions."
             ),
         }
+        inputs["_proxy_use"] = {
+            "available": False,
+            "notApplicable": True,
+            "reason": (
+                "The dataset already carries a named decision column, so the "
+                "model was not re-scored; which inputs the model uses says "
+                "nothing about decisions it did not make."
+            ),
+        }
         return df, feature_columns, notes, degradations
 
     X, model_cols = _build_matrix(df, spec, notes, degradations)
@@ -690,15 +726,39 @@ def score_model_over_frame(
     scores = np.asarray(predict(X), dtype=float).ravel()
     if len(scores) != len(df):
         raise ValueError("model returned {0} scores for {1} rows".format(len(scores), len(df)))
+    # A NaN OR INFINITE SCORE IS NO SCORE (G2 audit, 2026-12-01). Only the
+    # length was checked, so a model that answered NaN for every row was
+    # reported as "Scored ... over 200 rows" with no degradation, and run_pulse
+    # then dropped those rows or refused with "Needs at least two groups with
+    # data" without saying the model produced nothing. An infinite score is
+    # set to NaN as well: thresholded, it would read as a decision.
+    finite = np.isfinite(scores)
+    n_missing = int((~finite).sum())
+    if len(scores) and n_missing == len(scores):
+        raise ValueError(
+            "the {0} model returned no finite score for any of the {1} rows (NaN or "
+            "infinite on every row), so no decision was scored".format(source_label, len(scores))
+        )
+    scores = np.where(finite, scores, np.nan)
 
     out = df.copy()
     out["prediction"] = scores
     notes.append(
         "Scored {0} model over {1} rows on {2} feature column(s) "
         "({3} model input(s) after encoding).".format(
-            source_label, int(len(out)), len(feature_columns), int(X.shape[1])
+            source_label, int(len(out)) - n_missing, len(feature_columns), int(X.shape[1])
         )
     )
+    if n_missing:
+        _degrade(
+            degradations,
+            "The {0} model returned no finite score (NaN or infinite) for {1} of {2} "
+            "rows; those rows carry no decision and are left out of every "
+            "measurement.".format(source_label, n_missing, len(scores)),
+        )
+        notes[-1] += " {0} of {1} rows got no finite score and carry no decision.".format(
+            n_missing, len(scores)
+        )
     log.info("[pulse-scoring] %s", notes[-1])
 
     # G-25 remainder: the counterfactual flip pass. A collapse here must
@@ -714,5 +774,18 @@ def score_model_over_frame(
         inputs["_counterfactual_flips"] = {
             "available": False,
             "reason": "The counterfactual flip pass collapsed; see the degradations list.",
+        }
+    # G-25, Pulse half: proxy use, under its own budget. A collapse degrades.
+    try:
+        _proxy_use_pass(df, spec, protected, predict, inputs)
+    except Exception as exc:  # noqa: BLE001
+        _degrade(
+            degradations,
+            "The proxy-use pass could not be completed: {0}. The base scoring run "
+            "is unaffected.".format(exc),
+        )
+        inputs["_proxy_use"] = {
+            "available": False,
+            "reason": "The proxy-use pass collapsed; see the degradations list.",
         }
     return out, feature_columns, notes, degradations

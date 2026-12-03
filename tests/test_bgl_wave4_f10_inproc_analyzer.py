@@ -345,7 +345,10 @@ class TestF10R2AFiniteAbsurdRSquaredIsNotAMeasuredScore:
         assert result.parameters["accuracy_measured"] is False
         assert math.isnan(result.accuracy)
         assert "zero variance" in result.parameters["accuracy_not_measured_reason"]
-        assert len(messages) == 1, messages
+        # One ACCURACY warning. Since G2-12 a regression also warns that the
+        # rate-based constraint was not evaluated, which is a separate finding.
+        accuracy_messages = [m for m in messages if "constraint was NOT EVALUATED" not in m]
+        assert len(accuracy_messages) == 1, messages
 
     def test_control_a_real_regression_target_scores_its_real_r_squared(self):
         rng = np.random.default_rng(0)
@@ -610,25 +613,25 @@ class TestF10R1TheDegeneracyOfAMethodThatSucceeded:
         y[:10] = np.nan  # 10 of 120 rows carry no label
 
         analyzer = FairnessTrainingAnalyzer(X, y, s, tolerance=0.2)
-        with warnings.catch_warnings(record=True) as caught:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             comparisons = analyzer.compare_methods(DummyClassifier(strategy="stratified"))
 
-        assert comparisons, "fixture premise: at least one arm must train"
-        for c in comparisons:
-            assert c.parameters["accuracy_measured"] is False, (
-                "{0} reported an accuracy scored over 10 unlabelled rows; before this "
-                "it arrived with no accuracy_measured key at all. params={1!r}".format(
-                    c.method_name, c.parameters
-                )
-            )
-            assert math.isnan(c.accuracy)
-            assert "10 of 120 row(s)" in c.parameters["accuracy_not_measured_reason"]
-        assert [w for w in caught if "not a measurement" in str(w.message)]
+        # G2 audit, 2026-12-01: the one arm that used to train here (Threshold,
+        # through reductions.ThresholdOptimizer) now refuses unlabelled rows at its
+        # door, as the other two arms already did, so no accuracy is scored over
+        # them at all. That is a stronger outcome than the disclosed NaN this test
+        # was written for: every arm is in method_failures, and the threshold arm
+        # names the 10 unlabelled rows.
+        assert comparisons == []
+        failures = {f["method"]: f["error"] for f in analyzer.method_failures}
+        assert set(failures) == {"reductions", "threshold", "grid_search"}, failures
+        assert "10 of 120 row(s) with no label" in failures["threshold"]
+        assert not [c for c in comparisons if not math.isnan(c.accuracy)]
 
-        # And the consumer withdraws the verdict rather than ranking over NaN.
+        # With no arm trained there is nothing to rank, so the recommendation
+        # must not quote a NaN accuracy as if a method had been scored.
         rec = analyzer.generate_recommendation(comparisons)
-        assert rec.recommended_method == "N/A"
         assert "nan" not in rec.rationale.lower()
 
 

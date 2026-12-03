@@ -1,0 +1,23 @@
+{
+ "_what_this_is": "First examination of a unit added on 2026-11-04 (RS-12, multi-turn tests on the endpoint): LLMApiProxy.send_messages. It had NO grade: it was run on healthy input, on a reply with no readable text, on malformed conversations and on the format that cannot hold one, and with its defect put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 1
+ },
+ "items": {
+  "vfairness.llm.api_proxy.LLMApiProxy.send_messages": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-send-messages-2026-11-04",
+   "judgement": "Run 2026-11-04 over a real HTTP request to a local stub that records the body it received. Healthy input: a five-turn conversation reaches the openai format after the system message, in order, with temperature, top_p, seed and model as sent; on the anthropic format the system instruction is the system field and no seed is sent; the reply to the last turn is returned. Degenerate input: a body with no readable text returns text '' with text_unavailable_reason set, so 'nothing was read' is not reported as an empty generation. Seven malformed conversations (empty, first turn by the assistant, two user turns in a row, ending on the assistant, a system turn, a blank turn, a non-dict turn) and the custom format, whose flat body has no field for earlier turns, raise ValueError before any request is sent. send_prompt still sends one user message.",
+   "sabotage": "(1) the conversation replaced by the single-prompt body (only the last turn sent): 3 test(s) failed (openai with and without a system prompt, anthropic); (2) the custom-format refusal removed: 1 test failed (test_the_custom_format_is_refused_before_any_request); restored byte-identical (SHA-256), 13 of 13 pass",
+   "test_file": "tests/test_llm_proxy_send_messages.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-04",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

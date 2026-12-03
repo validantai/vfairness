@@ -88,6 +88,7 @@ def test_no_open_name_is_a_test_that_does_not_exist(path: Path):
     assert len(set(declared)) == len(declared), f"{path.name} lists a name twice"
 
 
+@pytest.mark.generated_file
 def test_the_published_register_matches_the_audit_files():
     """The ratchet. Runs the generator's own --check, which also verifies the block
     on the rendered quality page, so the markdown and the page cannot drift apart."""

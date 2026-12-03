@@ -110,8 +110,10 @@ class TestU01AControlTheRealCorrelationIsStillMeasured:
         by_feature = {r.feature: r for r in results}
         assert "zipcode" in by_feature, sorted(by_feature)
         zipc = by_feature["zipcode"]
-        # The zipcodes are disjoint by race, so r is exactly -1.
-        assert zipc.evidence["protected_correlations"]["race"] == pytest.approx(-1.0)
+        # The zipcodes are disjoint by race. Since G-12 this is the bias-corrected
+        # Cramér's V (it was Pearson r on category codes, -1 here), which the
+        # Bergsma correction keeps just below 1.
+        assert zipc.evidence["protected_correlations"]["race"] > 0.9
         assert "protected_correlations_not_assessable" not in zipc.evidence
         # 0.8 name confidence + 0.2 for a correlation above the 0.3 gate.
         assert zipc.confidence == pytest.approx(1.0)
@@ -133,7 +135,7 @@ class TestU01AControlTheRealCorrelationIsStillMeasured:
             results = detect_historical_patterns(df, protected_attributes=["race"])
 
         zipc = {r.feature: r for r in results}["zipcode"]
-        assert zipc.evidence["protected_correlations"]["race"] == pytest.approx(-1.0)
+        assert zipc.evidence["protected_correlations"]["race"] > 0.9
         assert "protected_correlations_not_assessable" not in zipc.evidence
         assert not _messages(caught, "detect_historical_patterns")
 
@@ -253,7 +255,7 @@ def test_u01a_a_protected_attribute_that_is_not_a_column_is_named_not_dropped():
         results = detect_historical_patterns(df, protected_attributes=["race", "ethnicity"])
 
     zipc = {r.feature: r for r in results}["zipcode"]
-    assert zipc.evidence["protected_correlations"]["race"] == pytest.approx(-1.0)
+    assert zipc.evidence["protected_correlations"]["race"] > 0.9
     reasons = zipc.evidence["protected_correlations_not_assessable"]
     assert reasons == {"ethnicity": "not a column of this frame"}
     assert _messages(caught, "no correlation with a protected attribute")
@@ -423,8 +425,11 @@ def test_u01a_redlining_risk_still_scores_a_real_segregation_pattern():
     result = H.check_geographic_redlining_risk(
         df, "zipcode", outcome_column="approved", demographic_column="race"
     )
-    assert result["demographic_correlation"]["race"] == pytest.approx(-1.0)
-    assert "demographic_correlation_not_assessable" not in result
+    # demographic_association (bias-corrected Cramér's V) replaced the Pearson
+    # demographic_correlation in G-44.
+    # Below 1 because zipcodes with fewer than min_unit_size rows are pooled.
+    assert result["demographic_association"]["race"] > 0.5
+    assert "demographic_association_not_assessable" not in result
     assert any("segregation pattern" in f for f in result["findings"])
     assert result["redlining_risk_score"] >= 0.3
 
@@ -437,9 +442,9 @@ def test_u01a_redlining_risk_does_not_score_a_missingness_pattern():
     )
     # Pre-fix the sentinel correlation of 0.8115 cleared the 0.3 gate here too,
     # invented a "segregation pattern" finding and added 0.3 to the score.
-    assert "demographic_correlation" not in result
+    assert "demographic_association" not in result
     assert not any("segregation pattern" in f for f in result["findings"])
-    reason = result["demographic_correlation_not_assessable"]["race"]
+    reason = result["demographic_association_not_assessable"]["race"]
     assert "constant" in reason
 
 

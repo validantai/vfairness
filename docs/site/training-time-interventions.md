@@ -156,7 +156,9 @@ for x, y, sensitive_attr in dataloader:
     loss.backward()
     optimizer.step()
 
-    # Monitor adversary accuracy (lower is more fair)
+    # Monitor adversary accuracy (lower is more fair). NaN, with a warning, when
+    # it is no measurement: an adversary still at its initial weights, a
+    # constant attribute, or non-finite inputs
     adv_acc = loss_fn.get_adversary_accuracy(y_pred.detach(), sensitive_attr)
 ```
 
@@ -347,14 +349,15 @@ calibrator = TrainableGroupCalibrator(
     learnable=True
 )
 
-# Integrate with model training
+# Integrate with model training. model(x) returns one binary logit per row,
+# shaped like the 0/1 float labels y; more than one logit per row is refused.
 trainer = CalibrationAwareTrainer(model, calibrator)
 
 # Training step
 losses = trainer.train_step(
     x, y, group_ids,
     optimizer,
-    task_loss_fn=F.cross_entropy,
+    task_loss_fn=F.binary_cross_entropy_with_logits,
     include_calibration=True
 )
 

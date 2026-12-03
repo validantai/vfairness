@@ -81,15 +81,19 @@ def _single_group_decision():
     )
 
 
-def test_an_unmeasurable_metric_reaches_the_dict_as_nan_not_zero():
+def test_an_unmeasurable_metric_reaches_the_dict_as_null_not_zero():
     decision = _single_group_decision()
     payload = decision.to_dict()
 
     evaluation = payload["metric_evaluations"][0]
-    assert np.isnan(evaluation["value"]), (
+    # None since 2026-11-28, NaN before: NaN kept the value from reading as a
+    # number but made json.dumps(allow_nan=False) refuse the whole decision.
+    assert "value" in evaluation and evaluation["value"] is None, (
         "a metric that could not be computed was serialised as a number, which a "
         "consumer cannot distinguish from a measurement"
     )
+    assert np.isnan(decision.metric_evaluations[0].value)
+    json.dumps(payload, allow_nan=False)
     assert evaluation["passed"] is False
     assert payload["approved"] is False
 
@@ -393,7 +397,9 @@ def test_cluster_assignment_is_reproducible_under_a_seed():
 
 def test_the_factorial_design_assigns_every_row_to_a_cell():
     frame = _frame()
-    out = create_factorial_design(frame, ["g"], random_state=1)
+    # Not ["g"]: that is the frame's own group column, and the design now
+    # refuses to overwrite it (it used to replace it with the random draw).
+    out = create_factorial_design(frame, ["factor_g"], random_state=1)
 
     assert "treatment_cell" in out.columns
     assert len(out) == len(frame)

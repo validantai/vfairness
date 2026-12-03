@@ -1,0 +1,73 @@
+{
+ "_what_this_is": "First examination of the six public units added on 25 Nov 2026 for bias detection G-31 (outputs that are not a yes/no decision): detect_output_type, xauc_difference, scoring_rate, distribution_distance, multiclass_selection_rates and survival_disparity in evaluation.vfairness_metrics.output_metrics. Each was run on healthy input, on degenerate input and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 6
+ },
+ "items": {
+  "vfairness.evaluation.vfairness_metrics.output_metrics.detect_output_type": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: on eleven columns (0/1, yes/no text, three text levels, small integer codes, continuous, two permutations, a named position column, rounded floats, two-valued numbers, half missing) Pulse's routing through the router equals its rules before the move, and a before/after run of Pulse on seven seeded frames changed nothing but the new scoreRanking key beyond values that differ between two runs of the old code; declared problem types (regression, ranking, recommendation, binary, multi-class with spaces and hyphens, probability, time to event) decide; classification lets the values decide between a decision, several classes and a score. Degenerate input: an unknown problem type (clustering) returns no output type with a not-tested reason, never a fallback; no values without a deciding problem type returns no output type with the reason.",
+   "sabotage": "(1) the permutation rank rule removed: 1 test failed; (2) regression routed as a score: 2 tests failed; (3) three text levels read as binary: 3 tests failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.output_metrics.distribution_distance": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: the distance equals scipy.stats.wasserstein_distance; a spread 1.3 times wider at the same mean (which a mean gap misses) is found in 1.000 (0.981 to 1.000, 200 runs) at n=8,000 and 1.000 (0.981 to 1.000, 200 runs) at n=2,000; with equal distributions the permutation test shows a difference in 0.052 (0.035 to 0.079, 400 runs). The bootstrap interval of a distance is biased upward near zero and covers the population distance in only 0.468 (0.433 to 0.502, 800 runs) (0 on the equal frames by construction), which the result states; the permutation p-value is the reading for whether distributions differ. Degenerate input: groups below the minimum and an undeclared reference are refused.",
+   "sabotage": "(1) the distance replaced by the absolute mean gap: 1 test failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.output_metrics.multiclass_selection_rates": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: one-vs-rest rates worked by hand for three groups and three classes; the family is classes times compared groups and Bonferroni adjusts by it; with equal class shares any difference is shown in 0.045 (0.029 to 0.070, 400 runs); 0.08 of the shares moved from one class to another is found in 1.000 (0.981 to 1.000, 200 runs) at n=8,000 and 0.985 (0.957 to 0.995, 200 runs) at n=2,000; Newcombe intervals cover the planted differences in 0.950 (0.941 to 0.958, 2400 runs). Degenerate input: a single class is refused with the reason.",
+   "sabotage": "(1) the correction left out (raw p-values as adjusted): 1 test failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.output_metrics.scoring_rate": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: the scoring rate is the share strictly above the sample median, worked by hand including scores tied at the median; a risk score is negated before the median; categories under 2% are flagged, not dropped; on planted scores with a 0.15 logit offset the bootstrap interval of the lower group's impact ratio covers the population ratio (400,000 rows) in 0.947 (0.936 to 0.956, 2000 runs). Degenerate input: a single category is refused with the reason.",
+   "sabotage": "(1) at or above the median counted instead of above: 1 test failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.output_metrics.survival_disparity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: Kaplan-Meier survival and Greenwood standard errors equal statsmodels SurvfuncRight, the log-rank statistic and p-value equal statsmodels survdiff, Harrell's C truncated at the horizon equals a brute-force pair count with risk ties counted half; with equal event times a survival difference at the horizon is shown in 0.048 (0.031 to 0.073, 400 runs); a hazard ratio of 1.3 is found in 1.000 (0.981 to 1.000, 200 runs) at n=8,000 and 0.910 (0.862 to 0.942, 200 runs) at n=2,000; the interval covers the exponential survival difference in 0.956 (0.940 to 0.968, 800 runs); a risk score noisier for one group gives a concordance gap above zero in 1.000 (0.981 to 1.000, 200 runs) and the gap interval covers the population gap in 0.935 (0.916 to 0.950, 800 runs). Degenerate input: a horizon beyond follow-up makes survival at the horizon not estimable with the reason, a non-positive horizon raises, negative times are refused; every result names the horizon and the censoring assumption.",
+   "sabotage": "(1) the at-risk set counted after the tied times: 1 test failed; (2) the Greenwood variance not multiplied by the squared survival: 1 test failed; (3) risk ties counted as discordant in Harrell's C: 1 test failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.output_metrics.xauc_difference": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-output-types-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: point values equal a brute-force pair count with ties counted half; the DeLong variance equals the structural components worked by hand; on a planted score with no group offset a difference is shown in 0.046 (0.038 to 0.057, 2000 runs); an offset of 0.15 in logit is found against the right group in 1.000 (0.996 to 1.000, 1000 runs) at n=8,000 and 0.967 (0.954 to 0.976, 1000 runs) at n=2,000; the interval covers the population difference (400,000 rows) in 0.948 (0.941 to 0.955, 4000 runs). Degenerate input: one label class, groups below the per-class minimum, a per-class minimum under 2, an undeclared reference group, unequal lengths and an unknown correction are refused or raise with the reason; a side with one case gets no variance, so no interval and no test; a risk score (higher_is_favourable False) turns the reading round exactly.",
+   "sabotage": "(1) the difference's sign flipped: 4 tests failed; (2) ties counted as losses in the DeLong ranks: 2 tests failed; (3) the unfavourable-case term dropped from the DeLong variance: 1 test failed; (4) a zero variance returned for a side with one case: 1 test failed; each restored byte-identical (SHA-256 prefix output_metrics 8c3fb6336e4614c4), 30 of 30 pass",
+   "test_file": "tests/test_bias_stage5_output_types.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

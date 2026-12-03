@@ -25,11 +25,28 @@ import dataclasses
 import math
 import warnings
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
+
+from vfairness._json_boundary import _json_boundary
+
+# The two nulls permutation_test can test, in the words a result carries.
+IDENTICAL_DISTRIBUTIONS_NULL = (
+    "identical distributions: the values are exchangeable across the groups (the labels "
+    "were shuffled under the caller's statistic). That is equal means or equal rates only "
+    "where the two coincide, as for 0/1 values; for continuous values whose spread or shape "
+    "differs between groups it rejects even when the means are equal. Pass "
+    "metric_func='mean_difference' to test equal means."
+)
+EQUAL_MEANS_NULL = (
+    "equal means, the groups' variances allowed to differ: a studentized permutation test "
+    "(the Welch statistic for two groups, the Chung & Romano 2013 statistic for more), "
+    "asymptotically valid for equal means and exact when the distributions are identical."
+)
+
 
 # Data Structures
 
@@ -62,6 +79,10 @@ class PermutationTestResult:
         groups_omitted: Groups that were present in the caller's data but absent
             from the rows the statistic reads, so this p-value says nothing about
             them. Empty when the statistic covers every group.
+        null_hypothesis: The null this p-value tests, in words. Shuffling labels
+            under an arbitrary statistic tests IDENTICAL DISTRIBUTIONS across the
+            groups, which is equal means only where the two coincide (0/1
+            values); ``metric_func='mean_difference'`` tests equal means.
     """
 
     observed_statistic: float
@@ -81,7 +102,13 @@ class PermutationTestResult:
     # a whole group outside the comparison it is reported as. See
     # permutation_test_equal_opportunity.
     groups_omitted: Tuple[str, ...] = ()
+    # B2c round 2 (2026-11-30). WHAT WAS TESTED TRAVELS WITH THE P-VALUE: a raw
+    # mean difference rejected at 0.352 when the means were EQUAL and the spreads
+    # were not, which is correct for the null a label shuffle tests and wrong for
+    # the one a reader assumes. See permutation_test.
+    null_hypothesis: str = IDENTICAL_DISTRIBUTIONS_NULL
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         # An emptied null is a real outcome of this test (every permutation
@@ -103,6 +130,7 @@ class PermutationTestResult:
             "detectable_at_05": self.detectable_at_05,
             "design_note": self.design_note,
             "groups_omitted": list(self.groups_omitted),
+            "null_hypothesis": self.null_hypothesis,
         }
 
     def __repr__(self) -> str:
@@ -119,7 +147,9 @@ class ContingencyTestResult:
     Results from contingency table analysis (Chi-square or Fisher's exact).
 
     Attributes:
-        test_used: 'chi_square' or 'fisher_exact'
+        test_used: 'chi_square', 'fisher_exact', or 'chi_square_monte_carlo'
+            (the Pearson statistic with a permutation p-value, used for a table
+            wider than 2x2 with an expected count below ``min_expected``)
         statistic: Test statistic (chi-square value or odds ratio)
         p_value: P-value from the test
         contingency_table: The 2x2 (or larger) contingency table
@@ -140,6 +170,8 @@ class ContingencyTestResult:
         groups_omitted: Groups that were present in the caller's data but absent
             from the stratum this table was built on, so this p-value says
             nothing about them. Empty when the table covers every group.
+        n_rows_dropped: Rows left out of the table because the prediction or
+            the group label was missing. 0 when every row was counted.
     """
 
     test_used: str
@@ -157,7 +189,9 @@ class ContingencyTestResult:
     detectable_at_05: Optional[bool] = None
     design_note: str = ""
     groups_omitted: Tuple[str, ...] = ()
+    n_rows_dropped: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -174,6 +208,7 @@ class ContingencyTestResult:
             "detectable_at_05": self.detectable_at_05,
             "design_note": self.design_note,
             "groups_omitted": list(self.groups_omitted),
+            "n_rows_dropped": self.n_rows_dropped,
         }
 
 
@@ -214,6 +249,7 @@ class RobustMetricsResult:
     # could have fired at all; see compute_robust_metrics.
     trim_effective: bool = True
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -261,6 +297,7 @@ class SensitivityResult:
     n_iterations_run: int = 0
     n_unmeasurable: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -301,6 +338,9 @@ class SubgroupAuditResult:
             labels)
         n_rows_missing_prediction: Rows removed before measuring because their
             prediction (or, for a label-based metric, their label) was missing
+            or could not be read
+        n_rows_unreadable_prediction: Of those, the rows whose prediction was
+            present but could not be read as a number (a word among scores)
     """
 
     subgroup_metrics: Dict[str, Dict]
@@ -313,11 +353,14 @@ class SubgroupAuditResult:
     n_subgroups_too_small: int = 0
     n_subgroups_unmeasurable: int = 0
     n_rows_missing_prediction: int = 0
+    n_rows_unreadable_prediction: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
             "n_rows_missing_prediction": self.n_rows_missing_prediction,
+            "n_rows_unreadable_prediction": self.n_rows_unreadable_prediction,
             "subgroup_metrics": self.subgroup_metrics,
             "flagged_subgroups": self.flagged_subgroups,
             "worst_subgroup": self.worst_subgroup,
@@ -510,10 +553,47 @@ def _effective_design_floor(
     return float(min(1.0, math.exp(log_p)))
 
 
+def _studentized_mean_difference(values: np.ndarray, attr: np.ndarray) -> float:
+    """The studentized statistic of ``metric_func='mean_difference'``.
+
+    Two groups: the Welch statistic (mean of the first level minus the second,
+    over its unpooled standard error), signed so a one-sided alternative keeps
+    its direction. More than two: the Chung & Romano (2013) k-sample statistic
+    ``sum_i w_i (m_i - m_w)**2`` with ``w_i = n_i / s_i**2`` and ``m_w`` the
+    ``w``-weighted mean, whose limit is chi-square(k - 1) under equal means
+    whatever the variances, and under the permutation distribution too. That
+    shared limit is what makes the permutation test valid for EQUAL MEANS and
+    not only for identical distributions. A level that matches no row (a
+    missing label) is skipped; a group of one row, or a standard error of 0,
+    has no studentized statistic and gives NaN, never 0.0.
+    """
+    groups = []
+    for g in np.unique(attr):
+        mask = attr == g
+        if np.any(mask):
+            groups.append(values[mask])
+    if len(groups) < 2 or any(len(x) < 2 for x in groups):
+        return float("nan")
+    n = np.array([len(x) for x in groups], dtype=float)
+    m = np.array([float(np.mean(x)) for x in groups])
+    v = np.array([float(np.var(x, ddof=1)) for x in groups])
+    if len(groups) == 2:
+        se = math.sqrt(v[0] / n[0] + v[1] / n[1])
+        return float((m[0] - m[1]) / se) if se > 0 else float("nan")
+    if np.any(v <= 0):
+        return float("nan")
+    w = n / v
+    m_w = float(np.sum(w * m) / np.sum(w))
+    return float(np.sum(w * (m - m_w) ** 2))
+
+
+_KNOWN_PERMUTATION_STATISTICS = {"mean_difference": _studentized_mean_difference}
+
+
 def permutation_test(
     y_pred: np.ndarray,
     sensitive_attr: np.ndarray,
-    metric_func: Callable[[np.ndarray, np.ndarray], float],
+    metric_func: Union[Callable[[np.ndarray, np.ndarray], float], str],
     n_permutations: int = 10000,
     alternative: str = "two-sided",
     random_state: Optional[int] = None,
@@ -535,7 +615,10 @@ def permutation_test(
     Args:
         y_pred: Model predictions (binary or continuous)
         sensitive_attr: Protected attribute group membership
-        metric_func: Function(y_pred, sensitive_attr) -> fairness metric value
+        metric_func: Function(y_pred, sensitive_attr) -> fairness metric value,
+            which tests identical distributions (see WHAT NULL THIS TESTS), or
+            the name of a statistic the library knows: ``'mean_difference'``
+            tests equal group means with the variances allowed to differ.
         n_permutations: Number of permutation iterations (≥10000 recommended)
         alternative: 'two-sided', 'greater', or 'less'
         random_state: Random seed for reproducibility
@@ -557,20 +640,55 @@ def permutation_test(
         >>> result = permutation_test(y_pred, gender, demographic_parity_diff)
         >>> print(f"p-value: {result.p_value:.4f}")
 
+    WHAT NULL THIS TESTS (P4, CB-03, 2026-11-29). Shuffling the labels tests that
+    ``y_pred`` has the SAME DISTRIBUTION in every group, not merely that the
+    metric is equal. For 0/1 predictions and a rate statistic the two coincide,
+    so the test is exact. For continuous predictions they do not: a mean
+    difference between groups of unequal size AND unequal spread is rejected far
+    more often than alpha even when the means are equal. Measured with the
+    difference of means, equal means, 1,000 replicates, alpha 0.05: type I error
+    0.355 for groups of 200 and 20 with standard deviations 1 and 3 (the small
+    group the noisy one), 0.000 with the spreads swapped, 0.048 for equal sizes.
+    That is the right answer to the identical-distributions question and the
+    wrong one to "are the means equal", so every result says which null it
+    tested in ``null_hypothesis``.
+
+    EQUAL MEANS: ``metric_func='mean_difference'`` (B2c round 2, 2026-11-30)
+    permutes a STUDENTIZED statistic, the Welch statistic for two groups and the
+    Chung & Romano (2013) k-sample statistic for more, whose permutation
+    distribution and sampling distribution share their limit under equal means
+    whatever the variances (Janssen 1997; Chung & Romano 2013). Measured on the
+    shape above (200 rows with sd 1 against 20 with sd 3, equal means, 1,000
+    replicates, 499 permutations): type I error 0.041, against 0.352 for the
+    raw difference; 0.047 with the spreads swapped and for two equal groups,
+    0.055 for three groups of 200, 50 and 20 with sds 1, 2 and 3. The price is
+    the power the raw difference borrowed from the spread: 0.594 for a mean
+    shift of 1.5 in the small noisy group (the Welch test's own power there),
+    and 0.796 for two equal groups at a shift of 0.4, the same as the raw
+    difference. ``observed_statistic`` is then the studentized statistic,
+    not the raw difference; for the difference with an interval use
+    :func:`welch_mean_difference_ci`. More than two groups take only
+    ``alternative='two-sided'``. For 0/1 values and a rate statistic the label
+    shuffle already tests equal rates exactly, so the rate wrappers need no
+    studentizing.
+
     Reference:
         DiCiccio et al. (2020). "Evaluating fairness using permutation tests."
         ACM SIGKDD Conference on Knowledge Discovery & Data Mining.
+        Janssen, A. (1997). "Studentized permutation tests for non-i.i.d.
+        hypotheses and the generalized Behrens-Fisher problem." Statistics &
+        Probability Letters 36, 9-21.
+        Chung, E. & Romano, J. P. (2013). "Exact and asymptotically robust
+        permutation tests." Annals of Statistics 41, 484-507.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: permutation_test. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -593,6 +711,34 @@ def permutation_test(
     y_pred = np.asarray(y_pred)
     sensitive_attr = np.asarray(sensitive_attr)
 
+    # A NAMED statistic is one whose null the library can state as equal means;
+    # a callable gets the null a label shuffle actually tests. Validated here,
+    # with the alternative, so a typo is a configuration error and not a refusal.
+    null_hypothesis = IDENTICAL_DISTRIBUTIONS_NULL
+    method_name = "permutation"
+    if isinstance(metric_func, str):
+        if metric_func not in _KNOWN_PERMUTATION_STATISTICS:
+            raise ValueError(
+                f"Unknown statistic {metric_func!r}: pass a callable, or one of "
+                f"{sorted(_KNOWN_PERMUTATION_STATISTICS)}"
+            )
+        n_levels = sum(bool(np.any(sensitive_attr == g)) for g in np.unique(sensitive_attr))
+        if n_levels > 2 and alternative != "two-sided":
+            raise ValueError(
+                f"metric_func={metric_func!r} over {n_levels} groups is a squared distance "
+                f"between the group means and has no direction; use alternative='two-sided'"
+            )
+        try:
+            y_pred = np.asarray(y_pred, dtype=np.float64)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"metric_func={metric_func!r} compares group means, and y_pred is not "
+                f"numeric: {exc}"
+            ) from exc
+        null_hypothesis = EQUAL_MEANS_NULL
+        method_name = "permutation_studentized"
+        metric_func = _KNOWN_PERMUTATION_STATISTICS[metric_func]
+
     # Calculate observed test statistic
     observed_stat = metric_func(y_pred, sensitive_attr)
 
@@ -610,7 +756,13 @@ def permutation_test(
             "The observed statistic could not be computed (returned "
             f"{observed_stat!r}), so no permutation test was run. p_value is NaN "
             "and significance is None: this is COULD NOT CHECK, not a negative "
-            "result.",
+            "result."
+            + (
+                " The studentized mean difference needs two or more groups of at least "
+                "two rows each and a standard error above 0."
+                if null_hypothesis is EQUAL_MEANS_NULL
+                else ""
+            ),
             UserWarning,
             stacklevel=2,
         )
@@ -622,7 +774,8 @@ def permutation_test(
             significant_at_05=None,
             significant_at_01=None,
             effect_direction="none",
-            method="permutation (not run: observed statistic unmeasurable)",
+            method=f"{method_name} (not run: observed statistic unmeasurable)",
+            null_hypothesis=null_hypothesis,
         )
 
     # THE NULL MUST BE DRAWN OVER THE POPULATION THE OBSERVED STATISTIC READS.
@@ -771,26 +924,26 @@ def permutation_test(
                 f"test to reach significance: the smallest p-value the design could "
                 f"return is {format(min_p, '.4g')}."
             )
-            method = "permutation (not run: too few label arrangements)"
+            method = f"{method_name} (not run: too few label arrangements)"
         elif binding == "effective_design":
             cause = (
                 f"The statistic reads only {n_design_rows} of {len(sensitive_attr)} rows, and "
                 f"over that subset the smallest p-value the design could return is "
                 f"{format(min_p, '.4g')}."
             )
-            method = "permutation (not run: effective design too small)"
+            method = f"{method_name} (not run: effective design too small)"
         elif binding == "resample":
             cause = (
                 f"The permutation null collapsed to {len(null_distribution)} usable draw(s) "
                 f"of {n_permutations} requested, so the smallest p-value this test could "
                 f"return is {format(min_p, '.4g')}."
             )
-            method = "permutation (not run: null distribution collapsed)"
+            method = f"{method_name} (not run: null distribution collapsed)"
         else:
             cause = (
                 "The smallest p-value this test's design could return could not be computed at all."
             )
-            method = "permutation (not run: design floor unknown)"
+            method = f"{method_name} (not run: design floor unknown)"
         warnings.warn(
             f"{cause} p_value is NaN and significance is None: this is COULD NOT CHECK, "
             f"not a negative result. {design_note}",
@@ -809,6 +962,7 @@ def permutation_test(
             min_attainable_p_value=min_p,
             detectable_at_05=detectable_05,
             design_note=design_note,
+            null_hypothesis=null_hypothesis,
         )
 
     # The 0.01 verdict has its OWN floor, and a design that can reach 0.05 need
@@ -817,21 +971,33 @@ def permutation_test(
     # measured negative. Three states there too.
     detectable_01, _ = detectability(min_p, n_family=1, alpha=0.01)
 
-    # Calculate p-value based on alternative hypothesis
+    # A TIE IS AT LEAST AS EXTREME, AND FLOATING POINT MUST NOT BREAK IT (P4,
+    # CB-03, 2026-11-29). A rate statistic takes few distinct values, so many
+    # permuted draws equal the observed one exactly, and those draws belong in
+    # the count. The same value computed along a different path does not always
+    # compare equal: 2/3 - 0 is 0.6666666666666666 while 1 - 1/3 is
+    # 0.6666666666666667, so a null draw that ties the observed TPR gap was
+    # counted as LESS extreme and the p-value came out too small. Measured on a
+    # three-group TPR design (106 positive rows, labels 3/3/100, observed gap
+    # 2/3, 2000 draws): p 0.127 where the exact multivariate-hypergeometric tail
+    # is 0.221. Draws within a relative 1e-9 of the observed value now count as
+    # ties, the tolerance monte_carlo_chi2_pvalue uses for the same question;
+    # every genuinely different value of a statistic on 0/1 data is separated by
+    # far more than that.
+    tie_tol = 1e-9 * max(1.0, abs(float(observed_stat)))
     if alternative == "two-sided":
         # Two-tailed: proportion of |null| >= |observed|
-        p_value = (np.sum(np.abs(null_distribution) >= np.abs(observed_stat)) + 1) / (
-            len(null_distribution) + 1
-        )
+        n_extreme = np.sum(np.abs(null_distribution) >= np.abs(observed_stat) - tie_tol)
     elif alternative == "greater":
         # One-tailed: proportion of null >= observed
-        p_value = (np.sum(null_distribution >= observed_stat) + 1) / (len(null_distribution) + 1)
+        n_extreme = np.sum(null_distribution >= observed_stat - tie_tol)
     else:
         # alternative == "less" (validated at the top of the function, above the
         # design guard, so an unknown value raises there rather than being
         # reported as a power problem).
         # One-tailed: proportion of null <= observed
-        p_value = (np.sum(null_distribution <= observed_stat) + 1) / (len(null_distribution) + 1)
+        n_extreme = np.sum(null_distribution <= observed_stat + tie_tol)
+    p_value = (n_extreme + 1) / (len(null_distribution) + 1)
 
     # Determine effect direction
     if observed_stat > 0:
@@ -854,14 +1020,60 @@ def permutation_test(
         significant_at_05=bool(p_value < 0.05),
         significant_at_01=bool(p_value < 0.01) if detectable_01 is True else None,
         effect_direction=effect_direction,
-        method="permutation",
+        method=method_name,
         min_attainable_p_value=min_p,
         # Reported, not asserted. This return is only reached when detectable_05
         # is True, but hardcoding the literal meant the field could not disagree
         # with the design even when the design changed underneath it.
         detectable_at_05=detectable_05,
         design_note=design_note,
+        null_hypothesis=null_hypothesis,
     )
+
+
+def _labels_refused(fn: str, reason: str) -> PermutationTestResult:
+    """The could-not-check result for a label or prediction column that is not 0/1.
+
+    The same shape :func:`permutation_test` returns for an unmeasurable
+    observation: p NaN, significance None, an empty null, and the reason in
+    ``design_note`` and ``method`` so a reader of the record sees why.
+    """
+    warnings.warn(
+        f"{fn}: {reason}. No permutation test was run: this is COULD NOT CHECK, not a "
+        "negative result.",
+        UserWarning,
+        stacklevel=3,
+    )
+    return PermutationTestResult(
+        observed_statistic=float("nan"),
+        p_value=float("nan"),
+        null_distribution=np.array([]),
+        n_permutations=0,
+        significant_at_05=None,
+        significant_at_01=None,
+        effect_direction="none",
+        method="permutation (not run: the labels or predictions are not 0/1)",
+        design_note=f"COULD NOT CHECK: {reason}.",
+    )
+
+
+def _rate_spread(values: np.ndarray, attr: np.ndarray) -> float:
+    """Highest minus lowest group mean of ``values``, over the groups with a row.
+
+    The statistic of a conditional rate (TPR over the positive rows, PPV over the
+    predicted-positive rows) once the caller has cut the data down to the rows
+    that rate reads. A level that matches no row (a missing label: ``attr == nan``
+    is False everywhere) has no mean and is skipped, and fewer than two groups
+    with a mean is NaN, never 0.0: no gap exists to test (C-01).
+    """
+    means = []
+    for g in np.unique(attr):
+        mask = attr == g
+        if np.any(mask):
+            means.append(float(np.mean(values[mask])))
+    if len(means) < 2:
+        return float("nan")
+    return max(means) - min(means)
 
 
 def permutation_test_demographic_parity(
@@ -882,8 +1094,18 @@ def permutation_test_demographic_parity(
         random_state: Random seed
 
     Returns:
-        PermutationTestResult for demographic parity difference
+        PermutationTestResult for demographic parity difference. Predictions
+        that are not 0/1 decisions (probability scores, words) are refused
+        with the reason, never averaged into a "selection rate".
     """
+    from ._validation import read_binary
+
+    # A probability column was averaged as if it were a selection rate and the
+    # mean-score gap published as the demographic parity difference (the twin
+    # of the equal-opportunity defect below, P2 audit 2026-11-29).
+    y_pred, pred_problem = read_binary(y_pred, "y_pred")
+    if pred_problem:
+        return _labels_refused("permutation_test_demographic_parity", pred_problem)
 
     def dp_diff(y_pred, attr):
         groups = np.unique(attr)
@@ -992,30 +1214,23 @@ def permutation_test_equal_opportunity(
     same significant_at_05 False, and a real third label in that block is
     untouched at p 0.000500 significant True.
     """
-    y_true = np.asarray(y_true)
-    y_pred = np.asarray(y_pred)
+    from ._validation import read_binary
+
+    # LABELS ARE READ BEFORE THEY ARE COUNTED (P2 audit, 2026-11-29). Text
+    # labels "1"/"0" never equal 1, so every group was omitted as having "no row
+    # with y_true == 1" although half the rows were positive; and a probability
+    # y_pred was averaged over the positives and published as a significant
+    # 0.274 "TPR gap". Both columns are read as validate_inputs reads them
+    # (booleans and numeric strings as numbers) and a column holding anything
+    # but 0/1 (or a missing label) is refused with the reason.
+    y_true, label_problem = read_binary(y_true, "y_true")
+    y_pred, pred_problem = read_binary(y_pred, "y_pred")
+    if label_problem or pred_problem:
+        return _labels_refused(
+            "permutation_test_equal_opportunity",
+            "; ".join(p for p in (label_problem, pred_problem) if p),
+        )
     sensitive_attr = np.asarray(sensitive_attr)
-
-    def eo_diff(pred, attr):
-        groups = np.unique(attr)
-        if len(groups) < 2:
-            # C-01 hardened permutation_test to refuse a non-finite observed
-            # statistic, and fixed three sibling closures to return NaN. This one
-            # was missed, so it laundered "no comparison possible" into a
-            # measured 0.0 and the guard downstream never fired.
-            return float("nan")
-
-        tprs = []
-        for g in groups:
-            mask = (attr == g) & (y_true == 1)
-            if np.sum(mask) > 0:
-                tprs.append(np.mean(pred[mask]))
-
-        if len(tprs) < 2:
-            # Fewer than two groups had any positive labels, so no TPR gap
-            # exists to test. Same reason as the guard above.
-            return float("nan")
-        return np.max(tprs) - np.min(tprs)
 
     # Which levels no row can be matched to, computed BEFORE the test so the row
     # count handed to the design floor can exclude them. See the block further
@@ -1029,32 +1244,35 @@ def permutation_test_equal_opportunity(
         if not bool(np.any(hit)):
             unattributable_levels.append(str(g))
 
-    # BGL-S2B (2026-09-17). `eo_diff` reads ONLY the rows with y_true == 1, so
-    # the design that bounds this test's p-floor is those rows, not the whole
-    # array. Without this the floor was the resample floor (9.999e-05 at the
-    # default 10000 draws) no matter how few positives there were, which is an
-    # affirmative detectable_at_05=True for a design that may reach nothing near
-    # it. See _effective_design_floor.
-    #
-    # BGL-W4 (2026-09-30). AND ONLY THE ROWS IT CAN ATTRIBUTE. `np.sum(y_true ==
-    # 1)` counted the positives in an unmatchable block too, and the floor this
-    # feeds is a LOWER bound, so an inflated m only ever makes the design look
-    # MORE powerful. Measured on 206 rows whose statistic reads 6 positive rows:
-    # n_design_rows described 106 rows, so the effective-design floor did not
-    # bind at all and min_attainable_p_value was the resample floor 4.998e-04
-    # with detectable_at_05 True and design_note empty.
-    n_positive_rows = int(np.sum((y_true == 1) & matched_any))
-
+    # THE LABELS ARE PERMUTED AMONG THE POSITIVE ROWS ONLY (P4, CB-03,
+    # 2026-11-29). The TPR gap reads only the rows with y_true == 1, and its null
+    # is "y_pred given y_true == 1 has one distribution in every group". Shuffling
+    # the labels over EVERY row also reshuffles how many positives each group
+    # holds, so the null distribution was drawn for positive counts the data does
+    # not have: a group with few positives has a noisy TPR, the shuffles hand it
+    # an average share of positives and a quiet one, and the observed gap then
+    # looks extreme. Measured under a TRUE null (equal TPR 0.7 in both groups,
+    # 1,000 replicates, 499 permutations, alpha 0.05): type I error 0.051 with
+    # equal base rates, 0.252 with base rates 0.5 and 0.05 in two groups of 500,
+    # 0.344 with 0.5 and 0.03 in two groups of 600. Permuting within the positive
+    # rows keeps every group's positive count fixed, which is exact for that null
+    # and, at equal base rates, what the old test approximated. The design floors
+    # are then computed over the positive rows themselves: the BGL-S2B
+    # (2026-09-17) and BGL-W4 (2026-09-30) fixes approximated that design by
+    # passing ``n_design_rows`` (the positives among the attributable rows),
+    # which is no longer needed. Rows whose group label matches no level are
+    # still held fixed by permutation_test, so the BGL-W4 property stands. See
+    # tests/test_statistical_validity_error_rates.py.
+    positive = y_true == 1
     result = permutation_test(
-        y_pred,
-        sensitive_attr,
-        eo_diff,
+        y_pred[positive],
+        sensitive_attr[positive],
+        _rate_spread,
         n_permutations=n_permutations,
         random_state=random_state,
-        n_design_rows=n_positive_rows,
     )
 
-    # Which groups the statistic could not read at all. `eo_diff` needs a row
+    # Which groups the statistic could not read at all. The TPR gap needs a row
     # with y_true == 1 to have a TPR, so a group without one is present in the
     # audit and absent from the comparison. Named on the result AND in a warning,
     # because the assessment that found this ran under `python -W ignore`: the
@@ -1106,7 +1324,16 @@ def permutation_test_equal_opportunity(
     # fields that existed when it was written and silently drops every one added
     # later, which is how a three-state disclosure gets lost one layer above the
     # function that computed it.
-    return dataclasses.replace(result, groups_omitted=omitted)
+    design_note = result.design_note
+    if result.significant_at_05 is None and design_note:
+        # permutation_test saw only the positive rows, so its refusal cannot say
+        # that the design is small BECAUSE the rate reads a subset. Said here.
+        design_note = (
+            f"{design_note} The TPR gap reads only the {int(np.sum(positive))} of "
+            f"{len(y_true)} rows with y_true == 1, and the group labels are permuted "
+            f"among those rows."
+        )
+    return dataclasses.replace(result, groups_omitted=omitted, design_note=design_note)
 
 
 # Contingency Table Tests
@@ -1119,13 +1346,20 @@ def contingency_test(
     Test independence between predictions and protected attribute.
 
     Automatically selects between Chi-square test (for larger samples)
-    and Fisher's exact test (when expected cell counts are small).
+    and Fisher's exact test (when expected cell counts are small). A table of
+    more than two groups with a small expected count keeps the Pearson
+    statistic but takes its p-value from a seeded permutation of the outcome
+    labels with both margins fixed (``test_used='chi_square_monte_carlo'``),
+    because the chi-square reference distribution over-rejects there.
 
     This tests H₀: predictions are independent of group membership.
 
     Args:
-        y_pred: Binary predictions (0/1)
-        sensitive_attr: Protected attribute
+        y_pred: Binary predictions (0/1; text "1"/"0" and booleans are read
+            by value, anything else is refused; a missing prediction leaves
+            its row out, counted in ``n_rows_dropped``)
+        sensitive_attr: Protected attribute (a missing label leaves its row
+            out, counted the same way)
         min_expected: Minimum expected cell count threshold for chi-square
                      If any expected count < min_expected, uses Fisher's exact
 
@@ -1179,9 +1413,36 @@ def contingency_test(
     # Imported here, as permutation_test imports its own floor helpers, to keep
     # the module-level import graph of this file unchanged.
     from ._statistics import detectability, min_attainable_p_fisher
+    from ._validation import _is_absent, read_binary
 
-    y_pred = np.asarray(y_pred)
-    sensitive_attr = np.asarray(sensitive_attr)
+    # THE COLUMNS ARE READ, NOT COMPARED WITH == (G2 audit, 2026-12-01). A
+    # missing group label (NaN) became a group of its own with an empty column,
+    # and the whole test was refused as "exactly one table the margins allow"
+    # over 190 testable rows (p 1.9e-06 without them); a None label raised a
+    # TypeError. Text "1"/"0" predictions matched neither 1 nor 0 and were
+    # refused as "no observations", and a NaN or a third code 2 was left out of
+    # the table without a word. Now a prediction is read as 0/1 by value (text
+    # and booleans included), a column holding anything else is refused with
+    # the reason, and a row missing its prediction or its group is left out and
+    # counted in ``n_rows_dropped``, with a warning.
+    y_num, pred_problem = read_binary(y_pred, "y_pred")
+    attr_all = np.asarray(sensitive_attr)
+    if attr_all.shape[0] != y_num.shape[0]:
+        raise ValueError("contingency_test: y_pred and sensitive_attr differ in length")
+    no_group = np.fromiter(
+        (_is_absent(v) for v in attr_all.astype(object)), dtype=bool, count=attr_all.shape[0]
+    )
+    present = np.isfinite(y_num) & ~no_group
+    n_rows_dropped = int(np.sum(~present))
+    y_pred = y_num[present]
+    sensitive_attr = attr_all[present]
+    if n_rows_dropped and not pred_problem:
+        warnings.warn(
+            f"contingency_test: {n_rows_dropped} row(s) have no prediction or no group and "
+            "are left out of the table (n_rows_dropped); the test speaks for the rows counted.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     groups = np.unique(sensitive_attr)
 
@@ -1220,8 +1481,17 @@ def contingency_test(
     # different p-value. Fisher answered 1.0 for it and chi-square raised.
     empty_rows = int(np.sum(row_totals == 0))
     empty_cols = int(np.sum(col_totals == 0))
-    if n == 0 or table.shape[0] < 2 or table.shape[1] < 2 or empty_rows or empty_cols:
-        if n == 0:
+    if (
+        pred_problem
+        or n == 0
+        or table.shape[0] < 2
+        or table.shape[1] < 2
+        or empty_rows
+        or empty_cols
+    ):
+        if pred_problem:
+            reason = pred_problem
+        elif n == 0:
             reason = "no observations"
         elif table.shape[0] < 2 or table.shape[1] < 2:
             reason = f"a degenerate {table.shape[0]}x{table.shape[1]} table"
@@ -1248,6 +1518,7 @@ def contingency_test(
             significant_at_05=None,
             degrees_of_freedom=0,
             design_note=f"COULD NOT CHECK: independence cannot be tested from {reason}.",
+            n_rows_dropped=n_rows_dropped,
         )
 
     expected = np.outer(row_totals, col_totals) / n
@@ -1295,10 +1566,30 @@ def contingency_test(
             min_attainable_p_value=min_p,
             detectable_at_05=detectable_05,
             design_note=design_note,
+            n_rows_dropped=n_rows_dropped,
         )
     else:
         # Use chi-square test
         chi2, p_value, dof, expected_from_scipy = scipy_stats.chi2_contingency(table)
+        test_used = "chi_square"
+        if len(groups) > 2 and np.any(expected < min_expected):
+            # A SPARSE TABLE WIDER THAN 2x2 GETS AN EXACT-IN-DISTRIBUTION P-VALUE
+            # (P4, CB-03, 2026-11-29). Fisher's exact test above covers only two
+            # groups, so a wider table with expected counts below min_expected
+            # went to the chi-square reference distribution, which is not valid
+            # there, and its size ran ABOVE alpha. Measured under a true null (one
+            # selection rate in every group, 6,000 tables each, alpha 0.05): type
+            # I error 0.0583 for groups of 400/300/200/60/35/30 at a rate of 0.02,
+            # 0.0715 for 500/40/40/40 at 0.01 and 0.0908 for 2000/30/30/30 at
+            # 0.005, an intersectional audit's shape. The permutation p-value of
+            # the same Pearson statistic with both margins held fixed
+            # (monte_carlo_chi2_pvalue, seeded, so a table always gets the same
+            # p) is valid at any expected count. The statistic and the degrees of
+            # freedom are unchanged; only the reference distribution is.
+            from ._statistics import monte_carlo_chi2_pvalue
+
+            _, p_value = monte_carlo_chi2_pvalue(table)
+            test_used = "chi_square_monte_carlo"
 
         # Compute Cramer's V effect size.
         #
@@ -1341,7 +1632,7 @@ def contingency_test(
                 odds_ratio = (a * d) / (b * c) if b * c > 0 else np.inf
 
         return ContingencyTestResult(
-            test_used="chi_square",
+            test_used=test_used,
             statistic=chi2,
             p_value=p_value,
             contingency_table=table,
@@ -1362,6 +1653,7 @@ def contingency_test(
                 f"reached significance is unknown ({table.shape[1]} groups, "
                 f"{int(n)} observations)."
             ),
+            n_rows_dropped=n_rows_dropped,
         )
 
 
@@ -1929,6 +2221,10 @@ def sensitivity_analysis(
     n_iterations: int = 100,
     robustness_threshold: float = 0.1,
     random_state: Optional[int] = None,
+    *,
+    noise_group: Any = None,
+    noise_direction: Optional[str] = None,
+    favourable: Any = 1,
 ) -> SensitivityResult:
     """
     Analyze sensitivity of fairness metric to data perturbations.
@@ -1944,13 +2240,31 @@ def sensitivity_analysis(
             - 'label_noise': Flip random prediction labels
             - 'group_noise': Randomly reassign some group labels
             - 'subsample': Random subsampling (90% of data)
-        perturbation_rate: Rate of perturbation (e.g., 0.05 = 5% noise)
+            - 'group_label_noise' (G-15): flip labels of ONE group in ONE
+              direction, the error Fogliato et al. (2020) show overturns
+              findings; 'label_noise' flips every group alike and cannot
+              answer that. Needs ``noise_group`` and ``noise_direction``.
+              ``perturbation_rate`` is then the share of that group's labels
+              of the source kind that are flipped. For the exact tipping
+              point, without draws, use ``finding_fragility``.
+        perturbation_rate: Rate of perturbation (e.g., 0.05 = 5% noise), a
+            finite number in [0, 1]
         n_iterations: Number of perturbation iterations
-        robustness_threshold: Maximum acceptable deviation for robustness
+        robustness_threshold: Maximum acceptable deviation for robustness (a
+            finite number above 0; anything else raises ConfigurationError)
         random_state: Random seed
+        noise_group: For 'group_label_noise', the group whose labels flip.
+        noise_direction: For 'group_label_noise',
+            ``"unfavourable_to_favourable"`` or ``"favourable_to_unfavourable"``.
+        favourable: For 'group_label_noise', the favourable label value;
+            the other kind is read as ``1 - favourable`` for 0/1 labels.
 
     Returns:
         SensitivityResult with robustness analysis
+
+    Raises:
+        ValueError: on an unknown perturbation type, or 'group_label_noise'
+            without a known direction or a group.
 
     Example:
         >>> result = sensitivity_analysis(y_pred, gender, dp_diff,
@@ -1958,21 +2272,35 @@ def sensitivity_analysis(
         >>> if not result.is_robust:
         ...     print(f"Warning: Metric is sensitive to noise")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: sensitivity_analysis. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
     (end Beta Go-Live proof status)
     """
+    from ._statistics import validate_parameter
+
+    # THE VERDICT NEEDS A THRESHOLD (G2 audit, 2026-12-01). robustness_threshold
+    # NaN compared False and returned is_robust False with robustness_score 0.0,
+    # a verdict against no threshold, and perturbation_rate NaN raised a bare
+    # numpy ValueError. Both are read as finite numbers or refused.
+    robustness_threshold = validate_parameter(
+        robustness_threshold, "robustness_threshold", high=None, fn="sensitivity_analysis"
+    )
+    perturbation_rate = validate_parameter(
+        perturbation_rate,
+        "perturbation_rate",
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="sensitivity_analysis",
+    )
     rng = np.random.default_rng(random_state)
 
     y_pred = np.asarray(y_pred)
@@ -2061,6 +2389,34 @@ def sensitivity_analysis(
                 f"keeps int({n} * {1 - perturbation_rate}) = {subsample_budget} rows, so there "
                 f"is nothing left to measure. Reporting is_robust=None (could not check)."
             )
+    elif perturbation_type == "group_label_noise":
+        if noise_direction not in ("unfavourable_to_favourable", "favourable_to_unfavourable"):
+            raise ValueError(
+                "sensitivity_analysis: 'group_label_noise' needs noise_direction="
+                "'unfavourable_to_favourable' or 'favourable_to_unfavourable', got "
+                f"{noise_direction!r}"
+            )
+        if noise_group is None:
+            raise ValueError("sensitivity_analysis: 'group_label_noise' needs noise_group")
+        src_fav = noise_direction == "favourable_to_unfavourable"
+        in_group = sensitive_attr == noise_group
+        is_fav = y_pred == favourable
+        source_idx = np.flatnonzero(in_group & (is_fav if src_fav else ~is_fav))
+        n_flip_budget = int(len(source_idx) * perturbation_rate)
+        if not in_group.any():
+            degenerate_reason = (
+                f"sensitivity_analysis: noise_group={noise_group!r} does not occur in "
+                "sensitive_attr, so 'group_label_noise' had nothing to flip and robustness "
+                "was never tested. Reporting is_robust=None (could not check)."
+            )
+        elif n_flip_budget < 1:
+            degenerate_reason = (
+                f"sensitivity_analysis: group {noise_group!r} holds {len(source_idx)} "
+                f"{'favourable' if src_fav else 'unfavourable'} label(s), and "
+                f"perturbation_rate={perturbation_rate} of them is int(...) = 0, so "
+                "'group_label_noise' flipped NOTHING and robustness was never tested. "
+                "Reporting is_robust=None (could not check)."
+            )
     elif perturbation_type not in ("label_noise", "group_noise", "subsample"):
         raise ValueError(f"Unknown perturbation_type: {perturbation_type}")
 
@@ -2086,6 +2442,23 @@ def sensitivity_analysis(
             unique_groups = np.unique(sensitive_attr)
             perturbed_attr[flip_idx] = rng.choice(unique_groups, size=n_flip)
             perturbed_metrics[i] = metric_func(y_pred, perturbed_attr)
+
+        elif perturbation_type == "group_label_noise":
+            # One group, one direction: a share of the group's labels of the
+            # source kind take the other value.
+            perturbed_pred = y_pred.copy()
+            flip_idx = rng.choice(source_idx, size=n_flip_budget, replace=False)
+            if src_fav:
+                other = 1 - favourable if isinstance(favourable, (int, np.integer)) else None
+                if other is None:
+                    raise ValueError(
+                        "sensitivity_analysis: 'group_label_noise' flips 0/1 labels; "
+                        f"favourable={favourable!r} has no complement"
+                    )
+                perturbed_pred[flip_idx] = other
+            else:
+                perturbed_pred[flip_idx] = favourable
+            perturbed_metrics[i] = metric_func(perturbed_pred, sensitive_attr)
 
         elif perturbation_type == "subsample":
             # Random subsampling
@@ -2195,7 +2568,11 @@ def sensitivity_analysis(
         mean_perturbed=mean_perturbed,
         std_perturbed=std_perturbed,
         max_deviation=max_deviation,
-        is_robust=is_robust,
+        # A plain bool (G2 consolidation, 2026-12-01): a metric_func returning a
+        # numpy number made the comparison above a numpy bool, and
+        # `result.is_robust is False` was False for a measured non-robust result.
+        # to_dict was already strict JSON.
+        is_robust=None if is_robust is None else bool(is_robust),
         robustness_score=robustness_score,
         perturbation_type=perturbation_type,
         n_iterations_run=n_run,
@@ -2228,16 +2605,16 @@ def stress_test_fairness(
     Returns:
         Dict with results for each perturbation type and level
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: stress_test_fairness. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2367,10 +2744,13 @@ def subgroup_robustness_audit(
     Args:
         y_pred: Model predictions
         sensitive_attrs: DataFrame or dict of protected attributes
-        y_true: True labels (required for TPR/FPR metrics)
+        y_true: True labels (required for the tpr, fpr and error_rate metrics;
+            without them those metrics raise ConfigurationError)
         min_subgroup_size: Minimum samples required per subgroup
-        disparity_threshold: Threshold for flagging subgroups (e.g., 0.10 = 10%)
-        metric: Metric to compute ('positive_rate', 'tpr', 'fpr', 'error_rate')
+        disparity_threshold: Threshold for flagging subgroups (e.g., 0.10 = 10%),
+            a finite number of at least 0
+        metric: Metric to compute ('positive_rate', 'tpr', 'fpr', 'error_rate');
+            any other name raises ConfigurationError
 
     Returns:
         SubgroupAuditResult with analysis of all subgroups.
@@ -2399,15 +2779,106 @@ def subgroup_robustness_audit(
         Kearns et al. (2018). "Preventing fairness gerrymandering."
         International Conference on Machine Learning.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: subgroup_robustness_audit. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    from ...exceptions import ConfigurationError
+    from ._statistics import validate_parameter
+
+    # THE METRIC ASKED FOR IS THE METRIC MEASURED (G2 audit, 2026-12-01). An
+    # unknown name, or 'tpr', 'fpr' or 'error_rate' without y_true, fell through
+    # to the mean of y_pred, a positive rate nobody asked for, and the audit
+    # answered gerrymandering_detected False about it; a NaN threshold flagged
+    # nothing and answered False too. Each is now refused.
+    label_metrics = ("tpr", "fpr", "error_rate")
+    if metric not in ("positive_rate", *label_metrics):
+        raise ConfigurationError(
+            f"subgroup_robustness_audit: metric {metric!r} is not one of 'positive_rate', "
+            "'tpr', 'fpr', 'error_rate'"
+        )
+    if metric in label_metrics and y_true is None:
+        raise ConfigurationError(
+            f"subgroup_robustness_audit: metric {metric!r} reads the true labels; pass y_true"
+        )
+    disparity_threshold = validate_parameter(
+        disparity_threshold,
+        "disparity_threshold",
+        low_inclusive=True,
+        high=None,
+        fn="subgroup_robustness_audit",
+    )
     y_pred = np.asarray(y_pred)
+
+    # THE VALUES ARE READ AS THE METRIC NEEDS THEM (G2-R re-audit, 2026-12-01). The
+    # label metrics count 0/1 decisions against 0/1 labels, but they averaged
+    # whatever arrived: probability scores gave tpr = the mean score and
+    # error_rate 1.0 in every subgroup (a score never equals a label), and text
+    # labels 'yes'/'no' gave error_rate 1.0 too, each answered with
+    # gerrymandering_detected False. Both columns are now read with the package's
+    # 0/1 rule (text '1'/'0' and booleans are decisions; absent rows stay NaN and
+    # are removed below), and a column that is not 0/1 is refused with the reason.
+    from ._validation import _is_absent, _object_column, read_binary
+
+    # A present prediction the reader cannot take as a number (a word among
+    # scores) is removed with the absent rows below, but it is not a row that
+    # "had no prediction" (G2-R2 re-audit, 2026-12-01): it is counted and named
+    # apart, so the caller knows the column holds values that are not scores.
+    unreadable = np.zeros(y_pred.shape[0] if y_pred.ndim else 0, dtype=bool)
+    unreadable_examples: List[str] = []
+    if metric in label_metrics:
+        pred_read, pred_problem = read_binary(y_pred, "y_pred")
+        true_read, true_problem = read_binary(y_true, "y_true")
+        problems = [p for p in (pred_problem, true_problem) if p]
+        if problems:
+            raise ConfigurationError(
+                f"subgroup_robustness_audit: metric {metric!r} counts 0/1 decisions against "
+                f"0/1 labels, and " + "; ".join(problems)
+            )
+        y_pred, y_true = pred_read, true_read
+    else:
+        # positive_rate: 0/1 decisions are read as they are; probability scores keep
+        # the documented cut at 0.5, said out loud; anything else (other codes,
+        # words) is refused rather than cut at 0.5 or averaged.
+        pred_read, pred_problem = read_binary(y_pred, "y_pred")
+        if pred_problem is None:
+            y_pred = pred_read
+        else:
+            present = pred_read[~np.isnan(pred_read)] if pred_read.size else pred_read
+            in_unit = present.size > 0 and bool(np.all((present >= 0.0) & (present <= 1.0)))
+            if not in_unit:
+                raise ConfigurationError(
+                    f"subgroup_robustness_audit: metric 'positive_rate' reads 0/1 decisions "
+                    f"or probability scores in [0, 1], and {pred_problem}"
+                )
+            warnings.warn(
+                "subgroup_robustness_audit: y_pred holds probability scores; positive_rate "
+                "counts a score above 0.5 as a positive decision. Threshold the scores "
+                "yourself to audit a different cut.",
+                UserWarning,
+                stacklevel=2,
+            )
+            raw = _object_column(y_pred)
+            absent = np.fromiter((_is_absent(v) for v in raw), dtype=bool, count=raw.size)
+            unreadable = np.isnan(pred_read) & ~absent
+            for value in raw[unreadable][:1000]:
+                shown = repr(value.item() if isinstance(value, np.generic) else value)
+                if shown not in unreadable_examples:
+                    unreadable_examples.append(shown)
+                if len(unreadable_examples) == 3:
+                    break
+            y_pred = pred_read
 
     # Convert to DataFrame if dict
     if isinstance(sensitive_attrs, dict):
@@ -2427,6 +2898,19 @@ def subgroup_robustness_audit(
     if y_true is not None and metric in ("tpr", "fpr", "error_rate"):
         missing = missing | pd.isna(pd.Series(np.asarray(y_true), dtype=object)).to_numpy()
     n_rows_missing = int(missing.sum())
+    n_unreadable = int(unreadable.sum())
+    n_absent = n_rows_missing - n_unreadable
+    removed_rows = " and ".join(
+        part
+        for part in (
+            f"{n_absent} row(s) had no prediction" if n_absent else "",
+            f"{n_unreadable} row(s) held a prediction that is unreadable as a number "
+            f"(for example {', '.join(unreadable_examples)})"
+            if n_unreadable
+            else "",
+        )
+        if part
+    )
     if n_rows_missing:
         keep = ~missing
         y_pred = y_pred[keep]
@@ -2539,7 +3023,7 @@ def subgroup_robustness_audit(
     n_dropped = len(too_small) + len(unmeasurable)
     n_total = len(subgroup_metrics) + n_dropped
     if n_rows_missing:
-        too_small_note = f"; {n_rows_missing} row(s) had no prediction and were removed first"
+        too_small_note = f"; {removed_rows}; those rows were removed first"
     else:
         too_small_note = ""
     dropped_detail = (
@@ -2580,8 +3064,8 @@ def subgroup_robustness_audit(
             )
         else:
             msg = (
-                f"subgroup_robustness_audit: {n_rows_missing} row(s) had no prediction "
-                f"and were removed before measuring ({dropped_detail}). None of the "
+                f"subgroup_robustness_audit: {removed_rows}; those rows were removed "
+                f"before measuring ({dropped_detail}). None of the "
                 f"{len(subgroup_metrics)} measured subgroups breach "
                 f"disparity_threshold={disparity_threshold}, but the removed rows could, "
                 f"so gerrymandering_detected is None (could not check), not False."
@@ -2621,6 +3105,7 @@ def subgroup_robustness_audit(
         n_subgroups_too_small=len(too_small),
         n_subgroups_unmeasurable=len(unmeasurable),
         n_rows_missing_prediction=n_rows_missing,
+        n_rows_unreadable_prediction=n_unreadable,
     )
 
 
@@ -2631,7 +3116,7 @@ def comprehensive_fairness_test(
     y_true: np.ndarray,
     y_pred: np.ndarray,
     sensitive_attr: np.ndarray,
-    metrics: Optional[List[str]] = None,
+    metrics: Optional[Union[str, Iterable[str]]] = None,
     n_permutations: int = 5000,
     alpha: float = 0.05,
     random_state: Optional[int] = None,
@@ -2646,7 +3131,10 @@ def comprehensive_fairness_test(
         y_true: True labels
         y_pred: Predictions
         sensitive_attr: Protected attribute
-        metrics: List of metrics to test (default: common classification metrics)
+        metrics: Metrics to test, from demographic_parity, equal_opportunity
+            and predictive_parity (default: all three), as a list, tuple,
+            generator or any other iterable of names, or one name; any other
+            name, or a value that is not names, raises ConfigurationError
         n_permutations: Number of permutations per test
         alpha: Significance level
         random_state: Random seed
@@ -2654,27 +3142,82 @@ def comprehensive_fairness_test(
     Returns:
         Dict with test results and corrected p-values
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: robustness_testing. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
     (end Beta Go-Live proof status)
     """
-    y_true = np.asarray(y_true)
-    y_pred = np.asarray(y_pred)
+    from ._statistics import validate_alpha
+    from ._validation import read_binary
+
+    alpha = validate_alpha(alpha, fn="comprehensive_fairness_test")
+    # The same reading as permutation_test_equal_opportunity: text labels are
+    # numbers, and a column that is not 0/1 refuses the metrics that count it
+    # (y_pred all three, y_true the two that condition on it) as not_assessable.
+    y_true, label_problem = read_binary(y_true, "y_true")
+    y_pred, pred_problem = read_binary(y_pred, "y_pred")
     sensitive_attr = np.asarray(sensitive_attr)
 
+    known = ("demographic_parity", "equal_opportunity", "predictive_parity")
     if metrics is None:
-        metrics = ["demographic_parity", "equal_opportunity", "predictive_parity"]
+        metrics = list(known)
+    # ANY ITERABLE OF NAMES IS READ ONCE (G2-R2 re-audit, 2026-12-01). A
+    # generator was consumed by the check below and then failed on len() with a
+    # bare TypeError; it is now materialised first, a single name counts as one
+    # metric rather than as its letters, and anything that is not a collection
+    # of names is refused by name.
+    from ...exceptions import ConfigurationError
+
+    if isinstance(metrics, str):
+        metrics = [metrics]
+    else:
+        try:
+            metrics = list(metrics)
+        except TypeError:
+            raise ConfigurationError(
+                f"comprehensive_fairness_test: metrics must be metric names (a list, tuple "
+                f"or other iterable of them), not {type(metrics).__name__}"
+            ) from None
+    # A METRIC THIS TEST DOES NOT KNOW IS REFUSED, NOT SKIPPED (G2 audit,
+    # 2026-12-01). It was dropped with no trace: metrics=['demographic_parity',
+    # 'equalized_odds'] returned n_tests 1 and any_significant False, with
+    # equalized_odds in neither metric_tests nor not_assessable, so the caller
+    # read "nothing significant" over a family that never held what was asked.
+    unknown = [m for m in metrics if m not in known]
+    if unknown:
+        raise ConfigurationError(
+            f"comprehensive_fairness_test: {unknown} are not metrics this test runs; it tests "
+            f"{', '.join(known)}"
+        )
+    # A METRIC NAMED TWICE IS ONE TEST (G2-R re-audit, 2026-12-01). The family
+    # size drives the multiple-testing correction and n_tests, so
+    # ['demographic_parity'] * 3 reported n_tests 3 for one test in metric_tests
+    # and corrected its p-value as if three had been run.
+    deduped = list(dict.fromkeys(metrics))
+    if len(deduped) < len(metrics):
+        warnings.warn(
+            f"comprehensive_fairness_test: {len(metrics) - len(deduped)} repeated metric "
+            f"name(s) were tested once each; the family is {deduped}.",
+            UserWarning,
+            stacklevel=2,
+        )
+    metrics = deduped
+    refused: Dict[str, str] = {}
+    for metric_name in metrics:
+        if pred_problem:
+            refused[metric_name] = pred_problem
+        elif label_problem and metric_name in ("equal_opportunity", "predictive_parity"):
+            refused[metric_name] = label_problem
 
     results: Dict[str, Any] = {"metric_tests": {}, "p_values": [], "significant_metrics": []}
 
@@ -2684,29 +3227,31 @@ def comprehensive_fairness_test(
         rates = [np.mean(pred[attr == g]) for g in groups]
         return max(rates) - min(rates) if len(rates) >= 2 else float("nan")
 
-    def eo_diff(pred, attr):
-        groups = np.unique(attr)
-        tprs = []
-        for g in groups:
-            mask = (attr == g) & (y_true == 1)
-            if np.sum(mask) > 0:
-                tprs.append(np.mean(pred[mask]))
-        return max(tprs) - min(tprs) if len(tprs) >= 2 else float("nan")
-
-    def pp_diff(pred, attr):
-        groups = np.unique(attr)
-        ppvs = []
-        for g in groups:
-            mask = (attr == g) & (pred == 1)
-            if np.sum(mask) > 0:
-                ppvs.append(np.mean(y_true[mask]))
-        return max(ppvs) - min(ppvs) if len(ppvs) >= 2 else float("nan")
-
     metric_funcs = {
         "demographic_parity": dp_diff,
-        "equal_opportunity": eo_diff,
-        "predictive_parity": pp_diff,
+        "equal_opportunity": _rate_spread,
+        "predictive_parity": _rate_spread,
     }
+
+    # THE CONDITIONAL RATES ARE TESTED OVER THE ROWS THEY READ (P4, CB-03,
+    # 2026-11-29), for the reason permutation_test_equal_opportunity gives: the
+    # TPR gap reads the rows with y_true == 1 and the PPV gap the rows with
+    # y_pred == 1, and shuffling the labels over every row also reshuffles how
+    # many of those rows each group holds, which drew the null for counts the
+    # data does not have. Measured there under a true null: type I error 0.252
+    # at nominal 0.05 when the groups' base rates are 0.5 and 0.05. Each metric
+    # is now (the values its rate averages, the rows it reads), and the labels
+    # are permuted among those rows only. The design floors below are then
+    # computed over exactly those rows, which the BGL-S2B-FINAL note had to
+    # approximate with ``n_design_rows``.
+    def _metric_rows(metric_name: str) -> Tuple[np.ndarray, np.ndarray]:
+        if metric_name == "equal_opportunity":
+            rows = y_true == 1
+            return y_pred[rows], sensitive_attr[rows]
+        if metric_name == "predictive_parity":
+            rows = y_pred == 1
+            return y_true[rows], sensitive_attr[rows]
+        return y_pred, sensitive_attr
 
     # BGL-S2B-FINAL (2026-09-17). THE EFFECTIVE DESIGN TRAVELS WITH THE METRIC.
     # ``permutation_test`` bounds its p-floor from the label array it is given,
@@ -2730,11 +3275,11 @@ def comprehensive_fairness_test(
     # The floor is a LOWER bound on the true floor, so a metric it refuses could
     # not have reached alpha at this shape under any data: nothing measurable is
     # dropped, and the metrics that DO run get a smaller correction family.
-    design_rows = {
-        "demographic_parity": None,  # reads every row
-        "equal_opportunity": int(np.sum(y_true == 1)),
-        "predictive_parity": int(np.sum(y_pred == 1)),
-    }
+    #
+    # Since P4 (2026-11-29) the subset IS the label array handed to
+    # permutation_test (``_metric_rows`` above), so its enumeration floor is
+    # computed over exactly the rows each statistic reads and no separate
+    # ``n_design_rows`` is passed.
 
     p_values: List[float] = []
     tested: List[str] = []
@@ -2745,14 +3290,20 @@ def comprehensive_fairness_test(
     for metric_name in metrics:
         if metric_name not in metric_funcs:
             continue
+        if metric_name in refused:
+            refusal = _labels_refused("comprehensive_fairness_test", refused[metric_name])
+            results["metric_tests"][metric_name] = refusal.to_dict()
+            not_assessable.append(metric_name)
+            not_assessable_reasons[metric_name] = refusal.design_note
+            continue
 
+        values, attr_rows = _metric_rows(metric_name)
         test_result = permutation_test(
-            y_pred,
-            sensitive_attr,
+            values,
+            attr_rows,
             metric_funcs[metric_name],
             n_permutations=n_permutations,
             random_state=random_state,
-            n_design_rows=design_rows.get(metric_name),
         )
 
         results["metric_tests"][metric_name] = test_result.to_dict()

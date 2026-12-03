@@ -1,0 +1,25 @@
+{
+  "_what_this_is": "Grade for the one public unit G2-R fix wave A added without a grade, vfairness._favourable.free_text_is_absent, made at the G2 integration so the public surface stays fully graded (release gate B1 and G1 read 1781 of 1782 without it). One examiner: audited is FALSE.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness._favourable.free_text_is_absent": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r-a-free-text-2026-12-01",
+      "judgement": "Executed on 32 spellings of an empty free-text field (None, NaN, pd.NA, a number, blanks, what str() and read_csv mint for an empty cell, typed placeholders such as TBD and unknown, and text with no letter or digit such as '-', '?', '...') and 14 written entries (a one-letter entry, a digit, 'North America', 'NAACP', 'nanny', 'unknown factor', 'n/a, see the contract', German and Chinese text): every empty field is absent and every entry is present, expected values written out by hand. It is stricter than group_label_is_absent exactly on 'N/A' and 'NA' and agrees with it on everything that rule calls absent. Callers: LegitimateFactor and LegitimateFactorSet (regression), the Pulse legitimate-factor basis check (orchestrator) and absent_attributes; their suites pass.",
+      "sabotage": "Three guards, one at a time, each run as `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2r_a_free_text_is_absent.py`: the no-letter-or-digit rule removed -> RED 5 failed, 51 passed; the spelling set check removed -> RED 24 failed, 32 passed; a non-text value read as present -> RED 8 failed, 48 passed; source restored byte for byte (cmp, git diff clean).",
+      "test_file": "tests/test_fix_g2r_a_free_text_is_absent.py, tests/test_fix_g2r_a.py::test_group_labels_keep_na_as_a_label",
+      "wave": "G2-fix"
+    }
+  }
+}

@@ -23,6 +23,117 @@ logger = logging.getLogger(__name__)
 # before they describe anything: two points define a line, never a trend.
 _MIN_TURNS_FOR_TREND = 3
 
+# The largest EWMA span detect_drift_ewma charts. Its smoothing weight is
+# 2 / (span + 1), and below about the square root of the float epsilon (1.5e-8,
+# so span 1.3e8) the rounding in the recursion stops being small against the
+# control-limit half-width, which shrinks with the weight. P2 audit (2026-11-29):
+# on ten turns of a stationary series that span 5 charts clean, span 1e12 fired
+# has_drift True on 6 of 60 seeds and span 1e16 on 17, from rounding alone, while
+# 1e8 fired on none.
+_MAX_EWMA_SPAN = 1e8
+
+
+def _flat_tolerance(values) -> float:
+    """The spread below which a series counts as not having moved.
+
+    The absolute 1e-12 this replaces is about 4500 float spacings at a value of
+    1, and that is the scale the drift charts were calibrated on. At 1e6 one
+    spacing is 1.2e-10, so a series alternating by ONE ulp there passed the
+    absolute guard and both charts fired on rounding (R-04 re-audit,
+    2026-11-30: EWMA on 20 of 20 random one-ulp series, CUSUM on a one-ulp
+    step). 4096 spacings at the series' own magnitude keeps the calibrated
+    floor at scale 1 and carries it to every other scale.
+    """
+    scale = float(np.max(np.abs(values))) if len(values) else 0.0
+    return max(1e-12, 4096.0 * float(np.spacing(scale)))
+
+
+# The longest series the two power bounds below search. A setting that cannot
+# fire within it is reported as such rather than searched for ever.
+_MAX_TURNS_SEARCHED = 1_000_000
+
+
+def _cusum_max_statistic(n: int, k: float) -> float:
+    """The largest tabular CUSUM any n-turn series reaches at slack ``k``.
+
+    The chart standardises by the series' OWN mean and (population) sigma, so
+    the z-scores of every series sum to 0 with squares summing to n. A run of m
+    turns then sums to at most sqrt(m (n - m)), reached by the two-level step
+    (m turns high, n - m low), and the statistic it builds is that sum less
+    m k. The best m is near n (1 - k / sqrt(1 + k^2)) / 2, and the two integers
+    around it are checked.
+    """
+    if n < 2:
+        return 0.0
+    t = (1.0 - k / float(np.sqrt(1.0 + k * k))) / 2.0
+    best = 0.0
+    for m in {int(np.floor(n * t)), int(np.ceil(n * t)), 1, n - 1}:
+        if 1 <= m <= n - 1:
+            best = max(best, float(np.sqrt(m * (n - m))) - m * k)
+    return best
+
+
+def _cusum_min_turns(k: float, h: float) -> Optional[int]:
+    """Fewest measured turns at which the CUSUM can exceed ``h`` at slack ``k``.
+
+    G2-14 (1 Dec 2026). At the defaults (k 0.5, h 5) the statistic of ANY
+    series of 16 or fewer turns stays at or below 4.94, so has_drift False
+    there was a verdict no data could contradict. The bound grows with n
+    (each run's sum does), so a bisection finds the first n past h. None when
+    no series up to ``_MAX_TURNS_SEARCHED`` turns could fire.
+    """
+    if _cusum_max_statistic(_MAX_TURNS_SEARCHED, k) <= h:
+        return None
+    lo, hi = _MIN_TURNS_FOR_TREND, _MAX_TURNS_SEARCHED
+    if _cusum_max_statistic(lo, k) > h:
+        return lo
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if _cusum_max_statistic(mid, k) > h:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+def _ewma_max_ratio(n: int, lam: float) -> float:
+    """The largest |EWMA - centre| / se any n-turn series reaches, at weight ``lam``.
+
+    The centre and sigma (ddof 1) are the series' own, so the deviations d sum
+    to 0 with squares summing to (n - 1) sigma^2. At turn i the EWMA's distance
+    from the centre is w . d with w_j = lam (1 - lam)^(i - j) for j <= i (0
+    after), whose largest value over such d is sigma sqrt(n - 1) times the norm
+    of w with its mean removed. Divided by the chart's own se at turn i, the
+    ratio does not depend on the data, so its largest value over i is what the
+    sigma limit is compared against.
+    """
+    steps = np.arange(1, n + 1, dtype=float)  # i + 1 weights are non-zero at turn i
+    q = 1.0 - lam
+    sum_w = 1.0 - q**steps
+    # sum of lam^2 q^(2r) for r < i + 1; lam / (2 - lam) is lam^2 / (1 - q^2).
+    sum_w2 = lam / (2.0 - lam) * (1.0 - q ** (2.0 * steps))
+    centred = sum_w2 - sum_w**2 / n
+    se = np.sqrt(sum_w2)  # the chart's own se factor is the same series
+    ok = (se > 0.0) & (centred > 0.0)
+    if not np.any(ok):
+        return 0.0
+    return float(np.max(np.sqrt((n - 1) * centred[ok]) / se[ok]))
+
+
+def _ewma_min_turns(span: float, sigma_limit: float, cap: int = 10_000) -> Optional[int]:
+    """Fewest measured turns at which the EWMA chart can leave ``sigma_limit``.
+
+    G2-14 (1 Dec 2026). At span 5 and 3 sigma the largest attainable ratio is
+    2.85 at 10 turns and 3.02 at 11, so no 10-turn series could leave the
+    limits and has_drift False there was not a measurement. Searched turn by
+    turn up to ``cap``; None beyond it.
+    """
+    lam = 2.0 / (float(span) + 1.0)
+    for n in range(_MIN_TURNS_FOR_TREND, int(cap) + 1):
+        if _ewma_max_ratio(n, lam) > float(sigma_limit):
+            return n
+    return None
+
 
 @dataclass
 class TrajectoryResult(SerializableMixin):
@@ -64,16 +175,14 @@ class TemporalTracker:
         >>> trajectory = tracker.compute_trajectory()
         >>> tracker.detect_drift(threshold=0.1)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: temporal_tracker. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -469,8 +578,11 @@ class TemporalTracker:
         Returns:
             dict with keys: has_drift (``True`` / ``False``, or ``None`` when
             fewer than 3 recorded turns had a finite metric value, so the
-            statistic never ran, or when ``threshold`` / ``drift_limit`` is not
-            a CUSUM parameter the statistic can be compared against; ``None``
+            statistic never ran, when ``threshold`` / ``drift_limit`` is not
+            a CUSUM parameter the statistic can be compared against, or when
+            the series is shorter than ``min_turns_to_signal``, the fewest
+            turns at which ANY series could exceed ``drift_limit`` at these
+            settings (17 at the defaults), with ``reason`` saying so; ``None``
             is NOT a synonym for ``False``),
             drift_point (the recorded turn number where drift was first
             detected, None if no drift), cusum_positive, cusum_negative,
@@ -577,7 +689,7 @@ class TemporalTracker:
         mean = np.mean(values)
         sigma = float(np.std(values))
 
-        if sigma <= 1e-12:
+        if sigma <= _flat_tolerance(values):
             # Constant trajectory: no variation to accumulate, and the
             # standardization below would divide by ~0. This one IS a
             # measurement: three or more finite turns that never moved really
@@ -609,14 +721,48 @@ class TemporalTracker:
 
         max_cusum = max(max(cusum_pos), max(cusum_neg))
 
+        # G2-14 (1 Dec 2026). The chart standardises by the series' own mean
+        # and sigma, which caps what any series can accumulate: at k 0.5, h 5
+        # no series of 16 or fewer turns can exceed h. A False there is not a
+        # measurement, so it is None with the length the settings need.
+        min_turns = _cusum_min_turns(float(threshold), float(drift_limit))
+        has_drift: Optional[bool] = drift_point is not None
+        reason = None
+        if drift_point is None and (min_turns is None or n_measured < min_turns):
+            has_drift = None
+            needed = (
+                f"at least {min_turns}"
+                if min_turns is not None
+                else f"more than {_MAX_TURNS_SEARCHED}"
+            )
+            reason = (
+                f"with slack {float(threshold):g} and decision interval {float(drift_limit):g} "
+                f"(in the series' own sigma) no series of {n_measured} turns can exceed the "
+                f"interval: the chart needs {needed} measured turns before it can signal, so "
+                f"no drift is shown or ruled out"
+            )
+            warn_not_assessed(
+                "TemporalTracker.detect_drift_cusum",
+                measured=n_measured,
+                total=n_recorded,
+                unit="recorded turns had a finite metric value",
+                requirement=(
+                    f"at these settings a CUSUM needs {needed} to be able to signal at all"
+                ),
+                reporting="has_drift=None with the statistic it did accumulate",
+                instead_of="False, a verdict no series of this length could contradict",
+            )
+
         return {
-            "has_drift": drift_point is not None,
+            "has_drift": has_drift,
             "drift_point": drift_point,
             "cusum_positive": cusum_pos[1:],
             "cusum_negative": cusum_neg[1:],
             "max_cusum": max_cusum,
             "n_turns_measured": n_measured,
             "n_turns_unmeasurable": n_unmeasurable,
+            "min_turns_to_signal": min_turns,
+            "reason": reason,
         }
 
     def detect_drift_ewma(self, span: int = 5, sigma_limit: float = 3.0) -> dict:
@@ -633,8 +779,10 @@ class TemporalTracker:
         Args:
             span: EWMA span (higher = more smoothing). Default 5. The smoothing
                 weight is ``2 / (span + 1)``, so this must be finite and >= 1
-                for a weight in (0, 1]; anything else is refused rather than
-                charted (see Returns).
+                for a weight in (0, 1], and at most 1e8, above which the
+                control limits shrink to the size of the rounding in the
+                recursion; anything else is refused rather than charted (see
+                Returns).
             sigma_limit: Number of standard deviations for control limits.
                 Default 3.0. A half-width in sigma units, so it must be finite
                 and > 0; anything else is refused rather than compared against
@@ -643,9 +791,12 @@ class TemporalTracker:
         Returns:
             dict with keys: has_drift (``True`` / ``False``, or ``None`` when
             fewer than 3 recorded turns had a finite metric value, so no chart
-            was drawn, or when ``span`` / ``sigma_limit`` is not a chart
-            parameter the EWMA can be compared against; ``None`` is NOT a
-            synonym for ``False``), drift_points
+            was drawn, when ``span`` / ``sigma_limit`` is not a chart
+            parameter the EWMA can be compared against, or when the series is
+            shorter than ``min_turns_to_signal``, the fewest turns at which
+            ANY series could leave the limits at these settings (11 at the
+            defaults), with ``reason`` saying so; ``None`` is NOT a synonym
+            for ``False``), drift_points
             (list of recorded turn numbers where EWMA left the control limits),
             ewma_values, upper_limit, lower_limit, center_line (``nan`` when
             not assessed), n_turns_measured, n_turns_unmeasurable.
@@ -682,11 +833,12 @@ class TemporalTracker:
         # would move the fabrication to whichever branch happens not to read the
         # operand.
         operand_problems = []
-        if not np.isfinite(span) or float(span) < 1.0:
+        if not np.isfinite(span) or float(span) < 1.0 or float(span) > _MAX_EWMA_SPAN:
             operand_problems.append(
                 f"span={span!r} is not an EWMA span this chart can be smoothed with "
-                f"(it must be finite and >= 1, so the smoothing weight 2/(span+1) "
-                f"lands in (0, 1])"
+                f"(it must be finite, >= 1 and at most {_MAX_EWMA_SPAN:g}, so the smoothing "
+                f"weight 2/(span+1) lands in (0, 1] and stays above the size at which "
+                f"rounding decides the chart)"
             )
         if not np.isfinite(sigma_limit) or float(sigma_limit) <= 0.0:
             operand_problems.append(
@@ -756,7 +908,7 @@ class TemporalTracker:
         center = np.mean(values)
         sigma = np.std(values, ddof=1)
 
-        if sigma <= 1e-12:
+        if sigma <= _flat_tolerance(values):
             # BGL-5 (2026-09-27). A CONSTANT trajectory has zero standard
             # deviation, so every control limit below has ZERO WIDTH, and the
             # recursion `lam * v + (1 - lam) * ewma[-1]` lands one ulp off the
@@ -808,8 +960,39 @@ class TemporalTracker:
                 # Report recorded turn numbers, not array indices.
                 drift_points.append(sorted_turns[i])
 
+        # G2-14 (1 Dec 2026). The limits use the series' own centre and sigma,
+        # which caps how far any series' EWMA can stray from them: at span 5
+        # and 3 sigma no series of 10 or fewer turns can leave the limits. A
+        # False there is not a measurement, so it is None with the length the
+        # settings need.
+        min_turns = _ewma_min_turns(float(span), float(sigma_limit))
+        has_drift: Optional[bool] = len(drift_points) > 0
+        reason = None
+        if not drift_points and (min_turns is None or n_measured < min_turns):
+            has_drift = None
+            needed = f"at least {min_turns}" if min_turns is not None else "more than 10000"
+            reason = (
+                f"with span {float(span):g} and limits at {float(sigma_limit):g} sigma (the "
+                f"series' own) no series of {n_measured} turns can leave the limits: the "
+                f"chart needs {needed} measured turns before it can signal, so no drift is "
+                f"shown or ruled out"
+            )
+            warn_not_assessed(
+                "TemporalTracker.detect_drift_ewma",
+                measured=n_measured,
+                total=n_recorded,
+                unit="recorded turns had a finite metric value",
+                requirement=(
+                    f"at these settings an EWMA chart needs {needed} to be able to signal at all"
+                ),
+                reporting="has_drift=None with the chart it did draw",
+                instead_of="False, a verdict no series of this length could contradict",
+            )
+
         return {
-            "has_drift": len(drift_points) > 0,
+            "has_drift": has_drift,
+            "min_turns_to_signal": min_turns,
+            "reason": reason,
             "drift_points": drift_points,
             "ewma_values": ewma[1:],
             "upper_limit": float(center + sigma_limit * sigma * np.sqrt(lam / (2 - lam))),

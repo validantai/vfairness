@@ -475,7 +475,12 @@ def test_control_power_warning_still_grades_and_still_clears_what_it_should():
     verdict this function exists to give.
     """
     assert S.power_warning(300, 1000) is None, "a genuinely powered subgroup was withheld"
-    assert S.power_warning(250, 400) is None
+    # (250, 400) used to be pinned None here, which was the subgroup-only shortcut
+    # this control was meant to rule out: its complement is 150 rows and its floor
+    # 14.5%, the same as (100, 1000) below, which is graded "Limited". P2-04 audit,
+    # 2026-11-29. A pair whose floor really is under 10% stays cleared.
+    assert "Limited statistical power (n=250)" in S.power_warning(250, 400)
+    assert S.power_warning(250, 100000) is None
     assert S.power_warning(199, 100000) is None
     three = S.power_warning(3, 100)
     assert "Very low statistical power (n=3)" in three and "larger than 82%" in three

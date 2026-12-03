@@ -1,0 +1,18 @@
+{
+  "name": "ch",
+  "title": "Switzerland: no fixed disparity threshold",
+  "jurisdictions": ["ch"],
+  "domains": [],
+  "pass_mark": null,
+  "severe_ratio": null,
+  "pass_mark_qualified_by_significance": false,
+  "report_standard_deviations": false,
+  "tone_mode": "ratio_is_heuristic",
+  "reading": "Swiss law sets no fixed ratio below which a difference in outcomes is presumed discriminatory. The ratio, its interval and the test are reported and read in context. A pay gap between women and men is read with the equal-pay analysis the Gender Equality Act prescribes (the federal Logib method and its tolerance threshold), not with this screen.",
+  "citations": [
+    "Federal Constitution Art. 8 (equality before the law, non-discrimination)",
+    "Gender Equality Act (GlG/LEg) Art. 3 and 13a to 13i (equal-pay analysis)",
+    "Federal Office for Gender Equality (FOGE), Logib standard analysis model"
+  ],
+  "pay_gaps": "route to the equal-pay method (Logib) and its tolerance threshold"
+}

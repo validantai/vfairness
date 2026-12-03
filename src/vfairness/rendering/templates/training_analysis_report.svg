@@ -109,7 +109,11 @@
    was actually reached. A baseline with no constraint result never gets here:
    the adapter raises the chart-level could-not-check flag instead, so the
    canvas and the accessible description change together. #}
-{% if not baseline_satisfied %}
+{# A vacuous verdict (the baseline predicts one label for everybody) is drawn  #}
+{# in slate before the satisfied test, which it would otherwise fail as red.    #}
+{% if baseline_vacuous %}
+<rect x="36" y="{{ baseline_y }}" width="2.5" height="{{ baseline_h }}" rx="1" fill="#64748b"/>
+{% elif not baseline_satisfied %}
 <rect x="36" y="{{ baseline_y }}" width="2.5" height="{{ baseline_h }}" rx="1" fill="#dc2626"/>
 {% else %}
 <rect x="36" y="{{ baseline_y }}" width="2.5" height="{{ baseline_h }}" rx="1" fill="#059669"/>
@@ -147,7 +151,10 @@
 {% endif %}
 
 <text x="500" y="{{ baseline_y + 44 }}" font-size="10" fill="#6b7280">Constraint</text>
-{% if baseline_satisfied %}
+{% if baseline_vacuous %}
+<rect x="568" y="{{ baseline_y + 32 }}" width="90" height="20" rx="10" fill="#f1f5f9"/>
+<text x="613" y="{{ baseline_y + 46 }}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">VACUOUS<title>{{ baseline_vacuous_reason }}</title></text>
+{% elif baseline_satisfied %}
 <rect x="568" y="{{ baseline_y + 32 }}" width="90" height="20" rx="10" fill="#ecfdf5"/>
 <text x="613" y="{{ baseline_y + 46 }}" text-anchor="middle" font-size="9" font-weight="600" fill="#059669">SATISFIED</text>
 {% else %}

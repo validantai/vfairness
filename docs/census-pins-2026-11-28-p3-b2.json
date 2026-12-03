@@ -1,0 +1,197 @@
+{
+ "_what_this_is": "Census pins for the 27 BGL-B capabilities of batch P3-B2 (group_fairness_regularizer is recorded by P3-B1, the same object as fairness_regularization), each with a sabotage that put the defect back and turned the named pin red.",
+ "measured_on": "2026-11-28",
+ "batch": "P3-B2",
+ "capabilities": {
+  "group_calibration_metrics": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g08.py::TestF7GroupCalibrationMetrics::test_dropped_minority_makes_every_disparity_nan_and_is_disclosed"
+   ],
+   "sabotage": "Loosened the fewer-than-two-groups guard of CalibrationMetricResult.max_group_disparity from < 2 to < 1, so a one-group result reads max - min = 0.0 (perfect parity) again (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g08.py::TestF7GroupCalibrationMetrics::test_dropped_minority_makes_every_disparity_nan_and_is_disclosed. Red: E AssertionError: ece | E assert np.False_ | tests/test_bgl_stage2_s2g08.py:417: AssertionError | FAILED tests/test_bgl_stage2_s2g08.py::TestF7GroupCalibrationMetrics::test_dropped_minority_makes_every_disparity_nan_and_is_disclosed. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "hilbert_schmidt_regularizer": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g11.py::TestHilbertSchmidtRegularizer::test_fewer_than_two_rows_is_not_independence"
+   ],
+   "sabotage": "Put back RegularizerMetrics(0.0, 0.0) in the n < 2 branch of HilbertSchmidtRegularizer.forward, so a batch of zero or one row reports a measured HSIC of 0.0 (proven independence) (src/vfairness/in_processing/regularizers/fairness_regularizers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g11.py::TestHilbertSchmidtRegularizer::test_fewer_than_two_rows_is_not_independence. Red: E AssertionError: HSIC over fewer than two samples has no estimate; 0.0 here reads as the class docstring's 'zero iff the variables are independent' | E assert False | tests/test_bgl_stage2_s2g11.py:98: AssertionError | FAILED tests/test_bgl_stage2_s2g11.py::TestHilbertSchmidtRegularizer::test_fewer_than_two_rows_is_not_independence[0]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "individual_fairness": {
+   "pins": [
+    "tests/test_bgl5_in_processing_3_and_mcp.py::TestCosineOnAZeroNormRowIsNotPerfectFairness::test_all_zero_features_are_refused_not_scored_perfect"
+   ],
+   "sabotage": "Removed the zero-norm row test in IndividualFairnessLoss's cosine branch, so a zero feature vector gets the finite distance 1 - 0 = 1 and every pair is exempted from the Lipschitz check (src/vfairness/in_processing/loss_functions/counterfactual.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl5_in_processing_3_and_mcp.py::TestCosineOnAZeroNormRowIsNotPerfectFairness::test_all_zero_features_are_refused_not_scored_perfect. Red: E AssertionError: assert np.False_ | E + where np.False_ = <ufunc 'isnan'>(0.0) | tests/test_bgl5_in_processing_3_and_mcp.py:493: AssertionError | FAILED tests/test_bgl5_in_processing_3_and_mcp.py::TestCosineOnAZeroNormRowIsNotPerfectFairness::test_all_zero_features_are_refused_not_scored_perfect. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "intersectional_transform": {
+   "pins": [
+    "tests/test_p3_pins_mitigation.py::test_intersectional_transform_counts_a_row_it_could_not_standardise"
+   ],
+   "sabotage": "Removed the untouched/missed-group bookkeeping from the non-transformable branch of IntersectionalTransformer.transform, so a row of a one-row intersection passes through raw while being counted as transformed (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_p3_pins_mitigation.py::test_intersectional_transform_counts_a_row_it_could_not_standardise. Red: E assert [] == [120] | E Right contains one more item: 120 | tests/test_p3_pins_mitigation.py:375: AssertionError | FAILED tests/test_p3_pins_mitigation.py::test_intersectional_transform_counts_a_row_it_could_not_standardise. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "inverse_propensity": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g06.py::test_ipw_on_one_group_does_not_grade_itself_perfectly_balanced"
+   ],
+   "sabotage": "Made the single-group branch of _propensity_result report propensity scores of 1.0 instead of NaN, so a model that was never fitted publishes estimated propensities (src/vfairness/preprocessing/feature_engineering/data_balancing.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g06.py::test_ipw_on_one_group_does_not_grade_itself_perfectly_balanced. Red: E AssertionError: propensity scores were reported for a model that was never fitted: [1.0] | E assert np.False_ | tests/test_bgl_stage2_s2g06.py:156: AssertionError | FAILED tests/test_bgl_stage2_s2g06.py::test_ipw_on_one_group_does_not_grade_itself_perfectly_balanced. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "kernel_shap": {
+   "pins": [
+    "tests/test_grade_g07_xai.py::test_every_shap_local_adapter_refuses_a_matrix"
+   ],
+   "sabotage": "Replaced the _one_instance check in KernelShapExplainer.explain_local with a bare asarray, so a matrix of rows is explained as if it were one instance (src/vfairness/xai/explainers/shap_adapter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_grade_g07_xai.py::test_every_shap_local_adapter_refuses_a_matrix. Red: E Failed: DID NOT RAISE ValueError | tests/test_grade_g07_xai.py:122: Failed | FAILED tests/test_grade_g07_xai.py::test_every_shap_local_adapter_refuses_a_matrix[2]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "label_massaging": {
+   "pins": [
+    "tests/test_surface_grade_g002.py::test_label_massager_on_one_group_says_there_was_nothing_to_compare"
+   ],
+   "sabotage": "Removed the fewer-than-2-groups disclosure from LabelMassager.fit, so a one-group frame with zero flips reads as a frame whose groups were already equal (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_surface_grade_g002.py::test_label_massager_on_one_group_says_there_was_nothing_to_compare. Red: E AssertionError: the fit published no refusal at all: [] | E assert False | tests/test_surface_grade_g002.py:696: AssertionError | FAILED tests/test_surface_grade_g002.py::test_label_massager_on_one_group_says_there_was_nothing_to_compare. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "lime": {
+   "pins": [
+    "tests/test_bgl4_xai_1.py::test_lime_must_not_report_an_all_zero_explanation_as_fully_measured"
+   ],
+   "sabotage": "Disabled the every-feature-unperturbable refusal in LimeExplainer.explain_local, so a background whose spread is numerical noise returns an all-zero Explanation (src/vfairness/xai/explainers/lime_adapter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl4_xai_1.py::test_lime_must_not_report_an_all_zero_explanation_as_fully_measured. Red: E AssertionError: explain_local returned an Explanation for a background whose spread is numerical noise: {'a': 1.3649108648461688e-17, 'b': -5.478742599584449e-18, 'c': -7.383460966266621e-17, 'd': -8.659830355029095e-18} with unperturbable_features=['a', ... | tests/test_bgl4_xai_1.py:198: AssertionError | FAILED tests/test_bgl4_xai_1.py::test_lime_must_not_report_an_all_zero_explanation_as_fully_measured. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "linear_explainer": {
+   "pins": [
+    "tests/test_grade_g07_xai.py::test_linear_shap_explain_local_refuses_a_matrix"
+   ],
+   "sabotage": "Replaced the _one_instance check in LinearShapExplainer.explain_local with a bare asarray, so a (5, 3) matrix is flattened into 15 attributions of one 'instance' (src/vfairness/xai/explainers/shap_adapter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_grade_g07_xai.py::test_linear_shap_explain_local_refuses_a_matrix. Red: E Failed: DID NOT RAISE ValueError | tests/test_grade_g07_xai.py:105: Failed | FAILED tests/test_grade_g07_xai.py::test_linear_shap_explain_local_refuses_a_matrix. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "maximum_calibration_error": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_silently_dropped_minority_is_nan_and_disclosed[maximum_calibration_error]",
+    "tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_one_group_disparity_is_nan_not_zero[maximum_calibration_error]"
+   ],
+   "sabotage": "Replaced the dropped-group disclosure in maximum_calibration_error with an empty list, so a group cut by min_group_size vanishes with no warning and excluded_groups [] again (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_silently_dropped_minority_is_nan_and_disclosed[maximum_calibration_error]. Red: E AssertionError: assert [] == ['b'] | E Right contains one more item: 'b' | tests/test_bgl_stage2_s2g08.py:291: AssertionError | FAILED tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_silently_dropped_minority_is_nan_and_disclosed[maximum_calibration_error]. Source restored byte for byte (sha256 equal). Loosened the fewer-than-two-groups guard of CalibrationMetricResult.max_group_disparity from < 2 to < 1, so the MCE disparity of one group reads 0.0 again (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_one_group_disparity_is_nan_not_zero[maximum_calibration_error]. Red: E AssertionError: assert np.False_ | E + where np.False_ = <ufunc 'isnan'>(0.0) | tests/test_bgl_stage2_s2g08.py:280: AssertionError | FAILED tests/test_bgl_stage2_s2g08.py::TestF4F8F9MaxGroupDisparity::test_one_group_disparity_is_nan_not_zero[maximum_calibration_error]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "multi_agent_run_harness": {
+   "pins": [
+    "tests/test_w2_an_absent_value_is_not_content.py::test_a_demographic_that_was_not_recorded_is_refused"
+   ],
+   "sabotage": "Disabled the absent-demographic refusal in MultiAgentRunHarness.record_routing, so None or NaN is stored as a demographic group literally named 'None' or 'nan' (src/vfairness/multi_agent/harness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_w2_an_absent_value_is_not_content.py::test_a_demographic_that_was_not_recorded_is_refused. Red: E Failed: DID NOT RAISE ValueError | tests/test_w2_an_absent_value_is_not_content.py:72: Failed | FAILED tests/test_w2_an_absent_value_is_not_content.py::test_a_demographic_that_was_not_recorded_is_refused[None]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "multicalibration_with_ci": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g08.py::TestMulticalibrationWithCi::test_zero_evaluated_cells_give_a_nan_interval_not_a_perfect_alpha"
+   ],
+   "sabotage": "Made multicalibration return alpha 0.0 instead of NaN when no (group x bin) cell reached min_cell, so multicalibration_with_ci bootstraps a perfect alpha from no evidence (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g08.py::TestMulticalibrationWithCi::test_zero_evaluated_cells_give_a_nan_interval_not_a_perfect_alpha. Red: E AssertionError: no (group x bin) cell reached min_cell, yet alpha was 0.0 | E assert np.False_ | tests/test_bgl_stage2_s2g08.py:500: AssertionError | FAILED tests/test_bgl_stage2_s2g08.py::TestMulticalibrationWithCi::test_zero_evaluated_cells_give_a_nan_interval_not_a_perfect_alpha. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "multivariate_proxy_leakage": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g09.py::TestMultivariateProxyLeakageNotAssessed::test_an_unmeasurable_attribute_is_not_graded"
+   ],
+   "sabotage": "Put back the chance-level graded record (auc 0.5, severity 'negligible', systemic_leakage False) in the insufficient-data branch of multivariate_proxy_leakage (src/vfairness/preprocessing/bias_detection/proxy.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g09.py::TestMultivariateProxyLeakageNotAssessed::test_an_unmeasurable_attribute_is_not_graded. Red: E assert 0.5 is None | E + where 0.5 = MultivariateProxyResult(protected_attribute='group', auc=0.5, chance_auc=0.5, severity='negligible', systemic_leakage=... platform's Pulse specification; they are not calibrated or cited thresholds\", encoded_columns=[], columns_not_used=[]).auc | tests/test_bgl_stage2_s2g09.py:284: AssertionError | FAILED tests/test_bgl_stage2_s2g09.py::TestMultivariateProxyLeakageNotAssessed::test_an_unmeasurable_attribute_is_not_graded[single_group_200]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "negative_predictive_value_difference_with_ci": {
+   "pins": [
+    "tests/test_p3_pins_classification_ci.py::test_negative_predictive_value_difference_with_ci_refuses_a_group_with_no_negative_prediction"
+   ],
+   "sabotage": "Dropped the groups with an undefined NPV in negative_predictive_value_difference and emptied the undefined list, so the NPV spread of the surviving groups is published as the disparity (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_p3_pins_classification_ci.py::test_negative_predictive_value_difference_with_ci_refuses_a_group_with_no_negative_prediction. Red: E AssertionError: an NPV spread over the two groups that were predicted negative was published as the disparity: 0.39474178403755866 [0.2518165906200862, 0.5161978379037188] | E assert False | tests/test_p3_pins_classification_ci.py:228: AssertionError | FAILED tests/test_p3_pins_classification_ci.py::test_negative_predictive_value_difference_with_ci_refuses_a_group_with_no_negative_prediction. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "platt_scaling_calibrator": {
+   "pins": [
+    "tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated"
+   ],
+   "sabotage": "Started PlattScalingCalibrator.forward from torch.zeros_like(logits) instead of a pass-through copy, so a sample whose group has no learned parameters gets logit 0.0 (src/vfairness/in_processing/calibrators/group_calibrators.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated. Red: E AssertionError: PlattScalingCalibrator | E assert 0.0 == 4.0 ± 1.0e-05 | tests/test_audit_wave5_inproc.py:130: AssertionError | FAILED tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "predictive_parity_difference_with_ci": {
+   "pins": [
+    "tests/test_p3_pins_classification_ci.py::test_predictive_parity_difference_with_ci_refuses_a_group_with_no_positive_prediction"
+   ],
+   "sabotage": "Dropped the groups with an undefined precision in predictive_parity_difference and emptied the undefined list, so the PPV spread of the surviving groups is published as the disparity (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_p3_pins_classification_ci.py::test_predictive_parity_difference_with_ci_refuses_a_group_with_no_positive_prediction. Red: E AssertionError: a PPV spread over the two groups that were predicted positive was published as the disparity: 0.2573839662447258 [0.1322238794000996, 0.37700497423428647] | E assert False | tests/test_p3_pins_classification_ci.py:202: AssertionError | FAILED tests/test_p3_pins_classification_ci.py::test_predictive_parity_difference_with_ci_refuses_a_group_with_no_positive_prediction. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "pricing_disparity_with_ci": {
+   "pins": [
+    "tests/test_audit_wave6_regression_controls.py::test_pricing_disparity_with_ci_refuses_an_unidentified_group_effect"
+   ],
+   "sabotage": "Disabled the rank check in pricing_disparity, so a control collinear with the group indicators yields the arbitrary minimum-norm split as the adjusted price gap, with an interval around it (src/vfairness/evaluation/vfairness_metrics/regression.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_audit_wave6_regression_controls.py::test_pricing_disparity_with_ci_refuses_an_unidentified_group_effect. Red: E AssertionError: an unidentified group effect was published as 2.454305321021221 | E assert False | tests/test_audit_wave6_regression_controls.py:170: AssertionError | FAILED tests/test_audit_wave6_regression_controls.py::test_pricing_disparity_with_ci_refuses_an_unidentified_group_effect. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "projected_adversarial": {
+   "pins": [
+    "tests/test_surface_grade_g019.py::test_zero_adversary_steps_set_after_construction_never_returns_a_number[ProjectedAdversarialLoss]"
+   ],
+   "sabotage": "Removed the n_adversary_steps guard from ProjectedAdversarialLoss.update_adversary and put back the max(1, ...) denominator, so a loop that never ran returns 0.0, the score a perfect adversary earns (src/vfairness/in_processing/loss_functions/adversarial.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_surface_grade_g019.py::test_zero_adversary_steps_set_after_construction_never_returns_a_number[ProjectedAdversarialLoss]. Red: E Failed: DID NOT RAISE ValueError | tests/test_surface_grade_g019.py:121: Failed | FAILED tests/test_surface_grade_g019.py::test_zero_adversary_steps_set_after_construction_never_returns_a_number[ProjectedAdversarialLoss]. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "propensity_weighting": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g06.py::test_psw_with_no_measured_feature_variation_refuses_rather_than_scoring"
+   ],
+   "sabotage": "Made the not-estimable branch of _propensity_result hand out sample weights of 1.0 instead of NaN, so weights derived from no model train as though they had been measured (src/vfairness/preprocessing/feature_engineering/data_balancing.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g06.py::test_psw_with_no_measured_feature_variation_refuses_rather_than_scoring. Red: E AssertionError: weights derived from no model must be NaN, not 1.0 | E assert np.False_ | tests/test_bgl_stage2_s2g06.py:495: AssertionError | FAILED tests/test_bgl_stage2_s2g06.py::test_psw_with_no_measured_feature_variation_refuses_rather_than_scoring. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "resampling": {
+   "pins": [
+    "tests/test_surface_grade_g002.py::test_resampler_says_between_group_balance_was_not_measured_on_one_group"
+   ],
+   "sabotage": "Loosened the one-group refusal of Resampler.get_resampled_data from < 2 to < 1 observed groups, so levelling the cells of one group is reported as a balanced resample (src/vfairness/preprocessing/feature_engineering/transformers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_surface_grade_g002.py::test_resampler_says_between_group_balance_was_not_measured_on_one_group. Red: E assert False | E + where False = any(<generator object test_resampler_says_between_group_balance_was_not_measured_on_one_group.<locals>.<genexpr> at 0x102a67030>) | tests/test_surface_grade_g002.py:487: AssertionError | FAILED tests/test_surface_grade_g002.py::test_resampler_says_between_group_balance_was_not_measured_on_one_group. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "smote": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g06.py::test_smote_leaves_an_unmeasured_feature_unmeasured"
+   ],
+   "sabotage": "Put the .fillna(0.0) back on the synthesis matrix of SyntheticResampler.get_resampled_data, so a never-measured feature enters SMOTE interpolation as an observation of zero (src/vfairness/preprocessing/feature_engineering/data_balancing.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g06.py::test_smote_leaves_an_unmeasured_feature_unmeasured. Red: E AssertionError: a fabricated zero is still written out | E assert 30 == 0 | tests/test_bgl_stage2_s2g06.py:422: AssertionError | FAILED tests/test_bgl_stage2_s2g06.py::test_smote_leaves_an_unmeasured_feature_unmeasured. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "statistical_parity_regularizer": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g11.py::TestStatisticalParityRegularizerSibling::test_single_group_is_not_perfect_parity"
+   ],
+   "sabotage": "Loosened the single-group guard of StatisticalParityRegularizer.forward from < 2 to < 1, so one group is scored as a measured parity gap (src/vfairness/in_processing/regularizers/fairness_regularizers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2_s2g11.py::TestStatisticalParityRegularizerSibling::test_single_group_is_not_perfect_parity. Red: E AssertionError: assert False | E + where False = <built-in function isnan>(0.0) | tests/test_bgl_stage2_s2g11.py:623: AssertionError | FAILED tests/test_bgl_stage2_s2g11.py::TestStatisticalParityRegularizerSibling::test_single_group_is_not_perfect_parity. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "subgroup_robustness_audit": {
+   "pins": [
+    "tests/test_honest_on_broken_data.py::test_subgroup_audit_does_not_read_missing_predictions_as_no"
+   ],
+   "sabotage": "Replaced the missing-prediction filter of subgroup_robustness_audit with nan_to_num, so a missing prediction is read as a 'no' (0.0) (src/vfairness/evaluation/vfairness_metrics/robustness.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_honest_on_broken_data.py::test_subgroup_audit_does_not_read_missing_predictions_as_no. Red: E AssertionError: assert np.False_ | E + where np.False_ = <ufunc 'isnan'>(0.0) | tests/test_honest_on_broken_data.py:128: AssertionError | FAILED tests/test_honest_on_broken_data.py::test_subgroup_audit_does_not_read_missing_predictions_as_no. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "temperature_scaling_calibrator": {
+   "pins": [
+    "tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated"
+   ],
+   "sabotage": "Started TemperatureScalingCalibrator.forward from torch.zeros_like(logits) instead of a pass-through copy, so a sample whose group has no learned temperature gets logit 0.0 (src/vfairness/in_processing/calibrators/group_calibrators.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated. Red: E AssertionError: TemperatureScalingCalibrator | E assert 0.0 == 4.0 ± 1.0e-05 | tests/test_audit_wave5_inproc.py:130: AssertionError | FAILED tests/test_audit_wave5_inproc.py::TestGroupCalibrators::test_unknown_group_ids_pass_through_uncalibrated. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "tomek": {
+   "pins": [
+    "tests/test_bgl_stage2b_s2b06.py::test_tomek_does_not_read_an_unmeasured_column_as_an_observation_of_zero"
+   ],
+   "sabotage": "Put the .fillna(0.0) back on the Tomek distance matrix, so a never-measured feature is read as an observation of 0.0 and decides deletions in silence (src/vfairness/preprocessing/feature_engineering/data_balancing.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl_stage2b_s2b06.py::test_tomek_does_not_read_an_unmeasured_column_as_an_observation_of_zero. Red: E AssertionError: an unmeasured column decided deletions in silence: '' | E assert ('never measured' in '') | tests/test_bgl_stage2b_s2b06.py:492: AssertionError | FAILED tests/test_bgl_stage2b_s2b06.py::test_tomek_does_not_read_an_unmeasured_column_as_an_observation_of_zero. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "tool_bias_auditor": {
+   "pins": [
+    "tests/test_bgl3_agents_multi_2.py::TestToolSelectionVerdictsThatCouldNotHaveBeenReached::test_total_exclusion_at_three_calls_per_group_is_not_reported_as_no_bias"
+   ],
+   "sabotage": "Made ToolBiasAuditor.compute_selection_disparity publish is_significant as a bare p < alpha comparison, so a group size that cannot reach significance reads as a measured False (src/vfairness/agents/tool_bias.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl3_agents_multi_2.py::TestToolSelectionVerdictsThatCouldNotHaveBeenReached::test_total_exclusion_at_three_calls_per_group_is_not_reported_as_no_bias. Red: E AssertionError: {'rate_a': 1.0, 'rate_b': 0.0, 'p_value': 0.10000000000000002, 'is_significant': False, ...} | E assert False is None | tests/test_bgl3_agents_multi_2.py:206: AssertionError | FAILED tests/test_bgl3_agents_multi_2.py::TestToolSelectionVerdictsThatCouldNotHaveBeenReached::test_total_exclusion_at_three_calls_per_group_is_not_reported_as_no_bias. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  },
+  "tree_shap": {
+   "pins": [
+    "tests/test_bgl3_xai_1.py::test_tree_shap_refuses_an_instance_with_nothing_to_attribute"
+   ],
+   "sabotage": "Removed both TreeShapExplainer.explain_local guards (the _one_instance check and the values.size == 0 refusal), so an empty instance gets an Explanation with prediction == base_value and no attributions (src/vfairness/xai/explainers/shap_adapter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider -x tests/test_bgl3_xai_1.py::test_tree_shap_refuses_an_instance_with_nothing_to_attribute. Red: E Failed: DID NOT RAISE ValueError | tests/test_bgl3_xai_1.py:282: Failed | FAILED tests/test_bgl3_xai_1.py::test_tree_shap_refuses_an_instance_with_nothing_to_attribute. Source restored byte for byte (sha256 equal).",
+   "restored": true
+  }
+ }
+}

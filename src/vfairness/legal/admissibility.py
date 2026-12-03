@@ -27,6 +27,14 @@ LEGAL_DATA_REVISION = "2026-05-20"
 #: column named after the absence of a name has no place in a legal block.
 _UNNAMED_COLUMN = "(unnamed column)"
 
+#: Said on every block: what a finding rests on.
+_INFERENCE_BASIS = (
+    "Each finding is inferred from the column NAME alone; the column's values were not "
+    "read. A name can match an attribute the column does not hold (for example "
+    "'race_time_seconds' matches ethnicity), so confirm what a column contains before "
+    "acting on its status."
+)
+
 # Order matters: most-restrictive verdict among matching packs wins.
 #
 # R-9, 2026-09-09. ``unknown`` (the column mapped to a sensitive attribute but
@@ -143,23 +151,329 @@ def _absent_free_text(value: Any) -> bool:
     return True
 
 
+#: What :func:`map_domain_to_use_case` returns for a domain it could not place.
+#: No rule pack carries this id, so :func:`classify_columns` falls back to the
+#: cross-sector ``generic`` pack and reports coverage "partial", never "covered".
+UNCLASSIFIED_USE_CASE = "unclassified"
+
+
+def _words(text: str) -> List[str]:
+    return [w for w in _normalise(text).split("_") if w]
+
+
+def _keyword_at(words: Sequence[str], keyword: Sequence[str], plural: bool) -> List[int]:
+    """Start positions where ``keyword``'s words appear as consecutive WHOLE words."""
+    k = len(keyword)
+    hits = []
+    for start in range(len(words) - k + 1):
+        if all(
+            words[start + i] == keyword[i] or (plural and words[start + i] == keyword[i] + "s")
+            for i in range(k)
+        ):
+            hits.append(start)
+    return hits
+
+
+def _without(words: Sequence[str], phrases: Sequence[str]) -> List[str]:
+    """``words`` with every whole-word occurrence of each phrase blanked out.
+
+    G2-14 (1 Dec 2026). A keyword that is a proper word of the domain or the
+    place can still be part of a NAME that means something else: 'wales' in
+    "New South Wales", 'england' in "New England", 'credit' in "carbon credit
+    trading". Blanking the phrase first keeps every other use of the keyword.
+    """
+    out = list(words)
+    for phrase in phrases:
+        ph = _words(phrase)
+        for start in _keyword_at(out, ph, plural=True) if ph else []:
+            for i in range(start, start + len(ph)):
+                out[i] = ""
+    return out
+
+
 def map_domain_to_use_case(domain: Optional[str]) -> str:
-    """Map a Pulse `domain` string to a known use_case id, or `generic`.
+    """Map a Pulse `domain` string to a known use_case id.
 
     An absent domain, through any of its doors, is the `generic` use case. See
-    :func:`_absent_free_text`.
+    :func:`_absent_free_text`. A domain that names no known use case is
+    :data:`UNCLASSIFIED_USE_CASE` ("unclassified"), so the block says the
+    domain was not placed instead of applying cross-sector rules as though it
+    had been.
+
+    WHOLE WORDS, NEVER SUBSTRINGS (P2-23, 2026-11-29). The keywords used to
+    match anywhere inside the normalised text, first hit in file order with
+    recruitment first, so "tenant screening", "cancer screening", "chronic
+    disease management" ("hr" inside "chronic"), "unemployment benefits"
+    ("employ") and "anthropology research" all became recruitment and the
+    block applied employment law to a housing, healthcare or welfare model.
+    A keyword now matches only as whole words of the domain (a plural "s" is
+    allowed), and the ambiguous bare word "screening" is no longer a
+    recruitment keyword.
+
+    THE OTHER AMBIGUOUS BARE WORDS (G2-14, 2026-12-01). "support ticket
+    triage" read as healthcare, "premium subscription churn" as insurance,
+    "emergency admission forecasting" as education, "carbon credit trading"
+    as lending, "content policing" as criminal justice and "talent show
+    voting" as recruitment. 'premium' is gone (an insurance premium says
+    "insurance"); 'triage', 'admission', 'policing' and 'talent' match alone
+    only as the WHOLE domain (``whole_domain_keywords``) and otherwise only in
+    a phrase that places them ("emergency triage", "college admissions",
+    "predictive policing", "talent acquisition"); 'credit' and 'benefit' keep
+    matching except inside the phrases listed in ``domain_exclusions``
+    ("carbon credit", "cost benefit").
+
+    A WORD SEVERAL FIELDS SHARE DOES NOT PICK ONE (G2-R audit, 2026-12-01).
+    Excluding phrases one at a time left the class open: 'applicant' was a
+    recruitment keyword tried first, so "loan applicant scoring", "rental
+    applicant screening" and "university applicant ranking" got employment
+    law; "vehicle diagnostics" and "fleet health" got healthcare law, "tool
+    hire" recruitment and "drug targeting" advertising. On the labelled set in
+    tests/fixtures/legal_place_and_domain_labelled_set.json, 25 of 81 domains
+    mapped to the wrong field. The rule is now positive: a field is named by
+    its own words ('loan', 'tenant', 'patient', 'recruitment', or a phrase such
+    as "job applicant", "mental health", "ad targeting"), and 'applicant',
+    'hire', 'health', 'diagnosis'/'diagnostics' and 'targeting' are words the
+    fields share, which decide only when they are the whole domain ("health",
+    "hire") and otherwise leave the domain to the field words beside them.
     """
     if _absent_free_text(domain):
         return "generic"
     # _absent_free_text returns False only for a non-blank str, so domain is a
     # str here. The assert states that for the type checker; it cannot fire.
     assert isinstance(domain, str)
-    norm = _normalise(domain)
+    # ONE EMPLOYMENT RULE, NOT TWO (G2 integration, 2026-12-01). The recruitment
+    # keywords here and adverse_impact.is_employment_domain disagreed on 52 of the
+    # 217 development domains of tests/fixtures/employment_domain_labelled_set.json
+    # ("patient recruitment" and "car hiring" got employment law; "staff
+    # selection", "lay-offs" and "Automated CV / applicant screening" got none), so
+    # one Pulse run applied the four-fifths rule and not the employment rule pack,
+    # or the reverse. Recruitment is now exactly what is_employment_domain says.
+    from ..preprocessing.bias_detection.adverse_impact import is_employment_domain
+
+    if is_employment_domain(domain):
+        return "recruitment"
+    all_words = _words(domain)
     for entry in _load_use_cases()["use_cases"]:
+        if entry["id"] == "recruitment":
+            continue
+        words = _without(all_words, entry.get("domain_exclusions", []))
         for kw in entry.get("domain_keywords", []):
-            if kw and kw in norm:
+            kw_words = _words(kw)
+            if kw_words and _keyword_at(words, kw_words, plural=True):
                 return entry["id"]
-    return "generic"
+        for kw in entry.get("whole_domain_keywords", []):
+            kw_words = _words(kw)
+            if (
+                kw_words
+                and len(kw_words) == len(all_words)
+                and _keyword_at(all_words, kw_words, plural=True)
+            ):
+                return entry["id"]
+    return UNCLASSIFIED_USE_CASE
+
+
+#: The fifty states and the District of Columbia, written out. Georgia is left
+#: out: it is also a country, so "Tbilisi, Georgia" is not a US address.
+_US_STATE_NAMES = frozenset(
+    (
+        "alabama alaska arizona arkansas california colorado connecticut delaware "
+        "florida hawaii idaho illinois indiana iowa kansas kentucky louisiana maine "
+        "maryland massachusetts michigan minnesota mississippi missouri montana "
+        "nebraska nevada ohio oklahoma oregon pennsylvania tennessee texas utah "
+        "vermont virginia washington wisconsin wyoming"
+    ).split()
+) | frozenset(
+    (
+        "new hampshire",
+        "new jersey",
+        "new mexico",
+        "new york",
+        "north carolina",
+        "north dakota",
+        "rhode island",
+        "south carolina",
+        "south dakota",
+        "west virginia",
+        "district of columbia",
+    )
+)
+
+#: US postal state codes that are no ISO 3166 country code. The other 26 (AL,
+#: AR, AZ, CA, CO, DE, GA, ID, IL, IN, KY, LA, MA, MD, ME, MN, MO, MS, MT, NC,
+#: NE, PA, SC, SD, TN, VA) are also a country's code: Albania, Argentina, ...,
+#: Germany, ..., the Vatican. Together the two lists hold all 51 codes (the
+#: fifty states and DC); ND was in neither until the G2-R2 audit (2026-12-01),
+#: so "Fargo, ND" read as no place and "Wales, ND" as the United Kingdom.
+_US_ONLY_STATE_CODES = frozenset(
+    "AK CT DC FL HI IA KS MI ND NH NJ NM NV NY OH OK OR RI TX UT VT WA WI WV WY".split()
+)
+_US_AND_COUNTRY_CODES = frozenset(
+    "AL AR AZ CA CO DE GA ID IL IN KY LA MA MD ME MN MO MS MT NC NE PA SC SD TN VA".split()
+)
+
+#: What :func:`_us_state_of` returns for a code that names two places.
+_TWO_PLACES = "two places"
+
+#: The jurisdiction ids that are the United States.
+_US_JURISDICTIONS = ("us-federal", "us-ca", "us-ny")
+
+#: New York City written as a component of its own: it is in New York State.
+#: Read here so that the NYC Local Law 144 reader and the rule pack agree.
+_NEW_YORK_CITY = ("nyc", "new york city")
+
+_ZIP_AT_END = re.compile(r"\s+\d{5}(?:-\d{4})?$")
+
+
+def _address_components(text: str) -> List[str]:
+    """The comma-separated components of an address, a trailing ZIP code and full stop set aside."""
+    parts = []
+    for part in text.split(","):
+        part = _ZIP_AT_END.sub("", part.strip()).strip().rstrip(".").strip()
+        if part:
+            parts.append(part)
+    return parts
+
+
+def _state_code(token: str) -> Optional[str]:
+    """The US postal code ``token`` spells, in any case and with or without dots ("D.C.")."""
+    code = token.replace(".", "").upper()
+    return code if code in _US_ONLY_STATE_CODES or code in _US_AND_COUNTRY_CODES else None
+
+
+def _us_state_of(component: str, after_place: bool) -> Optional[str]:
+    """The US state one address component names, :data:`_TWO_PLACES`, or None.
+
+    A state written out is the WHOLE component ("Texas", not "Baja California"
+    or "Sierra Nevada"). A postal code is read in any case, as the whole
+    component after a place ("Wilmington, de") or as the last word of a
+    component that names a place before it ("Wilmington DE", "Las Vegas NV");
+    a code standing alone ("TX") is not an address. A code that is also a
+    country's code names two places.
+    """
+    name = " ".join(_words(component))
+    if name in _US_STATE_NAMES:
+        return name
+    tokens = component.split()
+    code = None
+    if len(tokens) == 1 and after_place:
+        code = _state_code(tokens[0])
+    elif len(tokens) > 1:
+        code = _state_code(tokens[-1])
+    if code is None:
+        return None
+    return code if code in _US_ONLY_STATE_CODES else _TWO_PLACES
+
+
+def _country_of(component: str, codes: bool) -> Optional[str]:
+    """The country (or union) one address component names, or None.
+
+    Names written out ("USA", "United States", "Germany", "Deutschland") when
+    ``codes`` is False; the two-letter codes ("US", "DE", "CH", "UK", "BR",
+    "EU"), as the first or last word of the component only, when it is True.
+    "America" is the United States when it is the whole component ("Chicago,
+    America"); "Latin America" and "South America" are regions. The US state
+    packs (us-ca, us-ny) are not countries and are read by the caller.
+    """
+    words = [w for w in _words(component) if w != "the"]
+    if not codes and words == ["america"]:
+        return "us-federal"
+    exclusions: Dict[str, List[str]] = _load_use_cases().get("jurisdiction_exclusions", {})
+    keywords: Dict[str, List[str]] = _load_use_cases().get("jurisdiction_keywords", {})
+    # Prefer longer, more specific keywords first.
+    flat: List[Tuple[str, str]] = sorted(
+        ((jid, kw) for jid, kws in keywords.items() if jid not in ("us-ca", "us-ny") for kw in kws),
+        key=lambda t: -len(t[1]),
+    )
+    for jid, kw in flat:
+        kw_words = _words(kw)
+        is_code = len(kw_words) == 1 and len(kw_words[0]) == 2
+        if not kw_words or is_code != codes:
+            continue
+        ws = _without(words, exclusions.get(jid, []))
+        hits = _keyword_at(ws, kw_words, plural=False)
+        if is_code:
+            hits = [h for h in hits if h in (0, len(ws) - 1)]
+        if hits:
+            return jid
+    return None
+
+
+def _us_state_pack(state: Optional[str]) -> str:
+    """us-ca or us-ny for the state this package carries a pack for, us-federal otherwise."""
+    if state in ("california", "CA"):
+        return "us-ca"
+    if state in ("new york", "NY"):
+        return "us-ny"
+    return "us-federal"
+
+
+def _address_jurisdiction(text: str) -> Optional[str]:
+    """The jurisdiction id one address names, read from its LAST component backwards.
+
+    THE ONE ADDRESS RULE (G2-R2 audit, 2026-12-01). The last comma-separated
+    component decides, in this order: a country written out ("USA", "United
+    States", "Germany", "Deutschland", "America" alone); then a US state,
+    written out as the whole component or as its postal code, in any case and
+    with or without a comma ("Wilmington DE", "wilmington, de"), a code that
+    is also a country's code naming two places (None); then a two-letter
+    country code ("Berlin, CH"). Once a country is read the earlier components
+    are ignored ("England, Arkansas, USA" is the US, "Washington, Tyne and
+    Wear, UK" the UK), except that a US address takes us-ca or us-ny from the
+    state in the component before the country ("Oakland, CA, USA"). A last
+    component that names none of these is a country or region the package
+    does not read ("Montana, Bulgaria", "London, Ontario"): None, never a
+    keyword found earlier in the text.
+
+    Shared by :func:`map_jurisdiction` and by the readers that ask whether a
+    jurisdiction is the United States (``_names_united_states`` in
+    ``preprocessing.bias_detection.adverse_impact``), so the rule pack, the
+    EEOC framing and the NYC Local Law 144 table cannot read one address two
+    ways.
+    """
+    if _absent_free_text(text):
+        return None
+    assert isinstance(text, str)
+    state_packs: Dict[str, List[str]] = _load_use_cases().get("jurisdiction_keywords", {})
+    whole = _normalise(text)
+    for jid in ("us-ca", "us-ny"):
+        if whole in {_normalise(kw) for kw in state_packs.get(jid, [])}:
+            return jid
+    parts = _address_components(text)
+    if not parts:
+        return None
+    last = parts[-1]
+    country = _country_of(last, codes=False)
+    if country is None:
+        state = _us_state_of(last, after_place=len(parts) > 1)
+        if state == _TWO_PLACES:
+            return None
+        if state is not None:
+            return _us_state_pack(state)
+        if " ".join(_words(last)) in _NEW_YORK_CITY:
+            return "us-ny"
+        country = _country_of(last, codes=True)
+    if country != "us-federal":
+        return country
+    # A US address: the state, when one is named, is the component before
+    # ("Oakland, CA, USA"), where a code names no other country.
+    if len(parts) >= 2:
+        before = parts[-2]
+        state = _us_state_of(before, after_place=len(parts) > 2)
+        if state == _TWO_PLACES:
+            state = before.split()[-1].replace(".", "").upper()
+        if _us_state_pack(state) != "us-federal":
+            return _us_state_pack(state)
+    # Or a state pack's name written out elsewhere in a US text ("US: New
+    # York", "Albany New York USA"); its codes are not read here.
+    all_words = _words(text)
+    for jid in ("us-ca", "us-ny"):
+        for kw in state_packs.get(jid, []):
+            kw_words = _words(kw)
+            if (len(kw_words) > 1 or len(kw_words[0]) > 2) and _keyword_at(
+                all_words, kw_words, plural=False
+            ):
+                return jid
+    return "us-federal"
 
 
 def map_jurisdiction(jurisdiction: Optional[str]) -> Optional[str]:
@@ -168,41 +482,125 @@ def map_jurisdiction(jurisdiction: Optional[str]) -> Optional[str]:
     An absent jurisdiction, through any of its doors, is None, which
     :func:`classify_columns` renders as coverage "uncovered". See
     :func:`_absent_free_text`.
+
+    WHOLE WORDS, AND A TWO-LETTER CODE ONLY WHERE A CODE IS WRITTEN (P2-23,
+    2026-11-29). The keywords used to match as substrings of the normalised
+    text, so a country with no rule pack got another country's law and the
+    block called it covered: Austria, Russia, Belarus and Cyprus read as
+    us-federal ("us" inside them), Sweden, Denmark and Bangladesh as de, China,
+    Chile and Czechia as ch, Ukraine as uk, Brunei and Gibraltar as br. A name
+    now matches only as whole words of the text, and a two-letter code ("us",
+    "de", "ch", "uk", "br", "eu") only as the first or last word ("US",
+    "US federal", "Berlin, DE"), never in the middle, where "de" is a
+    preposition ("Republica de Chile"). The bare word "america" is no longer
+    a keyword: "South America" is not the United States. Longer keywords are
+    still tried first, so "New York, US" reads as us-ny.
+
+    G2-14 (2026-12-01): the same defect through three more words. "Sydney,
+    New South Wales" and "New England" read as uk, and "Serbia, Europe" and
+    "Eastern Europe" as eu, each then "covered" under UK or EU law. The bare
+    word "europe" is no longer an eu keyword (Europe is not the Union), and
+    the phrases in ``jurisdiction_exclusions`` are taken out of the text
+    before that jurisdiction's keywords are matched, so "Wales" and "Cardiff,
+    Wales" still read as uk.
+
+    THE LAST PART OF AN ADDRESS NAMES ITS COUNTRY (G2-R audit, 2026-12-01). A
+    keyword anywhere in the text decided, so "Wilmington, DE" read as Germany
+    and classify_columns called it covered under German law, and "Wales,
+    Alaska", "England, Arkansas" and "Scotland, South Dakota" read as uk. A
+    place is written from the narrowest unit to the widest, so when its last
+    comma-separated part is a US state, written out (:data:`_US_STATE_NAMES`)
+    or as a postal code that names nothing else (:data:`_US_ONLY_STATE_CODES`,
+    "Austin, TX"), the place is in the United States: us-ca or us-ny where the
+    text names those, us-federal otherwise. A postal code that is ALSO a
+    country code ("DE" is Delaware and Germany, "CA" California and Canada, "GA"
+    Georgia and Gabon) names two places after a town, so "Wilmington, DE" and
+    "Berlin, DE" alike map to None (uncovered); the code standing alone ("DE")
+    and the country written out ("Berlin, Germany") still map.
+
+    ONE ADDRESS RULE, READ FROM THE LAST COMPONENT (G2-R2 audit, 2026-12-01).
+    The last-part rule above was a state check placed before a keyword search
+    over the whole text, so a country written AFTER the state reopened it
+    ("England, Arkansas, USA" read uk, "Germany, Indiana, USA" de), ND was in
+    neither code list ("Wales, ND" read uk), and a code without a comma or in
+    lower case ("Wilmington DE", "wilmington, de") read as Germany. The whole
+    reading is now :func:`_address_jurisdiction`: an explicit country in the
+    last component decides first, then a US state or its postal code (in any
+    case, with or without a comma), then a country code; earlier components
+    are not searched for keywords. The readers that ask whether a
+    jurisdiction is the United States go through the same rule.
     """
     if _absent_free_text(jurisdiction):
         return None
     # _absent_free_text returns False only for a non-blank str, so jurisdiction
     # is a str here. The assert states that for the type checker; it cannot fire.
     assert isinstance(jurisdiction, str)
-    norm = _normalise(jurisdiction)
-    keywords: Dict[str, List[str]] = _load_use_cases().get("jurisdiction_keywords", {})
-    # Prefer longer, more specific keywords first (e.g. "us-ca" before "us").
-    flat: List[Tuple[str, str]] = sorted(
-        ((jid, kw) for jid, kws in keywords.items() for kw in kws),
-        key=lambda t: -len(t[1]),
-    )
-    for jid, kw in flat:
-        if _normalise(kw) in norm:
-            return jid
-    return None
+    return _address_jurisdiction(jurisdiction)
+
+
+def _token_matches(column_token: str, alias_token: str) -> bool:
+    """One word of a column name against one word of an alias.
+
+    Equal, or the alias word plus a plural ``s`` (``beliefs``, ``unions``).
+    Nothing looser: a word that merely CONTAINS the alias word is a different
+    word (``wage`` is not ``age``).
+    """
+    return column_token == alias_token or column_token == alias_token + "s"
+
+
+def _alias_in_tokens(column_tokens: Sequence[str], alias_tokens: Sequence[str]) -> bool:
+    """True when the alias's words appear as consecutive WHOLE words of the column."""
+    k = len(alias_tokens)
+    if k == 0 or k > len(column_tokens):
+        return False
+    for start in range(len(column_tokens) - k + 1):
+        if all(_token_matches(column_tokens[start + i], alias_tokens[i]) for i in range(k)):
+            return True
+    return False
 
 
 def _match_column_to_attribute(col_name: str) -> Optional[str]:
-    """Return canonical attribute id for a column name, or None."""
-    n = _normalise(col_name)
-    attrs = _load_taxonomy()["attributes"]
-    # Exact alias hit first
-    for attr in attrs:
+    """Return canonical attribute id for a column name, or None.
+
+    WHOLE WORDS, NEVER SUBSTRINGS. Measured 2026-11-01 on the substring
+    matcher this replaces (an alias anywhere inside the name, or the name
+    anywhere inside an alias, first hit in taxonomy order): ``primary_language``,
+    ``language_score``, ``wage``, ``manager``, ``average_score``, ``page_views``,
+    ``percentage`` and ``heritage`` were all reported as Age, because "age" sits
+    inside each of them and Age comes second in the taxonomy; ``id`` was
+    reported as Gender identity, because "id" sits inside "gender_identity";
+    ``reunion_count`` as Trade-union membership. A Swiss recruitment check
+    listed a language column as an age column. The column name is split into
+    words by the shared tokeniser
+    (``vfairness._names``: snake, kebab, space and camelCase, accent-folded),
+    and an alias matches only when all of its words appear as consecutive
+    whole words of the column. When several aliases match, the one with the
+    most words wins (``gender_identity`` over ``gender``), then the longer
+    alias, then taxonomy order.
+
+    A name written as one unbroken word (``applicantage``) no longer matches an
+    alias inside it. That is deliberate: the same rule is what kept ``wage``
+    and ``manager`` out, and an unmatched column is reported in
+    ``unmappedColumns``, where a reader sees it, rather than under a wrong
+    attribute.
+    """
+    from vfairness._names import name_token_list
+
+    column_tokens = name_token_list(col_name)
+    if not column_tokens:
+        return None
+    best: Optional[Tuple[int, int, int]] = None
+    best_id: Optional[str] = None
+    for order, attr in enumerate(_load_taxonomy()["attributes"]):
         for alias in attr.get("aliases", []):
-            if n == _normalise(alias):
-                return attr["id"]
-    # Substring hit on alias (for compound names like "applicant_dob")
-    for attr in attrs:
-        for alias in attr.get("aliases", []):
-            an = _normalise(alias)
-            if len(an) >= 3 and (an in n or n in an):
-                return attr["id"]
-    return None
+            alias_tokens = name_token_list(alias)
+            if not _alias_in_tokens(column_tokens, alias_tokens):
+                continue
+            # Higher is better: more words, longer alias, earlier in the taxonomy.
+            score = (len(alias_tokens), len("".join(alias_tokens)), -order)
+            if best is None or score > best:
+                best, best_id = score, attr["id"]
+    return best_id
 
 
 def classify_columns(
@@ -233,6 +631,19 @@ def classify_columns(
     never part of ``allowed``, and the findings it counts sort above
     ``allowed`` because an unresolved status is more urgent than a resolved
     clean one.
+
+    EVERY FINDING IS AN INFERENCE FROM THE COLUMN NAME (P2-23, 2026-11-29).
+    The values of a column are never read, so "pregnancy_test_sales" is
+    reported under pregnancy and "race_time_seconds" under ethnicity. Each
+    finding carries ``inferredFrom: "column_name"`` and the block carries
+    ``inferenceBasis`` saying so, so no reader takes a name match for a fact
+    about the data.
+
+    ``jurisdiction`` echoes the caller's text only when it is a non-blank
+    string; an absent one (None, NaN, pd.NA, ...) is reported as None, the
+    unresolved state, so the block stays JSON-serialisable. ``useCase``
+    "unclassified" (see :func:`map_domain_to_use_case`) applies the generic
+    pack only and is reported as coverage "partial" with ``useCaseNote``.
     """
     # A BARE STRING IS A Sequence[str], AND NEVER THE INTENT. Measured
     # 2026-09-30: ``classify_columns("race", "recruitment", "us")`` iterated the
@@ -296,6 +707,7 @@ def classify_columns(
                     "attributeLabel": attr_label,
                     "status": "unknown",
                     "legalBasis": None,
+                    "inferredFrom": "column_name",
                     "notes": "No rule pack entry for this attribute in the active jurisdiction.",
                 }
             )
@@ -311,6 +723,7 @@ def classify_columns(
             "attributeLabel": attr_label,
             "status": status,
             "legalBasis": rule.get("legal_basis"),
+            "inferredFrom": "column_name",
         }
         if rule.get("carve_out"):
             finding["carveOut"] = rule["carve_out"]
@@ -340,10 +753,12 @@ def classify_columns(
         )
     )
 
-    return {
+    block: Dict[str, Any] = {
         "coverage": coverage,
         "useCase": use_case,
-        "jurisdiction": jurisdiction,
+        # Absence through any door is None (unresolved), never the raw value:
+        # pd.NA made json.dumps of this "JSON-serialisable" block raise.
+        "jurisdiction": jurisdiction if not _absent_free_text(jurisdiction) else None,
         "jurisdictionId": jurisdiction_id,
         "sourceRevision": (primary_pack or fallback_pack or {}).get(
             "source_revision", LEGAL_DATA_REVISION
@@ -351,4 +766,11 @@ def classify_columns(
         "findings": findings,
         "summary": counts,
         "unmappedColumns": unmapped,
+        "inferenceBasis": _INFERENCE_BASIS,
     }
+    if use_case == UNCLASSIFIED_USE_CASE:
+        block["useCaseNote"] = (
+            "The domain did not name a known use case, so only the cross-sector (generic) "
+            "rules of the jurisdiction were applied; sector-specific law was not checked."
+        )
+    return block

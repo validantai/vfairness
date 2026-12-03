@@ -57,6 +57,8 @@ class ProofRecord(TypedDict):
     open_defects: int  # confirmed, three-pass-verified fabrications still open
     severities: list  # severities of those open defects
     pins: list  # test files pinning its could-not-check path
+    pin_tests: list  # test functions named by docs/census-pins-*.json, each found in the tree
+    sabotage_verified: bool  # BGL-A, and a recorded sabotage of one of its pins went red
     fix_minutes: int  # estimated minutes to close open_defects (0 if none)
 
 
@@ -98,10 +100,11 @@ PROOF_BATCHES: dict[str, ProofBatch] = {
             "of one. (2) That the pin covers every degenerate scenario: the pin "
             "test is a proximity match, so it proves a refusal is asserted "
             "somewhere near this capability, not that THIS scenario is the one "
-            "asserted. (3) That the pin has been sabotage-checked. A guard that "
-            "cannot fail looks identical to one that passed, and only a reinstated "
-            "defect tells them apart. Promoting BGL-A to a sabotage-verified rung "
-            "is the exit criterion of Stage 4 in docs/BETA_GO_LIVE_PLAN.md."
+            "asserted. (3) That the pin has been sabotage-checked, unless the record "
+            "carries sabotage_verified=True. A guard that cannot fail looks "
+            "identical to one that passed, and only a reinstated defect tells them "
+            "apart. Sabotage-verifying every BGL-A capability is the exit criterion "
+            "of Stage 4 in docs/BETA_GO_LIVE_PLAN.md."
         ),
     },
     "BGL-B": {

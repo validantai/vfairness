@@ -1,33 +1,26 @@
 """
-Geographic Discrimination Data Integration
+Geographic grading helpers.
 
-This module provides integration with official databases for geographic
-discrimination analysis, including historical redlining maps and contemporary
-area-level disparity data.
+What this module holds, and nothing more:
 
-Data Sources:
-    1. HOLC Redlining Maps (1930s-1940s)
-       - Source: University of Richmond's Mapping Inequality Project
-       - URL: https://dsl.richmond.edu/panorama/redlining/
-       - API: https://dsl.richmond.edu/panorama/redlining/data/
-       - License: CC BY-NC-SA 4.0
+    * ``HOLCGrade`` and ``HOLCAreaInfo``, the vocabulary of the 1930s Home
+      Owners' Loan Corporation residential security grades (A to D), and
+      ``parse_holc_grade`` / ``get_holc_risk_level`` to read and band them.
+    * ``assess_geographic_feature_risk``, which grades a column of geographic
+      values against a lookup THE CALLER SUPPLIES (``grade_lookup``). The
+      package ships no grade data of its own.
+    * ``SVI_THEMES`` and ``get_svi_data_url``, the names of the four CDC Social
+      Vulnerability Index themes and the address of its download page. No SVI
+      data is packaged or fetched.
 
-    2. CDC Social Vulnerability Index (SVI)
-       - Source: CDC/ATSDR
-       - URL: https://www.atsdr.cdc.gov/placeandhealth/svi/
-       - Data: Census tract-level vulnerability scores
-       - Updated: Annually
-
-    3. FFIEC HMDA Data
-       - Source: Federal Financial Institutions Examination Council
-       - URL: https://ffiec.cfpb.gov/
-       - Data: Home mortgage lending patterns
-       - Updated: Annually
-
-    4. HUD Affirmatively Furthering Fair Housing (AFFH) Data
-       - Source: Department of Housing and Urban Development
-       - URL: https://hudgis-hud.opendata.arcgis.com/
-       - Data: Segregation indices, opportunity mapping
+Removed (see the CHANGELOG): ``fetch_holc_data``, ``HOLC_AVAILABLE_CITIES``,
+``get_available_holc_cities``, ``KNOWN_REDLINED_ZIP_PATTERNS`` and
+``lookup_holc_grade_by_zip``. The fetch and the city table came from the
+Mapping Inequality project, whose data is licensed CC BY-NC-SA 4.0, which does
+not fit a library that is used commercially under Apache-2.0; the 57-entry ZIP
+table cited no source at all, and a ZIP code does not follow a 1930s HOLC
+boundary in any case. Bring licensed boundary data of your own, join it to your
+rows spatially, and pass the result as ``grade_lookup``.
 
 Academic References:
     - Rothstein, R. (2017). The Color of Law: A Forgotten History of How Our
@@ -36,14 +29,6 @@ Academic References:
     - Aaronson, D., Hartley, D., & Mazumder, B. (2021). The Effects of the 1930s
       HOLC "Redlining" Maps. American Economic Journal: Economic Policy.
       https://doi.org/10.1257/pol.20190414
-
-    - Mitchell, B., & Franco, J. (2018). HOLC "Redlining" Maps: The Persistent
-      Structure of Segregation and Economic Inequality. NCRC.
-
-Note:
-    This module provides utilities for fetching and integrating external data.
-    Users are responsible for complying with the terms of use for each data source.
-    Some APIs may require registration or have rate limits.
 """
 
 import warnings
@@ -51,20 +36,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
-
-try:
-    import requests
-
-    HAS_REQUESTS = True
-except ImportError:
-    HAS_REQUESTS = False
-
-try:
-    import pandas as pd  # noqa: F401  # availability probe
-
-    HAS_PANDAS = True
-except ImportError:
-    HAS_PANDAS = False
 
 
 class HOLCGrade(Enum):
@@ -143,343 +114,6 @@ class GeographicRiskAssessment:
     data_sources_used: List[str] = field(default_factory=list)
 
 
-# HOLC data sources
-
-# Cities with available HOLC data from Mapping Inequality Project
-HOLC_AVAILABLE_CITIES = {
-    # Format: 'city_state': 'holc_city_id'
-    "Atlanta_GA": "GAAtlanta1938",
-    "Baltimore_MD": "MDBaltimore1937",
-    "Birmingham_AL": "ALBirmingham1937",
-    "Boston_MA": "MABoston1938",
-    "Brooklyn_NY": "NYBrooklyn1938",
-    "Buffalo_NY": "NYBuffalo1937",
-    "Chicago_IL": "ILChicago1940",
-    "Cincinnati_OH": "OHCincinnati1937",
-    "Cleveland_OH": "OHCleveland1939",
-    "Columbus_OH": "OHColumbus1936",
-    "Dallas_TX": "TXDallas1937",
-    "Denver_CO": "CODenver1938",
-    "Detroit_MI": "MIDetroit1939",
-    "Houston_TX": "TXHouston1937",
-    "Indianapolis_IN": "INIndianapolis1937",
-    "Jacksonville_FL": "FLJacksonville1937",
-    "Kansas City_MO": "MOKansasCity1939",
-    "Los Angeles_CA": "CALosAngeles1939",
-    "Louisville_KY": "KYLouisville1937",
-    "Memphis_TN": "TNMemphis1937",
-    "Miami_FL": "FLMiami1937",
-    "Milwaukee_WI": "WIMilwaukee1937",
-    "Minneapolis_MN": "MNMinneapolis1937",
-    "Newark_NJ": "NJNewark1939",
-    "New Orleans_LA": "LANewOrleans1939",
-    "New York_NY": "NYManhattan1938",
-    "Oakland_CA": "CAOakland1937",
-    "Philadelphia_PA": "PAPhiladelphia1937",
-    "Phoenix_AZ": "AZPhoenix1937",
-    "Pittsburgh_PA": "PAPittsburgh1937",
-    "Portland_OR": "ORPortland1938",
-    "Richmond_VA": "VARichmond1937",
-    "St. Louis_MO": "MOStLouis1937",
-    "San Antonio_TX": "TXSanAntonio1937",
-    "San Diego_CA": "CASanDiego1937",
-    "San Francisco_CA": "CASanFrancisco1937",
-    "Seattle_WA": "WASeattle1936",
-    "Tampa_FL": "FLTampa1937",
-    "Washington_DC": "DCWashington1937",
-}
-
-# Mapping Inequality API base URL
-MAPPING_INEQUALITY_API = "https://dsl.richmond.edu/panorama/redlining/data/"
-
-
-def _normalise_city_key(city: Any, state: Any) -> str:
-    """The lookup key for *city* / *state*, insensitive to case and spacing.
-
-    BGL7 NO-BATCH-b-w2, 2026-09-29. ``fetch_holc_data`` built its key as
-    ``f"{city}_{state}"`` and tested it against a table whose keys are
-    Title_CASE, so a caller who typed ``('detroit', 'mi')`` was told "HOLC data
-    not available for detroit, mi", a statement about the WORLD, when the truth
-    was a case-sensitive dictionary miss. For a redlining library that direction
-    is the harmful one: it answers "this city was never redlined" to a question
-    about a city with a 1939 HOLC map. Measured before the fix::
-
-        'Detroit_MI' in table: True | 'detroit_mi' in table: False
-        fetch_holc_data('Detroit', 'MI')   -> dict, warnings []
-        fetch_holc_data('detroit', 'mi')   -> None, "HOLC data not available for detroit, mi."
-        fetch_holc_data(' Detroit ', ' MI ') -> None, same claim
-
-    Internal spacing is collapsed but KEPT, because two canonical keys need it
-    ("Kansas City_MO", "New York_NY"), and the punctuation in "St. Louis_MO" is
-    kept for the same reason. Only case and surrounding/repeated whitespace are
-    discarded, which no canonical key depends on (verified: the normalised index
-    below has as many entries as the table).
-    """
-    city_part = " ".join(str(city).split()).casefold()
-    state_part = " ".join(str(state).split()).casefold()
-    return f"{city_part}_{state_part}"
-
-
-#: Normalised lookup key -> the canonical ``HOLC_AVAILABLE_CITIES`` key. Built
-#: once, so the resolution rule lives in one place and cannot drift from the
-#: table it indexes.
-_HOLC_CITY_INDEX: Dict[str, str] = {
-    _normalise_city_key(*key.rsplit("_", 1)): key for key in HOLC_AVAILABLE_CITIES
-}
-
-
-#: JSON keys under which a Mapping Inequality document carries its areas. The
-#: endpoint serves GeoJSON (``features``); this function's own documented reader
-#: uses ``data.get('areas', [])``. Either counts as HOLC data; anything else is
-#: not, whatever status code arrived with it.
-_HOLC_AREA_KEYS = ("features", "areas")
-
-# The keys a HOLC grade is spelled under, on the record itself or inside a GeoJSON
-# Feature's ``properties``. Used only to tell a GRADED document apart from a
-# well-shaped one whose grades could not be found, which is a could-not-check about
-# the grades and not a reason to refuse the document.
-_HOLC_GRADE_KEYS = frozenset({"grade", "holc_grade", "holc_grade_letter", "label"})
-
-
-def _area_has_a_readable_grade(area: Mapping[Any, Any]) -> bool:
-    """True when one HOLC grade key on this area (or its ``properties``) holds text.
-
-    The value must be non-blank text. ``.get(key, default)`` does NOT fire when the
-    key is PRESENT holding None, so the test is on the VALUE: a features list of
-    ``{'properties': {'grade': None}}`` is exactly the shape that makes
-    ``parse_holc_grade`` raise.
-    """
-    scopes: List[Mapping[Any, Any]] = [area]
-    props = area.get("properties")
-    if isinstance(props, Mapping):
-        scopes.append(props)
-    for scope in scopes:
-        for key in _HOLC_GRADE_KEYS:
-            value = scope.get(key)
-            if isinstance(value, str) and value.strip():
-                return True
-    return False
-
-
-def get_available_holc_cities() -> List[str]:
-    """
-    Get list of cities with available HOLC redlining data.
-
-    Returns:
-        List of city names in 'City_State' format
-
-    Example:
-        >>> cities = get_available_holc_cities()
-        >>> print(cities[:5])
-        ['Atlanta_GA', 'Baltimore_MD', 'Birmingham_AL', 'Boston_MA', 'Brooklyn_NY']
-    """
-    return sorted(HOLC_AVAILABLE_CITIES.keys())
-
-
-def fetch_holc_data(city: str, state: str) -> Optional[Dict[str, Any]]:
-    """
-    Fetch HOLC redlining data for a specific city from the Mapping Inequality API.
-
-    Args:
-        city: City name (e.g., 'Chicago')
-        state: State abbreviation (e.g., 'IL')
-
-    Args are matched against ``HOLC_AVAILABLE_CITIES`` ignoring case and spacing,
-    so ``('detroit', 'mi')`` resolves exactly as ``('Detroit', 'MI')`` does.
-
-    Returns:
-        Dictionary with HOLC data including area boundaries and grades,
-        or None if data is not available
-
-        ``None`` is always a COULD-NOT-CHECK and never a finding about the city.
-        It carries a warning naming which refusal it is: the city is not in this
-        module's table, the fetch failed, the endpoint answered 200 with something
-        that is not a JSON object, or it answered 200 with an object carrying no
-        ``features`` / ``areas`` list. A 200 alone is NOT a document: an error body
-        served with one reads as zero HOLC areas through the example below, and a
-        measured zero redlined areas is the most harmful answer this module can
-        give. A well-formed document holding an EMPTY area list is returned, and
-        warned about, because that zero was read rather than assumed.
-
-    Raises:
-        ImportError: If requests library is not installed
-        ConnectionError: If API is unreachable
-
-    Example:
-        >>> data = fetch_holc_data('Detroit', 'MI')
-        >>> if data:
-        ...     print(f"Found {len(data.get('areas', []))} HOLC areas")
-
-    Note:
-        This function requires internet access and the 'requests' library.
-        Data is provided by the University of Richmond's Mapping Inequality Project.
-        Please cite appropriately and respect rate limits.
-
-    Citation:
-        Nelson, R. K., Winling, L., Marciano, R., Connolly, N., et al.
-        "Mapping Inequality." American Panorama,
-        ed. Robert K. Nelson and Edward L. Ayers.
-        https://dsl.richmond.edu/panorama/redlining/
-    """
-    if not HAS_REQUESTS:
-        raise ImportError(
-            "The 'requests' library is required for fetching HOLC data. "
-            "Install it with: pip install requests"
-        )
-
-    # THE TABLE IS NOT THE WORLD. The warning used to read "HOLC data not
-    # available for {city}, {state}", which asserts a fact about that city, and it
-    # fired for a CASE MISMATCH against a Title_CASE dictionary. See
-    # :func:`_normalise_city_key` for the measurement. The lookup is now
-    # normalised, and the refusal says what it actually is: this city is not in
-    # THIS TABLE, which is a curated subset of the Mapping Inequality project and
-    # not a census of every city HOLC surveyed.
-    city_key = _HOLC_CITY_INDEX.get(_normalise_city_key(city, state))
-    if city_key is None:
-        warnings.warn(
-            f"fetch_holc_data: '{city}, {state}' is not one of the "
-            f"{len(HOLC_AVAILABLE_CITIES)} cities in this module's HOLC_AVAILABLE_CITIES "
-            f"table, so NOTHING WAS FETCHED and no HOLC data was read. This is a "
-            f"could-not-check about a lookup, NOT a finding that the city has no HOLC "
-            f"record: the table is a curated subset of the Mapping Inequality project. "
-            f"Matching ignores case and spacing. Call get_available_holc_cities() for "
-            f"the full list; it begins "
-            f"{', '.join(get_available_holc_cities()[:10])}...",
-            UserWarning,
-            stacklevel=2,
-        )
-        return None
-
-    holc_id = HOLC_AVAILABLE_CITIES[city_key]
-    url = f"{MAPPING_INEQUALITY_API}{holc_id}.geojson"
-
-    try:
-        response = requests.get(url, timeout=30)
-        response.raise_for_status()
-        # ValueError as well as RequestException: a body that is not JSON at all
-        # reaches this through requests.exceptions.JSONDecodeError, which is BOTH,
-        # but a non-requests transport raises the plain one.
-        payload = response.json()
-    except (requests.exceptions.RequestException, ValueError) as e:
-        warnings.warn(
-            f"fetch_holc_data: failed to fetch HOLC data for {city}, {state}: {e}. "
-            f"Returning None: this is a could-not-check, not a finding that the city "
-            f"has no HOLC record.",
-            UserWarning,
-            stacklevel=2,
-        )
-        return None
-
-    # A 200 IS NOT A DOCUMENT. BGL7 NO-BATCH-b-w2, 2026-09-29. Whatever came back
-    # was returned unexamined, so a failed fetch that answers 200 became HOLC data.
-    # Measured before this change, each with a 200 and raise_for_status passing::
-    #   {'message': 'Not Found'} -> returned {'message': 'Not Found'}, warnings []
-    #   None                     -> returned None, warnings []   (collapses into the
-    #                               'not available' state, which is a different fact)
-    #   {}                       -> returned {}, warnings []
-    #   [1, 2, 3]                -> returned [1, 2, 3], warnings []  (violates the
-    #                               declared Optional[Dict] return)
-    #   'not json data'          -> returned 'not json data', warnings []
-    # and this function's OWN documented reader, len(data.get('areas', [])), gives 0
-    # for the first three, so the example in the docstring above prints "Found 0 HOLC
-    # areas" for a city whose data was never read. A measured zero redlined areas is
-    # the most harmful answer this module can give, so the shape is now checked and a
-    # body that is not a HOLC document is REFUSED with a warning naming what arrived.
-    if not isinstance(payload, dict):
-        warnings.warn(
-            f"fetch_holc_data: the endpoint answered 200 for {city}, {state} with a "
-            f"{type(payload).__name__}, not a JSON object, so it is not the HOLC "
-            f"document this function returns. Returning None. This is a "
-            f"could-not-check: it is NOT a finding that the city has no HOLC areas, "
-            f"and reading a count off such a body would report a measured zero for "
-            f"data that was never read.",
-            UserWarning,
-            stacklevel=2,
-        )
-        return None
-    areas = next(
-        (payload[key] for key in _HOLC_AREA_KEYS if isinstance(payload.get(key), list)),
-        None,
-    )
-    if areas is None:
-        warnings.warn(
-            f"fetch_holc_data: the endpoint answered 200 for {city}, {state} with a JSON "
-            f"object carrying none of {list(_HOLC_AREA_KEYS)} as a list, so it is not a "
-            f"HOLC document. Keys received: {sorted(str(k) for k in payload)[:10]}. "
-            f"Returning None. This is a could-not-check, NOT a finding of zero HOLC "
-            f"areas: an error body answered with a 200 reads as zero areas through this "
-            f"function's own documented reader.",
-            UserWarning,
-            stacklevel=2,
-        )
-        return None
-    if not areas:
-        # WELL FORMED AND EMPTY is its own state, the third one: the document was
-        # read and it carries no areas. That is a real zero, but it is a zero a
-        # reader must be told about rather than infer from a silent empty list.
-        warnings.warn(
-            f"fetch_holc_data: the HOLC document for {city}, {state} is well formed and "
-            f"carries ZERO areas. The document WAS read, so this is not a failed fetch, "
-            f"but a HOLC city with no graded areas is unexpected: check the response "
-            f"before reporting it as a measurement of no redlining.",
-            UserWarning,
-            stacklevel=2,
-        )
-        return payload
-
-    # THE LIST'S CONTENTS, NOT ONLY ITS TYPE AND LENGTH. BGL-F5 2026-09-30, the
-    # SIBLING of the guard above. `isinstance(payload.get(key), list)` plus a
-    # non-empty test is a TYPE-AND-LENGTH check, and this function's stated
-    # contract is that "a body that is not a HOLC document is REFUSED". The guard
-    # closed the door that produced a measured ZERO from a body never read and left
-    # open the door that produces a measured NON-ZERO count of HOLC graded areas
-    # from a body never read, in a redlining module, in silence, without even the
-    # disclosure the empty case gets. Measured before this change, all three
-    # returning the document with ZERO warnings, counted through this function's
-    # OWN documented reader len(data.get('areas', [])) / len(features)::
-    #   {'features': ['Not Found']}                  -> returned dict, count 1
-    #   {'features': [{'foo': 1}, {'bar': 2}, None]} -> returned dict, count 3
-    #   {'areas': [0, 0, 0, 0, 0]}                   -> returned dict, count 5
-    # Downstream, parse_holc_grade(None) and parse_holc_grade(1) raise
-    # AttributeError ("'NoneType' object has no attribute 'upper'"), so such a list
-    # does not merely grade as UNKNOWN, it crashes the documented next step.
-    #
-    # A HOLC area is a RECORD: a GeoJSON Feature or an area object, i.e. a mapping.
-    # Anything else in the list is not an area, and one is enough to say the body
-    # is not a HOLC document.
-    non_records = [a for a in areas if not isinstance(a, Mapping)]
-    if non_records:
-        warnings.warn(
-            f"fetch_holc_data: the endpoint answered 200 for {city}, {state} with a list "
-            f"of {len(areas)} item(s) under a HOLC area key, but {len(non_records)} of "
-            f"them are not records (types: "
-            f"{sorted({type(a).__name__ for a in non_records})}; first: {non_records[0]!r}). "
-            f"A HOLC area is a GeoJSON Feature or an area object, so this is not a HOLC "
-            f"document and it is REFUSED with None. This is a could-not-check: returning "
-            f"it would publish a measured count of {len(areas)} HOLC graded areas read "
-            f"off a body that was never a document, and parse_holc_grade() raises "
-            f"AttributeError on such an item rather than grading it UNKNOWN.",
-            UserWarning,
-            stacklevel=2,
-        )
-        return None
-    # THE DOCUMENT IS A DOCUMENT, BUT IS IT GRADED? Refusing here would reject a
-    # real response that spells its grade some other way, so this is a
-    # could-not-check ABOUT THE GRADES, warned and returned, not a refusal.
-    if not any(_area_has_a_readable_grade(a) for a in areas):
-        warnings.warn(
-            f"fetch_holc_data: the HOLC document for {city}, {state} carries "
-            f"{len(areas)} area record(s) and NOT ONE of them holds a readable HOLC "
-            f"grade under any of {sorted(_HOLC_GRADE_KEYS)}. The document is returned "
-            f"because its shape is right, but a grade distribution taken from it would "
-            f"be a could-not-check, not a measurement of no redlining: keys seen on the "
-            f"first record are {sorted(str(k) for k in areas[0])[:10]}.",
-            UserWarning,
-            stacklevel=2,
-        )
-    return payload
-
-
 def parse_holc_grade(grade_str: str) -> HOLCGrade:
     """
     Parse a HOLC grade string into an enum value.
@@ -523,125 +157,49 @@ def get_holc_risk_level(grade: HOLCGrade) -> str:
     return risk_map.get(grade, "unknown")
 
 
-# ZIP code to HOLC mapping (approximate)
-
-# Note: This is a simplified mapping. For production use, integrate with
-# actual HOLC boundary data and perform proper spatial joins.
-
-KNOWN_REDLINED_ZIP_PATTERNS = {
-    # Detroit, MI - historically redlined areas
-    "48201": HOLCGrade.D,  # Downtown/Corktown
-    "48202": HOLCGrade.D,  # North End
-    "48203": HOLCGrade.D,  # Highland Park
-    "48204": HOLCGrade.D,  # Brightmoor
-    "48205": HOLCGrade.D,  # East Side
-    "48206": HOLCGrade.D,  # Dexter-Linwood
-    "48207": HOLCGrade.D,  # Jefferson-Chalmers
-    "48208": HOLCGrade.D,  # Southwest Detroit
-    "48209": HOLCGrade.C,  # Southwest
-    "48210": HOLCGrade.C,  # West Side
-    "48211": HOLCGrade.D,  # Hamtramck area
-    "48212": HOLCGrade.D,  # Hamtramck
-    "48213": HOLCGrade.D,  # East Side
-    "48214": HOLCGrade.D,  # East Side
-    "48215": HOLCGrade.C,  # Grosse Pointe border
-    "48216": HOLCGrade.C,  # Southwest
-    "48217": HOLCGrade.D,  # Delray
-    "48219": HOLCGrade.C,  # Brightmoor
-    "48221": HOLCGrade.C,  # Palmer Park
-    "48224": HOLCGrade.D,  # East Side
-    "48226": HOLCGrade.D,  # Downtown
-    "48227": HOLCGrade.D,  # West Side
-    "48228": HOLCGrade.D,  # Southwest
-    "48234": HOLCGrade.D,  # East Side
-    "48235": HOLCGrade.C,  # Northwest
-    "48238": HOLCGrade.D,  # Livernois-McNichols
-    # Chicago, IL - historically redlined areas
-    "60609": HOLCGrade.D,  # Back of the Yards
-    "60615": HOLCGrade.D,  # Hyde Park South
-    "60619": HOLCGrade.D,  # Chatham
-    "60620": HOLCGrade.D,  # Auburn Gresham
-    "60621": HOLCGrade.D,  # Englewood
-    "60628": HOLCGrade.D,  # Roseland
-    "60629": HOLCGrade.D,  # Chicago Lawn
-    "60636": HOLCGrade.D,  # West Englewood
-    "60637": HOLCGrade.D,  # Greater Grand Crossing
-    "60643": HOLCGrade.D,  # Morgan Park
-    "60644": HOLCGrade.D,  # Austin
-    "60649": HOLCGrade.D,  # South Shore
-    "60651": HOLCGrade.D,  # Humboldt Park
-    "60653": HOLCGrade.D,  # North Kenwood
-    # Baltimore, MD - historically redlined areas
-    "21201": HOLCGrade.D,  # Downtown West
-    "21202": HOLCGrade.D,  # Downtown
-    "21205": HOLCGrade.D,  # Middle East
-    "21213": HOLCGrade.D,  # Clifton-Berea
-    "21215": HOLCGrade.D,  # Northwest
-    "21216": HOLCGrade.D,  # Walbrook
-    "21217": HOLCGrade.D,  # Penn North
-    "21218": HOLCGrade.C,  # Charles Village
-    "21223": HOLCGrade.D,  # Poppleton/Union Square
-    "21229": HOLCGrade.D,  # Southwest
-    # Atlanta, GA - historically redlined areas
-    "30301": HOLCGrade.D,  # Downtown/Sweet Auburn
-    "30303": HOLCGrade.D,  # Downtown
-    "30310": HOLCGrade.D,  # West End
-    "30311": HOLCGrade.D,  # Southwest
-    "30314": HOLCGrade.D,  # Vine City
-    "30318": HOLCGrade.D,  # West Midtown
-    "30331": HOLCGrade.D,  # Southwest
-}
-
-
-def lookup_holc_grade_by_zip(zip_code: str) -> Optional[HOLCGrade]:
-    """
-    Look up approximate HOLC grade for a ZIP code.
-
-    This is an approximate mapping based on known historical redlining patterns.
-    For precise analysis, use the full HOLC boundary data with proper spatial joins.
-
-    Args:
-        zip_code: 5-digit ZIP code
-
-    Returns:
-        HOLCGrade if known, None otherwise
-
-    Warning:
-        This is an approximation. ZIP code boundaries don't align with 1930s
-        HOLC boundaries. For accurate analysis, use actual HOLC geospatial data.
-    """
-    zip_code = str(zip_code).strip()[:5]
-    return KNOWN_REDLINED_ZIP_PATTERNS.get(zip_code)
-
-
 def assess_geographic_feature_risk(
     values: List[str],
     feature_type: str = "zip_code",
+    *,
+    grade_lookup: Optional[Mapping[str, Any]] = None,
+    source: str = "caller-supplied HOLC grade lookup",
 ) -> GeographicRiskAssessment:
     """
-    Assess the discrimination risk of a geographic feature based on
-    historical redlining data.
+    Grade a geographic feature against a HOLC grade lookup the caller supplies.
+
+    The package ships no grade data (see the module docstring for why), so
+    ``grade_lookup`` is required for a measurement: a mapping from the values in
+    ``values`` (as strings, e.g. a census tract ID your own spatial join graded)
+    to a ``HOLCGrade`` or a grade letter. Without it every value is unresolved
+    and the result is the could-not-check record, never a "low" verdict.
 
     Args:
-        values: List of geographic values (ZIP codes, etc.)
-        feature_type: Type of geographic feature ('zip_code' currently supported)
+        values: List of geographic values (ZIP codes, tract IDs, etc.)
+        feature_type: Name of the geographic feature, carried into the result
+        grade_lookup: value -> HOLCGrade or "A".."D", from licensed data of
+            your own
+        source: How ``grade_lookup`` was built, recorded in
+            ``data_sources_used``
 
     Returns:
         GeographicRiskAssessment with risk analysis
 
     Example:
-        >>> zip_codes = ['48201', '48202', '90210', '10001']
-        >>> assessment = assess_geographic_feature_risk(zip_codes)
-        >>> print(f"Risk score: {assessment.risk_score:.2f}")
-        >>> print(f"Disparate impact risk: {assessment.disparate_impact_risk}")
+        >>> lookup = {"26163520100": "D", "26163520200": "C"}  # your own join
+        >>> assessment = assess_geographic_feature_risk(
+        ...     tract_ids, "census_tract", grade_lookup=lookup
+        ... )
     """
     # audit-6 lane 2 (2026-09-09): the two could-not-check returns below used to
     # carry risk_score=0.0, the "no risk" value, for a risk nobody measured.
     # They are NaN now, with the verdict 'unknown' they already had.
-    if feature_type != "zip_code":
+    if grade_lookup is None:
         warnings.warn(
-            f"assess_geographic_feature_risk: feature_type {feature_type!r} is not "
-            "supported (only 'zip_code'); risk_score is NaN and the verdict 'unknown'."
+            "assess_geographic_feature_risk: no grade_lookup was given and the package "
+            "ships no HOLC grade data (the uncited ZIP table and the Mapping Inequality "
+            "fetch were removed for licence reasons), so NOTHING WAS GRADED. "
+            "risk_score is NaN and the verdict 'unknown': a could-not-check, not a "
+            "finding of low risk."
         )
         return GeographicRiskAssessment(
             feature_name=feature_type,
@@ -650,15 +208,24 @@ def assess_geographic_feature_risk(
             grade_distribution={},
             affected_samples=0,
             disparate_impact_risk="unknown",
-            recommendations=[f"Geographic analysis not supported for '{feature_type}'"],
+            recommendations=[
+                "Pass grade_lookup built from licensed HOLC boundary data joined to "
+                "your own geography; nothing was graded."
+            ],
             data_sources_used=[],
         )
 
     grade_counts = {"A": 0, "B": 0, "C": 0, "D": 0, "Unknown": 0}
 
     for val in values:
-        grade = lookup_holc_grade_by_zip(str(val))
-        if grade:
+        raw = grade_lookup.get(str(val).strip())
+        if isinstance(raw, HOLCGrade):
+            grade = raw
+        elif isinstance(raw, str) and raw.strip():
+            grade = parse_holc_grade(raw)
+        else:
+            grade = HOLCGrade.UNKNOWN
+        if grade is not HOLCGrade.UNKNOWN:
             grade_counts[grade.value] += 1
         else:
             grade_counts["Unknown"] += 1
@@ -701,7 +268,8 @@ def assess_geographic_feature_risk(
         base_risk = "unknown"
         warnings.warn(
             f"assess_geographic_feature_risk: none of the {total} value(s) resolved to a "
-            "HOLC grade; risk_score is NaN and the verdict is 'unknown', not 'low'."
+            "HOLC grade in grade_lookup; risk_score is NaN and the verdict is "
+            "'unknown', not 'low'."
         )
     else:
         risk_score = sum(grade_counts[g] * w for g, w in grade_weights.items()) / known_count
@@ -766,7 +334,7 @@ def assess_geographic_feature_risk(
         affected_samples=affected_samples,
         disparate_impact_risk=disparate_impact_risk,
         recommendations=recommendations,
-        data_sources_used=["HOLC Redlining Maps (Mapping Inequality Project)"],
+        data_sources_used=[source],
     )
 
 
@@ -803,36 +371,27 @@ DATA_QUALITY_NOTES = """
 Data Quality and Limitations
 ============================
 
-1. HOLC Redlining Maps
-   - Created 1935-1940 by the Home Owners' Loan Corporation
-   - Available for ~200+ US cities
-   - Boundaries are hand-drawn and may not align with modern geographic units
-   - ZIP codes are an approximation; use actual HOLC boundaries for precision
+1. No grade data is packaged
+   - The library holds the HOLC grade vocabulary only. Grades come from a lookup
+     you build from licensed boundary data and pass as grade_lookup.
+   - Mapping Inequality publishes its HOLC data under CC BY-NC-SA 4.0; check
+     that your use fits that licence before building a lookup from it.
 
-2. Temporal Considerations
-   - HOLC maps are 80+ years old
-   - Neighborhood demographics have changed significantly
-   - Effects of redlining persist but vary by location
+2. Spatial precision
+   - HOLC areas were hand-drawn in 1935-1940 and do not follow modern ZIP codes
+     or census tracts; grade a row by a spatial join, not by its ZIP code.
 
-3. Spatial Precision
-   - HOLC areas don't align with modern ZIP codes or census tracts
-   - Proper analysis requires spatial joins with original HOLC boundary data
-   - This module provides approximations for demonstration
+3. Temporal considerations
+   - Neighbourhood composition has changed since the maps were drawn; a grade
+     is a historical fact about an area, not a measurement of anyone in it.
 
-4. Missing Data
-   - Not all cities have HOLC data
-   - Rural areas were generally not surveyed
-   - Some maps are incomplete or damaged
-
-5. Recommended Usage
-   - Use as one signal among many in bias detection
-   - Always validate with local knowledge
-   - Consider contemporary data (SVI, ACS) alongside historical
+4. Missing data
+   - Not every city was mapped and rural areas were generally not surveyed. An
+     ungraded value is a could-not-check, never grade A.
 
 References:
-   - https://dsl.richmond.edu/panorama/redlining/
    - Aaronson et al. (2021). Effects of 1930s HOLC "Redlining" Maps. AEJ: EP.
-   - NCRC (2018). HOLC Redlining Maps: Persistent Structure of Segregation.
+   - Rothstein (2017). The Color of Law.
 """
 
 

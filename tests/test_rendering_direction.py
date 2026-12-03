@@ -708,11 +708,13 @@ def test_effect_sizes_does_not_band_a_parity_ratio_as_a_cohens_d():
 
 
 def test_effect_sizes_still_bands_a_real_difference_metric():
-    """Positive control: the chart's actual subject matter is untouched."""
+    """Positive control: the chart's actual subject matter is untouched. Since the
+    G2-13 audit (2026-12-01) a gap is banded against its own threshold, not on
+    Cohen's scale, so 0.02 against 0.10 is within it."""
     svg = adapters_fairness.effect_sizes_to_svg(
         _degenerate_report(0.02, 0.10, "demographic_parity_difference")
     )
-    assert "Negligible" in svg
+    assert "Within threshold" in svg
 
 
 # ── WAVE 4 ──────────────────────────────────────────────────────────────────

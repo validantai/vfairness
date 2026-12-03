@@ -1,0 +1,49 @@
+{
+ "_what_this_is": "Fix wave B2c round 2 (2026-11-30): the four strict xfails B2c still counted after the first B2c wave, each re-examined on its pin's own simulation, seeds and replication count with approaches the first round did not try. One is closed: permutation_test gains an equal-means path (metric_func='mean_difference', a studentized permutation test; Janssen 1997, Chung & Romano 2013) and every result names the null it tested; the pin now asserts the size of that path (0.041, was 0.352). One is split: NonDeterminismAnalyzer.bootstrap_ci(statistic='std') is Bonett's (2006) interval, its normal half passes (0.955, was 0.897) and its lognormal half stays a strict xfail (0.888, was 0.720). Two stay strict xfails with the new measurements in their reasons: bootstrap_ci on small skewed samples (BCa 0.917 does not reach the floor; only the studentized interval and the double bootstrap do, at n and 100 times the cost) and stratified_bootstrap_ci on a rare outcome in a 30-row stratum (no construction over an arbitrary statistic reaches it; Newcombe's MOVER-Wilson does, 0.966, and the library's rate gaps already route there). A row-deletion bug in bootstrap_ci's BCa jackknife, found on the way, is fixed. Three sabotages, each red, each file restored byte for byte, and the hash of the full git diff unchanged after them. B2c reads 3 pinned open (was 4). audited is FALSE: no second examiner has argued with these grades.",
+ "counts": {
+  "PROVEN": 3
+ },
+ "items": {
+  "vfairness.evaluation.vfairness_metrics.robustness.permutation_test": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-round2-2026-11-30",
+   "judgement": "B2c pin flipped (was a strict xfail). Null: equal group means (groups of 200 with sd 1 and 20 with sd 3, the means equal). The raw mean difference under a label shuffle was rejected at 0.352 over 1,000 replicates (alpha 0.05, 499 permutations), because a shuffle tests identical DISTRIBUTIONS and the spreads differ. Root cause: the result never said which null it tested, and the library offered no equal-means statistic, so a reader took a distributional rejection for a difference in means. Fix: metric_func='mean_difference' permutes the studentized statistic, the Welch statistic for two groups and the Chung & Romano (2013) k-sample statistic sum n_i/s_i^2 (m_i - m_w)^2 for more, whose sampling and permutation distributions share their limit under equal means whatever the variances (Janssen 1997; Chung & Romano 2013); every PermutationTestResult carries null_hypothesis, which for a callable says it tested identical distributions (equal means only for 0/1 values). After, on the pin's draws: type I error 0.041 (Monte Carlo 95% 0.030 to 0.055); healthy control, two equal groups of 100: 0.047; spreads swapped 0.047; three groups of 200, 50 and 20 with sds 1, 2, 3: 0.055. Power on a real difference (shift 1.5 in the group of 20): 0.582 against 0.576 for scipy's Welch t-test on the same 500 draws, recomputed independently; equal groups at a shift of 0.4: 0.796, the same as the raw difference. The observed statistic is recomputed against scipy's Welch t and the k-sample formula. Refusals: a group of one row or a zero standard error is could-not-check (NaN p, significance None); an unknown statistic name, a one-sided alternative over more than two groups, and non-numeric values raise. The rate wrappers (demographic parity, equal opportunity, comprehensive_fairness_test) keep the shuffle, which tests equal rates exactly for 0/1 values. Callers traced: permutation_test_demographic_parity, permutation_test_equal_opportunity, comprehensive_fairness_test; the 45 test files that call them run green (2,083 passed, 8 skipped, tests not marked slow).",
+   "sabotage": "(S1) permutation_test: the raw mean difference behind metric_func='mean_difference' (no studentizing) put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_error_rates.py::test_permutation_test_mean_difference_holds_its_size_under_unequal_variances tests/test_statistical_validity_error_rates.py::test_permutation_test_mean_difference_statistic_is_the_welch_statistic` -> RED: type I error 0.3520 over 1000 replicates, ceiling 0.0707; assert 0.352 <= 0.07067607312813534; assert -0.31656339800065064 == -0.6219825920690032 \u00b1 1.0e-12; 2 failed, 3 passed in 106.32s (0:01:46); source restored byte-identical (sha256 e36e3dfd93acda05, equal to before).",
+   "test_file": "tests/test_statistical_validity_error_rates.py",
+   "wave": "b2c-round2"
+  },
+  "vfairness.llm.nondeterminism.NonDeterminismAnalyzer.bootstrap_ci": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-round2-2026-11-30",
+   "judgement": "B2c pin split: its normal half flipped to a passing assertion, its lognormal half stays a strict xfail. Truth: the population SD of the simulated runs. The percentile interval of the SD of 25 runs covered 0.897 (normal) and 0.720 (lognormal) over 600 replicates, under the 0.937 floor. Root cause: the bootstrap distribution of a sample SD is too narrow at small n. Fix: statistic='std' is Bonett's (2006) interval for log(c s^2), c = n/(n - z), with the kurtosis taken about a trimmed mean, and for 0/1 runs the image of the equal-tailed Jeffreys interval of the rate under sqrt(p(1 - p)), because Bonett's reaches only 0.903 there. After, on the pin's draws: 0.955 normal (Monte Carlo 95% 0.935 to 0.969), mean width 0.0620 against 0.0501 (24% wider); 0.888 lognormal (0.861 to 0.911), width 79.2 against 57.7 (37% wider), still under the floor, so that half stays pinned live with every alternative measured in its reason (BCa 0.800, chi-square 0.785, Shoemaker 0.843, log-scale bootstrap-t 0.892, Joanes & Gill kurtosis 0.892). Healthy controls: 20,000 normal samples 0.942 at 25 runs, 0.944 at 60, 0.948 at 200; 0/1 runs exact 0.953 to 0.967 at 25 runs for rates 0.05 to 0.8. The construction is recomputed independently from Bonett's formula and from the Beta quantiles. Refusal: fewer than 5 runs (the trim is undefined) give (nan, nan) with a RuntimeWarning; a constant run is still refused. Callers traced: no unit of the package asks for statistic='std' (noise_floor_from_runs asks for the mean); the 18 test files that use the analyzer run green (in the 2,083 above).",
+   "sabotage": "(S2) NonDeterminismAnalyzer.bootstrap_ci: the percentile interval of the SD (the 'std' dispatch to _spread_interval removed) put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_nondeterminism_bootstrap_ci_covers_a_spread tests/test_statistical_validity_coverage_2.py::test_nondeterminism_spread_interval_covers_fast` -> RED: coverage 0.8967 over 600 replicates, floor 0.9367; assert 0.8966666666666666 > 0.9367423461417476; coverage 0.8850 over 400 replicates, floor 0.9173; assert 0.885 > 0.9173082579234448; 2 failed, 1 passed in 22.38s; source restored byte-identical (sha256 49ae1f140cb79167, equal to before).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "b2c-round2"
+  },
+  "vfairness.evaluation.vfairness_metrics._statistics.bootstrap_ci": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-round2-2026-11-30",
+   "judgement": "Found while checking, for B2c round 2, that BCa's jackknife is valid for bootstrap_ci (it resamples one array, so leave-one-out of that array is the jackknife of the resampled unit). The resample draws ROWS (data[idx]) but the jackknife called np.delete(data, i) without an axis, which flattens 2-D data and deletes one cell. Measured on 40 rows of (x, y) with mean(x) - mean(y): BCa raised IndexError; a statistic tolerant of 1-D input got the interval [-0.126, 1.139] where the same data as x - y gives [-0.174, 1.071]. Fix: np.delete(data, i, axis=0). After: the 2-D and 1-D BCa intervals agree to 1e-9 (recomputed independently through the 1-D form). The B2c pin on this unit (test_bootstrap_ci_small_skewed_samples_fall_short) stays a strict xfail: on its own draws basic 0.893, percentile 0.914, BCa 0.917, expanded percentile and expanded BCa (Hesterberg 2015) 0.930 (Monte Carlo 95% 0.913 to 0.944) for 30 exponential draws; only the studentized interval (0.942; infinite in 23% of 0/1 samples, n evaluations per resample) and the double bootstrap (0.952, 100 times the cost) reach the floor, so BCa as the default would not close it and method='basic' keeps its textbook meaning. Callers traced: bootstrap_over_index (unstratified branch), validity.aggregate, feature_engineering.significance, bias_detection.label_choice; the 37 test files that reach bootstrap_ci run green (1,572 passed, 1 skipped, tests not marked slow).",
+   "sabotage": "(S3) bootstrap_ci: the BCa jackknife np.delete without axis (deletes a cell of 2-D data) put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_bootstrap_ci_bca_jackknife_deletes_rows_of_2d_data` -> RED: IndexError: too many indices for array: array is 1-dimensional, but 2 were indexed; 1 failed in 3.22s; source restored byte-identical (sha256 104078f013015601, equal to before).",
+   "test_file": "tests/test_statistical_validity_coverage.py",
+   "wave": "b2c-round2"
+  }
+ },
+ "measured_on": "2026-11-30",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "b2c-round2"
+}

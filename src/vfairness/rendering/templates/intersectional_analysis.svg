@@ -108,12 +108,17 @@
 {% endfor %}
 
 {# ── Colour Scale ── #}
-<text x="170" y="{{ scale_y + 11 }}" text-anchor="end" font-size="9" fill="#6b7280">Low</text>
+{# The scale's ends are printed when a cell was measured: 0 and the largest
+   rate it colours by, which several heatmaps can share (scale_from). #}
+<text x="170" y="{{ scale_y + 11 }}" text-anchor="end" font-size="9" fill="#6b7280">Low{% if color_max is number %} 0{% endif %}</text>
 {% set scale_colors = ['#ecfdf5', '#d1fae5', '#a7f3d0', '#fef9c3', '#fde68a', '#fed7aa', '#fca5a5', '#fecaca'] %}
 {% for sc in scale_colors %}
 <rect x="{{ 180 + loop.index0 * 36 }}" y="{{ scale_y }}" width="36" height="12" rx="2" fill="{{ sc }}"/>
 {% endfor %}
-<text x="{{ 180 + scale_colors|length * 36 + 8 }}" y="{{ scale_y + 11 }}" font-size="9" fill="#6b7280">High</text>
+<text x="{{ 180 + scale_colors|length * 36 + 8 }}" y="{{ scale_y + 11 }}" font-size="9" fill="#6b7280">High{% if color_max is number %} {{ color_max|f2 }}{% endif %}</text>
+{% if color_max is number and n_scale_shared %}
+<text x="180" y="{{ scale_y + 26 }}" font-size="8" fill="#6b7280">Scale shared with {{ n_scale_shared }} other heatmap{{ 's' if n_scale_shared != 1 else '' }}: the same colour is the same rate on each.</text>
+{% endif %}
 
 {# ── Disparity Finding Panel ── #}
 <rect x="36" y="{{ finding_y }}" width="644" height="44" rx="10" fill="#ffffff"/>

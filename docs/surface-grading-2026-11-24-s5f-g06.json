@@ -1,0 +1,73 @@
+{
+  "_what_this_is": "First examination of the six public units added on 24 Nov 2026 for bias detection G-06: weights, clusters and post-stratification (kish_effective_n, design_group_rates, design_difference, design_wald_test, rake, poststratified_disparity). They had no grade: they were run on healthy input, on the degenerate inputs where nothing they claim to measure exists, and with their defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 6
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.weighting.design_difference": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. The difference of the hand example matches; on an unequal-probability sample of a 40,000-person population the weighted gap is within 0.03 of the planted -0.14 with its interval covering it, while the unweighted gap misses by more than 0.05. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_group_rates": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. On a six-row hand example with weights and four clusters the Hajek rates, the influence values summed within clusters, the C/(C-1) covariance (both variances and the covariance), the Kish size and the t degrees of freedom match the hand computation; with equal weights and no clusters the rates are the plain rates and the design effect is 1; with one cluster the covariance is nan, not 0; 60 null data sets of strongly correlated decisions per person reject at most 8 times with the clusters and at least 15 times without. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_wald_test": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. Holds its level under clustered nulls (see design_group_rates); with fewer clusters than the test has groups it refuses with the reason instead of returning a p-value. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.kish_effective_n": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. Kish's effective size matches the hand value for weights 1, 1, 2, 4 (64/22), equals n for equal weights and is 0 for no weight. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.poststratified_disparity": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. A sample with 80% young against a 30% population margin, gap only among the old: the population interval covers the planted -0.21 while the sample interval does not; the shift is reported; with clusters the bootstrap resamples people; a three-valued outcome is refused; strata without a margin raise; raked on the age-by-group cell with the outcome equal to age every re-raked draw gives each group exactly 0.7 (which fails when the full-sample weights are reused); raked on the compared attribute alone the group rates do not move, as a Hajek rate must not. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.rake": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-design-2026-11-24",
+      "judgement": "Run 2026-11-24. Two margins (age, region) are matched to 1e-6 after convergence, with values matched case-insensitively, shares scaled to sum to 1, an unmatched value listed and its rows left out with weight 0, the Kish size below the rows used; a population category the sample has no row of is refused with its name; a margin that is not a column raises. Through the callers: BiasDetector with cluster_column gives a larger p-value and a wider interval than the row-based reading, design effects above 2 and the row-based values under design['rows']; weights change the disparity rates and the design columns are never tested nor screened as proxies; representation of a 20/80 sample weighted 4 to 1 reads 50/50 and is no longer under-represented; Pulse adds the design reading beside unchanged rows and says why when a column is missing. The planted-bias case design publishes false findings, coverage and power for clusters, weights and post-stratification.",
+      "sabotage": "(1) clusters ignored in the variance: 5 tests failed; (2) influence values not scaled by the group's weight total: 1 test failed; (3) weights ignored in the rate: 4 tests failed; (4) raking stopped after one pass: 1 test failed; (5) the bootstrap reusing the full-sample raked weights instead of re-raking: 1 test failed; (6) the design columns tested like any column: 1 test failed; (7) Pulse's row interval overwritten by the design reading: 1 test failed; each restored byte-identical (SHA-256 prefix weighting bb2aa41e98fee417, statistical a925abbfd0bd4119, orchestrator 859e018755585850), 16 of 16 pass",
+      "test_file": "tests/test_bias_stage5_design.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

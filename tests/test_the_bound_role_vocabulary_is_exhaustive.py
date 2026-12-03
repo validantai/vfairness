@@ -66,12 +66,17 @@ def test_each_role_is_silent_on_a_usable_bound(role):
     assert vacuous_bound_reason(METRIC, usable, role) is None, role.name
 
 
-def test_the_fail_closed_pole_of_a_required_improvement_stays_silent():
+def test_the_fail_closed_pole_of_a_required_improvement_is_named_too():
     """A required improvement of 60 on a metric in [0, 1] can never be MET, so the
-    check always blocks. That is the safe direction and is deliberately not routed
-    to this refusal: doing so would turn a refusal into an approval, which is the
-    reasoning already recorded for an infinite group-size minimum."""
-    assert vacuous_bound_reason(METRIC, 60.0, BoundRole.REQUIRED_IMPROVEMENT) is None
+    check blocks every model, the best included. Until the G2-R2 re-audit
+    (2026-12-01) that pole was left silent as "the safe direction", and the gate
+    published it as a measured "did not improve by required margin". It is named
+    now; the gate still refuses approval on it (pinned in
+    test_fix_g2r2_01.py), so a refusal does not become an approval."""
+    reason = vacuous_bound_reason(METRIC, 60.0, BoundRole.REQUIRED_IMPROVEMENT)
+    assert reason and "no result can meet it" in reason
+    # The edge stays usable: an improvement of exactly the span is achievable.
+    assert vacuous_bound_reason(METRIC, 1.0, BoundRole.REQUIRED_IMPROVEMENT) is None
 
 
 @pytest.mark.parametrize(

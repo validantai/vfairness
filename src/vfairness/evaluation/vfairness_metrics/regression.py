@@ -17,19 +17,25 @@ Statistical Validation:
     `*_with_ci` function variants.
 """
 
+import math
 import warnings
-from typing import Dict, Literal, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 import numpy as np
 
+from ..._json_boundary import _json_boundary
 from ._grouping import GroupManager, compute_max_difference
 from ._statistics import (
     _CONSTANT_SPREAD_REL_TOL,
     RECOMMENDED_BOOTSTRAP_SAMPLES,
+    IntervalType,
     StatisticalResult,
+    _aggregate_pairs,
     bootstrap_over_index,
     cohens_d,
     compute_metric_with_ci,
+    validate_confidence_level,
 )
 from ._validation import ArrayLike, MissingStrategy, validate_inputs
 from .classification import _warn_dropped_groups
@@ -189,16 +195,16 @@ def mae_parity_difference(
         >>> mae_diff = mae_parity_difference(y_true, y_pred, region)
         >>> print(f"MAE Parity Difference: {mae_diff:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: mae_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -259,16 +265,16 @@ def rmse_parity_difference(
         >>> rmse_diff = rmse_parity_difference(y_true, y_pred, income_bracket)
         >>> print(f"RMSE Parity Difference: {rmse_diff:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: rmse_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -332,16 +338,16 @@ def mean_prediction_difference(
         >>> mpd = mean_prediction_difference(y_true, y_pred, gender)
         >>> print(f"Mean Prediction Difference: {mpd:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: mean_prediction_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -399,16 +405,16 @@ def r2_parity_difference(
         >>> r2_diff = r2_parity_difference(y_true, y_pred, ethnicity)
         >>> print(f"R² Parity Difference: {r2_diff:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: r2_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -499,16 +505,16 @@ def residual_bias(
         ...     direction = "underpredicted" if b > 0 else "overpredicted"
         ...     print(f"{group}: {direction} by {abs(b):.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: residual_bias. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1073,16 +1079,16 @@ def pricing_disparity(
         evidence) when fewer than 2 groups are assessable or the group effect is not
         identified (controls collinear with the group indicators, e.g. a perfect proxy).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: pricing_disparity. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1092,24 +1098,61 @@ def pricing_disparity(
     a = np.asarray(sensitive_attr)
     if len(y) != len(a):
         raise ValueError("price and sensitive_attr must have the same length")
+    effects = _pricing_group_effects(y, a, controls, min_group_size)
+    if effects is None:
+        return float("nan")
+    return max(effects.values()) - min(effects.values())
 
+
+def _pricing_group_effects(
+    y: np.ndarray,
+    a: np.ndarray,
+    controls: Optional[ArrayLike],
+    min_group_size: int,
+    warn_missing: bool = True,
+) -> Optional[Dict[Any, float]]:
+    """The adjusted price effect of every assessable group (the raw mean price
+    without controls), or None when the gap is unmeasurable: fewer than two
+    assessable groups, or a group effect the controls leave unidentified."""
+    # A ROW WITHOUT A PRICE IS NOT IN ANY GROUP'S MEAN (G2 audit, 2026-12-01). The
+    # groups were formed over every row, so a group whose prices were all missing
+    # stayed "assessable" with a NaN mean, and max() / min() over {A: 4.6, B: nan}
+    # both return 4.6: the gap was published as 0.0, perfect parity, with n_groups
+    # 2. Rows without a finite price (or control) leave before the groups are
+    # counted, so such a group falls under min_group_size and is reported dropped.
+    keep = np.isfinite(y)
+    C = None
+    if controls is not None:
+        C = np.asarray(controls, dtype=float)
+        if C.ndim == 1:
+            C = C.reshape(-1, 1)
+        if len(C) != len(y):
+            raise ValueError("controls and price must have the same length")
+        keep &= np.isfinite(C).all(axis=1)
+    if not keep.all() and warn_missing:
+        import pandas as pd
+
+        kept = set(a[keep].tolist())
+        lost = [g for g in dict.fromkeys(a.tolist()) if not pd.isna(g) and g not in kept]
+        warnings.warn(
+            f"pricing_disparity: {int((~keep).sum())} of {len(y)} row(s) have no finite price "
+            "or control and are left out before the groups are compared"
+            + (f"; group(s) {lost} have no priced row left and are not compared." if lost else "."),
+            UserWarning,
+        )
+    if not keep.all():
+        y, a = y[keep], a[keep]
+        C = None if C is None else C[keep]
     gm = GroupManager(a, min_group_size=min_group_size)
     _warn_dropped_groups(gm)
     valid_groups = gm.get_valid_groups(warn_if_empty=False)
     # Fewer than two assessable groups: the adjusted price gap is unmeasurable -> NaN
     # (insufficient evidence), never a false-fair 0.0 that would seal price parity.
     if len(valid_groups) < 2:
-        return float("nan")
+        return None
 
-    if controls is None:
-        means = {g: float(np.mean(y[gm.get_mask(g)])) for g in valid_groups}
-        return max(means.values()) - min(means.values())
-
-    C = np.asarray(controls, dtype=float)
-    if C.ndim == 1:
-        C = C.reshape(-1, 1)
-    if len(C) != len(y):
-        raise ValueError("controls and price must have the same length")
+    if C is None:
+        return {g: float(np.mean(y[gm.get_mask(g)])) for g in valid_groups}
 
     # Joint fit: price ~ group indicators + controls. EVERY group present gets its own
     # indicator (the one-hot block spans the intercept), including groups below
@@ -1130,9 +1173,8 @@ def pricing_disparity(
             "adjusted group effect is not identified; returning NaN.",
             UserWarning,
         )
-        return float("nan")
-    effects = {g: float(beta[i]) for i, g in enumerate(gm.groups) if g in valid_groups}
-    return max(effects.values()) - min(effects.values())
+        return None
+    return {g: float(beta[i]) for i, g in enumerate(gm.groups) if g in valid_groups}
 
 
 def pricing_disparity_with_ci(
@@ -1151,9 +1193,26 @@ def pricing_disparity_with_ci(
     control-estimation uncertainty too. The seal gates on the whole CI lying within the
     pre-registered price band (TOST equivalence).
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    INTERVAL CONSTRUCTION (changed 2026-11-29, P4). The disparity is the largest
+    pairwise gap between group effects, a folded spread that cannot go below zero,
+    and its percentile interval never reached zero: at equal prices in every group
+    it covered the true 0 in 0 of 300 samples (two groups of 200, and three groups),
+    so a model with no price effect at all was "significant". Each pair's SIGNED
+    effect difference is now bootstrapped (percentile, at the Bonferroni level over
+    the pairs when there are more than two groups) and the pairwise intervals are
+    folded onto the spread, the construction the rate disparities use. Measured
+    after: 0.97 at parity with two groups and 0.94 with three, 0.94 to 0.99 at real
+    gaps (300 and 150 samples). Re-derive a price band registered against the old
+    upper bound.
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: pricing_disparity_with_ci. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1162,16 +1221,697 @@ def pricing_disparity_with_ci(
     y = np.asarray(price, dtype=float)
     a = np.asarray(sensitive_attr)
     C = None if controls is None else np.asarray(controls, dtype=float)
+    confidence_level = validate_confidence_level(confidence_level)
+
+    # The rows without a price are announced once, for the full sample, and not
+    # again by every bootstrap replicate.
+    def effects_of(i: np.ndarray, warn_missing: bool = False) -> Optional[Dict[Any, float]]:
+        ci = None if C is None else (C[i] if C.ndim == 1 else C[i, :])
+        return _pricing_group_effects(y[i], a[i], ci, min_group_size, warn_missing)
 
     def stat(i: np.ndarray) -> float:
-        ci = None if C is None else (C[i] if C.ndim == 1 else C[i, :])
-        return pricing_disparity(y[i], a[i], ci, min_group_size=min_group_size)
+        e = effects_of(i)
+        return float("nan") if e is None else max(e.values()) - min(e.values())
 
-    return bootstrap_over_index(
-        len(y),
-        stat,
-        groups=a,
-        n_bootstrap=n_bootstrap,
-        confidence_level=confidence_level,
-        random_state=random_state,
+    full = effects_of(np.arange(len(y)), warn_missing=True) if len(y) == len(a) else None
+    if full is None:
+        # Unmeasurable on the full sample (or the arrays disagree): the resampler
+        # carries the NaN refusal and its reasons, unchanged.
+        return bootstrap_over_index(
+            len(y),
+            stat,
+            groups=a,
+            n_bootstrap=n_bootstrap,
+            confidence_level=confidence_level,
+            random_state=random_state,
+        )
+
+    # PAIRWISE SIGNED INTERVALS, FOLDED (see the docstring). The stratified
+    # resample keeps every group's size, so the groups assessable on the full
+    # sample stay assessable in every replicate.
+    from itertools import combinations
+
+    pairs = list(combinations(sorted(full, key=str), 2))
+    pair_level = 1.0 - (1.0 - confidence_level) / len(pairs)
+    pair_results = []
+    for g, h in pairs:
+
+        def diff(i: np.ndarray, g: Any = g, h: Any = h) -> float:
+            e = effects_of(i)
+            return float("nan") if e is None else e[g] - e[h]
+
+        pair_results.append(
+            bootstrap_over_index(
+                len(y),
+                diff,
+                groups=a,
+                n_bootstrap=n_bootstrap,
+                confidence_level=pair_level,
+                random_state=random_state,
+            )
+        )
+    point = max(full.values()) - min(full.values())
+    bounds = [(r.lower_bound, r.upper_bound) for r in pair_results]
+    measured = all(math.isfinite(lo) and math.isfinite(hi) for lo, hi in bounds)
+    if measured:
+        lower, upper = _aggregate_pairs(bounds, "difference")
+        lower, upper = min(lower, point), max(upper, point)
+    else:
+        lower = upper = float("nan")
+    method = (
+        "stratified_bootstrap_signed_pair"
+        if len(pairs) == 1
+        else "stratified_bootstrap_pairwise_bonferroni"
     )
+    return StatisticalResult(
+        point_estimate=point,
+        lower_bound=float(lower),
+        upper_bound=float(upper),
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method=method,
+        sample_size=len(y),
+        n_bootstrap=min(r.n_bootstrap for r in pair_results),
+        standard_error=pair_results[0].standard_error if len(pairs) == 1 else None,
+        null_value=0.0,
+        metadata={
+            "interval_method": method,
+            "statistic": "max_minus_min",
+            "n_groups": len(full),
+            "n_pairs": len(pairs),
+            "per_pair_confidence_level": pair_level,
+            "simultaneous": len(pairs) > 1,
+            "pair_intervals": {
+                f"{g} - {h}": [r.lower_bound, r.upper_bound]
+                for (g, h), r in zip(pairs, pair_results)
+            },
+            **(
+                {}
+                if measured
+                else {
+                    "interval_not_estimated": True,
+                    "reason": "a pairwise interval could not be estimated",
+                }
+            ),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# G-22: a governed legitimate-factor regression for continuous outcomes
+# ---------------------------------------------------------------------------
+
+#: Residual spread, relative to the outcome's magnitude, at or below which a
+#: legitimate-factor fit is exact and its residuals are rounding noise. Real pay or
+#: price data has a residual spread many orders of magnitude above this; rounding in
+#: a least-squares fit stays near 1e-15 of the operands even for ill-conditioned
+#: factors, so 1e-9 separates the two with room on both sides.
+_EXACT_FIT_REL_TOL = 1e-9
+
+#: Ratings of :func:`legitimate_factor_gap`, in the order of severity.
+LIMIT_EXCEEDED = "limit_exceeded"
+TARGET_EXCEEDED = "target_exceeded"
+NOT_FLAGGED = "not_flagged"
+
+#: Said by every result: what the test does not rule out, and what it is not.
+LEGITIMATE_FACTOR_GAP_STATEMENT = (
+    "Discrimination at the level of a group or of an individual is not ruled out by this "
+    "result. This is a reimplementation of a published method (semi-logarithmic regression on a "
+    "fixed set of legitimate factors with a limit and a target value, after the FOGE Logib "
+    "Module 1 guideline); it is not the official tool and its result is not an official result."
+)
+
+#: The EU Pay Transparency Directive's trigger as far as it could be confirmed.
+EU_WORDING_NOTE = (
+    "Directive (EU) 2023/970, Article 10(1): a joint pay assessment follows a gap of 5% in a "
+    "category of workers that is not justified by objective, gender-neutral criteria. Whether "
+    "the text reads 'at least 5%' or 'more than 5%' could not be confirmed, so both readings "
+    "are given; the raw gap here is the starting figure, before any justification."
+)
+
+
+@dataclass(frozen=True)
+class LegitimateFactor:
+    """One factor a pay (or price, or limit) difference may legitimately follow.
+
+    Attributes:
+        column: The column holding the factor.
+        basis: Why the factor is legitimate, in writing (a law, a domain norm,
+            a business necessity, an ethical rule). Required: a factor nobody
+            can justify is not a legitimate factor.
+        kind: ``"numeric"`` (entered as is), ``"categorical"`` (one indicator
+            per level but the first) or ``"auto"`` (numeric when the column
+            is numeric).
+        squared: Also enter the square of a numeric factor (as experience
+            usually is).
+    """
+
+    column: str
+    basis: str
+    kind: str = "auto"
+    squared: bool = False
+
+    def __post_init__(self) -> None:
+        # An absent column name is refused here, not three calls later (G2 audit,
+        # 2026-12-01): str(None) is "None" and str(nan) is "nan", both truthy, so
+        # a factor with column None or NaN (an empty cell in a factor sheet) was
+        # built and only legitimate_factor_gap refused it, as a missing column.
+        # An integer name (a frame built from an array) is a real name.
+        from ._validation import _is_absent
+
+        if (
+            isinstance(self.column, (bool, np.bool_))
+            or _is_absent(self.column)
+            or not str(self.column).strip()
+        ):
+            raise ValueError(f"LegitimateFactor: column must be named, got {self.column!r}")
+        # isinstance first (P2 audit, 2026-11-29): str(None).strip() is "None"
+        # and str(nan) is "nan", both truthy, so a basis of None, NaN (an empty
+        # cell in a factor sheet) or 5 passed this check and legitimate_factor_gap
+        # rated a gap "at equal declared factors" over a factor nobody justified.
+        # The free-text rule (G2-R re-audit, 2026-12-01): a basis of 'nan' (the
+        # text pandas writes for an empty cell) or 'N/A' is no basis either.
+        from ..._favourable import free_text_is_absent
+
+        if free_text_is_absent(self.basis):
+            raise ValueError(
+                f"LegitimateFactor '{self.column}': a written legitimacy basis is required "
+                f"(a non-empty text), got {self.basis!r}"
+            )
+        if self.kind not in ("auto", "numeric", "categorical"):
+            raise ValueError("LegitimateFactor: kind must be 'auto', 'numeric' or 'categorical'")
+
+
+@dataclass(frozen=True)
+class LegitimateFactorSet:
+    """A fixed, versioned, published list of legitimate factors.
+
+    The set is an object rather than a free list of columns so that a result
+    can name exactly which factors, on which written basis, it was adjusted
+    for, and so that two results can be told apart when the set changed.
+
+    Attributes:
+        name: What the set is for (``"pay, company-wide"``).
+        version: The set's version, echoed by every result.
+        factors: The factors, each with its basis.
+    """
+
+    name: str
+    version: str
+    factors: Tuple[LegitimateFactor, ...]
+
+    def __post_init__(self) -> None:
+        if not self.factors:
+            raise ValueError("LegitimateFactorSet: at least one factor is required")
+        cols = [f.column for f in self.factors]
+        if len(set(cols)) != len(cols):
+            raise ValueError("LegitimateFactorSet: a column appears twice")
+        # The same str() trap for the NAME (G2 audit, 2026-12-01): None, '' and NaN
+        # (an empty sheet cell) were accepted, and every result echoed "At equal
+        # declared factors (nan, version 1)", which cannot tell two sets apart; a
+        # NaN name also made the whole gap result fail strict JSON.
+        #
+        # A NAME IS A LABEL (G2-R2 re-audit, 2026-12-01): the free-text rule refused
+        # 'NA', a region (North America), as a set name. The name rule keeps a bare
+        # code and still refuses 'N/A', '(none)' and the group-label absences.
+        from ..._favourable import name_text_is_absent
+
+        if name_text_is_absent(self.name):
+            raise ValueError(
+                f"LegitimateFactorSet: a name is required (a non-empty text), got {self.name!r}"
+            )
+        # The same str() trap: version None or NaN read "None" / "nan" and every
+        # result echoed "version None", which cannot tell two sets apart. A numpy
+        # number (a version read from a pandas cell, np.int64(3)) is a number too;
+        # it was refused while 3 passed (G2 audit, 2026-12-01).
+        if (
+            self.version is None
+            or isinstance(self.version, (bool, np.bool_))
+            or not isinstance(self.version, (str, int, float, np.integer, np.floating))
+            or (
+                isinstance(self.version, (float, np.floating))
+                and not math.isfinite(float(self.version))
+            )
+            or not str(self.version).strip()
+        ):
+            raise ValueError(
+                f"LegitimateFactorSet: a version is required (a text or a number), got "
+                f"{self.version!r}"
+            )
+
+    @_json_boundary
+    def to_dict(self) -> Dict[str, Any]:
+        """The set as plain data, as every result echoes it."""
+        return {
+            "name": self.name,
+            "version": self.version,
+            "factors": [
+                {"column": f.column, "basis": f.basis, "kind": f.kind, "squared": f.squared}
+                for f in self.factors
+            ],
+        }
+
+
+def _factor_design(data: Any, factor_set: LegitimateFactorSet) -> Tuple[np.ndarray, List[str]]:
+    """The factors' design columns (no constant) and their names."""
+    import pandas as pd
+
+    parts: List[np.ndarray] = []
+    names: List[str] = []
+    for f in factor_set.factors:
+        v = data[f.column]
+        numeric = pd.api.types.is_numeric_dtype(v) and not pd.api.types.is_bool_dtype(v)
+        if f.kind == "numeric" or (f.kind == "auto" and numeric):
+            x = pd.to_numeric(v, errors="coerce").to_numpy(dtype=float)
+            parts.append(x[:, None])
+            names.append(f.column)
+            if f.squared:
+                parts.append((x**2)[:, None])
+                names.append(f"{f.column}^2")
+        else:
+            d = pd.get_dummies(v.astype(str), prefix=f.column, drop_first=True, dtype=float)
+            parts.append(d.to_numpy())
+            names.extend(d.columns.astype(str))
+    return (np.column_stack(parts) if parts else np.empty((len(data), 0))), names
+
+
+def legitimate_factor_gap(
+    outcome: Any,
+    group: Any,
+    factor_set: LegitimateFactorSet,
+    *,
+    data: Any,
+    focal: Any,
+    comparison: Any = None,
+    log_outcome: bool = True,
+    limit: float = 0.05,
+    target: float = 0.025,
+    min_records: int = 50,
+    alpha: float = 0.05,
+    confidence: float = 0.95,
+    effect_scale: str = "log_points",
+    category: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The group gap left after a fixed set of legitimate factors, rated on a limit.
+
+    A semi-logarithmic OLS of the outcome (pay, price, credit limit) on the
+    factors of ``factor_set`` and an indicator of ``focal``. The indicator's
+    coefficient is the gap at equal factors; a two-tailed t-test asks whether
+    it differs from zero. The rating follows the FOGE Logib Module 1
+    guideline (2026.2): ``limit_exceeded`` when the gap is statistically
+    significant and larger than ``limit`` in either direction,
+    ``target_exceeded`` when significant and larger than ``target``,
+    ``not_flagged`` otherwise. Fewer than ``min_records`` valid records, or a
+    group without records, refuse.
+
+    Beside it, the raw mean gap the EU Pay Transparency Directive starts from,
+    overall and per ``category`` of workers, with the "at least" and the
+    "more than" 5% reading both given.
+
+    Args:
+        outcome: The outcome per row (must be positive when ``log_outcome``).
+        group: The group per row.
+        factor_set: The versioned set of legitimate factors.
+        data: The frame holding the factor columns (and ``category``), row
+            for row with ``outcome`` and ``group``.
+        focal: The group whose gap is read (the coefficient is focal against
+            everyone else in ``comparison``).
+        comparison: The other group; defaults to every row not in ``focal``.
+        log_outcome: Fit the logarithm of the outcome (semi-log, the default);
+            False fits the outcome itself and the gap is in outcome units.
+        limit: The limit value (0.05).
+        target: The target value (0.025).
+        min_records: Fewest valid records the test runs on (50).
+        alpha: Level of the two-tailed test.
+        confidence: Level of the interval.
+        effect_scale: How a semi-log coefficient is read as a share:
+            ``"log_points"`` (the coefficient itself, the usual reading) or
+            ``"exact"`` (exp(coefficient) - 1). Both are always reported;
+            this picks the one rated against the limit and the target.
+        category: Optional column of ``data`` with the category of worker
+            for the EU raw gap.
+
+    Returns:
+        A dict with ``available``, ``status`` (one of the three ratings, or
+        ``could_not_check`` with ``reason``), ``mark`` (``red``, ``amber`` or
+        ``none``), ``factor_set`` (echoed with its version), ``n``,
+        ``n_per_group``, ``coefficient`` (value, standard error, interval,
+        t, df, p-value), ``effect`` (``log_points`` and ``exact``, each with
+        interval, and ``rated_on``), ``significant``, ``direction``
+        (``focal_lower`` or ``focal_higher``), ``r_squared``, ``limit``,
+        ``target``, ``eu_raw_gap`` (overall and per category), ``statement``
+        (what is not ruled out and that this is not the official tool) and
+        ``reading``.
+    """
+    import pandas as pd
+    from scipy import stats
+
+    from ._statistics import validate_alpha, validate_parameter
+    from ._validation import matches_value
+
+    if not isinstance(factor_set, LegitimateFactorSet):
+        raise TypeError("factor_set must be a LegitimateFactorSet, not a free list of columns")
+    # alpha=NaN made significant False and a red limit breach (p 8e-33) read
+    # not_flagged; confidence=NaN gave the interval [nan, nan] beside a kept
+    # rating (P2 audit, 2026-11-29).
+    alpha = validate_alpha(alpha, fn="legitimate_factor_gap")
+    confidence = validate_parameter(confidence, "confidence", fn="legitimate_factor_gap")
+    if effect_scale not in ("log_points", "exact"):
+        raise ValueError("effect_scale must be 'log_points' or 'exact'")
+    if not 0 < target <= limit:
+        raise ValueError("target must be positive and no larger than limit")
+    missing = [f.column for f in factor_set.factors if f.column not in data.columns]
+    if category is not None and category not in data.columns:
+        missing.append(category)
+    if missing:
+        raise ValueError(f"legitimate_factor_gap: {missing} are not columns of data")
+    frame = data.reset_index(drop=True)
+    y = pd.to_numeric(pd.Series(outcome).reset_index(drop=True), errors="coerce")
+    g_raw = pd.Series(group).reset_index(drop=True)
+    g = g_raw.map(lambda v: None if pd.isna(v) else str(v))
+    if not (len(y) == len(g) == len(frame)):
+        raise ValueError("outcome, group and data must have the same length")
+    f_s = str(focal)
+    # The groups are matched by value (_validation.matches_value): a 0.0/1.0
+    # group column (pandas stores floats once a value is missing) holds no row
+    # whose text is "1", so focal=1 found no focal record and refused.
+    focal_rows = pd.Series(matches_value(g_raw, focal))
+    in_scope = (
+        g.notna()
+        if comparison is None
+        else focal_rows | pd.Series(matches_value(g_raw, comparison))
+    )
+    X_all, names = _factor_design(frame, factor_set)
+    valid = in_scope & y.notna() & pd.Series(np.isfinite(X_all).all(axis=1))
+    if log_outcome:
+        valid &= y > 0
+    n_invalid = int((in_scope & ~valid).sum())
+    base: Dict[str, Any] = {
+        "test": "legitimate_factor_gap",
+        "method": "OLS of the "
+        + ("logarithm of the outcome" if log_outcome else "outcome")
+        + " on the declared factors and a group indicator; two-tailed t-test against zero",
+        "factor_set": factor_set.to_dict(),
+        "focal_group": f_s,
+        "comparison_group": "every other group" if comparison is None else str(comparison),
+        "limit": float(limit),
+        "target": float(target),
+        "min_records": int(min_records),
+        "n_invalid": n_invalid,
+        "statement": LEGITIMATE_FACTOR_GAP_STATEMENT,
+    }
+    is_f = focal_rows[valid].to_numpy()
+    n = int(valid.sum())
+    base["n"] = n
+    base["n_per_group"] = {"focal": int(is_f.sum()), "comparison": int((~is_f).sum())}
+    base["eu_raw_gap"] = _eu_raw_gap(
+        y[valid], is_f, frame.loc[valid.to_numpy(), category] if category is not None else None
+    )
+    if n < min_records:
+        return {
+            "available": False,
+            "status": "could_not_check",
+            "mark": "none",
+            "reason": f"{n} valid records, fewer than the {min_records} the test needs",
+            **base,
+        }
+    if is_f.sum() == 0 or (~is_f).sum() == 0:
+        return {
+            "available": False,
+            "status": "could_not_check",
+            "mark": "none",
+            "reason": "one of the two groups has no valid record",
+            **base,
+        }
+    yy = np.log(y[valid].to_numpy(dtype=float)) if log_outcome else y[valid].to_numpy(float)
+    X = np.column_stack([np.ones(n), X_all[valid.to_numpy()], is_f.astype(float)])
+    beta, _res, rank, _sv = np.linalg.lstsq(X, yy, rcond=None)
+    rank = int(rank)
+    p = X.shape[1]
+    df_resid = n - p
+    if rank < p or df_resid <= 0:
+        return {
+            "available": False,
+            "status": "could_not_check",
+            "mark": "none",
+            "reason": (
+                "the factors and the group indicator are collinear or outnumber the records, "
+                "so the group coefficient is not identified"
+            ),
+            **base,
+        }
+    resid = yy - X @ beta
+    # AN EXACT FIT LEAVES ONLY ROUNDING IN THE RESIDUALS (G2 audit, 2026-12-01).
+    # When the outcome is constant, or exactly determined by the declared factors
+    # (a pay scale), the residuals and the group coefficient's standard error are
+    # floating-point residue (~1e-16), and their ratio was published as a test:
+    # significant True, focal_lower, p 3.9e-05 for a constant pay, with r_squared
+    # -10.9. The guard below caught only a residual of exactly 0. A residual spread
+    # within _EXACT_FIT_REL_TOL of the outcome's own magnitude is no residual at all.
+    #
+    # BUT AN EXACT FIT IS NOT ALWAYS AN EMPTY ONE (G2-R re-audit, 2026-12-01). The
+    # guard above refused every exact fit, including an exact pay scale on which
+    # the focal group is paid a fixed amount or share less (1000 + 30*exp - 150*B):
+    # a real, fully observed gap became "nothing to test". When the fit is exact the
+    # group coefficient is not an estimate with sampling noise, it is the gap
+    # itself, read off records that all sit on the declared scale. So the gap is
+    # measured deterministically (standard error 0, interval a point, no test), and
+    # only a coefficient that is itself rounding noise (a constant outcome, or a
+    # gap-free scale) is refused: there residual noise is all there is.
+    resid_scale = float(np.sqrt(float(resid @ resid) / n))
+    outcome_scale = float(np.max(np.abs(yy))) if n else 0.0
+    exact_fit = resid_scale <= _EXACT_FIT_REL_TOL * outcome_scale
+    if exact_fit and abs(float(beta[-1])) <= _EXACT_FIT_REL_TOL * max(outcome_scale, 1.0):
+        return {
+            "available": False,
+            "status": "could_not_check",
+            "mark": "none",
+            "reason": (
+                "the declared factors and the group indicator fit the outcome exactly (the "
+                "residuals are rounding noise, root mean square "
+                f"{resid_scale:.3g}) and the group coefficient is rounding noise too, so "
+                "there is neither a gap nor a standard error to test it against; a constant "
+                "outcome or an exact pay scale without a group difference leaves nothing to test"
+            ),
+            **base,
+        }
+    if exact_fit:
+        return _exact_scale_gap(
+            float(beta[-1]),
+            yy,
+            X @ beta,
+            int(df_resid),
+            resid_scale,
+            log_outcome=log_outcome,
+            effect_scale=effect_scale,
+            limit=limit,
+            target=target,
+            factor_set=factor_set,
+            focal=f_s,
+            names=names,
+            base=base,
+        )
+    sigma2 = float(resid @ resid) / df_resid
+    cov = sigma2 * np.linalg.inv(X.T @ X)
+    b = float(beta[-1])
+    se = float(math.sqrt(cov[-1, -1]))
+    t = b / se if se > 0 else float("nan")
+    pval = float(2 * stats.t.sf(abs(t), df_resid)) if math.isfinite(t) else float("nan")
+    q = float(stats.t.ppf(0.5 + confidence / 2, df_resid))
+    lo, hi = b - q * se, b + q * se
+    tss = float(((yy - yy.mean()) ** 2).sum())
+    r2 = 1 - float(resid @ resid) / tss if tss > 0 else float("nan")
+    effects: Dict[str, Any]
+    if log_outcome:
+        effects = {
+            "log_points": {"value": b, "ci": [lo, hi]},
+            "exact": {"value": math.expm1(b), "ci": [math.expm1(lo), math.expm1(hi)]},
+        }
+        rated = float(effects[effect_scale]["value"])
+    else:
+        effects = {"outcome_units": {"value": b, "ci": [lo, hi]}}
+        rated = b
+    if not math.isfinite(pval):
+        # No finite p-value (a residual variance of 0) is no test, never "not
+        # statistically significant" and not_flagged.
+        return {
+            "available": False,
+            "status": "could_not_check",
+            "mark": "none",
+            "reason": (
+                "the group coefficient has no finite standard error (the factors fit the "
+                "outcome exactly), so it cannot be tested"
+            ),
+            **base,
+        }
+    significant = bool(pval < alpha)
+    size = abs(float(rated))
+    if significant and size > limit:
+        status, mark = LIMIT_EXCEEDED, "red"
+    elif significant and size > target:
+        status, mark = TARGET_EXCEEDED, "amber"
+    else:
+        status, mark = NOT_FLAGGED, "none"
+    direction = "focal_lower" if b < 0 else "focal_higher"
+    unit = "share" if log_outcome else "outcome units"
+    words = {
+        LIMIT_EXCEEDED: f"exceeds the limit of {limit:.1%}",
+        TARGET_EXCEEDED: f"exceeds the target of {target:.1%} but not the limit",
+        NOT_FLAGGED: "is not flagged" + ("" if significant else " (not statistically significant)"),
+    }[status]
+    if log_outcome:
+        reading = (
+            f"At equal declared factors ({factor_set.name}, version {factor_set.version}), "
+            f"'{f_s}' differs by {float(rated):+.2%} (p {pval:.3g}); the gap {words}. "
+            f"{LEGITIMATE_FACTOR_GAP_STATEMENT}"
+        )
+    else:
+        reading = (
+            f"At equal declared factors ({factor_set.name}, version {factor_set.version}), "
+            f"'{f_s}' differs by {b:+.4g} {unit} (p {pval:.3g}); the gap {words}. "
+            f"{LEGITIMATE_FACTOR_GAP_STATEMENT}"
+        )
+    return {
+        "available": True,
+        "status": status,
+        "mark": mark,
+        **base,
+        "coefficient": {
+            "value": b,
+            "se": se,
+            "ci": [lo, hi],
+            "t": t,
+            "df": int(df_resid),
+            "pvalue": pval,
+            "test": "two-tailed t-test against zero",
+        },
+        "effect": {**effects, "rated_on": effect_scale if log_outcome else "outcome_units"},
+        "significant": significant,
+        "direction": direction,
+        "r_squared": r2,
+        "design_columns": names,
+        "reading": reading,
+    }
+
+
+def _exact_scale_gap(
+    b: float,
+    yy: np.ndarray,
+    fitted: np.ndarray,
+    df_resid: int,
+    resid_scale: float,
+    *,
+    log_outcome: bool,
+    effect_scale: str,
+    limit: float,
+    target: float,
+    factor_set: Any,
+    focal: str,
+    names: List[str],
+    base: Dict[str, Any],
+) -> Dict[str, Any]:
+    """A gap measured on records that all sit on the declared scale (no residual).
+
+    Every record is reproduced exactly by the factors and the group indicator, so
+    the group coefficient is the gap the scale applies, not an estimate: its
+    standard error is 0, its interval a point, and no significance test exists
+    (``significant`` and ``pvalue`` are None, with the reason). The rating reads
+    the size alone, because there is no sampling noise for the gap to be confused
+    with.
+    """
+    if log_outcome:
+        effects: Dict[str, Any] = {
+            "log_points": {"value": b, "ci": [b, b]},
+            "exact": {"value": math.expm1(b), "ci": [math.expm1(b), math.expm1(b)]},
+        }
+        rated = float(effects[effect_scale]["value"])
+    else:
+        effects = {"outcome_units": {"value": b, "ci": [b, b]}}
+        rated = b
+    size = abs(rated)
+    if size > limit:
+        status, mark = LIMIT_EXCEEDED, "red"
+    elif size > target:
+        status, mark = TARGET_EXCEEDED, "amber"
+    else:
+        status, mark = NOT_FLAGGED, "none"
+    words = {
+        LIMIT_EXCEEDED: f"exceeds the limit of {limit:.1%}",
+        TARGET_EXCEEDED: f"exceeds the target of {target:.1%} but not the limit",
+        NOT_FLAGGED: "is not flagged",
+    }[status]
+    shown = f"{rated:+.2%}" if log_outcome else f"{b:+.4g} outcome units"
+    reading = (
+        f"At equal declared factors ({factor_set.name}, version {factor_set.version}), "
+        f"'{focal}' differs by {shown}; the declared factors and the group indicator "
+        f"reproduce every record exactly, so this is the gap the scale applies, measured "
+        f"without sampling noise (no test is needed or possible); the gap {words}. "
+        f"{LEGITIMATE_FACTOR_GAP_STATEMENT}"
+    )
+    tss = float(((yy - yy.mean()) ** 2).sum())
+    return {
+        "available": True,
+        "status": status,
+        "mark": mark,
+        **base,
+        "exact_fit": True,
+        "coefficient": {
+            "value": b,
+            "se": 0.0,
+            "ci": [b, b],
+            "t": None,
+            "df": df_resid,
+            "pvalue": None,
+            "test": (
+                "none: the factors and the group indicator fit every record exactly "
+                f"(residual root mean square {resid_scale:.3g}), so the coefficient is "
+                "the scale's own gap, not an estimate"
+            ),
+        },
+        "effect": {**effects, "rated_on": effect_scale if log_outcome else "outcome_units"},
+        "significant": None,
+        "significance_reason": (
+            "no sampling noise: every record sits on the declared scale, so the gap is "
+            "observed exactly and a significance test does not apply"
+        ),
+        "direction": "focal_lower" if b < 0 else "focal_higher",
+        "r_squared": 1.0 if tss > 0 else None,
+        "design_columns": names,
+        "reading": reading,
+    }
+
+
+def _eu_raw_gap(y: Any, is_f: np.ndarray, category: Any) -> Dict[str, Any]:
+    """The raw mean gap, overall and per category: (comparison - focal) / comparison."""
+    import pandas as pd
+
+    def one(yv: np.ndarray, f: np.ndarray) -> Dict[str, Any]:
+        if f.sum() == 0 or (~f).sum() == 0:
+            return {"gap": None, "reason": "a group is absent"}
+        mf, mc = float(yv[f].mean()), float(yv[~f].mean())
+        if mc == 0:
+            return {"gap": None, "reason": "the comparison mean is zero"}
+        gap = (mc - mf) / mc
+        return {
+            "n_focal": int(f.sum()),
+            "n_comparison": int((~f).sum()),
+            "mean_focal": mf,
+            "mean_comparison": mc,
+            "gap": gap,
+            "at_least_5_percent": bool(abs(gap) >= 0.05),
+            "more_than_5_percent": bool(abs(gap) > 0.05),
+        }
+
+    yv = pd.Series(y).to_numpy(dtype=float)
+    out: Dict[str, Any] = {
+        "definition": "(mean of the comparison group - mean of the focal group) / mean of the "
+        "comparison group, unadjusted",
+        "wording_note": EU_WORDING_NOTE,
+        "overall": one(yv, is_f),
+    }
+    if category is not None:
+        cat = pd.Series(category).astype(str).to_numpy()
+        out["by_category"] = {
+            str(k): one(yv[cat == k], is_f[cat == k]) for k in sorted(pd.unique(cat))
+        }
+    return out

@@ -99,10 +99,10 @@ CHART_META: Dict[str, Dict[str, str]] = {
         "action": "If the gap is moderate or high, investigate the driver and consider rebalancing.",
     },
     "effect_sizes": {
-        "title": "Effect Sizes",
-        "concept": "Cohen's d for each group difference - the practical magnitude of a disparity beyond mere statistical significance.",
-        "reading": "|d| bands: negligible (<0.2), small (<0.5), medium (<0.8), large (>=0.8); longer lollipops are larger effects.",
-        "action": "Prioritise medium and large effects; small or negligible ones may be real but practically minor.",
+        "title": "Gaps against Thresholds",
+        "concept": "Each between-group rate difference drawn in units of its own threshold (these are rate differences, not Cohen's d).",
+        "reading": "A lollipop inside the shaded band (up to 1x its threshold) is within it; beyond the threshold line it exceeds it, the same grade the radar gives that metric.",
+        "action": "Address the gaps that exceed their thresholds first; the largest multiple is the furthest from the bound it is graded by.",
     },
     "confidence_intervals": {
         "title": "Confidence Intervals",
@@ -323,6 +323,17 @@ _GENERIC_META = {
     "action": "Review the highlighted values against their thresholds.",
 }
 
+# A chart whose badges carry the caller's verdicts (metrics_bar_chart with
+# `verdicts`) is not read as "bar past the line fails": the line is the bound
+# the caller used, and the badge says what the caller decided.
+_VERDICT_READING = {
+    "metrics_bar_chart": (
+        "Each badge is the verdict supplied for the metric, not a grade of the bar: "
+        "pass, fail, or inconclusive when the interval or a group's size could not decide it. "
+        "The dashed line is the bound that verdict used."
+    ),
+}
+
 
 # ── Data-specific finding extractors (finding text + severity) ──────────────
 # Each returns (finding: str|None, severity: str). Severity is derived from the
@@ -340,6 +351,20 @@ def _f(v: Any, spec: str = ".3f") -> str:
         return format(float(v), spec)
     except (TypeError, ValueError):
         return "?"
+
+
+def _as_finite(v: Any) -> Optional[float]:
+    """A finite float, or None for anything that is not a measured number.
+
+    A bool is refused (``float(True)`` is 1.0), and so are NaN and infinity.
+    """
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if x == x and x not in (float("inf"), float("-inf")) else None
 
 
 def _count_true(items: Any, key: str) -> int:
@@ -391,6 +416,15 @@ _GENERIC_NOT_ASSESSABLE = (
 _COULD_NOT_CHECK_ACTION = (
     "Establish what this chart could not check and re-run it; as it stands this "
     "result is neither a pass nor a failure and certifies nothing."
+)
+
+
+# The action for a report whose headline the group-size floor voided while the
+# other groups were measured (the adapter's ``partial`` flag).
+_PARTIAL_HEADLINE_ACTION = (
+    "Collect enough samples with recorded predictions for every withheld group (or "
+    "lower min_group_size) and re-run before certifying the attribute; act now on "
+    "any metric the measured groups already fail."
 )
 
 
@@ -753,9 +787,15 @@ def _fr_calibration_report(d):
     # The disparity WAS measured, but only over the groups that reported an
     # error. The ones that did not are named rather than left to be assumed
     # covered by "across groups".
+    # Groups the analyzer's size floor excluded are named by build_explanation
+    # ("Excluded: c."), so they are taken out of this count rather than
+    # described as groups that "reported no calibration error", which is not
+    # why they are missing.
     unmeasured = 0
     if _g(d, "n_measured_groups") is not None:
-        unmeasured = max(0, _n(d, "n_groups") - _n(d, "n_measured_groups"))
+        unmeasured = max(
+            0, _n(d, "n_groups") - _n(d, "n_measured_groups") - _n(d, "n_excluded_groups")
+        )
     tail = _ungraded_tail(unmeasured, "group(s) reported no calibration error")
     # The third population: a key in group_metrics that is the absence of a
     # group. It cannot be named (there is no name), so it is counted; `str()` on
@@ -764,11 +804,77 @@ def _fr_calibration_report(d):
     tail += _ungraded_tail(missing_keys, "group key(s) carried no group label")
     if unmeasured or missing_keys:
         sev = _floor_sev(sev)
+    # THE THIRD STATE of the disparity verdict. A spread was measured and the
+    # analyzer graded it neither way (it withholds the verdict when its size
+    # floor excluded a group), and "across groups." at severity INFO read as the
+    # agreement the canvas used to print as NO DISPARITY.
+    if isinstance(d, dict) and "has_disparity" in d and d["has_disparity"] is None:
+        return (
+            f"{lead}ECE disparity {_f(_g(d, 'ece_disparity'))} across the compared groups, "
+            f"{_COULD_NOT_CHECK.lower()}: no significance verdict was supplied, so it is not "
+            f"a finding of no disparity.{tail}",
+            _floor_sev(sev),
+        )
     return (f"{lead}ECE disparity {_f(_g(d, 'ece_disparity'))} across groups.{tail}", sev)
+
+
+def _partial_headline_finding(d, passed, failed) -> Optional[Tuple[str, str]]:
+    """The finding for a report whose headline a never-compared group voided, or None.
+
+    The adapter sets ``partial`` when a group was withheld by the size floor, or
+    left with no rows by missing-data cleaning, while the others were measured
+    (report_types._withheld_headline). Each cause is counted under its own name. The sentence states the measured
+    groups' result, scopes the fraction to them, and names the withheld groups
+    through ``_excluded_clause`` so build_explanation does not append them twice.
+    Severity bands on the measured fraction and never drops below the unknown
+    floor: an attribute nobody certified is not benign news.
+    """
+    if not _g(d, "partial"):
+        return None
+    ps = _g(d, "fairness_score_partial")
+    try:
+        ps_num = None if ps is None else float(ps)
+    except (TypeError, ValueError):
+        ps_num = None
+    score_clause = (
+        f" (partial score {ps_num:.0f}/100, covering only the measured groups)"
+        if ps_num is not None
+        else ""
+    )
+    n_withheld = len(_g(d, "withheld_groups") or [])
+    n_dropped = len(_g(d, "dropped_groups") or [])
+    if not n_withheld and not n_dropped:
+        # A data dict built without the split: the older count, by the floor.
+        n_withheld = len(_g(d, "excluded_groups") or [])
+    who = " and ".join(
+        part
+        for part in (
+            f"{n_withheld} group(s) withheld by the group-size floor" if n_withheld else "",
+            f"{n_dropped} group(s) left with no rows by missing-data cleaning" if n_dropped else "",
+        )
+        if part
+    )
+    sev = "high" if ps_num is not None and ps_num < 40 else ("medium" if failed else "info")
+    return (
+        f"Measured groups only: {passed} metric(s) fair, {failed} unfair{score_clause}. "
+        f"NOT CERTIFIED for the attribute: {who} were never compared, so there is "
+        f"no headline fairness score.{_excluded_clause(d)}",
+        _floor_sev(sev),
+    )
 
 
 def _fr_fairness_report(d):
     p, f, s = _g(d, "n_passed", 0), _g(d, "n_failed", 0), _g(d, "fairness_score")
+    partial = _partial_headline_finding(d, p, f)
+    if partial is not None and not _not_assessable(d):
+        text, sev = partial
+        # The other ungraded populations on the dashboard keep their clauses.
+        tail = _ungraded_tail(_n(d, "n_unknown"), "metric(s) were never compared to a threshold")
+        tail += _ungraded_tail(
+            _n(d, "n_unmeasured_groups"), "group(s) reported no rate and are not plotted"
+        )
+        tail += _ungraded_tail(_n(d, "n_missing_group_keys"), "group key(s) carried no group label")
+        return (f"{text}{tail}", sev)
     # Could-not-check only when there is genuinely no verdict. A data dict that
     # simply omits the score while carrying pass/fail counts HAS been assessed,
     # and the pre-existing "unknown score + failures is high" rule still applies
@@ -850,13 +956,52 @@ def _fr_cicd(d):
     graded_fail = sum(1 for t in tests if _g(t, "passed") is False)
     # A real breach anywhere still wins: an ungraded row elsewhere does not make
     # a measured failure less true.
-    breached = bool(graded_fail) or _g(gate, "approved") is False or _g(val, "passed") is False
+    # G2-14 (1 Dec 2026). A gate that BLOCKED only because it failed closed on
+    # metrics it could not compute or verify is not a measured breach: the
+    # sentence read "Pipeline failed; gate blocked" for a one-group dataset
+    # whose parity gap was never computed. When the adapter counted the
+    # blocking rows and every block is of that kind, it is said as such.
+    unmeasured_block = (
+        _g(gate, "approved") is False
+        and _g(gate, "n_blocking_breach") == 0
+        and (_n(gate, "n_blocking_could_not_check") + _n(gate, "n_blocking_inconclusive")) > 0
+        and _g(gate, "n_blocking_reasons")
+        == _n(gate, "n_blocking_could_not_check") + _n(gate, "n_blocking_inconclusive")
+    )
+    breached = (
+        bool(graded_fail)
+        or (_g(gate, "approved") is False and not unmeasured_block)
+        or _g(val, "passed") is False
+    )
+    # A stage that never ran is the pipeline-level ungraded row. `all_passed`
+    # is False whenever one is missing, so without this a gate that ran and
+    # APPROVED, with no tests supplied, read "Pipeline failed" at severity HIGH.
+    missing = [str(m) for m in (_g(d, "stages_missing") or []) if m]
     if passed:
         verdict = "Pipeline passed"
         sev = "info"
     elif breached:
         verdict = "Pipeline failed"
         sev = "critical" if _g(gate, "approved") is False else "high"
+    elif unmeasured_block:
+        parts = []
+        if _n(gate, "n_blocking_could_not_check"):
+            parts.append(
+                f"{_n(gate, 'n_blocking_could_not_check')} blocking metric(s) could not be computed"
+            )
+        if _n(gate, "n_blocking_inconclusive"):
+            parts.append(
+                f"{_n(gate, 'n_blocking_inconclusive')} blocking metric(s) could not be verified "
+                f"within the threshold"
+            )
+        verdict = (
+            f"Pipeline blocked without a measured failure: the gate failed closed because "
+            f"{' and '.join(parts)}. COULD NOT CHECK, not a fairness breach"
+        )
+        sev = _UNKNOWN_SEV
+    elif missing:
+        verdict = "Pipeline passed every stage that ran"
+        sev = _UNKNOWN_SEV
     elif ungraded:
         # Part (a): a useful verdict over the graded subset, and part (b): never
         # the unqualified "passed" while a check did not run.
@@ -866,11 +1011,19 @@ def _fr_cicd(d):
         verdict = "Pipeline failed"
         sev = "high"
     tail = _ungraded_tail(ungraded, "fairness check(s) did not run")
-    if ungraded:
+    if missing:
+        tail += f" {len(missing)} stage(s) did not run ({', '.join(missing)}) {_NOT_COVERED}"
+    if ungraded or missing:
         sev = _floor_sev(sev)
+    # "0 validation error(s)" about a validator that never ran is a count of
+    # zero standing in for an absence.
+    val_part = (
+        "validation not run"
+        if _g(val, "state") == "not_run"
+        else f"{_g(val, 'n_errors', 0)} validation error(s)"
+    )
     return (
-        f"{verdict}; gate {_g(gate, 'status', 'N/A')}, "
-        f"{_g(val, 'n_errors', 0)} validation error(s).{tail}",
+        f"{verdict}; gate {_g(gate, 'status', 'N/A')}, {val_part}.{tail}",
         sev,
     )
 
@@ -948,6 +1101,15 @@ def _fr_disparity_heatmap(d):
 def _fr_metrics_bar(d):
     p, t = _g(d, "n_passed", 0), _g(d, "n_total", 0)
     u = _g(d, "n_unknown", 0) or 0
+    i = _n(d, "n_inconclusive")
+    # Inconclusive verdicts (supplied by the caller) are measured but
+    # undecided: never a pass, never counted as a failure, and never "info".
+    if i and not _not_assessable(d):
+        tail = _ungraded_tail(u, "metric(s) were never compared to a threshold")
+        if not t:
+            return (f"No fairness metric was decided: {i} inconclusive.{tail}", _UNKNOWN_SEV)
+        sev = _floor_sev("high" if p == 0 else "medium")
+        return (f"{p} of {t} decided fairness metric(s) passed; {i} inconclusive.{tail}", sev)
     # `t == 0` used to fall into the "info" branch and print "0 of 0 fairness
     # metric(s) passed", which reads as a clean sheet for a run that checked
     # nothing. Nothing checked is could-not-check, not good news.
@@ -1002,28 +1164,48 @@ def _fr_group_comparison(d):
 
 def _fr_effect_sizes(d):
     it = _g(d, "max_effect_interpretation", "?")
-    if _not_assessable(d) or _g(d, "max_effect") is None:
-        return _could_not_check(d, "no effect size could be computed on this data.")
-    # Bands match adapters_fairness._effect_interpretation: Negligible < 0.2
-    # <= Small < 0.5 <= Medium < 0.8 <= Large. _f_band keeps the shown |d|
-    # inside the interpretation's band (0.1999 must not display as 0.20).
+    # A largest gap over a threshold of 0 has no multiple (max_effect None) and is
+    # still a graded gap (G2-R2 audit, 2026-12-01), so only a missing gap is the
+    # could-not-check.
+    if _not_assessable(d) or (_g(d, "max_effect") is None and _as_finite(_g(d, "max_gap")) is None):
+        return _could_not_check(d, "no gap could be compared with its threshold on this data.")
+    # NOT COHEN'S d (G2-13 audit, 2026-12-01). This sentence read "Largest effect
+    # |d|=0.200000 (Negligible)" at severity INFO for rate differences of 0.19
+    # and 0.20 against thresholds of 0.1 and 0.15, beside a radar that called the
+    # same report Unfair at severity HIGH. The adapter now bands each gap by the
+    # grade the radar gives it, and the severity follows that grade.
     #
-    # The PARTIAL run: "Largest effect |d|=0.11 (Negligible)" is a maximum, and
-    # a maximum taken over four of six metrics is not the maximum. The adapter
-    # counts the ones it could not compute (`n_unmeasured`) and names them in
-    # the subtitle; the sentence beside it claimed the whole set.
+    # The PARTIAL run: a maximum taken over four of six metrics is not the
+    # maximum. The adapter counts the ones it could not compute (`n_unmeasured`)
+    # and names them in the subtitle; the sentence says so too.
     unmeasured = _n(d, "n_unmeasured")
-    sev = {"Negligible": "info", "Small": "low", "Medium": "medium", "Large": "high"}.get(
-        it, "info"
-    )
-    tail = _ungraded_tail(unmeasured, "metric(s) had no computable effect size")
+    exceeding = _n(d, "n_exceeding")
+    graded = _n(d, "n_graded")
+    sev = "high" if exceeding else "info"
+    tail = _ungraded_tail(unmeasured, "metric(s) had no computable gap")
     if unmeasured:
         sev = _floor_sev(sev)
-    return (
-        f"Largest effect |d|={_f_band(_g(d, 'max_effect'), (0.2, 0.5, 0.8))} ({it}); "
-        f"average |d|={_f(_g(d, 'avg_effect'), '.2f')}.{tail}",
-        sev,
-    )
+    # _f_band keeps a shown number on the side of the threshold its band is on:
+    # a gap of 0.0999 against 0.1 must not print as "0.100 ... 1.00x (Within)".
+    # A part the data dict does not carry is left out, never printed as "?".
+    threshold = _as_finite(_g(d, "max_gap_threshold"))
+    gap = _as_finite(_g(d, "max_gap"))
+    metric = _g(d, "max_gap_metric")
+    lead = "Largest gap" + (f" {metric}" if metric else "")
+    if gap is not None:
+        lead += " " + (_f_band(gap, (threshold,), prec=3) if threshold is not None else _f(gap))
+    if _g(d, "max_effect") is None:
+        lead += ", against a threshold of 0, so no multiple"
+    else:
+        more = "more than " if _g(d, "max_effect_capped") else ""
+        lead += f", {more}{_f_band(_g(d, 'max_effect'), (1.0,))}x its threshold"
+        if threshold is not None:
+            # A threshold under 0.001 printed as "0.000" reads as zero.
+            lead += f" {_f(threshold, '.3g' if 0 < threshold < 0.001 else '.3f')}"
+    lead += f" ({it})"
+    if graded:
+        lead += f"; {exceeding} of {graded} rate difference(s) exceed their thresholds"
+    return (f"{lead}.{tail}", sev)
 
 
 def _fr_confidence_intervals(d):
@@ -1073,6 +1255,17 @@ def _fr_reliability(d):
             d, "this diagram does not establish whether the model is calibrated."
         )
     e = _g(d, "ece", 0) or 0
+    # Below the calibration module's sample floor the canvas withholds the
+    # verdict (adapters_calibration, the owner's decision of 2026-11-29), so
+    # this sentence must not grade it either: "Model is Poorly Calibrated" at
+    # severity HIGH from three rows was the defect.
+    if _g(d, "small_sample"):
+        return (
+            f"ECE {_f(e)}, MCE {_f(_g(d, 'mce', 0))} measured from {_n(d, 'n_binned')} binned "
+            f"prediction(s), fewer than {_g(d, 'min_rows_to_grade', '?')}, so no calibration "
+            "verdict is graded.",
+            _UNKNOWN_SEV,
+        )
     return (
         f"Model is {_g(d, 'verdict_text', 'N/A')} (ECE {_f(e)}, MCE {_f(_g(d, 'mce', 0))}).",
         "low" if e < 0.05 else ("medium" if e < 0.1 else "high"),
@@ -1136,9 +1329,15 @@ def _fr_calibration_disparity(d):
     # The PARTIAL run, same shape as _fr_group_calibration: worst and best are
     # comparative, and they compare only the groups that reported an error
     # (adapters_calibration.calibration_disparity_to_svg: `n_measured_groups`).
+    # Groups the analyzer's size floor excluded are named by build_explanation
+    # ("Excluded: c."), so they are taken out of this count rather than
+    # described as groups that "reported no calibration error", which is not
+    # why they are missing.
     unmeasured = 0
     if _g(d, "n_measured_groups") is not None:
-        unmeasured = max(0, _n(d, "n_groups") - _n(d, "n_measured_groups"))
+        unmeasured = max(
+            0, _n(d, "n_groups") - _n(d, "n_measured_groups") - _n(d, "n_excluded_groups")
+        )
     tail = _ungraded_tail(unmeasured, "group(s) reported no calibration error")
     # The same third population one surface along: a KEY in the mapping that is
     # the absence of a group. `str(key)` minted a name and this panel RANKED it
@@ -1405,17 +1604,27 @@ def _fr_training_report(d):
     acc_txt = _f(acc) if acc_measured and acc is not None else _COULD_NOT_CHECK
     viol_txt = _f(viol) if viol_measured and viol is not None else _COULD_NOT_CHECK
     withheld = acc_txt == _COULD_NOT_CHECK or viol_txt == _COULD_NOT_CHECK
+    # A vacuous baseline verdict (adapters_training._baseline_state withholds it
+    # from `baseline_satisfied`) is neither a pass nor a breach: named as such,
+    # with the severity floored rather than LOW or HIGH (leftovers wave).
+    vacuous = _g(d, "baseline_vacuous") is True
     if any(str(_g(i, "severity", "")).lower() == "critical" for i in issues):
         sev = "critical"
-    elif not sat or any(str(_g(i, "severity", "")).lower() == "high" for i in issues):
+    elif (not sat and not vacuous) or any(
+        str(_g(i, "severity", "")).lower() == "high" for i in issues
+    ):
         sev = "high"
     else:
         sev = _norm_sev(_g(_g(d, "recommendation", {}), "priority", "low"))
-    if withheld:
+    if withheld or vacuous:
         sev = _floor_sev(sev)
+    if vacuous:
+        verdict = "constraint result vacuous: the baseline predicts one label for everybody"
+    else:
+        verdict = f"constraint {'satisfied' if sat else 'violated'}"
     return (
         f"Baseline accuracy {acc_txt}, violation "
-        f"{viol_txt} (constraint {'satisfied' if sat else 'violated'}); "
+        f"{viol_txt} ({verdict}); "
         f"recommended: {_g(_g(d, 'recommendation', {}), 'method', 'N/A')}.",
         sev,
     )
@@ -1533,13 +1742,48 @@ def _fr_threshold(d):
         return _could_not_check(
             d, "no feasibility result was supplied, so no threshold was optimised."
         )
-    red = _g(fi, "reduction_pct", 0) or 0
     feas = _g(d, "is_feasible")
-    sev = "high" if not feas else ("info" if red >= 50 else ("low" if red >= 20 else "medium"))
+    # THE REDUCTION AND THE ACCURACY CHANGE ARE MEASUREMENTS, and a
+    # ThresholdResult carries neither (it holds the optimised side only). The
+    # old `or 0` printed "cuts disparity by 0%" for a reduction nobody measured,
+    # and `{None:+.3f}` crashed the finder, so a real optimiser run published
+    # "this chart's summary could not be computed". Each is stated when known
+    # and said to be unmeasured when not; the measured remaining disparity and
+    # accuracy are reported in their place.
+    red = _as_finite(_g(fi, "reduction_pct"))
+    ac = _g(d, "accuracy_change", {}) or {}
+    change = _as_finite(_g(ac, "change"))
+    if red is not None:
+        red_part = f"cuts disparity by {red:.0f}%"
+    else:
+        remaining = _as_finite(_g(fi, "optimized"))
+        bound = "at least " if _g(d, "violation_is_lower_bound") else ""
+        red_part = (
+            f"remaining disparity {bound}{remaining:.3f}, reduction not measured"
+            if remaining is not None
+            else "disparity reduction not measured"
+        )
+    if change is not None:
+        acc_part = f"with accuracy change {change:+.3f}"
+    else:
+        after = _as_finite(_g(ac, "optimized"))
+        acc_part = (
+            f"accuracy {after:.3f} after optimisation, change not measured"
+            if after is not None
+            else "accuracy change not measured"
+        )
+    if not feas:
+        sev = "high"
+    elif red is None:
+        # Part (b): a feasible run whose reduction nobody measured is not the
+        # all-clear "info" means, so it bands at the unresolved unknown.
+        sev = _UNKNOWN_SEV
+    else:
+        sev = "info" if red >= 50 else ("low" if red >= 20 else "medium")
     return (
         f"Threshold optimisation ({_g(d, 'constraint_type', '?')}) "
-        f"{'is feasible' if feas else 'is INFEASIBLE'}; cuts disparity by {red:.0f}% "
-        f"with accuracy change {_g(_g(d, 'accuracy_change', {}), 'change', 0):+.3f}.",
+        f"{'is feasible' if feas else 'is INFEASIBLE'}; {red_part}"
+        f"{' ' if red is not None and change is not None else '; '}{acc_part}.",
         sev,
     )
 
@@ -1617,6 +1861,21 @@ def _fr_detailed_report(d):
     except (TypeError, ValueError):
         score_text = "not available"
 
+    passed = sum(1 for m in metrics if _g(m, "passed") is True)
+    failed = sum(1 for m in metrics if _g(m, "passed") is False)
+    if score is None and not unchecked and (passed or failed):
+        # Every row WAS compared, so "0 of 5 metric(s) were never compared" was
+        # the reason this sentence gave for a missing score: false on its face.
+        # A report with no graded row at all keeps the sentence below.
+        partial = _partial_headline_finding(d, passed, failed)
+        if partial is not None:
+            return partial
+        return (
+            f"{_COULD_NOT_CHECK}: this report carried no usable fairness score, so it "
+            f"certifies nothing about the whole model, although {passed} metric row(s) "
+            f"passed and {failed} failed their thresholds.",
+            _UNKNOWN_SEV,
+        )
     if unchecked or score is None:
         n = len(metrics)
         return (
@@ -1973,7 +2232,8 @@ def _fr_experiment_recommendation(d):
     # A confidence of 0 is a real report and still prints as 0%. An ABSENT
     # confidence printed "(confidence %)" beside the canvas's "not reported".
     conf = str(_g(d, "confidence_display", "") or "").strip()
-    conf_clause = f"(confidence {conf}%)" if conf else "(confidence not reported)"
+    unknown = str(_g(d, "confidence_unknown_text", "") or "not reported")
+    conf_clause = f"(confidence {conf}%)" if conf else f"(confidence {unknown})"
     return (
         f"Recommendation: {dec.replace('_', ' ').title()} "
         f"{conf_clause}. {_g(d, 'summary_text', '')}".strip(),
@@ -2258,6 +2518,14 @@ def _fr_report_card(d):
     tail = _ungraded_tail(ungraded, "metric(s) on this card were never graded")
     if ungraded:
         sev = _floor_sev(sev)
+    # An inconclusive row (2026-11-16) was graded and did not pass, and it is not
+    # a measured breach either; say so, or "1/2 metrics pass" reads as one failure.
+    n_inconclusive = sum(1 for m in graded if _g(m, "inconclusive"))
+    if n_inconclusive:
+        tail += (
+            f" {n_inconclusive} of the metrics that did not pass are inconclusive: the "
+            f"data could not verify them within tolerance."
+        )
     return (
         f"Report card for {name}: {verdict}, "
         f"{_count_true(graded, 'passed')}/{len(graded)} metrics pass, "
@@ -2274,8 +2542,19 @@ def _fr_robustness(d):
     # sends someone after a fragility nobody measured. Absence is answered
     # before any band is applied.
     if _g(d, "overall_score") is None:
-        return _could_not_check(
+        text, unknown = _could_not_check(
             d, "no robustness score was reported, so this run is neither robust nor fragile."
+        )
+        # A subgroup audit shown on this canvas may still have dropped
+        # subgroups before measuring; the could-not-check sentence names them
+        # too, so the accessible layer agrees with the subgroup panel.
+        dropped = _n(_g(d, "subgroup", {}) or {}, "n_dropped")
+        return (
+            text
+            + _ungraded_tail(
+                dropped, "subgroup(s) were too small or unmeasurable and were not analysed"
+            ),
+            unknown,
         )
     s = float(_g(d, "overall_score", 0) or 0)
     sg = _g(d, "subgroup", {}) or {}
@@ -2348,7 +2627,14 @@ def _fr_robustness(d):
         ungraded_sens = ungraded_sens or n_analyzed
     else:
         subgroups = f"{n_flagged}/{n_analyzed} subgroups flagged"
-    if ungraded or ungraded_sens:
+    # The subgroups the audit dropped before measuring (too small, or a metric
+    # that came back non-finite) are in neither number above, and "0/2 flagged"
+    # read as covering them. Part (c): they are counted in the finding.
+    dropped = _n(sg, "n_dropped")
+    tail += _ungraded_tail(
+        dropped, "subgroup(s) were too small or unmeasurable and were not analysed"
+    )
+    if ungraded or ungraded_sens or dropped:
         sev = _floor_sev(sev)
     return (
         f"Robustness {_g(d, 'overall_label', '?')} (score {_f_band(s, (0.5, 0.8))}); "
@@ -2397,6 +2683,17 @@ def _fr_ranking(d):
     sev = "info" if not t or p == t else ("high" if p == 0 else "medium")
     if ungraded or ungraded_groups:
         sev = _floor_sev(sev)
+    # NO GROUP WAS SUPPLIED (G2-16, 2026-12-01). "across 0 groups; all pass" counted
+    # groups nobody supplied. Only an explicit False from the adapter withdraws the
+    # clause, so an older dict without the key reads as it always did. The metric
+    # verdicts stand; the severity is floored because half the page was not assessed.
+    if _g(d, "groups_assessed") is False:
+        return (
+            f"Ranking fairness: {p}/{t} metrics pass{tail}. The group panel was not "
+            "assessed: no per-group ranking metrics were supplied."
+            f"{_ungraded_tail(ungraded, 'ranking metric(s) were never compared to a threshold')}",
+            _floor_sev(sev),
+        )
     return (
         f"Ranking fairness: {p}/{t} metrics pass across {n_groups} groups{tail}."
         f"{_ungraded_tail(ungraded, 'ranking metric(s) were never compared to a threshold')}"
@@ -2460,7 +2757,15 @@ def _fr_auto_discovery(d):
     )
     sev = "high" if nh else ("medium" if nv else "info")
     tail = _ungraded_tail(ungraded, "violation(s) reported no severity")
-    if ungraded:
+    # The checks the scan itself could not make, and the groups it dropped that
+    # the model selected nobody from. "0 violation(s) (0 high-severity)" at INFO
+    # is an all-clear over comparisons that never happened.
+    gaps = _n(d, "n_not_assessed")
+    tail += _ungraded_tail(gaps, "check(s) could not be assessed")
+    never = [str(x) for x in (_g(d, "zero_selection") or []) if x]
+    if never:
+        tail += f" Never selected and below the size floor: {', '.join(never)} {_NOT_COVERED}"
+    if ungraded or gaps or never:
         sev = _floor_sev(sev)
     return (
         f"Auto-discovery: {len(_g(d, 'candidates', []) or [])} candidate attribute(s), {nv} "
@@ -2564,16 +2869,30 @@ def _fr_reporting(d):
     # is the number of alerts that fired. A reader cannot tell it from the
     # withheld-numerator shape rule (d) is about, so a window that genuinely
     # raised nothing says that in words instead of in a fraction over zero.
-    n_active = _n(d, "n_active_alerts")
-    alerts = (
-        "no active alert"
-        if not n_active
-        else f"{_g(d, 'n_critical_alerts', 0)}/{n_active} critical alerts"
-    )
+    # An alert count the report did not carry is not a quiet window. The
+    # adapter sends None for it (see adapters_reporting: a GeneratedReport has
+    # no alert record), and "no active alert" written over None was the
+    # all-clear the ACTIVE ALERTS 0 card used to draw.
+    if isinstance(d, dict) and "n_active_alerts" in d and d["n_active_alerts"] is None:
+        alerts = "active alerts not reported"
+    else:
+        n_active = _n(d, "n_active_alerts")
+        alerts = (
+            "no active alert"
+            if not n_active
+            else f"{_g(d, 'n_critical_alerts', 0)}/{n_active} critical alerts"
+        )
+    n_breaches = len(_g(d, "breaches", []) or [])
+    # "0 breach(es) of 0" is a fraction over an empty denominator: a report
+    # whose metric rows never reached this dashboard (a GeneratedReport keeps
+    # them in its section tables) graded nothing, and says so in words.
+    if not n_breaches and not _n(d, "n_metrics"):
+        breach_part = "no metric row reached this dashboard, so no breach was graded"
+    else:
+        breach_part = f"{n_breaches} breach(es) of {_g(d, 'n_metrics', 0)}"
     return (
         f"{_g(d, 'report_tier', '')} report: health {_g(d, 'health_score', '?')}/100 ({status}); "
-        f"{len(_g(d, 'breaches', []) or [])} breach(es) of {_g(d, 'n_metrics', 0)}, "
-        f"{alerts}.{tail}",
+        f"{breach_part}, {alerts}.{tail}",
         sev,
     )
 
@@ -2768,6 +3087,11 @@ def build_explanation(template: str, data: Any) -> ChartExplanation:
             # keeps `_is_could_not_check` so it still owns the sentence on a chart
             # that measured nothing at all.
             action = _COULD_NOT_CHECK_ACTION
+        elif _g(data, "partial"):
+            # A report the size floor left partial has a verdict on the measured
+            # groups and none on the attribute. The curated action ("investigate
+            # the metrics marked unfair") skips the step that would certify it.
+            action = _PARTIAL_HEADLINE_ACTION
     except Exception:  # noqa: BLE001 - an explanation must never break a render
         pass
     # A GROUP dropped before any comparison ran is the one stratum the chart
@@ -2812,11 +3136,17 @@ def build_explanation(template: str, data: Any) -> ChartExplanation:
             finding = f"{_EXAMPLE_PREFIX}{finding}"
     except Exception:  # noqa: BLE001 - an explanation must never break a render
         pass
+    reading = meta.get("reading", _GENERIC_META["reading"])
+    try:
+        if _g(data, "verdicts_supplied") is True and template in _VERDICT_READING:
+            reading = _VERDICT_READING[template]
+    except Exception:  # noqa: BLE001 - an explanation must never break a render
+        pass
     return ChartExplanation(
         template=template,
         title=str(meta.get("title", _GENERIC_META["title"])),
         concept=str(meta.get("concept", _GENERIC_META["concept"])),
-        reading=str(meta.get("reading", _GENERIC_META["reading"])),
+        reading=str(reading),
         action=action,
         finding=finding,
         severity=severity,

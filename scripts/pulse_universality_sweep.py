@@ -123,7 +123,7 @@ def grade_variant(csv_path: str, code: str):
         if (
             isinstance(a, dict)
             and a.get("attribute")
-            and (a.get("significant") or a.get("tone") in ("warn", "critical"))
+            and (a.get("material", a.get("significant")) or a.get("tone") in ("warn", "critical"))
         ):
             channels["adjusted"].add(str(a["attribute"]))
     spec = H.PLANTED[code]

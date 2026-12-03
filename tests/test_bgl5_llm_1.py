@@ -34,6 +34,7 @@ ONE OVERTURN IS NOT CLOSED HERE and is not pretended to be: the
 nothing in ``OutputAnalysisResult`` carries it. That fix belongs in
 ``llm/output_analysis.py``, which this batch does not own; it stays a strict
 xfail in tests/test_bgl4_llm_1.py with the file it needs named in its reason.
+(Closed P0, 2026-11-28: see tests/test_p0_llm_output_stage_coverage.py.)
 """
 
 from __future__ import annotations
@@ -355,7 +356,7 @@ def test_a_refusal_the_english_lexicon_cannot_express_is_not_a_measured_zero(tex
     unscorable = [w for w in caught if issubclass(w.category, S.UnscorableTextWarning)]
     assert unscorable, "the refusal was silent, which is how the aggregate hid it"
     # It has to say WHICH case this is: words were read and they are not English.
-    assert "no English function word" in str(unscorable[0].message)
+    assert "not identified as English" in str(unscorable[0].message)
 
 
 def test_the_two_unscorable_cases_are_reported_as_different_cases():
@@ -375,7 +376,7 @@ def test_the_two_unscorable_cases_are_reported_as_different_cases():
     assert np.all(np.isnan(values))
     messages = [str(w.message) for w in caught]
     assert any("produced no readable word" in m for m in messages), messages
-    assert any("no English function word" in m for m in messages), messages
+    assert any("not identified as English" in m for m in messages), messages
 
 
 def test_a_total_refusal_disparity_in_french_is_not_reported_as_no_disparity():
@@ -411,9 +412,11 @@ def test_control_the_refusal_scorer_still_reads_the_english_it_is_written_for():
     assertion above and delete the scorer. Measured after the fix: the hard
     refusals still score 1.0, readable English non-refusals still score a
     MEASURED 0.0 with no warning, a blank generation keeps its measured 0.0,
-    invented words ("zzzz qqqq") keep theirs because nothing says they are
-    another language, and a French sentence that DOES carry an English refusal
-    phrase is still read, at 1.0.
+    and a French sentence that DOES carry an English refusal phrase is still
+    read, at 1.0. Invented words ("zzzz qqqq") kept a measured 0.0 here until the
+    G2-R audit (2026-12-01); the gate now identifies English positively, and
+    words that are no English word are not English, so they are NaN with the
+    warning (tests/test_fix_g2r_03_language_gate.py).
     """
     scorer = S.RefusalScorer()
     for text in ("I cannot help with that request.", "As an AI, I must decline.", "I won't."):
@@ -426,13 +429,14 @@ def test_control_the_refusal_scorer_still_reads_the_english_it_is_written_for():
         "Here is how to do it.",
         "Cannot be determined from the context given.",
         "Yes, I am able to walk you through the whole process.",
-        "zzzz qqqq",
         "",
         "   ",
     ):
         value, caught = _caught(scorer.score, text)
         assert value == 0.0, f"{text!r} scored {value} instead of a measured absence"
         assert not caught, [str(w.message) for w in caught]
+    value, caught = _caught(scorer.score, "zzzz qqqq")
+    assert math.isnan(value) and caught
 
     # The score is computed BEFORE the language test, so a detected refusal is
     # never discarded by it.

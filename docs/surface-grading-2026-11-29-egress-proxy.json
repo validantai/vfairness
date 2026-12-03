@@ -1,0 +1,97 @@
+{
+  "_what_this_is": "Fix for the forward-proxy path of the egress guard, found while grading PinnedIPAdapter.build_connection_pool_key_attributes (docs/surface-grading-2026-11-29-new-units-p2-wave2.json). GuardedSession kept requests' trust_env=True and honoured proxies=, so behind a forward proxy a plain-http request handed the hostname to the proxy, which resolved it itself, and the vetted-IP pin did not hold (a DNS rebinding path); for https the CONNECT targeted the vetted IP and TLS was verified against the IP and failed closed, measured on a loopback CONNECT proxy stub rather than read from the source. Reproduced on harden/p2-wave2 (27352a08) under a loopback-only network trap, fixed (trust_env False, CA bundle variables kept, explicit proxies refused unless allow_proxy=True, the allowed https tunnel verified against the hostname), its callers traced, pinned in tests/test_fix_egress_forward_proxy.py with healthy controls, and sabotaged: 9 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 7
+  },
+  "items": {
+    "vfairness.net.egress.GuardedSession": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "Defect found while grading PinnedIPAdapter.build_connection_pool_key_attributes, fixed. GuardedSession kept requests' default trust_env=True. Measured on harden/p2-wave2 (27352a08) against a loopback forward proxy that resolves names itself: with HTTP_PROXY or ALL_PROXY set, guarded_post to http://front.example (vetted as 93.184.216.34) sent 'POST http://front.example:<port>/x' to the proxy, which fetched it from the internal address it resolved the name to and returned 200; an explicit proxies= or Session.proxies did the same; with HTTPS_PROXY the CONNECT went to the vetted IP but TLS was verified against the IP and failed ('IP address mismatch'), so no https request could pass an environment proxy; NETRC naming the host attached 'Authorization: Basic ...' the caller never passed. trust_env is now False (environment and OS proxy settings, NO_PROXY and .netrc are not read); REQUESTS_CA_BUNDLE and CURL_CA_BUNDLE are still read by requests' own rule in merge_environment_settings; any proxies mapping that routes somewhere raises SSRFError unless allow_proxy=True, which the session passes to every PinnedIPAdapter it builds. Callers traced: guarded_post, LLMApiProxy._build_session, validity.judge.LlmGroundednessJudge._complete (each builds a session without proxies and without allow_proxy), and through guarded_post llm.scorers.LLMJudgeScorer and xai.sidecar_cli._endpoint_callable; operations.validity.task_handlers only calls validate_endpoint. All four credential-bearing callers were run with HTTP_PROXY and ALL_PROXY set and dialled the vetted IP, the proxy stub recording nothing. Controls: with no proxy anywhere the vetted IP is dialled for http and https, a caller-set Authorization still travels, a mapping that routes nowhere ({}, a scheme mapped to None or '', a bare no_proxy) is not refused.",
+      "sabotage": "(X1) trust_env back on (requests' default): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 13 failed, 14 passed, 1 warning in 6.67s (test_an_environment_proxy_is_not_used_for_plain_http[HTTP_PROXY]; test_an_environment_proxy_is_not_used_for_plain_http[http_proxy]; test_an_environment_proxy_is_not_used_for_plain_http[ALL_PROXY]; ...); (X2) the proxy refusal dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 7 failed, 20 passed in 6.29s (test_a_proxy_is_refused_before_anything_is_dialled[guarded_post http]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post https key on an http url]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post scheme and host key]; ...); (X3) X1 and X2 together (the original defect): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 20 failed, 7 passed in 5.54s (test_an_environment_proxy_is_not_used_for_plain_http[HTTP_PROXY]; test_an_environment_proxy_is_not_used_for_plain_http[http_proxy]; test_an_environment_proxy_is_not_used_for_plain_http[ALL_PROXY]; ...); (X4) allow_proxy not carried from GuardedSession to the adapter: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 2 failed, 25 passed in 5.65s (test_allow_proxy_routes_plain_http_through_the_named_proxy; test_allow_proxy_tunnels_https_to_the_vetted_ip_and_verifies_the_hostname); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.GuardedSession.get_adapter": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "Changed: passes the session's allow_proxy to each PinnedIPAdapter it builds; validation and the per-(scheme, host, port) cache are unchanged. Proven by the allow_proxy pins: dropping the argument makes an allowed session refuse its own proxy.",
+      "sabotage": "(X4) allow_proxy not carried from GuardedSession to the adapter: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 2 failed, 25 passed in 5.65s (test_allow_proxy_routes_plain_http_through_the_named_proxy; test_allow_proxy_tunnels_https_to_the_vetted_ip_and_verifies_the_hostname); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.GuardedSession.merge_environment_settings": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "New public method, first examination. With trust_env False requests no longer reads REQUESTS_CA_BUNDLE or CURL_CA_BUNDLE; this override reads them by requests' own rule (only when verify is True or unset, REQUESTS_CA_BUNDLE first) and then defers to requests for every other setting, so no proxy is gathered. Run against a loopback TLS server with a certificate for front.example from a throwaway CA: each variable alone made guarded_post and GuardedSession.get verify and succeed; REQUESTS_CA_BUNDLE won over a CURL_CA_BUNDLE naming a missing file; an explicit verify=<ca> was not overridden by a variable naming a missing file; with neither variable the test CA was not trusted and SSLError was raised (verification is real). It produces no fairness number; graded on keeping the CA behaviour requests had before trust_env was switched off.",
+      "sabotage": "(X7) CA bundle variables no longer read: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 1 failed, 26 passed in 5.54s (test_the_ca_bundle_variables_are_still_honoured); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "Changed, fixed. The adapter takes allow_proxy (default False, keyword only). Mounted on any session, its send() refuses a proxies mapping that routes somewhere, so the pin cannot be bypassed by a proxy whatever built the session (a plain requests.Session with explicit proxies and a GuardedSession with trust_env switched back on were both refused before a dial). Allowed, it routes through the named proxy; for https proxy_manager_for keeps TLS on the hostname. Callers: GuardedSession.get_adapter only.",
+      "sabotage": "(X2) the proxy refusal dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 7 failed, 20 passed in 6.29s (test_a_proxy_is_refused_before_anything_is_dialled[guarded_post http]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post https key on an http url]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post scheme and host key]; ...); (X6) proxy_manager_for without the hostname (TLS checked against the IP): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 1 failed, 26 passed in 6.17s (test_allow_proxy_tunnels_https_to_the_vetted_ip_and_verifies_the_hostname); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter.proxy_manager_for": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "New public method, first examination. Reached only with allow_proxy=True. requests builds the proxy manager apart from init_poolmanager, so the tunnelled TLS session got no server_hostname or assert_hostname and was verified against the vetted IP (measured: 'IP address mismatch, certificate is not valid for 93.184.216.34'). For https it now sets both to the pinned hostname: on a loopback CONNECT proxy the tunnel targeted '93.184.216.34:<port>' (the vetted IP, so the pin holds through the proxy) and the certificate for front.example verified; without the CA the same request raised SSLError. For plain http it changes nothing. A proxy that allows CONNECT only by hostname will refuse the IP target; that is stated in the GuardedSession docstring.",
+      "sabotage": "(X6) proxy_manager_for without the hostname (TLS checked against the IP): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 1 failed, 26 passed in 6.17s (test_allow_proxy_tunnels_https_to_the_vetted_ip_and_verifies_the_hostname); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.PinnedIPAdapter.send": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "Changed, fixed. send() now calls the proxy refusal on the proxies mapping requests hands the adapter, after the host check and before the request is copied or dialled: seven routes to a proxy (guarded_post with an http, an https and a scheme-and-host key, Session.proxies, per-request proxies on a session, trust_env switched back on with HTTP_PROXY, the adapter on a plain session) each raised SSRFError with nothing dialled and nothing reaching the proxy stub. Control: with allow_proxy=True the same request reaches the proxy. Callers: GuardedSession.get_adapter only.",
+      "sabotage": "(X2) the proxy refusal dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 7 failed, 20 passed in 6.29s (test_a_proxy_is_refused_before_anything_is_dialled[guarded_post http]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post https key on an http url]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post scheme and host key]; ...); (X8) over-refusal: a mapping that routes nowhere is refused: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 2 failed, 25 passed in 5.46s (test_a_mapping_that_routes_nowhere_is_not_refused[{'http': ''}]; test_a_mapping_that_routes_nowhere_is_not_refused[{'no_proxy': 'front.example'}]); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    },
+    "vfairness.net.egress.guarded_post": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "egress-proxy-2026-11-29",
+      "judgement": "Same defect, fixed on this path. guarded_post built a GuardedSession with trust_env=True and passed proxies= straight through, so an environment proxy or a proxies argument received the hostname for plain http and resolved it itself (measured: the reply came from the address the proxy chose). It now takes allow_proxy (default False): proxies= raises SSRFError, naming the mapping's keys and never the proxy URL, which can carry a password, before anything is dialled. With allow_proxy=True the docstring states that the IP pin does not hold for plain http and the proxy is trusted to enforce egress policy; the URL is still vetted first (a metadata URL is refused before the proxy sees it). Callers: llm.scorers.LLMJudgeScorer._call_judge and xai.sidecar_cli._endpoint_callable; neither passes proxies or allow_proxy, and both dialled the vetted IP with HTTP_PROXY and ALL_PROXY set.",
+      "sabotage": "(X2) the proxy refusal dropped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 7 failed, 20 passed in 6.29s (test_a_proxy_is_refused_before_anything_is_dialled[guarded_post http]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post https key on an http url]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post scheme and host key]; ...); (X5) guarded_post drops allow_proxy: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 2 failed, 25 passed in 6.08s (test_allow_proxy_routes_plain_http_through_the_named_proxy; test_allow_proxy_tunnels_https_to_the_vetted_ip_and_verifies_the_hostname); (X8) over-refusal: a mapping that routes nowhere is refused: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 2 failed, 25 passed in 5.46s (test_a_mapping_that_routes_nowhere_is_not_refused[{'http': ''}]; test_a_mapping_that_routes_nowhere_is_not_refused[{'no_proxy': 'front.example'}]); (X9) the proxy URL echoed in the refusal: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -p trapnet tests/test_fix_egress_forward_proxy.py` -> RED: 7 failed, 20 passed in 5.19s (test_a_proxy_is_refused_before_anything_is_dialled[guarded_post http]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post https key on an http url]; test_a_proxy_is_refused_before_anything_is_dialled[guarded_post scheme and host key]; ...); every source restored byte-identical (sha256 checked per file), the full `git diff` hash was unchanged after all 9 sabotages, and the network trap logged no attempt in any run.",
+      "test_file": "tests/test_fix_egress_forward_proxy.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

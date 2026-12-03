@@ -17,6 +17,8 @@ branch).
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
+
 THR = 0.05  # calibration threshold: lower is better
 BIG = 0.9  # far above threshold -> must be a violation (FAIL/UNFAIR/red)
 SMALL = 0.02  # below threshold -> must pass (FAIR/green)
@@ -368,20 +370,22 @@ def _gate(metric, threshold):
 def test_gate_calibration_stays_a_difference_metric(key):
     # Lower is better: BIG must block, SMALL must approve. If the ratio branch
     # ever reaches these names, both assertions invert.
-    assert _gate(key, THR).evaluate_from_metrics({key: BIG}).approved is False
-    assert _gate(key, THR).evaluate_from_metrics({key: SMALL}).approved is True
+    assert _gate(key, THR).evaluate_from_metrics(**exact_evidence({key: BIG})).approved is False
+    assert _gate(key, THR).evaluate_from_metrics(**exact_evidence({key: SMALL})).approved is True
 
 
 @pytest.mark.parametrize("key", GENUINE_RATIO_KEYS)
 def test_gate_genuine_ratio_uses_the_ratio_branch(key):
     # Defect: `abs(0.5) > 0.8` is False, so a ratio at 0.5 (a clear four-fifths
     # violation) was APPROVED for deployment, while 0.9 was BLOCKED.
-    assert _gate(key, 0.8).evaluate_from_metrics({key: 0.5}).approved is False
-    assert _gate(key, 0.8).evaluate_from_metrics({key: 0.9}).approved is True
+    assert _gate(key, 0.8).evaluate_from_metrics(**exact_evidence({key: 0.5})).approved is False
+    assert _gate(key, 0.8).evaluate_from_metrics(**exact_evidence({key: 0.9})).approved is True
 
 
 def test_gate_unknown_metric_direction_fails_closed():
-    decision = _gate("mystery_metric", 0.8).evaluate_from_metrics({"mystery_metric": 0.5})
+    decision = _gate("mystery_metric", 0.8).evaluate_from_metrics(
+        **exact_evidence({"mystery_metric": 0.5})
+    )
     assert decision.approved is False
 
 

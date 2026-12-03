@@ -226,10 +226,16 @@ def test_named_attribute_still_promotes_and_still_names_groups(mod):
         "Asian",
         "Other minorities",
     ]
-    # Same 0.31 correlation, this time with an attribute named: still CRITICAL.
-    assert mod._determine_risk_level(0.31, "credit_score", "income", True) is (
-        mod.ProxyRiskLevel.CRITICAL
+    # Same 0.31 correlation, this time with an attribute named. The
+    # feature-engineering copy still promotes a name match to CRITICAL; the
+    # bias-detection screen no longer does (G-24): a name only marks a pair for
+    # review there, and the level comes from the measured association.
+    expected = (
+        mod.ProxyRiskLevel.MEDIUM
+        if mod.__name__.endswith("bias_detection.proxy")
+        else mod.ProxyRiskLevel.CRITICAL
     )
+    assert mod._determine_risk_level(0.31, "credit_score", "income", True) is expected
 
 
 # --------------------------------------------------------------------------

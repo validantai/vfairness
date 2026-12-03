@@ -909,9 +909,13 @@ def test_a_healthy_explanation_still_carries_its_real_numbers(monkeypatch, capsy
     # The numbers are checked against the closed form, computed here from the
     # model's own coefficients rather than read back from the envelope: LinearSHAP
     # in log-odds is coef * (x - mean(background)), with the background being the
-    # first 50 rows, exactly as main builds it.
+    # seeded random sample of 50 rows main draws (G2-16, 2026-12-01: it was the
+    # first 50, which made a sorted column constant).
+    from vfairness.xai import sidecar_cli
+
     x = rows[0]
-    background_mean = rows[:50].mean(axis=0)
+    background_mean = rows[sidecar_cli._background_rows(len(rows), 0)].mean(axis=0)
+    assert explanation["background_rows"] == 50
     expected = model.coef_[0] * (x - background_mean)
     for name, value, want in zip(_XAI_COLS, contributions.values(), expected):
         assert value == pytest.approx(float(want), abs=1e-12), (name, value, want)

@@ -1,0 +1,44 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "international",
+  "entries": [
+    {
+      "id": "quillian2019-nine-countries",
+      "jurisdiction": "international",
+      "countries": [
+        "BE",
+        "CA",
+        "DE",
+        "FR",
+        "GB",
+        "NL",
+        "NO",
+        "SE",
+        "US"
+      ],
+      "kind": "meta_analysis",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": "A meta-analysis of 97 field experiments with more than 200,000 applications in nine countries found significant hiring discrimination against non-white natives in all of them; in high-discrimination countries white natives received nearly twice the call-backs of non-white candidates, in low-discrimination countries about 25 percent more.",
+      "effect_size": null,
+      "source": {
+        "citation": "Quillian, L., Heath, A., Pager, D., Midtbøen, A. H., Fleischmann, F. & Hexel, O. (2019). Do Some Countries Discriminate More than Others? Evidence from 97 Field Experiments of Racial Discrimination in Hiring. Sociological Science 6: 467-496. doi:10.15195/v6.a18",
+        "short": "Quillian et al. 2019 (Sociological Science)",
+        "url": "https://sociologicalscience.com/download/vol-6/june/SocSci_v6_467to496.pdf",
+        "year": 2019,
+        "read": "2026-11-24",
+        "note": "Open-access article under a Creative Commons Attribution licence (as printed on p. 467); figures cited.",
+        "locator": "Abstract, p. 467"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2019
+    }
+  ]
+}

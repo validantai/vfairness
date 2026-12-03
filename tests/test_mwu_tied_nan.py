@@ -124,8 +124,15 @@ def test_action_bias_control_a_real_difference_is_still_found():
 def test_correspondence_tied_numeric_unequal_lengths_is_a_measured_negative():
     result, messages = _caught(CorrespondenceTester().analyze_outcomes, [0.5] * 30, [0.5] * 31)
     assert result.p_value == 1.0
-    assert result.is_significant is False
     assert not any("produced no p-value" in m for m in messages), messages
+    # G2-14 (1 Dec 2026): every value tied leaves no arrangement that could
+    # differ (floor 1.0), so the verdict is could-not-check, never False. The
+    # p of 1.0 is still the exact one, not scipy 1.18's nan.
+    assert result.detectable is False and result.is_significant is None
+    tied = _caught(
+        CorrespondenceTester().analyze_outcomes, [0.5] * 15 + [0.7] * 15, [0.5] * 16 + [0.7] * 15
+    )[0]
+    assert tied.detectable is True and tied.is_significant is False
 
 
 def test_correspondence_control_a_real_numeric_difference_is_still_found():

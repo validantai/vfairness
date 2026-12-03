@@ -11,16 +11,26 @@ text column == auth0_sub of the customer who owns the run).
 
 from __future__ import annotations
 
+import json
 import os
 import warnings
 from dataclasses import asdict
 from typing import Any
 
+from ..._json_boundary import _null_for_json
 from ..schemas import Explanation, FairnessDecomposition, XaiAssessment
 
 
 class SupabaseWriterError(RuntimeError):
-    """Surfaced when the Supabase insert / update fails."""
+    """Surfaced when the Supabase insert / update fails.
+
+    When ``write_explanations`` refuses some explanations and writes the rest,
+    ``written_ids`` holds the ids of the rows that were written and ``refused``
+    names each refused position with its reason; both are empty otherwise.
+    """
+
+    written_ids: tuple[str, ...] = ()
+    refused: tuple[str, ...] = ()
 
 
 class SupabaseWriter:
@@ -74,8 +84,41 @@ class SupabaseWriter:
         owner: str,
         explanations: list[Explanation],
     ) -> list[str]:
-        rows = [e.to_db_row(owner) for e in explanations]
-        return self._insert_many("xai_explanations", rows)
+        """Insert one row per explanation and return their ids, in order.
+
+        P2 re-audit R-05, 2026-11-30. The rows went to the transport as ONE
+        bulk insert, so a single row it could not encode (a NaN, which
+        ``to_db_row`` now writes as null, or any value strict JSON refuses)
+        raised a raw ``ValueError`` from inside the client and took every
+        healthy row in the batch with it: measured with ``[good, unscored]``,
+        nothing was stored and the error was not a ``SupabaseWriterError``.
+        Each row is now checked with the encoder's own rule first. The rows
+        that pass are written; a refused row is never dropped in silence: the
+        call then raises ``SupabaseWriterError`` naming each refused position
+        and its reason, with the written ids on ``written_ids``, so a caller
+        neither loses the healthy rows nor reads a partial write as complete.
+        """
+        rows: list[dict[str, Any]] = []
+        refused: list[str] = []
+        for position, explanation in enumerate(explanations):
+            try:
+                row = explanation.to_db_row(owner)
+                json.dumps(row, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                refused.append(f"position {position}: {type(exc).__name__}: {exc}")
+                continue
+            rows.append(row)
+        ids = self._insert_many("xai_explanations", rows)
+        if refused:
+            err = SupabaseWriterError(
+                f"write_explanations refused {len(refused)} of {len(explanations)} "
+                f"explanation(s), which are NOT in the database: {'; '.join(refused)}. "
+                f"The other {len(ids)} row(s) were written; their ids are on written_ids."
+            )
+            err.written_ids = tuple(ids)
+            err.refused = tuple(refused)
+            raise err
+        return ids
 
     def write_fairness_decomposition(
         self,
@@ -88,16 +131,23 @@ class SupabaseWriter:
     def write_assessment(self, owner: str, assessment: XaiAssessment) -> str:
         # Writes the XaiAssessment summary; the individual Explanation rows
         # are inserted separately via write_explanations.
-        row = {
-            "owner": owner,
-            "subject_id": assessment.subject_id,
-            "explainer": assessment.explainer,
-            "scope": assessment.scope,
-            "audit_artifact_id": assessment.audit_artifact_id,
-            "view_provenance": assessment.view_provenance,
-            "diagnostics": asdict(assessment.diagnostics),
-            "sp_shap_representatives": assessment.sp_shap_representatives,
-        }
+        #
+        # Through the JSON boundary (G2 audit, 2026-12-01): ``asdict`` keeps an
+        # unmeasured NaN faithfulness or stability as NaN, which the transport
+        # either writes as the bare token NaN (not JSON) or refuses outright. It
+        # is written null, key kept, as every to_db_row in this package does.
+        row = _null_for_json(
+            {
+                "owner": owner,
+                "subject_id": assessment.subject_id,
+                "explainer": assessment.explainer,
+                "scope": assessment.scope,
+                "audit_artifact_id": assessment.audit_artifact_id,
+                "view_provenance": assessment.view_provenance,
+                "diagnostics": asdict(assessment.diagnostics),
+                "sp_shap_representatives": assessment.sp_shap_representatives,
+            }
+        )
         return self._insert_one("xai_assessments", row)
 
     # job lifecycle
@@ -125,11 +175,11 @@ class SupabaseWriter:
         identical from the caller's side, with no warning. So a worker writing
         "status failed, progress 100" into a job row that is not there recorded a
         clean handover while the row kept whatever it last said, and the only
-        evidence either way was thrown away one expression earlier. This matters
-        here in particular: ``WorkerLoop._dispatch`` passes the pgmq ``msg_id``
-        when the payload has no ``job_id``, and a queue message id is not an
-        ``xai_jobs`` primary key, so the zero-row update is a live path and not a
-        hypothetical one.
+        evidence either way was thrown away one expression earlier. This mattered
+        in particular because ``WorkerLoop._dispatch`` passed the pgmq ``msg_id``,
+        which is not an ``xai_jobs`` primary key, so the zero-row update was a live
+        path. It now passes the payload's ``job_id`` (P2 audit, 2026-11-29), and a
+        job row deleted while its message waited still reaches this refusal.
 
         ``_insert_one`` below already refuses a zero-row write. Three states
         rather than two: matched (returns the count), provably not matched
@@ -175,11 +225,16 @@ class SupabaseWriter:
         code. The row itself is NOT put in the message: it can echo the
         attempted data, which is the reason the two refusals above withhold the
         response repr as well.
+
+        A null id is no id either. P2 audit, 2026-11-29: ``str(row["id"])`` turned
+        ``{"id": None}`` into the four-character id ``'None'``, so two such rows
+        came back as ``['None', 'None']``, ids that name no row.
         """
-        if not isinstance(row, dict) or "id" not in row:
+        if not isinstance(row, dict) or row.get("id") is None:
+            what = "a null 'id'" if isinstance(row, dict) and "id" in row else "no 'id' key"
             raise SupabaseWriterError(
                 f"insert into {table} returned a row at position {position} of {n_rows} with "
-                f"no 'id' key, so the written row cannot be identified. The insert may or may "
+                f"{what}, so the written row cannot be identified. The insert may or may "
                 f"not have persisted; treat this as unconfirmed, not as a success."
             )
         return str(row["id"])

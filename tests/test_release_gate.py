@@ -111,11 +111,15 @@ def test_there_are_two_tiers_and_the_beta_one_is_reachable() -> None:
     # B4 left the beta tier the same day (Daniel's decision): second-examiner
     # confirmation of every grade is a 1.0 condition, G2 in the full gate, because
     # B6 and B7 re-check every number-returning capability by execution.
+    # B2c added 2026-11-28, STRICTLY HARDER: defects the suite itself pins as live
+    # (strict xfails, KNOWN_UNFIXED records) were invisible to B2 and B2b. Pinned in
+    # tests/test_release_gate_pinned_defects.py.
     assert set(c["id"] for c in v["beta_criteria"]) == {
         "B1",
         "B1b",
         "B2",
         "B2b",
+        "B2c",
         "B3",
         "B5",
         "B6",
@@ -436,15 +440,45 @@ def test_a_zero_count_is_reported_as_zero_and_not_as_could_not_check():
     )
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
+    # G3 also counts defects the suite pins as live (B2c, 2026-11-28). They are
+    # not this test's subject, which is the vanishing tally key, so they are held
+    # at zero here; tests/test_release_gate_pinned_defects.py covers them.
+    gate._pinned_open_defects = lambda *a: []
+    # The register's own DEFECT OPEN key is removed here rather than read live. Until
+    # 2026-11-29 this test read the live register and so held only while it had no
+    # open defect; the P2-11 to P2-23 audit wave left two, and the test then failed
+    # on a true count of 2 although the tally key it is about was present.
+    original = gate.library_kpis.grading
 
-    by_id = {c["id"]: c for c in gate._criteria()}
-    for cid in ("G3", "G4"):
-        assert by_id[cid]["measured"] != "cannot measure", (
-            f"{cid} reports could-not-check while the register holds no open defect; "
-            "an absent tally key is being read as an unknown rather than as zero"
-        )
-    assert by_id["G3"]["measured"] == "0 open", by_id["G3"]["measured"]
-    assert by_id["G3"]["passes"] is True
+    def with_tally(open_count):
+        def grading():
+            g = dict(original())
+            by_grade = dict(g.get("by_grade") or {})
+            by_grade.pop("DEFECT OPEN", None)
+            if open_count:
+                by_grade["DEFECT OPEN"] = open_count
+            g["by_grade"] = by_grade
+            return g
+
+        return grading
+
+    try:
+        gate.library_kpis.grading = with_tally(0)
+        by_id = {c["id"]: c for c in gate._criteria()}
+        for cid in ("G3", "G4"):
+            assert by_id[cid]["measured"] != "cannot measure", (
+                f"{cid} reports could-not-check while the register holds no open defect; "
+                "an absent tally key is being read as an unknown rather than as zero"
+            )
+        assert by_id["G3"]["measured"] == "0 open", by_id["G3"]["measured"]
+        assert by_id["G3"]["passes"] is True
+        # Control: a present key is still counted, so the seed does not mask it.
+        gate.library_kpis.grading = with_tally(3)
+        by_id = {c["id"]: c for c in gate._criteria()}
+        assert by_id["G3"]["measured"] == "3 open", by_id["G3"]["measured"]
+        assert by_id["G3"]["passes"] is False
+    finally:
+        gate.library_kpis.grading = original
 
 
 def test_a_real_could_not_check_is_still_reported_as_one():

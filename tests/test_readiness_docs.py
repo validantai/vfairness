@@ -192,8 +192,12 @@ class TestHierarchicalGateTakesADictOfArrays:
 
     def test_the_published_example_runs_and_measures_all_four_levels(self):
         """OVER-CORRECTION CONTROL. Not "it returns something": the exact four
-        level names, the exact verdict, and the measured gap at each level."""
-        gender, race, y_true, y_pred = _hierarchical_data()
+        level names, the exact verdict, and the measured gap at each level.
+
+        60,000 rows (2026-11-16): the gate reads its verdict off the interval, and
+        on 4,000 rows the intersection's gap could not be verified within its
+        bound, so the page's "APPROVED" at every level holds on adequate data."""
+        gender, race, y_true, y_pred = _hierarchical_data(n=60000)
         namespace = {"y_true": y_true, "y_pred": y_pred, "gender": gender, "race": race}
         exec(  # noqa: S102 - running the published example is the point
             compile(
@@ -224,10 +228,10 @@ class TestHierarchicalGateTakesADictOfArrays:
             for level, result in decision.level_results.items()
         }
         assert measured == {
-            "overall": 0.032,
-            "attr:gender": 0.032,
-            "attr:race": 0.035,
-            "intersection:gender_x_race": 0.0672,
+            "overall": 0.0027,
+            "attr:gender": 0.0027,
+            "attr:race": 0.0078,
+            "intersection:gender_x_race": 0.0104,
         }, measured
 
     def test_the_example_configures_only_metrics_the_gate_can_measure(self):
@@ -303,7 +307,11 @@ class TestPerIntersectionThresholdKeyFormat:
         evaluation = _intersection_dpd(self._run("gender_Female&race_Black"))
         assert evaluation.value == pytest.approx(0.10507, abs=1e-4)
         assert evaluation.threshold == 0.12
-        assert evaluation.passed is True
+        # Graded against the relaxed 0.12, not the intended 0.08. Since 2026-11-16
+        # the verdict reads the interval, and on cells this size a 0.105 gap
+        # cannot be verified within 0.12: inconclusive, never the breach the
+        # reader configured.
+        assert evaluation.verdict == "inconclusive"
 
         untouched = _intersection_dpd(self._run(None))
         assert untouched.threshold == 0.12, "the bad key is indistinguishable from no key at all"
@@ -489,10 +497,11 @@ class TestStatisticalResultAttributeNames:
         )
         printed = capsys.readouterr().out.splitlines()
         assert printed == [
+            # The Newcombe closed form since 2026-11-16 (a rate gap, two groups).
             "Point Estimate: 0.125",
-            "95% CI: [0.068, 0.184]",
-            "Standard Error: 0.0292",
-            "Method: stratified_bootstrap_fold_debiased",
+            "95% CI: [0.069, 0.180]",
+            "Standard Error: none (closed-form interval)",
+            "Method: newcombe_hybrid_score",
             "Interval Type: confidence",
         ], printed
 

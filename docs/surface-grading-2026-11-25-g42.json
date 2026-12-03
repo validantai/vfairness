@@ -1,0 +1,23 @@
+{
+ "_what_this_is": "First examination of the public unit added on 25 Nov 2026 for bias detection G-42: slice discovery in an embedding space with held-out confirmation. It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 1
+ },
+ "items": {
+  "vfairness.llm.slices.discover_text_slices": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-slices-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a planted slice (one latent cluster of a 64-dimensional embedding, about 8% of rows, errors 0.3 higher, group B over-represented) is the top confirmed slice with at least 80% precision and recall, a positive held-out lift inside its interval, an adjusted p-value under 0.05, B's share above its overall share, and five example items from inside the slice; a score where lower is worse finds the same slice; held-out membership is unchanged when held-out errors are scrambled. On the planted grid (G-54, 1,200 runs) nothing planted gave a confirmed slice in 0.025 (0.014 to 0.045), an 8% slice with errors 0.2 higher was found at n=4,000 in 0.950 (0.910 to 0.973), and confirmed slices holding no planted excess were 0.023 (0.013 to 0.039) of 567. Degenerate input: errors that do not vary, too few rows, non-numeric or misshapen embeddings, mismatched groups or items and out-of-range arguments are refused with the reason; rows with missing values are dropped and counted; no plain-language description is generated and the result says why (G-38 has no human labels).",
+   "sabotage": "(1) held-out rows assigned with the error-aware features (reading their own errors): 2 tests failed; (2) every tested slice confirmed regardless of the held-out test: 1 test failed; (3) higher_is_worse ignored: 1 test failed; (4) examples taken from the first rows rather than the slice: 1 test failed; (5) every row put in the held-out half: 6 tests failed; each restored byte-identical (SHA-256 prefix slices.py 994c2811df2516c7), 12 of 12 pass",
+   "test_file": "tests/test_llm_slices.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

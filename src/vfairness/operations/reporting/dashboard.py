@@ -35,12 +35,14 @@ import numpy as np
 
 from ..._triage import is_measured
 from ...evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
     MetricDirection,
     ThresholdOutcome,
     check_threshold,
     metric_direction,
+    vacuous_bound_reason,
 )
-from .store import HealthScore, MetricsStore
+from .store import HealthScore, MetricsStore, PrivacyLevel
 
 # Optional Plotly import
 
@@ -154,10 +156,25 @@ def _grading_bounds(
     """
     direction = metric_direction(metric)
     if direction is MetricDirection.HIGHER_IS_BETTER:
-        return (config.ratio_pass_bound, config.ratio_warn_bound)
-    if direction is MetricDirection.LOWER_IS_BETTER:
-        return (config.gap_pass_bound, config.gap_warn_bound)
-    return (None, None)
+        pass_bound, warn_bound = config.ratio_pass_bound, config.ratio_warn_bound
+    elif direction is MetricDirection.LOWER_IS_BETTER:
+        pass_bound, warn_bound = config.gap_pass_bound, config.gap_warn_bound
+    else:
+        return (None, None)
+    # A BOUND NO VALUE CAN BREACH GRADES NOTHING (R-01 audit, 2026-11-30).
+    # check_threshold refuses a non-finite bound but, by design, not a finite
+    # one outside the metric's range; that wider rule is vacuous_bound_reason,
+    # which the gate, the SVG reporting dashboard and the monitors already
+    # apply. Measured before: gap_pass_bound=10.0 (a percentage typed as a
+    # fraction) painted a measured 0.90 demographic parity gap pass-green under
+    # a "Max gap 10.00" line. An unusable pass bound leaves the metric
+    # ungraded. An unusable warn bound only removes the amber band: the pass
+    # bound still grades, and a value past it is a breach of that bound.
+    if vacuous_bound_reason(metric, pass_bound, BoundRole.THRESHOLD):
+        return (None, None)
+    if vacuous_bound_reason(metric, warn_bound, BoundRole.THRESHOLD):
+        warn_bound = pass_bound
+    return (pass_bound, warn_bound)
 
 
 def _reference_line(metric: str, config: DashboardConfig) -> Optional[Tuple[float, str]]:
@@ -166,14 +183,21 @@ def _reference_line(metric: str, config: DashboardConfig) -> Optional[Tuple[floa
     The caption names the bound it actually draws. "80% Rule" over a
     demographic-parity gap was not merely the wrong colour, it was the wrong
     STANDARD: it told the reader a four-fifths selection-rate ratio had been
-    applied to a quantity that is not a ratio.
+    applied to a quantity that is not a ratio. A bound no value of the metric
+    can breach is still drawn where the caller put it, captioned NOT GRADED, so
+    the reader learns why no bar carries a verdict colour.
     """
     direction = metric_direction(metric)
     if direction is MetricDirection.HIGHER_IS_BETTER:
-        return (config.ratio_pass_bound, f"80% Rule (minimum {config.ratio_pass_bound:.2f})")
-    if direction is MetricDirection.LOWER_IS_BETTER:
-        return (config.gap_pass_bound, f"Max gap {config.gap_pass_bound:.2f}")
-    return None
+        bound, caption = config.ratio_pass_bound, "80% Rule (minimum {:.2f})"
+    elif direction is MetricDirection.LOWER_IS_BETTER:
+        bound, caption = config.gap_pass_bound, "Max gap {:.2f}"
+    else:
+        return None
+    caption = caption.format(bound)
+    if vacuous_bound_reason(metric, bound, BoundRole.THRESHOLD):
+        caption = f"{caption}: NOT GRADED, no value of this metric can breach it"
+    return (bound, caption)
 
 
 def _value_color(metric: str, value: float, config: DashboardConfig) -> str:
@@ -479,16 +503,14 @@ class FairnessDashboard:
     config : DashboardConfig, optional
         Visual styling and layout configuration.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fairness_dashboard. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1182,6 +1204,39 @@ class FairnessDashboard:
                 },
             )
         )
+        # A WEDGE WITH NO VALUE IS NAMED, as the intersectional heatmap names its
+        # blank cells. Measured 2026-11-28 on a store ingested without a group
+        # size column, the ordinary case with privacy on: every subgroup mean
+        # was withheld, so all three wedges carried NaN, and the figure said
+        # nothing at all about it under a "Subgroup Drill-Down" title. A store
+        # holding only "overall" records drew a lone root disc, also in
+        # silence. Both read as a drill-down that was made.
+        n_subgroups = len(group_means)
+        n_unvalued = int(group_means["value"].isna().sum())
+        if n_subgroups == 0:
+            note = (
+                "No subgroup record in this window (only the overall reading), so there "
+                "is nothing to drill down into."
+            )
+        elif n_unvalued:
+            note = (
+                f"{n_unvalued} of {n_subgroups} subgroup(s) carry no released value in this "
+                "window (withheld by the privacy gate or not measured). Their wedges are "
+                "not a measurement of zero."
+            )
+        else:
+            note = ""
+        if note:
+            fig.add_annotation(
+                text=note,
+                showarrow=False,
+                x=0.5,
+                y=1.08,
+                xref="paper",
+                yref="paper",
+                font={"size": 10, "color": c.color_unknown},
+            )
+
         fig.update_layout(
             title=f"Subgroup Drill-Down: {metric.replace('_', ' ').title()}",
             height=c.height,
@@ -1789,33 +1844,87 @@ class FairnessDashboard:
                     # and halving it is wrong as soon as a metric does not vary,
                     # because its DIAGONAL cell is NaN too and has no pair.
                     _corr_values = np.asarray(corr.values, dtype=float)
-                    n_ungraded = int(
-                        np.isnan(_corr_values)[np.triu_indices_from(_corr_values, k=1)].sum()
-                    )
-                    fig.add_trace(
-                        go.Heatmap(
-                            z=corr.values,
-                            x=corr.columns.tolist(),
-                            y=corr.index.tolist(),
-                            colorscale="RdBu",
-                            zmin=-1,
-                            zmax=1,
-                            showscale=False,
-                        ),
-                        row=3,
-                        col=2,
-                    )
-                    # The sample size travels WITH the matrix. A reader cannot tell
-                    # a coefficient over 200 observations from one over 10 by
-                    # looking at the colour.
-                    corr_note = f"Metric Correlation over {n_obs} observation(s)."
-                    if n_ungraded:
-                        corr_note += (
-                            f" {n_ungraded} of {n_pairs} metric pair(s) are BLANK: fewer "
-                            f"than {MIN_SAMPLE_SIZE} overlapping observations, or a metric "
-                            f"that does not vary. Blank is could-not-check, not zero "
-                            f"correlation."
+                    _upper = np.triu_indices_from(_corr_values, k=1)
+                    _graded = ~np.isnan(_corr_values)[_upper]
+                    n_ungraded = int((~_graded).sum())
+                    # P2-02, 2026-11-29. The caption stated the FRAME's row count,
+                    # and `pivot.corr` is pairwise: each coefficient rests on the
+                    # rows where BOTH metrics were observed. Measured before: a
+                    # pair observed together at 12 of 60 timestamps (r = 1.0 over
+                    # those 12) was captioned "over 60 observation(s)", five times
+                    # what the coefficient used. The count is now each graded
+                    # pair's own overlap.
+                    _seen = pivot.notna().to_numpy(dtype=float)
+                    _overlap = (_seen.T @ _seen)[_upper][_graded]
+                    if not _graded.any():
+                        # Every pair blank: there is no coefficient to paint.
+                        corr_note = (
+                            f"Metric Correlation: NOT COMPUTED. None of the {n_pairs} "
+                            f"metric pair(s) has {MIN_SAMPLE_SIZE} overlapping "
+                            f"observations of two metrics that vary, over the {n_obs} "
+                            f"timestamp(s) in this window. This is a could-not-check, "
+                            f"not an absence of correlation."
                         )
+                    else:
+                        fig.add_trace(
+                            go.Heatmap(
+                                z=corr.values,
+                                x=corr.columns.tolist(),
+                                y=corr.index.tolist(),
+                                colorscale="RdBu",
+                                zmin=-1,
+                                zmax=1,
+                                showscale=False,
+                            ),
+                            row=3,
+                            col=2,
+                        )
+                        # The sample size travels WITH the matrix. A reader cannot
+                        # tell a coefficient over 200 observations from one over 10
+                        # by looking at the colour.
+                        lo, hi = int(_overlap.min()), int(_overlap.max())
+                        if lo == hi:
+                            corr_note = f"Metric Correlation over {lo} observation(s)."
+                        else:
+                            corr_note = (
+                                f"Metric Correlation over {lo} to {hi} overlapping "
+                                f"observation(s) per metric pair."
+                            )
+                        if n_ungraded:
+                            corr_note += (
+                                f" {n_ungraded} of {n_pairs} metric pair(s) are BLANK: "
+                                f"fewer than {MIN_SAMPLE_SIZE} overlapping observations, "
+                                f"or a metric that does not vary. Blank is "
+                                f"could-not-check, not zero correlation."
+                            )
+            else:
+                # P2-02, 2026-11-29. Two or more metrics are named and fewer than
+                # two carry a single measured value in the window (every value
+                # NaN, or withheld by the privacy layer). The panel was left blank
+                # with only its subplot title, the same picture as a store with
+                # one metric, where there is genuinely nothing to correlate.
+                n_named = int(all_df["metric_name"].nunique())
+                n_withheld = 0
+                # Only a store with privacy ON withholds a value; with it off a
+                # row may still carry the level as a label over its real value.
+                if self.store.config.enable_privacy and "privacy_level" in all_df.columns:
+                    n_withheld = int(
+                        all_df["privacy_level"]
+                        .astype(str)
+                        .isin({PrivacyLevel.SUPPRESSED.value, PrivacyLevel.UNKNOWN_SIZE.value})
+                        .sum()
+                    )
+                corr_note = (
+                    f"Metric Correlation: NOT COMPUTED. {pivot.shape[1]} of the {n_named} "
+                    f"metric(s) in this window carry a measured value"
+                    + (
+                        f" ({n_withheld} of {len(all_df)} record(s) withheld by the privacy layer)"
+                        if n_withheld
+                        else ""
+                    )
+                    + ", and a correlation needs two. This is a could-not-check, not an "
+                    "absence of correlation."
+                )
 
         # The SAME disclosure the standalone gauge, the executive view and the
         # operational view all carry for this composite. This was its THIRD

@@ -105,9 +105,13 @@ class TestAggregateValidityCountsOnlyRealMeasurements:
         assert out["VG-005"]["mean"] == pytest.approx(1.0), "9 of 9 measured answers"
 
     def test_control_a_fully_measured_batch_is_unchanged_and_silent(self):
+        # Varied values, not ten copies of 0.95: since the P4 interval wave
+        # bootstrap_ci warns that a sample whose resamples never vary has no
+        # interval, which is true of a constant batch and not this test's subject.
+        values = [0.90 + 0.01 * i for i in range(10)]
         out, msgs = _run(
             lambda: aggregate_validity(
-                [GroundednessResult(value=0.95, available=True) for _ in range(10)]
+                [GroundednessResult(value=v, available=True) for v in values]
             )
         )
 
@@ -115,7 +119,7 @@ class TestAggregateValidityCountsOnlyRealMeasurements:
         assert out["n_measured"] == 10
         assert out["coverage"] == 1.0
         assert out["note"] is None
-        assert out["VG-001"]["mean"] == pytest.approx(0.95)
+        assert out["VG-001"]["mean"] == pytest.approx(sum(values) / len(values))
         assert msgs == []
 
     def test_control_a_measured_zero_is_still_a_measurement(self):

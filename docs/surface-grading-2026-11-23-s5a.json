@@ -1,0 +1,53 @@
+{
+  "_what_this_is": "First examination of the four public units added on 23 Nov 2026 for bias detection G-01 and G-02: the subgroup scan (scan_subgroups), its record (SubgroupFinding and its to_dict) and the Benjamini-Yekutieli correction it confirms with. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 4
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._statistics.benjamini_yekutieli_correction": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-subgroups-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on ten p-values the adjusted values equal the published step-up min(1, min over k >= i of m c(m) p_(k) / k) to 1e-12 and are never below Benjamini-Hochberg's. Degenerate input: a NaN entry is left out of the family (family of two, c(2) = 1.5), its adjusted value is NaN, tested_mask says so and a warning is raised; a p-value above 1 raises ConfigurationError.",
+      "sabotage": "(1) the c(m) factor dropped (Benjamini-Hochberg): 2 tests failed; (2) untested entries counted in the family: 1 test failed; each restored byte-identical (SHA-256 prefix _statistics c19f2cd49bfd89a7), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_subgroups.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.subgroups.SubgroupFinding": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-subgroups-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: every subgroup the scan returns, declared or discovered, is built as a SubgroupFinding with rule, predicates, depth, role, stage, counts, rates, difference with interval, p-values, correction, family size, the rows the estimate comes from and the search-row view, and the tests read each field. Degenerate input: a rule with no comparison on the held-out rows carries pvalue None, stage not_confirmed and the reason, never a confirmed stage.",
+      "sabotage": "(1) to_dict dropped the stage: 5 tests failed; restored byte-identical (SHA-256 prefix subgroups c0264919c53d6272), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_subgroups.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.subgroups.SubgroupFinding.to_dict": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-subgroups-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: every field is present as plain JSON data (dataclasses.asdict) and the report, Pulse view and tests read the subgroups only through it. Degenerate input: an unset optional field is written as null, never omitted.",
+      "sabotage": "(1) to_dict dropped the stage: 5 tests failed; restored byte-identical (SHA-256 prefix subgroups c0264919c53d6272), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_subgroups.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.subgroups.scan_subgroups": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-subgroups-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on 6,000 rows a selection gap of 0.30 in the three-condition cell sex=F & eth=Y & region=s, which no attribute or pair test names, is found on the search half and confirmed on the held-out half, with the rate, difference and Newcombe interval re-estimated on the held-out rows (n plus n_rest equals the held-out row count); the pruned search returns exactly the top rules of the full enumeration with and without a required protected condition; the subtree bound holds for every inner slice of 300 random slices; the split echo reproduces the platform plan-holdout draw (same SHA-256 of the row positions) and changes with the seed; declared crosses are tested on all rows with BY across the cells and joint bounds, a cell below min_support listed with its count; the false-negative, false-positive and error rates are read against the favourable label on a hand-counted frame; the max_permutation route gives a family-wise p of at most 0.02 on a planted pocket and above 0.05 on null data; full_audit carries the scan in report.subgroups and Pulse reproduces its old cohort table, including the old order among tied cohorts. Degenerate input: 40 null frames confirm a subgroup in at most 7 (P(any) at most 0.05 under the global null); a constant outcome, a three-valued outcome, too few rows to split and a selection scan with no usable protected attribute each return could_not_check with the reason and no findings; an unknown rate, a missing column or an error rate without labels raise ConfigurationError. The planted-bias cases subgroup_pocket and subgroup_small publish false-positive rate, power, false discovery proportion, interval coverage and the winner's-curse bias over 100 and 40 seeds per setting.",
+      "sabotage": "(1) confirmation tested on the search rows: 1 test failed; (2) the family correction dropped: 1 test failed (the null rate); (3) the subtree bound read at the slice size only: 2 tests failed; (4) the protected condition not required: 2 tests failed; (5) the false-negative rate read on unfavourable labels: 1 test failed; (6) small declared cells dropped silently: 1 test failed; (7) the split not stratified by the outcome: 1 test failed; (8) in Pulse, cohorts not put back in the old enumeration order: 1 test failed; each restored byte-identical (SHA-256 prefix subgroups c0264919c53d6272, orchestrator 9fc8b8c4aa47dd61), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_subgroups.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

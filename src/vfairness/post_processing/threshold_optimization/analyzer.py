@@ -6,12 +6,18 @@ impact of different thresholds on fairness and performance metrics.
 """
 
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured
+from vfairness.evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
+    vacuous_bound_reason,
+)
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
@@ -23,10 +29,12 @@ from vfairness.exceptions import InvalidDataError
 from .constraints import (
     ConstraintViolation,
     FairnessConstraintType,
+    _read_sample_weight,
     compute_constraint_violation,
 )
 from .optimizer import (
     _compute_performance_metrics,
+    _read_binary_labels,
     _record_score_resolution,
     _require_searchable_grid,
 )
@@ -54,6 +62,67 @@ PERFORMANCE_OBJECTIVES = frozenset(
 )
 
 
+#: The constraints whose violation is 0.0 for ANY data when every row falls on
+#: one side of the cut: each compares per-group selection, true-positive or
+#: false-positive rates, and a constant decision makes every one of those rates
+#: identical. See ``ThresholdAnalyzer.analyze_threshold``.
+_TRIVIAL_AT_CONSTANT_DECISION = frozenset(
+    {
+        FairnessConstraintType.DEMOGRAPHIC_PARITY,
+        FairnessConstraintType.EQUAL_OPPORTUNITY,
+        FairnessConstraintType.EQUALIZED_ODDS,
+        FairnessConstraintType.FALSE_POSITIVE_PARITY,
+    }
+)
+
+
+_TRUE_TEXT = {"true", "1", "yes"}
+_FALSE_TEXT = {"false", "0", "no"}
+
+
+def _contiguity(flag: Any) -> Optional[bool]:
+    """THE ONE READING of a region's ``contiguous`` flag: True, False or None (unknown).
+
+    G2-R3 re-audit, 2026-12-01. Four readers read the flag four ways: to_dict
+    ran ``bool()`` on it, so a NaN (how pandas spells a missing bool) and the
+    text 'False' were exported as ``true``, one range; summary() read None as a
+    measured split ("thresholds inside that span were measured as violating");
+    get_explanation read the text 'False' as one range; and pd.NA raised in all
+    of them. Here None, NaN, pd.NA and empty text are unknown; a bool, a number
+    and the text 'true' / 'false' (any case, '1' / '0', 'yes' / 'no') are what
+    they say; any other text is unknown.
+    """
+    if flag is None or flag is pd.NA:
+        return None
+    if isinstance(flag, np.ndarray) and flag.ndim == 0:
+        return _contiguity(flag.item())
+    if isinstance(flag, (bool, np.bool_)):
+        return bool(flag)
+    if isinstance(flag, str):
+        text = flag.strip().lower()
+        if text in _TRUE_TEXT:
+            return True
+        if text in _FALSE_TEXT:
+            return False
+        return None
+    try:
+        number = float(flag)
+    except (TypeError, ValueError):
+        try:
+            return bool(flag)
+        except (TypeError, ValueError) as exc:
+            warnings.warn(
+                f"a region's contiguous flag of type {type(flag).__name__} could not be "
+                f"read ({exc}); contiguity is read as unknown",
+                UserWarning,
+                stacklevel=2,
+            )
+            return None
+    if number != number:  # NaN
+        return None
+    return number != 0.0
+
+
 class FeasibleRegion(Tuple[Optional[float], Optional[float]]):
     """The ``(lower, upper)`` endpoints of a feasible region, plus the third
     state the pair alone cannot carry.
@@ -78,14 +147,20 @@ class FeasibleRegion(Tuple[Optional[float], Optional[float]]):
         verdict, so ``(None, None)`` means MEASURED INFEASIBLE. ``False`` when
         every searched threshold was could-not-check, so ``(None, None)`` means
         NOT ASSESSED and says nothing about feasibility in either direction.
+        Left out of a hand-built region, it is True only when both endpoints
+        are measured numbers or ``n_searched`` exceeds ``n_not_assessed``. A
+        region whose endpoints are present but not both numbers (NaN, one of
+        the two missing) is never assessed, whatever was passed.
     n_not_assessed : int
         How many of the searched thresholds were could-not-check.
     n_searched : int
         How many thresholds were searched in total.
     n_feasible : int
         How many of the searched thresholds MEASURABLY satisfied the constraint.
-    contiguous : bool
-        Whether those thresholds form one unbroken run of the searched grid. The
+    contiguous : bool or None
+        Whether those thresholds form one unbroken run of the searched grid,
+        read through :func:`_contiguity` (None is unknown: a searched threshold
+        between the endpoints could not be checked). The
         pair is the ``min`` and ``max`` of the satisfying set, and when the set
         has gaps the pair reads as an interval that contains thresholds MEASURED
         as violating. Measured 2026-09-27 on 200 rows in two groups, scores in
@@ -128,48 +203,258 @@ class FeasibleRegion(Tuple[Optional[float], Optional[float]]):
         group-specific thresholds. Not one warning said the sweep had nothing to
         search. The verdict on those predictions is real; the 100 candidates were
         not.
+    n_trivial_feasible : int or None
+        How many of the ``n_feasible`` thresholds put EVERY row on one side of the
+        cut (approve everybody or nobody), which satisfies every parity constraint
+        by construction; ``None`` for a hand-built region. When it equals
+        ``n_feasible`` the region holds no threshold that decided anything and
+        :attr:`only_trivial_cuts` is True. R-03 (2026-11-30), measured on 300 rows
+        in two groups with scores in [0.01, 0.99]: demographic_parity came back
+        ``(0.01, 0.01)``, status "feasible", ``n_feasible`` 1, with no caveat,
+        because 89 distinct decisions had been searched; the one satisfying
+        threshold was the accept-everybody cut.
     """
 
     assessed: bool
     n_not_assessed: int
     n_searched: int
     n_feasible: int
-    contiguous: bool
+    contiguous: Optional[bool]
     n_distinct_scores: Optional[int]
     n_distinct_decisions: Optional[int]
     score_resolution_sufficient: Optional[bool]
+    n_trivial_feasible: Optional[int]
 
     def __new__(
         cls,
         lower: Optional[float],
         upper: Optional[float],
         *,
-        assessed: bool = True,
+        assessed: Optional[bool] = None,
         n_not_assessed: int = 0,
         n_searched: int = 0,
         n_feasible: int = 0,
-        contiguous: bool = True,
+        contiguous: Optional[bool] = True,
         n_distinct_scores: Optional[int] = None,
         n_distinct_decisions: Optional[int] = None,
         score_resolution_sufficient: Optional[bool] = None,
+        n_trivial_feasible: Optional[int] = None,
     ) -> "FeasibleRegion":
         self = super().__new__(cls, (lower, upper))
-        self.assessed = assessed
+        # NOT DEFAULTED TO ASSESSED (G2 consolidation, 2026-12-01). A hand-built
+        # FeasibleRegion(None, None) read assessed True, status "infeasible", a
+        # measured finding over n_searched 0. Left out, it is derived: endpoints
+        # state a feasible region, and otherwise only a search that measured at
+        # least one threshold assessed anything.
+        #
+        # STATED MEANS A NUMBER (G2-R2, 2026-12-01). "Not None" counted a NaN
+        # endpoint as stated, so FeasibleRegion(nan, nan) read assessed True and
+        # status "feasible" over n_searched 0, and (None, 0.8) read "infeasible"
+        # with an upper endpoint given. A region is stated only by two measured
+        # endpoints; (None, None) is the empty region; anything else is endpoints
+        # nobody can read, which assesses nothing.
+        #
+        # AND A REGION IS ONE ONLY WHEN IT IS A RANGE, AND AN EMPTY ONE IS A
+        # FINDING ONLY WHEN EVERY THRESHOLD WAS CHECKED (G2-R3 re-audit,
+        # 2026-12-01). FeasibleRegion(0.8, 0.2), lower above upper, which no sweep
+        # produces, read "feasible" and printed "[0.800, 0.200]"; (0.2, 0.8) over
+        # a search whose 10 thresholds were all unchecked read "feasible"; and
+        # find_feasible_region passed assessed=True for an empty region with 26 of
+        # 100 thresholds unchecked, the only candidates, so the report recommended
+        # group-specific thresholds on a search that never checked them. These
+        # rules hold whatever ``assessed`` was passed.
+        stated = (
+            lower is not None
+            and upper is not None
+            and is_measured(lower)
+            and is_measured(upper)
+            and float(lower) <= float(upper)
+        )
+        all_unchecked = n_searched > 0 and n_not_assessed >= n_searched
+        if assessed is None:
+            assessed = stated or (n_searched > 0 and n_not_assessed == 0)
+        if not stated and not (lower is None and upper is None):
+            assessed = False
+        if all_unchecked or (not stated and n_not_assessed > 0):
+            assessed = False
+        self.assessed = bool(assessed)
         self.n_not_assessed = n_not_assessed
         self.n_searched = n_searched
         self.n_feasible = n_feasible
-        self.contiguous = contiguous
+        self.contiguous = _contiguity(contiguous)
         self.n_distinct_scores = n_distinct_scores
         self.n_distinct_decisions = n_distinct_decisions
         self.score_resolution_sufficient = score_resolution_sufficient
+        self.n_trivial_feasible = n_trivial_feasible
         return self
+
+    @property
+    def only_trivial_cuts(self) -> bool:
+        """True when every satisfying threshold approves everybody or nobody."""
+        return (
+            self.n_trivial_feasible is not None
+            and self.n_feasible > 0
+            and self.n_trivial_feasible >= self.n_feasible
+        )
 
     @property
     def status(self) -> str:
         """``"feasible"``, ``"infeasible"`` or ``"not_assessed"``."""
         if not self.assessed:
             return "not_assessed"
-        return "feasible" if self[0] is not None else "infeasible"
+        return "feasible" if _endpoints_stated(self) else "infeasible"
+
+    @property
+    def not_assessed_reason(self) -> Optional[str]:
+        """Why the region is not assessed, with the count of unchecked thresholds; None when it is."""
+        if self.assessed:
+            return None
+        lower, upper = self[0], self[1]
+        if (
+            lower is not None
+            and upper is not None
+            and is_measured(lower)
+            and is_measured(upper)
+            and float(lower) > float(upper)
+        ):
+            return (
+                f"the lower endpoint {float(lower):.3f} is above the upper endpoint "
+                f"{float(upper):.3f}, which no sweep produces, so the pair is no region"
+            )
+        if not (lower is None and upper is None) and not _endpoints_stated(self):
+            return "the endpoints are not two measured numbers"
+        if self.n_searched > 0 and self.n_not_assessed >= self.n_searched:
+            return f"none of the {self.n_searched} searched thresholds could be checked"
+        if self.n_not_assessed > 0:
+            n_checked = self.n_searched - self.n_not_assessed
+            return (
+                f"{self.n_not_assessed} of the {self.n_searched} searched thresholds could not "
+                f"be checked and none of the {n_checked} checked satisfied it, so a satisfying "
+                "threshold may be among the unchecked ones"
+            )
+        return "no threshold was searched"
+
+
+def _endpoints_stated(region: Any) -> bool:
+    """True when ``region`` states a feasible range: two measured endpoints.
+
+    The one reading for "is there a region", so a NaN endpoint is never printed or
+    recommended as a range by a caller that asked ``region[0] is not None``.
+    """
+    return (
+        is_measured(region[0]) and is_measured(region[1]) and float(region[0]) <= float(region[1])
+    )
+
+
+def _states_a_region(region: Any) -> bool:
+    """True when ``region`` is read as a range: stated endpoints AND assessed.
+
+    Endpoints over a search that checked none of its thresholds are no region
+    (G2-R3 re-audit, 2026-12-01): (0.2, 0.8) with 10 of 10 unchecked printed
+    "[0.200, 0.800]". A bare pair carries no ``assessed`` and is read by its
+    endpoints, as before.
+    """
+    return _endpoints_stated(region) and bool(getattr(region, "assessed", True))
+
+
+def _region_not_a_search(region: Any) -> bool:
+    """True when the sweep behind ``region`` could not choose between thresholds.
+
+    Two shapes, one meaning. ``n_distinct_decisions <= 1``: every searched
+    threshold made the same decision. ``score_resolution_sufficient is False``:
+    the score column holds fewer than :data:`~.optimizer.SCORE_RESOLUTION_FLOOR`
+    distinct values, so whatever decisions the grid made, at most one of them
+    is a real cut and the rest put every row on one side.
+
+    THE FIRST TEST ALONE MISSED THE SECOND SHAPE (P2 audit, 2026-11-29).
+    Measured on 200 rows in two groups whose ``y_prob`` was 0.5 for every row:
+    the grid below 0.5 approved everybody and the grid above it rejected
+    everybody, two decisions, so ``n_distinct_decisions`` was 2 and the caveat
+    keyed on ``<= 1`` stayed silent. ``summary()`` printed "demographic_parity:
+    [0.010, 0.990]" and "Multiple constraints can be satisfied", and the
+    explanation said "3 constraint(s) are satisfiable" at INFO, while
+    ``score_resolution_sufficient`` False sat unread on the region. Neither of
+    those two decisions separated one row from another.
+
+    ``None`` on either field is a hand-built region with nothing measured, which
+    is not evidence either way, so it does not trigger the caveat.
+
+    A THIRD SHAPE (R-03, 2026-11-30): the search was real, but the only thresholds
+    that satisfied the constraint put every row on one side of the cut
+    (:attr:`FeasibleRegion.only_trivial_cuts`). The region then names a cut that
+    decided nothing, which is equal across groups by construction.
+    """
+    n_decisions = getattr(region, "n_distinct_decisions", None)
+    if n_decisions is not None and n_decisions <= 1:
+        return True
+    if getattr(region, "only_trivial_cuts", False) is True:
+        return True
+    return getattr(region, "score_resolution_sufficient", None) is False
+
+
+def _not_a_search_caveat(region: Any) -> str:
+    """The words for :func:`_region_not_a_search`, for the line a reader acts on."""
+    n_decisions = getattr(region, "n_distinct_decisions", None)
+    n_searched = getattr(region, "n_searched", "?")
+    if n_decisions is not None and n_decisions <= 1:
+        return (
+            f"NOT A SEARCH: all {n_searched} searched threshold(s) made "
+            f"the SAME decision ({n_decisions} distinct decision(s)), so this is "
+            "one decision rule and not a range of thresholds; a cut that puts "
+            "every row on one side is trivially equal across groups"
+        )
+    if (
+        getattr(region, "only_trivial_cuts", False) is True
+        and getattr(region, "score_resolution_sufficient", None) is not False
+    ):
+        return (
+            f"NOT A FINDING: the only threshold(s) that satisfied it "
+            f"({getattr(region, 'n_feasible', '?')} of {n_searched}) put every row on "
+            "one side of the cut, approving everybody or nobody, which is trivially "
+            "equal across groups; no threshold that separates rows satisfied it"
+        )
+    n_scores = getattr(region, "n_distinct_scores", None)
+    real_cuts = max(int(n_scores) - 1, 0) if isinstance(n_scores, int) else "?"
+    return (
+        f"NOT A SEARCH: y_prob holds only {n_scores if n_scores is not None else '?'} "
+        f"distinct value(s), so the {n_decisions} distinct decision(s) the "
+        f"{n_searched} searched threshold(s) made are the cuts that put every row on "
+        f"one side plus at most {real_cuts} real cut(s); this is not a range of "
+        "thresholds, and a cut that puts every row on one side is trivially equal "
+        "across groups"
+    )
+
+
+def _refuse_unusable_tolerance(constraint: Any, tolerance: Any, *, caller: str) -> None:
+    """Refuse a tolerance no disparity of ``constraint`` could exceed.
+
+    THE SAME RULE ``ThresholdConstraint`` AND EVERY OPTIMISER IN THIS PACKAGE
+    ALREADY APPLY, missing from the analyzer, which takes the identical argument
+    (P2 audit, 2026-11-29). Measured on 200 rows in two groups with every 'A'
+    score in [0.6, 0.99] and every 'B' score in [0.01, 0.4], where
+    ``analyze_threshold(0.5)`` measures a demographic-parity violation of 1.0:
+    ``find_feasible_region(tolerance=1.0)`` answered (0.01, 0.99), status
+    "feasible", 100 of 100 thresholds, contiguous; ``find_optimal_threshold``
+    answered is_feasible True with a violation of 0.69 graded satisfied; and
+    ``full_analysis(tolerance=1.0).summary()`` printed "[0.010, 0.990]" and
+    "Multiple constraints can be satisfied". A bound nothing can breach grades
+    nothing. Refused rather than disclosed because the tolerance is the caller's
+    own argument: there is nothing about the data to disclose.
+
+    Finiteness and sign are left to ``compute_constraint_violation``, which
+    refuses NaN, infinite and negative tolerances already, so one bad bound does
+    not collect two refusals.
+    """
+    name = constraint.value if isinstance(constraint, FairnessConstraintType) else str(constraint)
+    reason = vacuous_bound_reason(name, tolerance, BoundRole.THRESHOLD)
+    if reason is not None:
+        raise ValueError(
+            f"{caller}: tolerance {tolerance!r} cannot grade {name!r}: {reason}. Every "
+            f"searched threshold would be graded satisfied, including one at the largest "
+            f"disparity the metric can express, so the constraint would be reported as "
+            f"satisfiable without ever having been tested. Pass a tolerance inside the "
+            f"metric's range."
+        )
 
 
 def _region_to_dict(region: Any) -> Dict[str, Any]:
@@ -188,7 +473,11 @@ def _region_to_dict(region: Any) -> Dict[str, Any]:
         "upper": upper,
         "status": region.status,
         "assessed": region.assessed,
-        "contiguous": region.contiguous,
+        "not_assessed_reason": region.not_assessed_reason,
+        # The one reading (_contiguity): null for unknown, a plain bool otherwise.
+        # bool() wrote a NaN flag and the text 'False' as true (G2-R3 re-audit).
+        # A region with no satisfying threshold has no run to describe: null.
+        "contiguous": (_contiguity(region.contiguous) if region.status == "feasible" else None),
         "n_feasible": region.n_feasible,
         "n_searched": region.n_searched,
         "n_not_assessed": region.n_not_assessed,
@@ -199,6 +488,8 @@ def _region_to_dict(region: Any) -> Dict[str, Any]:
         "n_distinct_scores": region.n_distinct_scores,
         "n_distinct_decisions": region.n_distinct_decisions,
         "score_resolution_sufficient": region.score_resolution_sufficient,
+        "n_trivial_feasible": region.n_trivial_feasible,
+        "only_trivial_cuts": region.only_trivial_cuts,
     }
 
 
@@ -223,6 +514,7 @@ class ThresholdImpactResult:
     confusion_matrix: Dict[str, int]
     group_confusion_matrices: Dict[str, Dict[str, int]]
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -263,6 +555,7 @@ class ThresholdAnalysisReport:
     recommendations: List[str]
     metadata: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation.
 
@@ -306,8 +599,12 @@ class ThresholdAnalysisReport:
             for metric, thresh in thresholds.items():
                 if thresh is None:
                     lines.append(f"    Best for {metric}: NOT ASSESSED")
+                elif not is_measured(thresh):
+                    # NaN or inf printed as "nan" (G2-R3 re-audit, 2026-12-01), the
+                    # form ThresholdResult.summary already refuses.
+                    lines.append(f"    Best for {metric}: NOT MEASURED (no threshold was chosen)")
                 else:
-                    lines.append(f"    Best for {metric}: {thresh:.3f}")
+                    lines.append(f"    Best for {metric}: {float(thresh):.3f}")
 
         lines.append("\nFeasible Regions:")
         for constraint, region in self.feasible_regions.items():
@@ -316,9 +613,18 @@ class ThresholdAnalysisReport:
             # constraint. It must not stand in for a sweep that measured
             # nothing, which is what an unassessed region used to print.
             upper = region[1]
-            if region[0] is not None and upper is not None:
-                gapped = isinstance(region, FeasibleRegion) and not region.contiguous
-                if gapped:
+            if _states_a_region(region):
+                run = _contiguity(region.contiguous) if isinstance(region, FeasibleRegion) else True
+                if run is None:
+                    # Unknown is not a split (G2-R3 re-audit, 2026-12-01): None
+                    # printed "measured as violating" for thresholds nobody measured.
+                    lines.append(
+                        f"  {constraint}: {region.n_feasible} of {region.n_searched} "
+                        f"searched thresholds satisfy it, between {region[0]:.3f} and "
+                        f"{upper:.3f}; whether every threshold inside that span does is "
+                        "NOT KNOWN (not all of them could be checked)"
+                    )
+                elif run is False:
                     # The brackets are what a reader acts on, so the gap has to
                     # be inside them. Printing "[0.010, 0.990]" for a satisfying
                     # set of {0.01..0.06} plus {0.94..0.99} told the reader that
@@ -332,9 +638,11 @@ class ThresholdAnalysisReport:
                 else:
                     lines.append(f"  {constraint}: [{region[0]:.3f}, {upper:.3f}]")
             elif not (region.assessed if isinstance(region, FeasibleRegion) else True):
+                why = region.not_assessed_reason or ""
+                if why.startswith("none of the") or why == "no threshold was searched":
+                    why = "no threshold could be checked"
                 lines.append(
-                    f"  {constraint}: NOT ASSESSED (no threshold could be checked; "
-                    "this is not a finding of infeasibility)"
+                    f"  {constraint}: NOT ASSESSED ({why}; this is not a finding of infeasibility)"
                 )
             else:
                 lines.append(f"  {constraint}: No feasible region found")
@@ -345,15 +653,11 @@ class ThresholdAnalysisReport:
             # line just appended describes one decision rather than a range, and
             # the reader acts on the brackets. Appended to lines[-1] rather than
             # repeated inside all three branches, so a fourth branch cannot be
-            # added without it.
-            n_decisions = getattr(region, "n_distinct_decisions", None)
-            if n_decisions is not None and n_decisions <= 1:
-                lines[-1] += (
-                    f" [NOT A SEARCH: all {region.n_searched} searched threshold(s) made "
-                    f"the SAME decision ({n_decisions} distinct decision(s)), so this is "
-                    "one decision rule and not a range of thresholds; a cut that puts "
-                    "every row on one side is trivially equal across groups]"
-                )
+            # added without it. The test is _region_not_a_search, which also
+            # reads score_resolution_sufficient: two decisions that each put
+            # every row on one side are not a search either.
+            if _region_not_a_search(region):
+                lines[-1] += f" [{_not_a_search_caveat(region)}]"
 
         if self.recommendations:
             lines.append("\nRecommendations:")
@@ -387,12 +691,12 @@ class ThresholdAnalyzer:
         ...     objective='accuracy'
         ... )
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -420,6 +724,11 @@ class ThresholdAnalyzer:
             sample_weight: Optional sample weights
 
         Raises:
+            ValueError: If ``y_true`` holds non-integral values, which is what
+                scores passed in the label slot look like (see
+                ``reject_swapped_labels_and_scores``).
+            InvalidDataError: If ``y_true`` holds a label that is not 0 or 1
+                (a 1/2 coding, text), or a row with no label.
             InvalidDataError: If any probability is missing or outside [0, 1].
                 Refused HERE, at construction, because every method of this class
                 thresholds ``y_prob`` in its own body with
@@ -467,21 +776,27 @@ class ThresholdAnalyzer:
         # Refused HERE for the same reason y_prob is refused here: every method of
         # this class derives its rates from self.y_true, so one validation above them
         # all closes every one and a guard inside any single method cannot.
-        raw_y_true = coerce_to_array(y_true)
-        if np.issubdtype(np.asarray(raw_y_true).dtype, np.floating):
-            missing = int(np.count_nonzero(~np.isfinite(raw_y_true)))
-            if missing:
-                raise InvalidDataError(
-                    f"y_true has {missing} of {len(raw_y_true)} value(s) that are not a "
-                    f"finite label. A row nobody labelled has no true-positive or "
-                    f"false-positive rate, so it cannot enter a confusion matrix, a "
-                    f"rate, a constraint violation or a threshold verdict. Casting it "
-                    f"to an integer invents a label, and what that integer is depends "
-                    f"on the platform. Drop the unlabelled rows before constructing "
-                    f"this analyzer, or keep them and accept that no threshold verdict "
-                    f"covers them."
-                )
-        self.y_true = raw_y_true.astype(int)
+        # AND WHETHER THE LABELS ARE LABELS AT ALL (P2 audit, 2026-11-29).
+        # `.astype(int)` truncates, so a probability-valued y_true became all 0
+        # and a 1/2-coded y_true was scored as though 1 were the positive class,
+        # both silently. Measured on 200 rows in two 100-row groups:
+        #   y_true uniform in [0, 0.99)  -> analyze_threshold(0.5) confusion
+        #                                   matrix {'tp': 0, 'tn': 80, 'fp': 120,
+        #                                   'fn': 0}, accuracy 0.4, measured
+        #                                   verdicts, no warning
+        #   y_true coded 1/2             -> accuracy 0.275, tn = fp = 0, an
+        #                                   equal_opportunity violation of 0.216
+        # GroupThresholdOptimizer.fit refuses the first on the same arrays via
+        # reject_swapped_labels_and_scores, which this sibling never called. That
+        # check is reused first, because a non-integral y_true is what scores
+        # passed in the label slot look like and its message says so; read_binary
+        # then refuses whatever is integral but not 0/1, because every rate here is
+        # computed with `y_true == 1` as the positive class.
+        #
+        # Both refusals, and the swapped-call check before them, now live in
+        # optimizer._read_binary_labels, the one reader every fit in this package
+        # uses (G2 audit, 2026-12-01: the optimizer fits cast their labels unread).
+        self.y_true = _read_binary_labels(y_true, y_prob, caller="ThresholdAnalyzer")
         self.y_prob = coerce_to_array(y_prob)
         self.sensitive_attr = coerce_to_array(sensitive_attr)
         check_consistent_length(self.y_true, self.y_prob, self.sensitive_attr)
@@ -521,12 +836,41 @@ class ThresholdAnalyzer:
         # leaves the others silent.
         self.score_resolution = _record_score_resolution(self.y_prob, caller="ThresholdAnalyzer")
 
-        if sample_weight is not None:
-            self.sample_weight = coerce_to_array(sample_weight)
-        else:
-            self.sample_weight = np.ones(len(self.y_true))
+        # The weights reach the fairness side too (G2 audit, 2026-12-01). This
+        # stored them and weighted the performance metrics only, while every
+        # compute_constraint_violation below ran unweighted: measured on 400 rows
+        # weighted 9 on group B's high scores, analyze_threshold(0.5) answered a
+        # demographic parity violation of 0.015, satisfied, beside a weighted
+        # accuracy, where the weighted gap is 0.404; find_feasible_region called
+        # 96 of 100 thresholds feasible and find_optimal_threshold chose 0.515 as
+        # feasible with a weighted gap of 0.401. Negative weights were accepted.
+        # None when no weights were given, so the constraint computes the plain
+        # rates exactly as before.
+        self._constraint_weight = _read_sample_weight(
+            sample_weight, len(self.y_true), caller="ThresholdAnalyzer"
+        )
+        self.sample_weight = (
+            self._constraint_weight
+            if self._constraint_weight is not None
+            else np.ones(len(self.y_true))
+        )
 
         self.unique_groups = sorted([str(g) for g in np.unique(self.sensitive_attr)])
+
+    def _approvals(self, y_pred: np.ndarray) -> Tuple[int, int]:
+        """(approved, decided): the decision counted over the rows that carry weight.
+
+        G2-R2 audit, 2026-12-01. The rates are weighted, so a row of weight 0 is
+        outside the population they describe. Counting approvals over every row
+        missed a cut that approves every WEIGHTED row: with weight 0 on the rows
+        a pre-screen had already rejected, 320 of 400 rows were approved,
+        every row of positive weight was, and demographic parity came back 0.0,
+        satisfied, where the same rows dropped were correctly refused.
+        """
+        if self._constraint_weight is None:
+            return int(y_pred.sum()), int(y_pred.size)
+        counted = y_pred[self._constraint_weight > 0.0]
+        return int(counted.sum()), int(counted.size)
 
     def analyze_threshold(
         self,
@@ -545,6 +889,13 @@ class ThresholdAnalyzer:
 
         Raises:
             InvalidDataError: If ``threshold`` is not a finite number.
+
+        Warns:
+            UserWarning: When the threshold approves every row or none. The
+                rate-gap verdicts (demographic parity, equal opportunity,
+                equalized odds, false positive parity) are then reported as
+                could-not-check, ``is_satisfied`` None, because a constant
+                decision makes every group's rates equal on any data.
         """
         # A THRESHOLD THAT IS NOT A NUMBER IS NOT A DECISION RULE
         # (F3-postproc-thr, 2026-09-30). ``self.y_prob >= threshold`` is False for
@@ -601,6 +952,16 @@ class ThresholdAnalyzer:
             y_p = y_pred[mask]
             w = self.sample_weight[mask]
 
+            if not float(np.sum(w)) > 0:
+                # Named here, where the group is known (G2-R audit, 2026-12-01):
+                # this raised ZeroDivisionError from np.average before.
+                warnings.warn(
+                    f"analyze_threshold: every row of group {group!r} carries sample "
+                    "weight 0, so none of its performance metrics is measured (NaN), "
+                    "and it adds nothing to the weighted rates.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             group_metrics[group] = _compute_performance_metrics(y_t, y_p, w)
             group_confusion_matrices[group] = {
                 "tp": int(((y_t == 1) & (y_p == 1)).sum()),
@@ -612,9 +973,61 @@ class ThresholdAnalyzer:
         constraint_violations = {}
         for constraint in constraints:
             violation = compute_constraint_violation(
-                self.y_true, y_pred, self.sensitive_attr, constraint=constraint, tolerance=0.05
+                self.y_true,
+                y_pred,
+                self.sensitive_attr,
+                constraint=constraint,
+                tolerance=0.05,
+                sample_weight=self._constraint_weight,
             )
             constraint_violations[constraint] = violation
+
+        # A CUT THAT PUTS EVERY ROW ON ONE SIDE DECIDES NOTHING (P2 audit,
+        # 2026-11-29). The finite-threshold guard above refuses NaN; a finite
+        # threshold above every score is the same defect one step quieter.
+        # Measured on 200 rows in two 100-row groups: analyze_threshold(5.0)
+        # approved nobody, every selection rate, TPR and FPR was 0.0, and
+        # demographic_parity came back violation 0.0, is_satisfied True, with
+        # only the generic "metric not defined" warning. Rejecting (or approving)
+        # everybody is equal treatment by construction, for any model on any
+        # data, so the 0.0 is the absence of a comparison and not a small one.
+        # The rate-gap verdicts are withdrawn to could-not-check and the reason
+        # is said; the confusion matrix and performance metrics above stay, as
+        # they are true of this decision. Predictive parity is left as computed:
+        # at approve-all it measures the base-rate gap, a real quantity, and at
+        # reject-all its precision is already undefined.
+        n_approved, n_decided = self._approvals(y_pred)
+        if n_approved in (0, n_decided):
+            side = "rejects every row" if n_approved == 0 else "approves every row"
+            if n_decided < len(y_pred):
+                side += f" of positive sample weight ({len(y_pred) - n_decided} weigh 0)"
+            withdrawn = []
+            for constraint, violation in constraint_violations.items():
+                if (
+                    violation.constraint_type in _TRIVIAL_AT_CONSTANT_DECISION
+                    and violation.is_satisfied is not None
+                ):
+                    constraint_violations[constraint] = replace(
+                        violation,
+                        violation=float("nan"),
+                        is_satisfied=None,
+                        group_violations={g: float("nan") for g in violation.group_violations},
+                    )
+                    withdrawn.append(constraint)
+            warnings.warn(
+                f"analyze_threshold: threshold {threshold!r} {side} ({n_approved} of "
+                f"{n_decided} approved), so it decides nothing about any group. Every "
+                f"group's selection rate, TPR and FPR is then the same by construction, "
+                f"which is not parity. "
+                + (
+                    f"{', '.join(withdrawn)} reported as could-not-check (is_satisfied "
+                    f"None) rather than satisfied."
+                    if withdrawn
+                    else "No rate-gap verdict was reported as satisfied."
+                ),
+                UserWarning,
+                stacklevel=2,
+            )
 
         return ThresholdImpactResult(
             threshold=threshold,
@@ -689,6 +1102,9 @@ class ThresholdAnalyzer:
             ValueError: If ``n_thresholds`` is below
                 :data:`~.optimizer.THRESHOLD_GRID_FLOOR`. See
                 :func:`~.optimizer._require_searchable_grid`.
+            ValueError: If ``tolerance`` is one no disparity of ``constraint``
+                can exceed (1.0 or more on a rate gap). See
+                :func:`_refuse_unusable_tolerance`.
         """
         if objective not in PERFORMANCE_OBJECTIVES:
             raise ValueError(
@@ -715,6 +1131,11 @@ class ThresholdAnalyzer:
         # argument: there is nothing to measure and nothing to degrade to.
         n_thresholds = _require_searchable_grid(
             n_thresholds, caller="ThresholdAnalyzer.find_optimal_threshold"
+        )
+        # A tolerance no disparity can exceed grades every threshold satisfied.
+        # See _refuse_unusable_tolerance for the measurement.
+        _refuse_unusable_tolerance(
+            constraint, tolerance, caller="ThresholdAnalyzer.find_optimal_threshold"
         )
 
         thresholds = np.linspace(0.01, 0.99, n_thresholds)
@@ -756,10 +1177,15 @@ class ThresholdAnalyzer:
 
         for thresh in thresholds:
             y_pred = (self.y_prob >= thresh).astype(int)
-            decision_counts.add(int(y_pred.sum()))
+            decision_counts.add(self._approvals(y_pred)[0])
 
             violation = compute_constraint_violation(
-                self.y_true, y_pred, self.sensitive_attr, constraint=constraint, tolerance=tolerance
+                self.y_true,
+                y_pred,
+                self.sensitive_attr,
+                constraint=constraint,
+                tolerance=tolerance,
+                sample_weight=self._constraint_weight,
             )
 
             metrics = _compute_performance_metrics(self.y_true, y_pred, self.sample_weight)
@@ -949,6 +1375,9 @@ class ThresholdAnalyzer:
             ValueError: If ``n_thresholds`` is below
                 :data:`~.optimizer.THRESHOLD_GRID_FLOOR`. See
                 :func:`~.optimizer._require_searchable_grid`.
+            ValueError: If ``tolerance`` is one no disparity of ``constraint``
+                can exceed (1.0 or more on a rate gap). See
+                :func:`_refuse_unusable_tolerance`.
         """
         # THE GRID FLOOR, ABOVE THE BRANCH SELECTION (F3-postproc-thr,
         # 2026-09-30). Every one of the three returns below described a sweep that
@@ -976,6 +1405,9 @@ class ThresholdAnalyzer:
         n_thresholds = _require_searchable_grid(
             n_thresholds, caller="ThresholdAnalyzer.find_feasible_region"
         )
+        _refuse_unusable_tolerance(
+            constraint, tolerance, caller="ThresholdAnalyzer.find_feasible_region"
+        )
 
         thresholds = np.linspace(0.01, 0.99, n_thresholds)
         feasible = []
@@ -987,18 +1419,31 @@ class ThresholdAnalyzer:
         # See FeasibleRegion.n_distinct_decisions. Accumulated above the
         # per-threshold branch selection, so every branch feeds it.
         decision_counts = set()
+        # See FeasibleRegion.n_trivial_feasible: a satisfying cut that approves
+        # everybody or nobody decided nothing.
+        n_trivial_feasible = 0
+        unchecked_indices: List[int] = []
 
         for index, thresh in enumerate(thresholds):
             y_pred = (self.y_prob >= thresh).astype(int)
-            decision_counts.add(int(y_pred.sum()))
+            n_approved, n_decided = self._approvals(y_pred)
+            decision_counts.add(n_approved)
             violation = compute_constraint_violation(
-                self.y_true, y_pred, self.sensitive_attr, constraint=constraint, tolerance=tolerance
+                self.y_true,
+                y_pred,
+                self.sensitive_attr,
+                constraint=constraint,
+                tolerance=tolerance,
+                sample_weight=self._constraint_weight,
             )
             if violation.is_satisfied is None:
                 n_not_assessed += 1
+                unchecked_indices.append(index)
             elif violation.is_satisfied:
                 feasible.append(thresh)
                 feasible_indices.append(index)
+                if n_approved in (0, n_decided):
+                    n_trivial_feasible += 1
 
         n_searched = len(thresholds)
         n_distinct_decisions = len(decision_counts)
@@ -1008,10 +1453,26 @@ class ThresholdAnalyzer:
             # 12 of 100 thresholds satisfied demographic_parity, at the two
             # degenerate ends of the grid, and the pair (0.01, 0.99) presented the
             # 88 measured violations between them as inside the feasible region.
-            contiguous = feasible_indices == list(
-                range(feasible_indices[0], feasible_indices[-1] + 1)
-            )
-            if not contiguous:
+            #
+            # A gap made only of UNCHECKED thresholds is not a measured split
+            # (G2-R3 re-audit, 2026-12-01): the run is unknown there, None.
+            between = set(range(feasible_indices[0], feasible_indices[-1] + 1))
+            gaps = between - set(feasible_indices)
+            contiguous: Optional[bool]
+            if not gaps:
+                contiguous = True
+            elif gaps <= set(unchecked_indices):
+                contiguous = None
+                warnings.warn(
+                    f"find_feasible_region: {len(gaps)} searched threshold(s) between the "
+                    f"satisfying ones for {constraint} could not be checked, so whether the "
+                    "pair is one run is NOT KNOWN; region.contiguous is None.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            else:
+                contiguous = False
+            if contiguous is False:
                 warnings.warn(
                     f"find_feasible_region: only {len(feasible)} of {n_searched} searched "
                     f"thresholds satisfy {constraint}, and they do NOT form one run, so "
@@ -1019,6 +1480,16 @@ class ThresholdAnalyzer:
                     f"{float(max(feasible)):.3f}) is the min and max of a set with gaps, "
                     "not an interval. Thresholds between them were MEASURED as violating; "
                     "read region.contiguous before treating the pair as a usable range.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            if n_trivial_feasible == len(feasible):
+                warnings.warn(
+                    f"find_feasible_region: the {len(feasible)} threshold(s) that satisfy "
+                    f"{constraint} all put every row on one side of the cut (approve "
+                    "everybody or nobody), which is equal across groups by construction. "
+                    "No threshold that separates rows satisfied it; read "
+                    "region.only_trivial_cuts before treating the region as feasible.",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -1033,6 +1504,7 @@ class ThresholdAnalyzer:
                 # On all three returns: a region is read as the result of a
                 # search, and how much there was to search is part of it.
                 n_distinct_decisions=n_distinct_decisions,
+                n_trivial_feasible=n_trivial_feasible,
                 **self.score_resolution,
             )
 
@@ -1055,10 +1527,27 @@ class ThresholdAnalyzer:
                 **self.score_resolution,
             )
 
+        # A PARTIAL SEARCH IS NO FINDING OF INFEASIBILITY (G2-R3 re-audit,
+        # 2026-12-01). This return passed assessed=True whenever one threshold was
+        # measured. Measured on 400 rows with one group holding no positive label:
+        # equalized_odds, 74 of 100 thresholds violating on their FPR half and 26
+        # unchecked, exactly those whose measurable half passed, so the only
+        # candidates; the report said "No single threshold can satisfy:
+        # equalized_odds. Consider using group-specific thresholds." Now not
+        # assessed, with the count.
+        if n_not_assessed:
+            warnings.warn(
+                f"find_feasible_region: no checked threshold satisfies {constraint}, but "
+                f"{n_not_assessed} of the {n_searched} searched thresholds could not be "
+                "checked, so a satisfying one may be among them: the empty region is NOT "
+                "ASSESSED rather than a finding of infeasibility.",
+                UserWarning,
+                stacklevel=2,
+            )
         return FeasibleRegion(
             None,
             None,
-            assessed=True,
+            assessed=n_not_assessed == 0,
             n_not_assessed=n_not_assessed,
             n_searched=n_searched,
             n_distinct_decisions=n_distinct_decisions,
@@ -1084,6 +1573,13 @@ class ThresholdAnalyzer:
         """
         if constraints is None:
             constraints = ["demographic_parity", "equalized_odds", "equal_opportunity"]
+
+        # Refused before any sweep runs, rather than by the first
+        # find_optimal_threshold call after the whole threshold range was analysed.
+        for constraint in constraints:
+            _refuse_unusable_tolerance(
+                constraint, tolerance, caller="ThresholdAnalyzer.full_analysis"
+            )
 
         threshold_results = self.analyze_threshold_range(
             n_thresholds=n_thresholds, constraints=constraints
@@ -1150,13 +1646,10 @@ class ThresholdAnalyzer:
             # remove. An unknown shape is could-not-check.
             return region.assessed if isinstance(region, FeasibleRegion) else False
 
-        feasible_constraints = [c for c in constraints if feasible_regions[c][0] is not None]
-        infeasible_constraints = [
-            c for c in constraints if feasible_regions[c][0] is None and _assessed(c)
-        ]
-        not_assessed_constraints = [
-            c for c in constraints if feasible_regions[c][0] is None and not _assessed(c)
-        ]
+        stated = {c: _states_a_region(feasible_regions[c]) for c in constraints}
+        feasible_constraints = [c for c in constraints if stated[c]]
+        infeasible_constraints = [c for c in constraints if not stated[c] and _assessed(c)]
+        not_assessed_constraints = [c for c in constraints if not stated[c] and not _assessed(c)]
 
         if infeasible_constraints:
             recommendations.append(
@@ -1187,6 +1680,43 @@ class ThresholdAnalyzer:
             return n is not None and n <= 1
 
         one_decision = [c for c in constraints if _one_decision(c)]
+        # AND THE SWEEP WHOSE FEW DECISIONS PUT EVERY ROW ON ONE SIDE (P2 audit,
+        # 2026-11-29). Identical scores give TWO decisions, approve-all and
+        # reject-all, so `_one_decision` is False and this report closed with
+        # "Multiple constraints can be satisfied". See _region_not_a_search.
+        # The searched-but-only-trivially-satisfied regions (R-03) get their own
+        # line: the advice to pass better scores is wrong for them, since their
+        # scores did separate rows and no separating cut satisfied the constraint.
+        trivial_only = [
+            c
+            for c in constraints
+            if c not in one_decision
+            and getattr(feasible_regions[c], "only_trivial_cuts", False) is True
+            and getattr(feasible_regions[c], "score_resolution_sufficient", None) is not False
+        ]
+        low_resolution = [
+            c
+            for c in constraints
+            if c not in one_decision
+            and c not in trivial_only
+            and _region_not_a_search(feasible_regions[c])
+        ]
+        if trivial_only:
+            region = feasible_regions[trivial_only[0]]
+            recommendations.append(
+                f"{_not_a_search_caveat(region)}. The region(s) reported for "
+                f"{', '.join(trivial_only)} are not a usable threshold: no cut that "
+                "decides anything satisfied the constraint at this tolerance."
+            )
+        if low_resolution:
+            region = feasible_regions[low_resolution[0]]
+            recommendations.append(
+                f"{_not_a_search_caveat(region)}. The region(s) reported for "
+                f"{', '.join(low_resolution)} are a property of those cuts and not a "
+                "finding about the model. Pass predicted probabilities or scores with "
+                "enough distinct values to separate rows, rather than hard 0/1 "
+                "predictions or a constant."
+            )
         if one_decision:
             region = feasible_regions[one_decision[0]]
             recommendations.append(
@@ -1199,17 +1729,37 @@ class ThresholdAnalyzer:
                 "pass predicted probabilities rather than hard 0/1 predictions."
             )
 
-        if not_assessed_constraints:
+        # A partial search is not assessed too (G2-R3 re-audit, 2026-12-01), and
+        # its line says how many thresholds went unchecked rather than "at any".
+        def _partial(constraint: str) -> bool:
+            region = feasible_regions[constraint]
+            return (
+                isinstance(region, FeasibleRegion) and 0 < region.n_not_assessed < region.n_searched
+            )
+
+        none_checked = [c for c in not_assessed_constraints if not _partial(c)]
+        partly_checked = [c for c in not_assessed_constraints if _partial(c)]
+        if none_checked:
             recommendations.append(
-                f"NOT ASSESSED: {', '.join(not_assessed_constraints)} could not be "
+                f"NOT ASSESSED: {', '.join(none_checked)} could not be "
                 "evaluated at any searched threshold (no measurable group rate), so "
                 "this analysis says nothing about whether a threshold satisfying "
                 "them exists. Collect data for the unmeasurable group(s) before "
                 "reading the result as a finding either way."
             )
+        for constraint in partly_checked:
+            recommendations.append(
+                f"NOT ASSESSED: for {constraint}, "
+                f"{feasible_regions[constraint].not_assessed_reason} (no measurable group "
+                "rate there). This is not a finding that no single threshold can satisfy "
+                "it. Collect data for the unmeasurable group(s) before reading the result "
+                "as a finding either way."
+            )
 
-        if feasible_constraints:
-            regions = {c: feasible_regions[c] for c in feasible_constraints}
+        # A trivial-only region is not a usable range, narrow or not (R-03).
+        usable_regions = [c for c in feasible_constraints if c not in trivial_only]
+        if usable_regions:
+            regions = {c: feasible_regions[c] for c in usable_regions}
             widths = {c: r[1] - r[0] for c, r in regions.items()}
             narrowest = min(widths.keys(), key=lambda c: widths[c])
 
@@ -1225,7 +1775,9 @@ class ThresholdAnalyzer:
             # The measured case is two clusters at the degenerate ends of the grid,
             # where the span is 0.98 and no single usable run is wider than 0.05.
             gapped = [
-                c for c, r in regions.items() if isinstance(r, FeasibleRegion) and not r.contiguous
+                c
+                for c, r in regions.items()
+                if isinstance(r, FeasibleRegion) and _contiguity(r.contiguous) is False
             ]
             for constraint in gapped:
                 region = regions[constraint]

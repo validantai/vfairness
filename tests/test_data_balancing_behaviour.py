@@ -213,3 +213,68 @@ def test_counterfactual_augmentation_actually_flips_the_attribute():
     assert len(X_aug) == len(y_aug), "X and y came back different lengths"
     assert after["B"] > before["B"], "the minority group gained no counterfactual rows"
     assert set(after) == set(before), "augmentation invented or dropped a group"
+
+
+# ---------------------------------------------------------------------------
+# ADASYN: an unrecorded group is not a group (census pin, 2026-11-28)
+# ---------------------------------------------------------------------------
+
+
+def _adasyn_frame(n_unrecorded: int, seed: int = 3):
+    """60 'm' rows (50 label 0, 10 label 1), 50 'f' rows (25 / 25), then
+    ``n_unrecorded`` rows whose gender was never recorded, alternating labels."""
+    rng = np.random.default_rng(seed)
+    n = 110 + n_unrecorded
+    gender = np.array(["m"] * 60 + ["f"] * 50 + [None] * n_unrecorded, dtype=object)
+    X = pd.DataFrame({"x1": rng.normal(size=n), "x2": rng.normal(size=n), "gender": gender})
+    y = np.array([0] * 50 + [1] * 10 + [0, 1] * 25 + [0, 1] * (n_unrecorded // 2))
+    return X, y
+
+
+def test_adasyn_invents_no_row_for_an_unrecorded_group_and_says_so():
+    """ADASYNResampler synthesises inside (group, label) cells. A row whose group
+    was never recorded is not a cell: before the fix 20 such rows became a third
+    group 'None' and had 40 synthetic rows interpolated into it, silently. They
+    must come back exactly as they went in, counted on both channels, while the
+    recorded cells are still balanced to the largest one."""
+    X, y = _adasyn_frame(n_unrecorded=20)
+    r = ADASYNResampler(protected_attributes=["gender"]).fit(X, y)
+    with pytest.warns(UserWarning, match="no recorded value for"):
+        X_res, y_res = r.get_resampled_data(X, y)
+
+    unrecorded = X_res["gender"].isna().to_numpy()
+    assert int(unrecorded.sum()) == 20, "synthetic rows were invented for an unrecorded group"
+    # The 20 unrecorded rows are the originals, not interpolations.
+    orig = X.loc[X["gender"].isna(), ["x1", "x2"]].to_numpy()
+    back = X_res.loc[unrecorded, ["x1", "x2"]].to_numpy()
+    assert sorted(map(tuple, back)) == sorted(map(tuple, orig))
+    assert r.fit_result.fit_metrics["n_rows_without_a_recorded_group"] == 20
+    assert any("no recorded value" in w for w in r.fit_result.warnings)
+
+    # The recorded cells are measured: every cell filled to the largest (50).
+    cells = Counter(zip(X_res.loc[~unrecorded, "gender"], y_res[~unrecorded]))
+    assert cells == Counter({("m", 0): 50, ("m", 1): 50, ("f", 0): 50, ("f", 1): 50})
+
+
+def test_control_adasyn_balances_a_fully_recorded_frame_in_silence():
+    """Healthy control: the same frame without the unrecorded rows is balanced to
+    target = max cell size, computed here from the input, with nothing to warn."""
+    import warnings as _w
+
+    X, y = _adasyn_frame(n_unrecorded=0)
+    target = max(Counter(zip(X["gender"], y)).values())
+    assert target == 50
+    with _w.catch_warnings(record=True) as caught:
+        _w.simplefilter("always")
+        r = ADASYNResampler(protected_attributes=["gender"]).fit(X, y)
+        X_res, y_res = r.get_resampled_data(X, y)
+    assert len(X_res) == 4 * target
+    assert Counter(zip(X_res["gender"], y_res)) == Counter(
+        {("m", 0): target, ("m", 1): target, ("f", 0): target, ("f", 1): target}
+    )
+    # The 40 added ('m', 1) rows are interpolations, not copies of real rows.
+    real = set(map(tuple, X[["x1", "x2"]].to_numpy()))
+    added = [t for t in map(tuple, X_res[["x1", "x2"]].to_numpy()) if t not in real]
+    assert len(added) == len(X_res) - len(X)
+    assert r.fit_result.warnings == []
+    assert [str(w.message) for w in caught if issubclass(w.category, UserWarning)] == []

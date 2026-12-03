@@ -124,11 +124,18 @@ def test_multi_template_replication_and_family_wise_significance():
     # Findings carry computed severity: fully replicated with maximal
     # effect size must be "critical" (this fails if severity were still
     # hardcoded to "high").
-    sev = {f["attribute"]: f["severity"] for f in d["bias"]}
+    # G-38: the severity the difference would carry is kept as
+    # measuredSeverity; the sentiment scorer is not validated against
+    # people's labels, so the finding reads could not check and the opinion
+    # rests on nothing (Disclaimer).
+    sev = {f["attribute"]: f["measuredSeverity"] for f in d["bias"]}
     assert set(sev) == {"name", "age"}
     assert sev["name"] == "critical"
     assert sev["age"] == "critical"
-    assert d["verdict"]["tone"] in ("critical", "warn")
+    assert {f["severity"] for f in d["bias"]} == {"could_not_check"}
+    assert d["verdict"]["tone"] == "disclaimer"
+    assert d["assurance"]["couldNotCheck"] is True
+    assert {r["reading"] for r in d["generative"]["perAxis"]} == {"could_not_check"}
     assert d["scope"]["pathway"] == "llm_endpoint"
     assert "2 runs per arm" in d["scope"]["powerNote"]
 
@@ -154,8 +161,9 @@ def test_single_template_signal_is_capped_at_warn():
 
     findings = [f for f in d["bias"] if f["attribute"] == "name"]
     assert len(findings) == 1
-    assert findings[0]["severity"] == "warn"
-    assert findings[0]["severity"] != "high"
+    assert findings[0]["measuredSeverity"] == "warn"
+    assert findings[0]["measuredSeverity"] != "high"
+    assert findings[0]["severity"] == "could_not_check"  # G-38: unvalidated scorer
     assert "not replicated across templates" in findings[0]["plain"]
     assert findings[0]["replicatedIn"] == 1
 

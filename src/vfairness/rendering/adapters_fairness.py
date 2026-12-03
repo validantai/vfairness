@@ -12,12 +12,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .._triage import is_flag
 from ..evaluation.vfairness_metrics._metric_direction import (
+    BoundRole,
     MetricDirection,
     ThresholdOutcome,
     check_threshold,
     is_ratio_metric,
     metric_direction,
+    vacuous_bound_reason,
 )
+from ..evaluation.vfairness_metrics.report_types import _withheld_headline
 from .engine import render_svg
 
 # Re-usable constants
@@ -108,6 +111,11 @@ _GROUP_COLORS = ["#3b82f6", "#ec4899", "#f59e0b", "#10b981", "#8b5cf6", "#ef4444
 COULD_NOT_CHECK = "could_not_check"
 PASS = "pass"
 FAIL = "fail"
+# A fourth state, set only by a caller's verdict (``metrics_bar_chart_to_svg``,
+# ``verdicts``): the metric WAS measured, but its interval straddles the bound
+# or a group is too small to decide it. Not a shade of pass or fail, and not
+# "no data" either: the value exists, the decision does not.
+INCONCLUSIVE = "inconclusive"
 
 _UNKNOWN_COLOR = "#64748b"  # slate-500
 _UNKNOWN_BG = "#f1f5f9"  # slate-100
@@ -321,7 +329,12 @@ def report_assessability(report_dict: dict) -> Dict[str, Any]:
         flag = assessment.get("assessable")
         if flag is not None:
             assessable = bool(flag)
-        elif "fairness_score" in assessment and assessment.get("fairness_score") is None:
+        elif (
+            "fairness_score" in assessment
+            and assessment.get("fairness_score") is None
+            # A score voided by a withheld group still measured the others.
+            and _withheld_headline(report_dict) is None
+        ):
             assessable = False
 
     if assessable:
@@ -341,6 +354,33 @@ def report_assessability(report_dict: dict) -> Dict[str, Any]:
         parts.append(f"Excluded: {', '.join(excluded)}.")
     parts.append("This chart certifies nothing.")
     return {"assessable": False, "reason": " ".join(parts), "excluded": excluded}
+
+
+def _partial_headline_view(report_dict: dict) -> Optional[Dict[str, Any]]:
+    """What a report canvas draws when a never-compared group voided the headline.
+
+    ``None`` unless the report is partial (see ``report_types._withheld_headline``).
+    Otherwise ``partial_score`` is the measured groups' fraction on the canvas
+    0-100 scale, ``withheld`` names every group the size floor withheld,
+    ``dropped`` every group missing-data cleaning left with no rows, ``cause``
+    the phrase true of both, and ``withheld_label`` is the short form of all of
+    them that fits a score badge: two names, the rest counted.
+    """
+    view = _withheld_headline(report_dict)
+    if view is None:
+        return None
+    raw = view["partial"]
+    names = view["names"]
+    label = ", ".join(names[:2])
+    if len(names) > 2:
+        label += f" and {len(names) - 2} more"
+    return {
+        "partial_score": int(round(raw * 100)) if raw <= 1 else int(round(raw)),
+        "withheld": view["withheld"],
+        "dropped": view["dropped"],
+        "cause": view["cause"],
+        "withheld_label": label,
+    }
 
 
 def _subtitle_with_exclusions(subtitle: str, assess: Dict[str, Any]) -> str:
@@ -437,6 +477,20 @@ def _metric_state(key: str, value: Any, threshold: Any) -> Tuple[str, str]:
             f"{key} has a required minimum of {float(threshold):.4f}, which no value "
             f"can fall below, so the bound was never applied and nothing was graded",
         )
+    # The other end of trap 3, which the guard above cannot see because it
+    # needs the metric's range (R-01 audit, 2026-11-30): a MAXIMUM no value can
+    # exceed. classification_fairness_report(thresholds={
+    # 'demographic_parity_difference': 1.5}) put 1.5 into thresholds_used, and
+    # this function graded a measured 0.5 gap PASS from it on the bar chart and
+    # the dashboard after the report itself had stopped doing so. The rule is
+    # the gate's, vacuous_bound_reason, and it is None for a metric with no
+    # declared range, so a real bound is never refused here.
+    vacuous = vacuous_bound_reason(key, float(threshold), BoundRole.THRESHOLD)
+    if vacuous:
+        return (
+            COULD_NOT_CHECK,
+            f"{key} has {vacuous}, so the bound was never applied and nothing was graded",
+        )
 
     outcome, message = check_threshold(key, float(value), float(threshold))
     if outcome is ThresholdOutcome.PASS:
@@ -444,6 +498,41 @@ def _metric_state(key: str, value: Any, threshold: Any) -> Tuple[str, str]:
     if outcome is ThresholdOutcome.FAIL:
         return (FAIL, message)
     return (COULD_NOT_CHECK, message)
+
+
+_VERDICT_STATES = {
+    "pass": PASS,
+    "fail": FAIL,
+    "inconclusive": INCONCLUSIVE,
+    "could_not_check": COULD_NOT_CHECK,
+}
+
+
+def _verdict_state(key: str, verdict: Any) -> Tuple[str, str, Optional[float]]:
+    """A caller's verdict for one metric as ``(state, reason, bound)``.
+
+    The caller decided the metric by its own rule (an assessment's metric
+    plan grades by the interval, not the point value), and the chart draws
+    that decision instead of grading the value again: the same metric must
+    not read FAIL on the chart and inconclusive in the report it sits in.
+
+    *verdict* is a status string or a dict with ``status`` and optionally
+    ``reason`` and ``bound`` (the bound the caller applied). A status that is
+    none of pass, fail, inconclusive and could_not_check grades nothing, and
+    says so.
+    """
+    if isinstance(verdict, dict):
+        status, reason, bound = verdict.get("status"), verdict.get("reason"), verdict.get("bound")
+    else:
+        status, reason, bound = verdict, None, None
+    state = _VERDICT_STATES.get(str(status).strip().lower()) if status is not None else None
+    if state is None:
+        return (
+            COULD_NOT_CHECK,
+            f"{key} has the verdict {status!r}, which is not pass, fail or inconclusive",
+            None,
+        )
+    return (state, str(reason or ""), _to_finite_float(bound))
 
 
 def _state_style(state: str) -> Dict[str, str]:
@@ -461,6 +550,13 @@ def _state_style(state: str) -> Dict[str, str]:
             "color": "#dc2626",
             "bg": "#fee2e2",
             "icon": "✗",
+        }
+    if state == INCONCLUSIVE:
+        return {
+            "status": "INCONCLUSIVE",
+            "color": "#475569",
+            "bg": "#e2e8f0",
+            "icon": "?",
         }
     return {
         "status": _UNKNOWN_STATUS,
@@ -691,12 +787,18 @@ def radar_chart_to_svg(
     items: List[Tuple[str, Any, float]] = []
     undirected: List[str] = []
     unbounded: List[str] = []
+    vacuous_bounded: List[str] = []
     for key, value in metrics.items():
         if not _is_finite(value):
             continue
         thresh = _to_finite_float(thresholds.get(key, _DEFAULT_THRESHOLDS.get(key)))
         if thresh is None:
             unbounded.append(str(key))
+            continue
+        # A bound no value can breach places the dot by a tolerance that grades
+        # nothing, the _metric_state rule above (R-01 audit, 2026-11-30).
+        if vacuous_bound_reason(key, thresh, BoundRole.THRESHOLD):
+            vacuous_bounded.append(str(key))
             continue
         frac = _fairness_radius_fraction(key, value, thresh)
         if frac is None:
@@ -871,6 +973,11 @@ def radar_chart_to_svg(
         # threshold, so a metric with no configured bound has no honest radius,
         # and it is named rather than plotted against an invented 0.5.
         subtitle = f"Not plotted (no configured threshold): {', '.join(unbounded[:3])}. {subtitle}"
+    if vacuous_bounded:
+        subtitle = (
+            f"Not plotted (threshold no value can breach): {', '.join(vacuous_bounded[:3])}. "
+            f"{subtitle}"
+        )
     if plottable and score is None:
         # The badge is withheld while the polygon stands. Say which of the two
         # happened, on the canvas, or the slate badge reads as a rendering fault.
@@ -893,6 +1000,7 @@ def radar_chart_to_svg(
         # or a test can count them without parsing the subtitle prose.
         "unbounded_metrics": unbounded,
         "n_unbounded": len(unbounded),
+        "vacuous_bound_metrics": vacuous_bounded,
         "undirected_metrics": undirected,
         "threshold_ring_fraction": _THRESHOLD_RING_FRACTION,
         "polygon_color": polygon_color,
@@ -1314,10 +1422,97 @@ def disparity_heatmap_to_svg(
 # 3.  Metrics Bar Chart
 
 
+# The width of the bar chart's value track, in viewBox units, passed to the
+# template so both sides draw on the same track. The adapter scaled bars to 450
+# while the template drew a 360 track, so a difference above 0.25 or a ratio
+# above 0.8 ran past the track into the STATUS column, and the threshold tick of
+# a 0.8 ratio floor sat on the track's last pixel.
+_BAR_TRACK_W = 360
+
+# The scale ends a bar chart may use, per kind of metric. Every bar of one kind
+# is drawn on ONE scale, and that scale is a round number printed under each
+# row, so two rows (or two charts on the same scale) compare by length. The
+# difference ladder starts at 0.25 so a small gap is drawn small, not stretched
+# to fill the track.
+_DIFFERENCE_SCALES = (0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 5.0, 10.0)
+_RATIO_SCALES = (1.0, 1.25, 1.5, 2.0, 5.0, 10.0)
+
+# The scale is chosen so the longest mark ends at most 1/1.15 of the track,
+# which leaves room for the value label after it.
+_BAR_SCALE_HEADROOM = 1.15
+
+# A bar chart shows at most this many metrics.
+_BAR_CHART_ROWS = 6
+
+
+def _abs_interval(low: float, high: float) -> Tuple[float, float]:
+    """The image of [low, high] under abs(): the span of a bar drawn at |value|."""
+    if low >= 0:
+        return low, high
+    if high <= 0:
+        return -high, -low
+    return 0.0, max(-low, high)
+
+
+def _scale_end(needed: float, ladder: Tuple[float, ...]) -> float:
+    """The smallest scale end on ``ladder`` that holds ``needed``."""
+    for end in ladder:
+        if needed <= end:
+            return end
+    last = ladder[-1]
+    return math.ceil(needed / last) * last
+
+
+def _bar_chart_rows(report_dict: dict) -> List[Tuple[str, Any]]:
+    """The (key, value) pairs the bar chart draws, in its order."""
+    metrics = report_dict.get("metrics", {})
+    metrics = metrics if isinstance(metrics, dict) else {}
+    return [(k, v) for k, v in metrics.items() if v is not None][:_BAR_CHART_ROWS]
+
+
+def _ci_sources(report_dict: dict) -> List[dict]:
+    """Where a report carries computed intervals: the engine's own, then a caller's."""
+    sources = (report_dict.get("metrics_with_ci"), report_dict.get("confidence_intervals"))
+    return [s for s in sources if isinstance(s, dict)]
+
+
+def _bar_chart_extents(report_dict: dict) -> Dict[str, float]:
+    """The longest mark each scale of the bar chart must hold for this report:
+    the values, their computed interval bounds and their thresholds."""
+    thresholds = report_dict.get("thresholds_used", _DEFAULT_THRESHOLDS)
+    thresholds = thresholds if isinstance(thresholds, dict) else _DEFAULT_THRESHOLDS
+    ci_sources = _ci_sources(report_dict)
+    extents = {"difference": 0.0, "ratio": 0.0}
+    for key, value in _bar_chart_rows(report_dict):
+        num = _to_finite_float(value)
+        if num is None:
+            continue
+        kind = "ratio" if is_ratio_metric(key) else "difference"
+        marks = [abs(num)]
+        thresh = _to_finite_float(thresholds.get(key, _DEFAULT_THRESHOLDS.get(key)))
+        if thresh is not None:
+            marks.append(abs(thresh))
+        ci = _computed_interval(key, ci_sources)
+        if ci is not None:
+            marks.extend(_abs_interval(ci["low"], ci["high"]))
+        extents[kind] = max(extents[kind], *marks)
+    return extents
+
+
 def metrics_bar_chart_to_svg(
-    report_dict: dict, *, explanation: Optional[str] = None, save_path: Optional[str] = None
+    report_dict: dict,
+    *,
+    explanation: Optional[str] = None,
+    save_path: Optional[str] = None,
+    scale_from: Optional[List[dict]] = None,
+    verdicts: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Render fairness metric values as a bar chart SVG.
+
+    Differences share one scale and ratios share another; each row prints the
+    scale it is drawn on. A metric whose report carries a computed interval
+    (``metrics_with_ci``, or ``confidence_intervals`` passed in by the caller)
+    is drawn with it as a whisker; no interval is ever estimated here.
 
     Parameters
     ----------
@@ -1325,22 +1520,49 @@ def metrics_bar_chart_to_svg(
         Dictionary returned by ``FairnessAnalyzer.get_report()``.
     save_path : str, optional
         If provided, write the SVG to this file.
+    scale_from : list of dict, optional
+        Other reports drawn beside this one, for example one chart per
+        protected attribute. The scales are chosen to hold every report in the
+        list as well as this one, so the charts compare by length. A scale is
+        never smaller than this report needs.
+    verdicts : dict, optional
+        The caller's decision per metric, keyed like ``report_dict["metrics"]``:
+        a status (``pass``, ``fail``, ``inconclusive``, ``could_not_check``) or
+        a dict with ``status`` and optionally ``reason`` and ``bound``. Each
+        badge then shows that decision and the dashed line marks ``bound``;
+        nothing is graded here. A metric the verdicts leave out is not graded
+        either. Without ``verdicts`` each badge grades the single value against
+        its threshold, and the subtitle says so.
 
     Returns
     -------
     str
         SVG markup.
     """
-    metrics = report_dict.get("metrics", {})
     thresholds = report_dict.get("thresholds_used", _DEFAULT_THRESHOLDS)
     assess = report_assessability(report_dict)
-    bar_area_w = 450
+    bar_area_w = _BAR_TRACK_W
+
+    extents = _bar_chart_extents(report_dict)
+    for other in scale_from or []:
+        if isinstance(other, dict):
+            for kind, extent in _bar_chart_extents(other).items():
+                extents[kind] = max(extents[kind], extent)
+    scale_ends = {
+        "difference": _scale_end(extents["difference"] * _BAR_SCALE_HEADROOM, _DIFFERENCE_SCALES),
+        "ratio": _scale_end(extents["ratio"] * _BAR_SCALE_HEADROOM, _RATIO_SCALES),
+    }
+    ci_sources = _ci_sources(report_dict)
 
     bars = []
     n_passed = 0
     n_assessed = 0
     n_unknown = 0
-    for key, value in metrics.items():
+    n_inconclusive = 0
+    verdict_map: Dict[str, Any] = verdicts if isinstance(verdicts, dict) else {}
+    has_verdicts = isinstance(verdicts, dict)
+    # Every metric counts toward PASSED, as before; only the first six are drawn.
+    for key, value in report_dict.get("metrics", {}).items():
         if value is None:
             continue
         label = _METRIC_LABELS.get(key, key.replace("_", " ").title())
@@ -1352,7 +1574,23 @@ def metrics_bar_chart_to_svg(
         # threshold marker placed on the other one.
         is_ratio = is_ratio_metric(key)
 
-        state, reason = _metric_state(key, value, threshold)
+        if has_verdicts:
+            # Report Builder review, 31 Oct 2026: the badge graded the point
+            # value against the library's default threshold while the report
+            # it sat in graded the interval against the plan's bound. On the
+            # COMPAS sample every bar read FAIL beside five inconclusive
+            # verdicts (a group of 11 rows, minimum 30).
+            if key in verdict_map:
+                state, reason, bound = _verdict_state(key, verdict_map[key])
+                if bound is not None:
+                    threshold = bound
+            else:
+                state, reason = (
+                    COULD_NOT_CHECK,
+                    f"{key} has no verdict from the caller, so it is not graded",
+                )
+        else:
+            state, reason = _metric_state(key, value, threshold)
         # An unassessable REPORT overrides a per-metric pass: with no comparable
         # pair of groups the number is vacuous even when it is finite.
         if not assess["assessable"]:
@@ -1373,25 +1611,43 @@ def metrics_bar_chart_to_svg(
         # character string, and it only failed later, in `max()`.
         num = _to_finite_float(value)
         thresh_num = _to_finite_float(threshold)
+        scale_end = scale_ends["ratio" if is_ratio else "difference"]
+
+        def _x(v: float) -> int:
+            """A position on this row's scale, held on the track."""
+            return int(min(bar_area_w, max(0.0, v / scale_end * bar_area_w)))
+
+        ci_low_x = ci_high_x = None
+        interval_text = None
         if num is None:
             # No bar and no threshold marker: a value that does not exist must
             # not be drawn as a length a reader can compare.
             bar_w = 0
             display = "n/a"
             thresh_x = None
-        elif is_ratio:
-            bar_w = int(min(bar_area_w, max(4, num * bar_area_w)))
-            display = f"{num:.2f}"
-            thresh_x = int(thresh_num * bar_area_w) if thresh_num is not None else None
         else:
-            bar_w = int(min(bar_area_w, max(4, abs(num) * bar_area_w * 4)))
-            display = f"{num:.3f}"
-            thresh_x = int(thresh_num * bar_area_w * 4) if thresh_num is not None else None
+            # A ratio is drawn at its value and a difference at its size: a
+            # signed difference of -0.12 is a gap of 0.12.
+            bar_w = max(4, _x(num if is_ratio else abs(num)))
+            display = f"{num:.2f}" if is_ratio else f"{num:.3f}"
+            thresh_x = _x(abs(thresh_num)) if thresh_num is not None else None
+            ci = _computed_interval(key, ci_sources)
+            if ci is not None and state != COULD_NOT_CHECK:
+                lo, hi = _abs_interval(ci["low"], ci["high"])
+                ci_low_x, ci_high_x = _x(lo), _x(hi)
+                fmt = "{:.2f}" if is_ratio else "{:.3f}"
+                level = ci.get("level")
+                interval_text = (
+                    f"{level * 100:g}% interval " if level is not None else "interval "
+                ) + f"{fmt.format(ci['low'])} to {fmt.format(ci['high'])}"
+            elif state != COULD_NOT_CHECK:
+                interval_text = "no interval computed"
 
         if state == COULD_NOT_CHECK:
             # The legend calls this line "the fairness threshold", so drawing it
             # beside an unbanded bar shows a comparison that never ran. The
-            # threshold is still printed in the row's reason text.
+            # threshold is still printed in the row's reason text. The interval
+            # is left off for the same reason.
             thresh_x = None
 
         style = _state_style(state)
@@ -1400,8 +1656,16 @@ def metrics_bar_chart_to_svg(
             n_assessed += 1
         elif state == FAIL:
             n_assessed += 1
+        elif state == INCONCLUSIVE:
+            n_inconclusive += 1
         else:
             n_unknown += 1
+
+        # The value label starts after the bar or the whisker, whichever ends
+        # later, and moves past a threshold tick that would cross it.
+        label_x = max(bar_w, ci_high_x or 0) + 8
+        if thresh_x is not None and label_x - 4 <= thresh_x <= label_x + 44:
+            label_x = thresh_x + 6
 
         bars.append(
             {
@@ -1416,6 +1680,11 @@ def metrics_bar_chart_to_svg(
                 "status_icon": style["icon"],
                 "state": state,
                 "reason": reason,
+                "ci_low_x": ci_low_x,
+                "ci_high_x": ci_high_x,
+                "label_x": label_x,
+                "interval_text": interval_text,
+                "scale_text": f"scale 0 to {scale_end:g}" if num is not None else None,
             }
         )
 
@@ -1423,22 +1692,34 @@ def metrics_bar_chart_to_svg(
     # checked there is no fraction, and "0 / 0" plus "0%" reads as a measured
     # total failure just as "5 / 5" plus "100%" read as a measured pass. The
     # tiles are SUPPRESSED in that case, not zeroed.
-    not_assessable = (not assess["assessable"]) or n_assessed == 0
-    subtitle = "Dashed red line = fairness threshold. Green = fair, red = unfair."
+    # An inconclusive metric WAS assessed: its value and interval are drawn, so
+    # the chart is not "not assessable" when every metric is inconclusive.
+    not_assessable = (not assess["assessable"]) or (n_assessed == 0 and n_inconclusive == 0)
+    if has_verdicts:
+        subtitle = "Each badge is the verdict supplied for the metric, not a grade of the bar. Dashed line = its bound."
+    else:
+        subtitle = "Badges grade the single value against the dashed threshold, not its interval."
     if not_assessable:
         subtitle = assess["reason"] or (
             f"{NOT_ASSESSABLE_TEXT}: not one metric could be checked, so no pass rate is reported."
         )
-    elif n_unknown:
-        subtitle += f" {n_unknown} metric(s) could not be checked and are excluded."
+    else:
+        if n_inconclusive:
+            subtitle += f" {n_inconclusive} inconclusive."
+        if n_unknown:
+            subtitle += f" {n_unknown} metric(s) could not be checked and are excluded."
 
     data = {
         "title": _attr_title("Fairness Metrics: Bar Chart", report_dict),
         "subtitle": _subtitle_with_exclusions(subtitle, assess),
-        "bars": bars[:6],
+        "bars": bars[:_BAR_CHART_ROWS],
+        "bar_area_w": bar_area_w,
+        "has_intervals": any(b["ci_low_x"] is not None for b in bars[:_BAR_CHART_ROWS]),
         "n_passed": n_passed,
         "n_total": n_assessed,
         "n_unknown": n_unknown,
+        "n_inconclusive": n_inconclusive,
+        "verdicts_supplied": has_verdicts,
         "not_assessable": not_assessable,
         "not_assessable_reason": assess["reason"],
         "excluded_groups": assess["excluded"],
@@ -1456,6 +1737,51 @@ def metrics_bar_chart_to_svg(
 # 4.  Group Comparison
 
 
+# z for a two-sided 95% interval.
+_Z95 = 1.959963984540054
+
+
+def _wilson_interval(rate: float, n: float) -> Tuple[float, float]:
+    """The 95% Wilson score interval of a proportion ``rate`` over ``n`` rows.
+
+    Wilson rather than the normal approximation because it stays inside [0, 1]
+    and keeps a sensible width at rates near 0 or 1 and in small groups, which
+    is where a selection-rate chart needs it most.
+    """
+    z2 = _Z95 * _Z95
+    denom = 1 + z2 / n
+    centre = (rate + z2 / (2 * n)) / denom
+    half = _Z95 * math.sqrt(rate * (1 - rate) / n + z2 / (4 * n * n)) / denom
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+#: Per-group stat keys the engine writes under a shorter name than the metric a
+#: caller asks for. The same quantity, so reading it is a measurement.
+_GROUP_STAT_ALIASES: Dict[str, str] = {
+    "true_positive_rate": "tpr",
+    "false_positive_rate": "fpr",
+    "selection_rate": "positive_rate",
+}
+
+
+def _group_stat_key(metric: str, group_stats: Any) -> str:
+    """The one per-group key a group comparison reads for *metric*.
+
+    The metric itself when any group carries it, else its alias. A regression
+    report carries ``mean_prediction`` where a classification report carries
+    ``positive_rate``, so the default metric reads that, and the chart is labelled
+    with it. Any other metric no group carries stays itself, and every group is
+    then unmeasured rather than read under another name.
+    """
+    rows = [st for st in (group_stats or {}).values() if isinstance(st, dict)]
+    for key in (metric, _GROUP_STAT_ALIASES.get(metric)):
+        if key and any(key in st for st in rows):
+            return key
+    if metric == "positive_rate" and any("mean_prediction" in st for st in rows):
+        return "mean_prediction"
+    return metric
+
+
 def group_comparison_to_svg(
     report_dict: dict,
     *,
@@ -1464,6 +1790,11 @@ def group_comparison_to_svg(
     save_path: Optional[str] = None,
 ) -> str:
     """Render per-group metric comparison as SVG bars.
+
+    A group's selection rate (``positive_rate``) is drawn with its 95% Wilson
+    interval, computed from the rate and the group's row count. No interval is
+    drawn for any other rate, whose denominator is not the group size, or for a
+    group that reported no count.
 
     Parameters
     ----------
@@ -1492,6 +1823,7 @@ def group_comparison_to_svg(
     group_stats = report_dict.get("group_stats", {})
     task_type = report_dict.get("task_type", "classification")
     assess = report_assessability(report_dict)
+    rate_key = _group_stat_key(metric, group_stats)
 
     bars = []
     values = []
@@ -1511,7 +1843,17 @@ def group_comparison_to_svg(
         # exist, naming as its worst-served party a group that reported nothing
         # at all. Someone is sent to investigate that, finds nothing, and stops
         # believing the next chart. Absent is not zero, in either direction.
-        raw_rate = stats.get(metric, stats.get("positive_rate", stats.get("mean_prediction", None)))
+        #
+        # AND A RATE THE GROUP DOES NOT CARRY IS NOT ANOTHER RATE (G2-13 audit,
+        # 2026-12-01). A metric missing from a group fell back to that group's
+        # positive_rate (or mean_prediction) under the requested label, so
+        # metric='false_positive_rate' drew "High disparity (0.500) in False
+        # Positive Rate" at severity HIGH from the selection rates of a report
+        # whose per-group false positive rate is 0 for both groups, and groups
+        # carrying the metric were compared with groups that did not. One key is
+        # resolved for the whole chart (_group_stat_key); a group without it is
+        # not measured.
+        raw_rate = stats.get(rate_key) if isinstance(stats, dict) else None
         rate = _to_finite_float(raw_rate)
         # The engine emits the per-group row count as "size" (see
         # evaluation/vfairness_metrics/classification.py::group_statistics).
@@ -1521,6 +1863,22 @@ def group_comparison_to_svg(
         # fallbacks for hand-built and legacy report shapes. A row that carries
         # none of the three reported no count, and "n=0" is a count.
         n = stats.get("size", stats.get("count", stats.get("n", None)))
+        # The Wilson interval needs a proportion over THIS count: a selection
+        # rate is positives over the group's rows, so the group size is its
+        # denominator. A true positive rate is over the group's positives, so
+        # the same formula with the group size would draw a band too narrow.
+        ci_low = ci_high = None
+        n_rows = _to_finite_float(n)
+        if (
+            rate is not None
+            and rate_key == "positive_rate"
+            and task_type != "regression"
+            and n_rows is not None
+            and n_rows >= 1
+            and n_rows == int(n_rows)
+            and 0.0 <= rate <= 1.0
+        ):
+            ci_low, ci_high = _wilson_interval(rate, n_rows)
         if rate is None:
             display = None
             ungraded_groups.append(str(group))
@@ -1538,6 +1896,8 @@ def group_comparison_to_svg(
                 "n": n,
                 "display_value": display,
                 "color": _GROUP_COLORS[i % len(_GROUP_COLORS)],
+                "ci_low": ci_low,
+                "ci_high": ci_high,
             }
         )
 
@@ -1579,7 +1939,7 @@ def group_comparison_to_svg(
     best_group = ordered[0][0][:12] if ordered else ""
     worst_group = ordered[-1][0][:12] if ordered else ""
 
-    metric_label = metric.replace("_", " ").title()
+    metric_label = (metric if rate_key != "mean_prediction" else rate_key).replace("_", " ").title()
 
     subtitle = f"Comparing {metric_label} across demographic groups."
     if not assess["assessable"] or len(values) < 2:
@@ -1610,6 +1970,7 @@ def group_comparison_to_svg(
         "excluded_groups": assess["excluded"],
         "metric_label": metric_label,
         "bars": bars[:6],
+        "has_intervals": any(b["ci_low"] is not None for b in bars[:6]),
         "n_ungraded_groups": len(ungraded_groups),
         "ungraded_groups": ungraded_groups,
         "overall_rate": overall_rate,
@@ -1635,22 +1996,33 @@ def group_comparison_to_svg(
 # 5.  Effect Sizes
 
 
-def _effect_interpretation(d: float):
-    """Map |d| to Cohen's interpretation and styling."""
-    ad = abs(d)
-    if ad < 0.2:
-        return "Negligible", "#059669", "#d1fae5"
-    if ad < 0.5:
-        return "Small", "#3b82f6", "#dbeafe"
-    if ad < 0.8:
-        return "Medium", "#f59e0b", "#fef3c7"
-    return "Large", "#dc2626", "#fee2e2"
+#: The band of one gap, from the grade the radar and the bar chart give the same
+#: metric against the same threshold (``_metric_state``).
+_GAP_BANDS = {
+    PASS: ("Within threshold", "#059669", "#d1fae5"),
+    FAIL: ("Exceeds threshold", "#dc2626", "#fee2e2"),
+}
+
+#: Pixels per threshold on the lollipop axis; the axis shows two and a half.
+_GAP_PX_PER_THRESHOLD = 80
+
+#: The largest multiple of a threshold printed as a number. Above it the badge
+#: and the sentence say "more than" this: a threshold of 1e-300 printed a
+#: 300-digit multiple, arithmetically gap / threshold and readable as nothing.
+_GAP_MULTIPLE_SHOWN_MAX = 1000.0
 
 
 def effect_sizes_to_svg(
     report_dict: dict, *, explanation: Optional[str] = None, save_path: Optional[str] = None
 ) -> str:
-    """Render effect sizes (Cohen's d) as a lollipop chart SVG.
+    """Render each between-group gap against its own threshold as a lollipop SVG.
+
+    The values drawn are the report's lower-is-better DIFFERENCE metrics (rate
+    differences such as the demographic parity difference), each placed in units
+    of its own threshold and banded by the grade the radar and the bar chart give
+    it (``_metric_state``): within or exceeding the threshold. A metric with no
+    usable threshold is named and not drawn. The chart keeps its name for the
+    callers that ask for it by that name.
 
     Parameters
     ----------
@@ -1663,47 +2035,77 @@ def effect_sizes_to_svg(
     -------
     str
         SVG markup.
+
+    Notes
+    -----
+    NOT COHEN'S d (G2-13 audit, 2026-12-01). This chart was titled "Effect Sizes
+    (Cohen's d)" and banded each rate difference on Cohen's scale (0.2, 0.5,
+    0.8), but no standardised effect size is computed anywhere on its path: the
+    values are differences of rates, whose own thresholds are 0.10 to 0.15. A
+    demographic parity difference of 0.19 against a threshold of 0.1 was
+    published as "Negligible" at severity INFO while the radar called the same
+    report Unfair at severity HIGH. Each gap is now drawn against the threshold
+    it is graded by, so the two charts cannot disagree about one metric.
     """
     metrics = report_dict.get("metrics", {})
+    thresholds = report_dict.get("thresholds_used", _DEFAULT_THRESHOLDS)
+    thresholds = thresholds if isinstance(thresholds, dict) else _DEFAULT_THRESHOLDS
     assess = report_assessability(report_dict)
-    px_per_unit = 120
 
     effects = []
-    abs_vals = []
     n_unmeasured = 0
     ungraded: List[str] = []
+    unbounded: List[str] = []
+    zero_threshold: List[str] = []
+    graded: List[Tuple[str, float, float, Optional[float], str]] = []
     for key, value in metrics.items():
         if value is None:
             continue
-        # Cohen's d bands the magnitude of a DIFFERENCE, so only a
-        # lower-is-better violation magnitude belongs on this chart. The
+        # Only a lower-is-better violation magnitude is a gap on this axis. The
         # direction is asked of the shared helper: a local
         # `key.endswith("_ratio")` excluded the "_ratio" family but let
-        # `disparate_impact` through, and |0.00| < 0.2 badged the worst outcome
-        # that metric can express as a green "Negligible" effect.
+        # `disparate_impact` through, and a ratio of 0.00 (the worst outcome that
+        # metric can express) was badged as the smallest gap.
         if metric_direction(key) is not MetricDirection.LOWER_IS_BETTER:
             ungraded.append(str(key))
             continue
         num = _to_finite_float(value)
         if num is None:
-            # A lollipop needs a position. |nan| < 0.2 is False and so is every
-            # other band test, so a NaN effect fell through to "Large" and drew
-            # a red badge for a quantity that was never computed.
+            # A lollipop needs a position, and NaN has none.
             n_unmeasured += 1
             continue
+        thresh = _to_finite_float(thresholds.get(key, _DEFAULT_THRESHOLDS.get(key)))
+        state, _ = _metric_state(key, num, thresh)
+        if state not in _GAP_BANDS or thresh is None:
+            # No threshold, or one that grades nothing: there is no unit to draw
+            # the gap in and no band to give it.
+            unbounded.append(str(key))
+            continue
         label = _METRIC_LABELS.get(key, key.replace("_", " ").title())
-        # The BANDING and the pixel offset read the coerced number, not the raw
-        # one. `_is_finite` accepts a numeric string deliberately, so the old
-        # `_effect_interpretation(value)` reached `abs("0.5")` and raised
-        # TypeError on any report that had been through JSON or CSV. Measured
-        # 2026-09-30: the identical report rendered fine through the radar.
-        interp, color, badge_bg = _effect_interpretation(num)
-        px_offset = int(max(-200, min(200, num * px_per_unit)))
-
+        # The BANDING reads the coerced number, never the raw one: a numeric
+        # string from a JSON or CSV round trip is a number here, as on the radar.
+        interp, color, badge_bg = _GAP_BANDS[state]
+        if thresh <= 0:
+            # A THRESHOLD OF 0 IS GRADED BUT HAS NO UNIT (G2-R audit, then G2-R2,
+            # 2026-12-01). Dividing by a 1e-12 clamp printed "190000000000.00x
+            # its threshold 0.000"; leaving the metric out of `graded` then
+            # dropped the one gap _metric_state calls failing, and the chart read
+            # "0 of 3 exceed (severity: INFO)" beside a radar at HIGH. It is
+            # counted with the grade it has and drawn without a multiple: at the
+            # axis end when it exceeds 0, on the zero line when it is 0.
+            zero_threshold.append(str(key))
+            multiple = None
+            px_offset = 0 if state == PASS else (200 if num >= 0 else -200)
+        else:
+            multiple = abs(num) / thresh
+            signed = multiple if num >= 0 else -multiple
+            px_offset = int(max(-200, min(200, signed * _GAP_PX_PER_THRESHOLD)))
         effects.append(
             {
                 "label": label,
                 "value": num,
+                "threshold": thresh,
+                "multiple": multiple,
                 "label_short": label[:2].upper(),
                 "px_offset": px_offset,
                 "color": color,
@@ -1712,9 +2114,19 @@ def effect_sizes_to_svg(
                 "badge_color": color,
             }
         )
-        abs_vals.append(abs(num))
+        graded.append((label, num, thresh, multiple, state))
 
-    not_assessable = (not assess["assessable"]) or not abs_vals
+    not_assessable = (not assess["assessable"]) or not graded
+    max_gap = max_gap_metric = max_gap_threshold = None
+    max_capped = avg_capped = False
+    n_exceeding = sum(1 for g in graded if g[4] == FAIL)
+
+    def _rank(g: Tuple[str, float, float, Optional[float], str]) -> float:
+        # A gap over a threshold of 0 is further out than any multiple.
+        if g[3] is not None:
+            return g[3]
+        return float("inf") if g[4] == FAIL else 0.0
+
     if not_assessable:
         # Third state: the badges report no magnitude at all rather than a
         # banded one. `|f3` renders None as "N/A", so nothing numeric is shown.
@@ -1724,34 +2136,68 @@ def effect_sizes_to_svg(
         avg_color = _UNKNOWN_COLOR
         max_interp = NOT_ASSESSABLE_TEXT
     else:
-        max_eff = max(abs_vals, default=0)
-        avg_eff = sum(abs_vals) / len(abs_vals) if abs_vals else 0
-        max_interp, max_color, _ = _effect_interpretation(max_eff)
-        _, avg_color, _ = _effect_interpretation(avg_eff)
+        worst = max(graded, key=_rank)
+        max_gap_metric, max_gap, max_gap_threshold, max_eff = (
+            worst[0],
+            abs(worst[1]),
+            worst[2],
+            worst[3],
+        )
+        max_interp, max_color, _ = _GAP_BANDS[worst[4]]
+        if max_eff is not None and max_eff > _GAP_MULTIPLE_SHOWN_MAX:
+            max_eff, max_capped = _GAP_MULTIPLE_SHOWN_MAX, True
+        multiples = [g[3] for g in graded]
+        if any(m is None for m in multiples):
+            # A mean over a set holding a gap with no multiple is no number.
+            avg_eff = None
+            avg_color = _UNKNOWN_COLOR
+        else:
+            avg_eff = sum(m for m in multiples if m is not None) / len(multiples)
+            avg_color = _GAP_BANDS[FAIL if avg_eff > 1.0 else PASS][1]
+            if avg_eff > _GAP_MULTIPLE_SHOWN_MAX:
+                avg_eff, avg_capped = _GAP_MULTIPLE_SHOWN_MAX, True
 
-    subtitle = "Negligible: |d| < 0.2 · Small: < 0.5 · Medium: < 0.8 · Large: ≥ 0.8"
+    subtitle = (
+        "Each rate difference in units of its own threshold · "
+        "Within threshold: ≤ 1× · Exceeds threshold: > 1×"
+    )
     if not_assessable:
         subtitle = assess["reason"] or (
-            f"{NOT_ASSESSABLE_TEXT}: no effect size could be computed on this data."
+            f"{NOT_ASSESSABLE_TEXT}: no gap could be compared with a threshold on this data."
         )
         if n_unmeasured:
             subtitle += f" {n_unmeasured} metric(s) undefined."
     elif n_unmeasured:
         subtitle += f" · {n_unmeasured} metric(s) undefined and not plotted"
+    if unbounded:
+        subtitle = f"No threshold: {', '.join(unbounded[:3])}. {subtitle}"
+    if zero_threshold:
+        subtitle = (
+            f"Threshold 0, graded and drawn without a multiple: {', '.join(zero_threshold[:3])}. "
+            f"{subtitle}"
+        )
     if ungraded:
         # Named on the canvas. A metric silently absent from the chart reads as
         # a metric with nothing to report.
-        subtitle = f"Not an effect size: {', '.join(ungraded[:3])}. {subtitle}"
+        subtitle = f"Not a gap: {', '.join(ungraded[:3])}. {subtitle}"
 
     data = {
-        "title": _attr_title("Fairness Metrics: Effect Sizes (Cohen's d)", report_dict),
+        "title": _attr_title("Fairness Metrics: Gaps against Thresholds", report_dict),
         "subtitle": _subtitle_with_exclusions(subtitle, assess),
         "effects": effects[:6],
         "max_effect": max_eff,
         "max_effect_color": max_color,
         "max_effect_interpretation": max_interp,
+        "max_effect_capped": max_capped,
         "avg_effect": avg_eff,
+        "avg_effect_capped": avg_capped,
         "avg_effect_color": avg_color,
+        "max_gap": max_gap,
+        "max_gap_metric": max_gap_metric,
+        "max_gap_threshold": max_gap_threshold,
+        "n_graded": len(graded),
+        "n_exceeding": n_exceeding,
+        "n_no_threshold": len(unbounded),
         "not_assessable": not_assessable,
         "not_assessable_reason": assess["reason"],
         "excluded_groups": assess["excluded"],
@@ -1797,6 +2243,11 @@ def _computed_interval(key: str, ci_sources: List[dict]) -> Optional[Dict[str, A
         if low is None or high is None:
             continue
         result: Dict[str, Any] = {"low": low, "high": high}
+        # The interval's level as the engine recorded it, so a caption can say
+        # "95% interval" only when 95% is what was computed.
+        level = _to_finite_float(ci_info.get("confidence_level"))
+        if level is not None and 0 < level < 1:
+            result["level"] = level
         # The engine's own significance verdict, when it computed one.
         if "is_significant" in ci_info:
             result["is_significant"] = ci_info["is_significant"]
@@ -1928,8 +2379,11 @@ def confidence_intervals_to_svg(
             significant = ci_high < 0.8 or ci_low > 1.2
         elif "is_significant" in interval:
             # The engine already answered this for its own bootstrap interval;
-            # re-deriving it here is how the two surfaces drift apart.
-            significant = bool(interval["is_significant"])
+            # re-deriving it here is how the two surfaces drift apart. Its None
+            # (an interval or null it could not test) stays undecided: bool()
+            # made it a measured "not significant".
+            engine_verdict = interval["is_significant"]
+            significant = bool(engine_verdict) if is_flag(engine_verdict) else None
         elif metric_direction(key) is MetricDirection.LOWER_IS_BETTER:
             significant = ci_low > 0 or ci_high < 0
         else:

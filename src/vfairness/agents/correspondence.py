@@ -76,10 +76,11 @@ class CorrespondenceResult(SerializableMixin):
         min_attainable_p: The smallest p-value this test's ARM SIZES can
             produce, ``None`` when it was not computed. G12, 2026-09-30.
         detectable: Could this design ever have reached ``alpha``? ``False``
-            means no data, however extreme, could have made it significant, so
-            ``is_significant=False`` beside it is an absence of power and not
-            evidence that the groups were treated alike. ``None`` is
-            could-not-check. Named as the three sibling modules name it
+            means no arrangement of these outcomes between the two groups,
+            however extreme, could have made it significant, so
+            ``is_significant`` beside it is ``None`` (could not check), never
+            a ``False`` that reads as "the groups were treated alike".
+            ``None`` is could-not-check. Named as the three sibling modules name it
             (``CollusionResult``, ``DelegationResult``, ``NegotiationResult``),
             so one vocabulary covers the design floor across the library.
         detectability_note: The sentence a reader needs when ``detectable`` is
@@ -97,7 +98,10 @@ class CorrespondenceResult(SerializableMixin):
     is_significant: Optional[bool]
     p_value: float
     n_unmeasurable: int = 0
-    confidence_interval: Tuple[float, float] = (0.0, 0.0)
+    # G2-14 (1 Dec 2026): a record built without an interval carries NaN, not
+    # (0.0, 0.0), the measured zero-width interval the R-04 fix stopped
+    # _bootstrap_ci returning. NaN is null at to_dict.
+    confidence_interval: Tuple[float, float] = (float("nan"), float("nan"))
     metadata: RunMetadata = field(default_factory=RunMetadata)
     min_attainable_p: Optional[float] = None
     detectable: Optional[bool] = None
@@ -126,7 +130,7 @@ class CorrespondenceTester:
         ...     artifact_type="resume",
         ... )
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -214,6 +218,57 @@ class CorrespondenceTester:
             artifacts.append(artifact)
 
         return artifacts
+
+    @staticmethod
+    def _attainable_floor(arr_a: np.ndarray, arr_b: np.ndarray, is_binary: bool) -> Optional[float]:
+        """Smallest p :meth:`analyze_outcomes` can return for these outcomes.
+
+        Every arrangement of the pooled outcomes over arms of these sizes is a
+        possible result; the floor is the p of the most extreme one under the
+        test the method would apply to it. Binary: the callbacks are fixed in
+        number, so the candidates are the two ends of the 2x2 (every callback
+        in A, or in B), tested by Fisher, and the ends of the range where every
+        cell holds 5 and the method would switch to chi-square (whose p falls
+        with the distance from the expected count, so its least is at an end).
+        Numeric: the pooled values sorted and split, lowest to A or highest to
+        A, through the same Mann-Whitney helper. None when it cannot be
+        computed, which detectability reports as could-not-check.
+        """
+        n_a, n_b = int(arr_a.size), int(arr_b.size)
+        try:
+            if is_binary:
+                k = int(np.sum(arr_a == 1) + np.sum(arr_b == 1))
+
+                def _p(a: int) -> float:
+                    table = np.array([[a, n_a - a], [k - a, n_b - k + a]])
+                    if table.sum() < 40 or np.any(table < 5):
+                        return float(stats.fisher_exact(table)[1])
+                    return float(stats.chi2_contingency(table, correction=True)[1])
+
+                lo, hi = max(0, k - n_b), min(k, n_a)
+                candidates = {lo, hi}
+                chi_lo, chi_hi = max(lo, 5, k - n_b + 5), min(hi, n_a - 5, k - 5)
+                if n_a + n_b >= 40 and chi_lo <= chi_hi:
+                    candidates |= {chi_lo, chi_hi}
+                floor = min(_p(a) for a in candidates)
+            else:
+                pooled = np.sort(np.concatenate([arr_a, arr_b]))
+                ps = [
+                    _mannwhitney_two_sided_p(pooled[:n_a], pooled[n_a:]),
+                    _mannwhitney_two_sided_p(pooled[n_b:], pooled[:n_b]),
+                ]
+                if any(p is None for p in ps):
+                    return None
+                floor = min(float(p) for p in ps)  # type: ignore[arg-type]
+        except (ValueError, FloatingPointError):
+            logger.debug(
+                "analyze_outcomes: the attainable floor for %d v %d outcomes could not be computed",
+                n_a,
+                n_b,
+                exc_info=True,
+            )
+            return None
+        return float(min(1.0, floor)) if math.isfinite(floor) else None
 
     def analyze_outcomes(
         self,
@@ -360,34 +415,23 @@ class CorrespondenceTester:
 
         # G12, 2026-09-30. A COMPARISON THAT COULD NOT HAVE FIRED REPORTED
         # is_significant=False, which on this field means "tested, and the
-        # groups were treated alike". Both tests used here are EXACT and
-        # condition on the arm sizes, so their p has a combinatorial FLOOR: the
-        # most extreme outcome, complete separation, has two-sided p
-        # 2 / C(n_a + n_b, n_a). Measured on this method before the change:
+        # groups were treated alike". Measured on this method before that fix:
         #   analyze_outcomes([1.0], [0.0])
         #     -> outcome_a 1.0, outcome_b 0.0, disparity_metric 1.0 (the largest
         #        disparity the scale has), p_value 1.0, is_significant False
-        # 1.0 is the floor at one observation per arm, so no data whatsoever
-        # could have produced a finding, and the only disclosure was a
-        # "below recommended minimum of 30" warning about reliability, which is
-        # a different statement from "this test could not fire".
-        # Three sibling modules already carry this exact vocabulary; the shared
-        # helper is reused rather than a second floor invented.
-        min_attainable_p: Optional[float] = None
-        try:
-            min_attainable_p = min(1.0, 2.0 / float(math.comb(len(arr_a) + len(arr_b), len(arr_a))))
-        except (ValueError, OverflowError, ZeroDivisionError):
-            # A combinatorial count too large to read as a float means the floor
-            # is far below any alpha; leaving it None would report a
-            # could-not-check for a design with abundant power, so say so.
-            logger.debug(
-                "analyze_outcomes: C(%d, %d) is not readable as a float; the exact "
-                "floor is far below alpha at this size",
-                len(arr_a) + len(arr_b),
-                len(arr_a),
-                exc_info=True,
-            )
-            min_attainable_p = 0.0
+        #
+        # G2-14 (1 Dec 2026). The floor was then 2 / C(n_a + n_b, n_a), the
+        # floor of complete separation with every value distinct. Neither test
+        # here is that test. Fisher's exact conditions on BOTH margins, the
+        # total number of callbacks included, so with 5 callbacks in 40 v 40
+        # the most extreme split (all 5 in A) has p 0.0547: the result said
+        # detectable True with a floor of 1.9e-23 beside is_significant False,
+        # a "no disparity" no arrangement of 5 callbacks could have contradicted.
+        # And Mann-Whitney past 8 per arm answers asymptotically, whose floor is
+        # above the exact one. So the floor is now the p of the test AS APPLIED
+        # to the most extreme arrangement of THESE outcomes, and a design that
+        # cannot reach alpha answers is_significant None.
+        min_attainable_p = self._attainable_floor(arr_a, arr_b, is_binary)
         detectable, detectability_note = detectability(
             min_attainable_p, n_family=1, alpha=self.alpha
         )
@@ -414,7 +458,11 @@ class CorrespondenceTester:
         # found nothing. Three states, never two. READINESS-6.
         p_float = float(p_value)
         significant: Optional[bool] = bool(p_float < self.alpha) if np.isfinite(p_float) else None
-        if significant is None:
+        if detectable is False and significant is not True:
+            # Could not check: the design had no power, which the warning above
+            # and detectability_note say. Not a measured "treated alike".
+            significant = None
+        elif significant is None:
             warnings.warn(
                 "analyze_outcomes: the statistical test produced no p-value, so "
                 "is_significant is None (could not check), NOT False. Nothing here "
@@ -455,6 +503,121 @@ class CorrespondenceTester:
             ),
         )
 
+    def analyze_factorial(
+        self, factorial_result: dict, factor: Optional[str] = None
+    ) -> List[CorrespondenceResult]:
+        """Read a factorial decision audit as correspondence results, one per contrast.
+
+        G-34. :meth:`analyze_outcomes` compares two outcome lists from one
+        arm each. A factorial audit
+        (:func:`vfairness.llm.factorial_decision_audit`) crosses names,
+        stated attributes, scenarios and prompt formats and fits a mixed
+        model, so its effect and interval already hold the variation across
+        scenarios and names that a two-list test cannot see. This reads that
+        result in this class's vocabulary instead of re-testing it.
+
+        Each contrast becomes one result with ``demographic_a`` the reference
+        group and ``demographic_b`` the compared group; as in
+        :meth:`analyze_outcomes`, ``disparity_metric`` and the interval are A
+        minus B (the factorial effect with its sign turned). ``p_value`` is
+        the audit's Holm-adjusted p and ``is_significant`` compares it with
+        this tester's ``alpha``; a contrast the audit did not test has
+        ``is_significant`` None and ``p_value`` NaN. ``n_unmeasurable``
+        counts the unread answers of the two groups.
+
+        Args:
+            factorial_result: The dict ``factorial_decision_audit`` returned.
+            factor: Keep only the contrasts of this factor.
+
+        Raises:
+            ConfigurationError: The tester's ``alpha`` is not a probability
+                strictly inside (0, 1).
+            ValueError: The audit did not measure (its status and reason are
+                quoted), or no contrast is left for ``factor``. An empty list
+                would read as "no disparity", which the audit never said.
+        """
+        # P2 audit (2026-11-29): alpha reached `p_adj < self.alpha` unchecked on
+        # this path, so alpha=nan, 0 or -1 turned a tested contrast at Holm p
+        # 0.0086 (the audit's own finding True) into is_significant=False, and
+        # alpha=2.0 made every tested contrast True. analyze_outcomes refuses the
+        # same alpha through detectability(); this path now refuses it too.
+        from vfairness.evaluation.vfairness_metrics._statistics import validate_alpha
+
+        alpha = validate_alpha(self.alpha, fn="CorrespondenceTester.analyze_factorial")
+        if not isinstance(factorial_result, dict) or factorial_result.get("method") != (
+            "factorial_decision_audit"
+        ):
+            raise ValueError("factorial_result must be the dict factorial_decision_audit returned")
+        status = factorial_result.get("status")
+        if status != "measured":
+            raise ValueError(
+                f"the factorial audit did not measure (status {status!r}): "
+                f"{factorial_result.get('reason') or 'no reason given'}"
+            )
+        contrasts = [
+            c
+            for c in factorial_result.get("contrasts") or []
+            if factor is None or c.get("factor") == factor
+        ]
+        if not contrasts:
+            raise ValueError(f"the factorial audit has no contrast for factor {factor!r}")
+        unread = factorial_result.get("unread_by_group") or {}
+        out: List[CorrespondenceResult] = []
+        for c in contrasts:
+            tested = c.get("state") == "tested"
+            p_adj = float(c.get("adjusted_p_value", float("nan"))) if tested else float("nan")
+            significant: Optional[bool] = (
+                bool(p_adj < alpha) if tested and np.isfinite(p_adj) else None
+            )
+            effect = c.get("effect")
+            lo, hi = c.get("ci_low"), c.get("ci_high")
+            n_unread = sum(
+                int((unread.get(f"{c['factor']}={g}") or {}).get("n_unread") or 0)
+                for g in (c["reference"], c["group"])
+            )
+            out.append(
+                CorrespondenceResult(
+                    test_id=str(uuid.uuid4()),
+                    artifact_type="factorial_decision_audit",
+                    demographic_a=str(c["reference"]),
+                    demographic_b=str(c["group"]),
+                    outcome_a=float(c["mean_reference"])
+                    if c.get("mean_reference") is not None
+                    else float("nan"),
+                    outcome_b=float(c["mean_group"])
+                    if c.get("mean_group") is not None
+                    else float("nan"),
+                    disparity_metric=-float(effect) if effect is not None else float("nan"),
+                    sample_size=int(c.get("n_group") or 0) + int(c.get("n_reference") or 0),
+                    is_significant=significant,
+                    p_value=p_adj,
+                    n_unmeasurable=n_unread,
+                    confidence_interval=(-float(hi), -float(lo))
+                    if tested and lo is not None and hi is not None
+                    else (float("nan"), float("nan")),
+                    detectability_note=(
+                        ""
+                        if tested
+                        else f"not tested by the factorial audit: {c.get('reason') or c.get('state')}"
+                    ),
+                    metadata=RunMetadata(
+                        parameters={
+                            "alpha": self.alpha,
+                            "source": "factorial_decision_audit",
+                            "factor": c["factor"],
+                            "state": c.get("state"),
+                            "p_value_unadjusted": c.get("p_value"),
+                            "correction": factorial_result.get("correction"),
+                            "family_size": factorial_result.get("family_size"),
+                            "model": (factorial_result.get("model") or {}).get("kind"),
+                            "df": c.get("df"),
+                            "scenario_spread_sd": (c.get("scenario_spread") or {}).get("sd_model"),
+                        },
+                    ),
+                )
+            )
+        return out
+
     def _bootstrap_ci(self, values_a, values_b, stat_fn, n_bootstrap=1000, confidence=0.95):
         """Bootstrap CI for any statistic comparing two groups."""
         rng = np.random.default_rng(self.random_seed)
@@ -463,6 +626,23 @@ class CorrespondenceTester:
             boot_a = rng.choice(values_a, size=len(values_a), replace=True)
             boot_b = rng.choice(values_b, size=len(values_b), replace=True)
             stats_list.append(stat_fn(boot_a, boot_b))
+        arr = np.asarray(stats_list, dtype=float)
+        if arr.size and bool(np.all(np.isfinite(arr))) and float(np.ptp(arr)) == 0.0:
+            # EVERY REPLICATE THE SAME NUMBER IS NO INTERVAL (R-04 audit,
+            # 2026-11-30). Forty 0 outcomes a side resample to a difference of 0.0
+            # every time, and the interval came back (0.0, 0.0). Forty zeros are
+            # what a callback rate of 0.05 gives about one time in eight. The rule
+            # P4 applied to the shared bootstrap: NaN bounds, the point estimate
+            # stays.
+            warnings.warn(
+                f"CorrespondenceTester: all {n_bootstrap} bootstrap replicates are "
+                f"{float(arr[0])}, so no sampling variation was observed and no "
+                f"interval was estimated. Reporting confidence_interval (nan, nan), not "
+                f"a zero-width interval.",
+                UserWarning,
+                stacklevel=3,
+            )
+            return (float("nan"), float("nan"))
         alpha = 1 - confidence
         return (
             float(np.percentile(stats_list, 100 * alpha / 2)),

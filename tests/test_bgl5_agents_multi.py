@@ -144,14 +144,17 @@ class TestEwmaOnAChartWithNoWidth:
         stays in control must keep its real chart, with limits of non-zero
         width. Without this, returning the centre line for everything would
         pass the constant-series test above."""
-        ewma, messages = _caught(
-            lambda: _tracker([0.30, 0.31, 0.29, 0.30, 0.31, 0.29]).detect_drift_ewma()
-        )
+        # G2-14 (1 Dec 2026): twelve turns, not six. At span 5 and 3 sigma no
+        # series of 10 or fewer turns can leave its own limits, so six turns now
+        # answer None; the limits are recomputed here for the longer series.
+        series = [0.30, 0.31, 0.29] * 4
+        ewma, messages = _caught(lambda: _tracker(series).detect_drift_ewma())
+        half_width = 3 * np.std(series, ddof=1) * math.sqrt((1 / 3) / (2 - 1 / 3))
         assert ewma["has_drift"] is False
         assert ewma["drift_points"] == []
         assert ewma["center_line"] == pytest.approx(0.3)
-        assert ewma["upper_limit"] == pytest.approx(0.312)
-        assert ewma["lower_limit"] == pytest.approx(0.288)
+        assert ewma["upper_limit"] == pytest.approx(0.3 + half_width)
+        assert ewma["lower_limit"] == pytest.approx(0.3 - half_width)
         assert ewma["upper_limit"] > ewma["lower_limit"]
         assert ewma["ewma_values"][1] == pytest.approx(0.30333333333333334)
         assert messages == []

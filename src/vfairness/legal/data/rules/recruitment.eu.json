@@ -1,7 +1,7 @@
 {
   "use_case": "recruitment",
   "jurisdiction": "eu",
-  "source_revision": "2026-05-20",
+  "source_revision": "2026-11-01",
   "rules": {
     "ethnicity": {
       "status": "restricted",
@@ -49,6 +49,11 @@
     "biometric": {
       "status": "restricted",
       "legal_basis": "GDPR Art. 9(1) when used for identification"
+    },
+    "gender": {
+      "status": "restricted",
+      "legal_basis": "Directive 2006/54/EC Art. 14(1)(a)",
+      "notes": "Sex may not be a selection criterion or recruitment condition: Art. 14(1)(a) prohibits direct and indirect sex discrimination in access to employment. The only exception is a genuine and determining occupational requirement with a legitimate aim and a proportionate requirement (Art. 14(2))."
     },
     "pregnancy": {
       "status": "forbidden",

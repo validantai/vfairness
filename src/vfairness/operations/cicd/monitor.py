@@ -14,7 +14,13 @@ from typing import Any, Callable, Dict, List, Optional, TypeGuard
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured, unmeasurable_reason
+from vfairness.evaluation.vfairness_metrics._metric_direction import metric_value_range
+from vfairness.exceptions import ConfigurationError
+
+from ._labels import read_binary_columns, row_count
+from .gate import DEFAULT_MIN_GROUP_SIZE, _undersized_groups
 
 
 def _is_finite(value: Any) -> TypeGuard[float]:
@@ -37,6 +43,50 @@ def _is_finite(value: Any) -> TypeGuard[float]:
     this now refuses reaches a human instead of being graded.
     """
     return is_measured(value)
+
+
+def _number_or_none(value: Any) -> Optional[float]:
+    """A number for JSON, or None when it is not a measurement."""
+    return float(value) if is_measured(value) else None
+
+
+def _unusable_drift_threshold(metric_name: str, threshold: Any) -> Optional[str]:
+    """Why ``drift > threshold`` cannot fire for ``metric_name``, or None when it can.
+
+    P2 audit, 2026-11-29. ``log_batch`` compared ``drift_magnitude >
+    self.config.drift_threshold`` with no guard on the right operand. Measured on a
+    gap of 1.0 against a baseline of 0.0, 400 rows: a NaN threshold and an infinite
+    one both returned ``MonitoringResult(b: OK, 0 alerts)``, could_not_check [],
+    and ``get_drift_status()`` False, the positive claim "measured and stable" for
+    a gap that moved the whole width of its range; None raised TypeError. The
+    library's rule for bounds (``vacuous_bound_reason``, ``check_threshold``) is
+    that a bound the comparison cannot breach grades nothing, so it is refused as
+    could-not-check, and the finite half of that rule applies here too: a drift is
+    ``abs(current - baseline)``, at most the width of the metric's declared range,
+    so a threshold at or above that width can never fire either.
+
+    A NEGATIVE threshold is left alone on purpose. It makes every comparison fire,
+    which is the loud direction, and ``trigger_alert`` documents and pins that
+    case. A metric with no declared range gets no finite-vacuity claim, the same
+    over-correction rule ``vacuous_bound_reason`` follows.
+    """
+    if not is_measured(threshold):
+        return (
+            f"the drift threshold is not a measurement ({unmeasurable_reason(threshold)}), "
+            f"so no drift can be compared against it"
+        )
+    value_range = metric_value_range(metric_name)
+    if value_range is None:
+        return None
+    low, high = value_range
+    span = high - low
+    if float(threshold) >= span:
+        return (
+            f"a drift threshold of {float(threshold):.4f} on a metric whose values lie in "
+            f"[{low:.4f}, {high:.4f}], where the largest possible drift is {span:.4f}, so "
+            f"no drift can exceed it"
+        )
+    return None
 
 
 class AlertSeverity(Enum):
@@ -67,13 +117,25 @@ class MonitorConfig:
     """Configuration for bias monitoring.
 
     Attributes:
-        drift_threshold: Threshold for detecting metric drift.
+        drift_threshold: Threshold for detecting metric drift. One that no drift
+            can exceed (NaN, infinite, None, or at least the width of the metric's
+            range, 1.0 for a rate gap) makes every monitored metric
+            could-not-check in ``log_batch``, never "not drifting".
         window_size: Number of batches to use for rolling statistics.
         min_samples_for_alert: Minimum samples before triggering alerts.
         metrics_to_monitor: List of fairness metrics to track.
         alert_cooldown_seconds: Minimum time between alerts for same metric.
         enable_distribution_monitoring: Track group distribution changes.
         enable_performance_monitoring: Track performance degradation.
+        min_group_size: Smallest group (and, for the default metrics, the smallest
+            labelled subset a rate rests on) a STABLE reading may be drawn from;
+            the deployment gate's floor, 30 by default. Below it the metric is
+            could-not-check for that batch, never "not drifting"; a measured drift
+            is still reported. 1 switches the floor off.
+
+    Raises:
+        ConfigurationError: If ``min_group_size`` is not a whole number of at
+            least 1.
     """
 
     drift_threshold: float = 0.05
@@ -83,17 +145,41 @@ class MonitorConfig:
     alert_cooldown_seconds: float = 3600.0
     enable_distribution_monitoring: bool = True
     enable_performance_monitoring: bool = True
+    min_group_size: int = DEFAULT_MIN_GROUP_SIZE
 
+    def __post_init__(self) -> None:
+        # A NaN or fractional floor compares False with every count, so it would be
+        # no floor at all while reading as one (FairnessTestSuite's rule).
+        if (
+            isinstance(self.min_group_size, (bool, np.bool_))
+            or not isinstance(self.min_group_size, (int, np.integer))
+            or self.min_group_size < 1
+        ):
+            raise ConfigurationError(
+                f"MonitorConfig(min_group_size={self.min_group_size!r}): the group-size "
+                f"floor must be a whole number of at least 1 (1 switches it off)."
+            )
+        self.min_group_size = int(self.min_group_size)
+
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        A threshold or cooldown that is not a finite number is written as None,
+        with its key kept (P2 audit, 2026-11-29): a NaN ``drift_threshold`` made
+        ``json.dumps(..., allow_nan=False)`` refuse the config and, through it,
+        ``BiasMonitor.get_summary()``. ``log_batch`` says why such a threshold
+        compared nothing.
+        """
         return {
-            "drift_threshold": self.drift_threshold,
+            "drift_threshold": _number_or_none(self.drift_threshold),
             "window_size": self.window_size,
             "min_samples_for_alert": self.min_samples_for_alert,
             "metrics_to_monitor": self.metrics_to_monitor,
-            "alert_cooldown_seconds": self.alert_cooldown_seconds,
+            "alert_cooldown_seconds": _number_or_none(self.alert_cooldown_seconds),
             "enable_distribution_monitoring": self.enable_distribution_monitoring,
             "enable_performance_monitoring": self.enable_performance_monitoring,
+            "min_group_size": self.min_group_size,
         }
 
 
@@ -125,16 +211,26 @@ class DriftAlert:
     message: str = ""
     metadata: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary representation."""
+        """Convert to dictionary representation.
+
+        A value that is not a measurement is written as None, with its key kept
+        (P2 audit, 2026-11-29). A NOT_MEASURABLE alert carries a NaN magnitude by
+        design, and it went out as NaN, so ``json.dumps(alert.to_dict(),
+        allow_nan=False)`` refused exactly the alert an operator most needs;
+        ``drift_type`` and ``message`` say why there is no number. The metadata
+        passes the same boundary (G2 consolidation, 2026-12-01): a NaN in it, or
+        a numpy number, went out as written and the alert was not strict JSON.
+        """
         return {
             "alert_id": self.alert_id,
             "severity": self.severity.value,
             "drift_type": self.drift_type.value,
             "metric_name": self.metric_name,
-            "baseline_value": self.baseline_value,
-            "current_value": self.current_value,
-            "drift_magnitude": self.drift_magnitude,
+            "baseline_value": _number_or_none(self.baseline_value),
+            "current_value": _number_or_none(self.current_value),
+            "drift_magnitude": _number_or_none(self.drift_magnitude),
             "timestamp": self.timestamp.isoformat(),
             "message": self.message,
             "metadata": self.metadata,
@@ -202,6 +298,7 @@ class MonitoringResult:
     metadata: Dict[str, Any] = field(default_factory=dict)
     could_not_check: List[str] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -255,13 +352,15 @@ class BiasMonitor:
     to be reported. ``get_drift_status()`` keeps the three apart (True /
     False / None) and ``unmeasurable_metrics()`` names the third group.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
     pin covers every scenario.
 
     Ledger row: bias_monitor. See docs/BETA_GO_LIVE_PLAN.md for the batch
@@ -277,6 +376,7 @@ class BiasMonitor:
         alert_callback: Optional[Callable[[DriftAlert], None]] = None,
         config: Optional[MonitorConfig] = None,
         compute_metrics_fn: Optional[Callable] = None,
+        min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
     ):
         """Initialize the BiasMonitor.
 
@@ -285,8 +385,11 @@ class BiasMonitor:
             drift_threshold: Threshold for detecting drift.
             window_size: Number of batches for rolling statistics.
             alert_callback: Optional callback function for alerts.
-            config: Full configuration object.
+            config: Full configuration object. When given, it supplies
+                ``drift_threshold``, ``window_size`` and ``min_group_size`` and the
+                keyword arguments of the same names are not read.
             compute_metrics_fn: Custom function to compute metrics.
+            min_group_size: See :attr:`MonitorConfig.min_group_size`.
         """
         if config is not None:
             self.config = config
@@ -294,6 +397,7 @@ class BiasMonitor:
             self.config = MonitorConfig(
                 drift_threshold=drift_threshold,
                 window_size=window_size,
+                min_group_size=min_group_size,
             )
 
         self.baseline_metrics = baseline_metrics or {}
@@ -309,6 +413,9 @@ class BiasMonitor:
         # Three states: True (drifting), False (measured, within threshold),
         # None (could not be checked). A metric never seen is simply absent.
         self._current_drift_status: Dict[str, Optional[bool]] = {}
+        # Why the last batch's default metrics could not be read off its columns,
+        # per metric, so the could-not-check alert names the column.
+        self._label_problems: Dict[str, str] = {}
         self._group_distribution_history: deque = deque(maxlen=self.config.window_size)
 
         # Initialize metric history
@@ -336,7 +443,29 @@ class BiasMonitor:
 
         Returns:
             MonitoringResult with metrics and any alerts.
+
+        Raises:
+            ConfigurationError: If ``config.metrics_to_monitor`` is empty. Such a
+                monitor compares nothing, and the batch it logs is neither OK nor
+                drifting.
         """
+        # A MONITOR THAT MONITORS NOTHING (R-01 audit, 2026-11-30). Every check
+        # below loops over metrics_to_monitor, so with an empty list no metric
+        # was compared, could_not_check stayed empty, and the batch read
+        # "MonitoringResult(nometrics: OK, 0 alerts)" with drift_detected False
+        # and get_summary()['drift_detected'] False: a clean bill of health
+        # over a run that looked at nothing. There is no metric name to put in
+        # could_not_check, so the batch is refused before it is counted, the way
+        # a configuration nothing can be measured against is refused elsewhere.
+        # The monitor itself may still be built with an empty list (its metric
+        # helpers are useful on their own); only logging a batch is refused.
+        if not list(self.config.metrics_to_monitor):
+            raise ConfigurationError(
+                "BiasMonitor.log_batch: config.metrics_to_monitor is empty, so no metric "
+                "would be compared against its baseline and the batch would read OK with "
+                "nothing monitored. Name at least one metric to monitor "
+                "(the default is ['demographic_parity_difference'])."
+            )
         self._batch_count += 1
         self._total_samples += len(y_pred)
 
@@ -344,6 +473,7 @@ class BiasMonitor:
             batch_id = f"batch_{self._batch_count}"
 
         # Compute metrics
+        self._label_problems = {}
         if self.compute_metrics_fn:
             metrics = self.compute_metrics_fn(y_true, y_pred, protected_attr)
         else:
@@ -440,6 +570,8 @@ class BiasMonitor:
                     not_measurable_reason = "it was not computed for this batch"
                 elif baseline_value is None:
                     not_measurable_reason = "it has no baseline value to be compared against"
+                elif not _is_finite(current_value) and metric_name in self._label_problems:
+                    not_measurable_reason = self._label_problems[metric_name]
                 elif not _is_finite(current_value) or not _is_finite(baseline_value):
                     not_measurable_reason = (
                         f"it has no finite value to compare "
@@ -447,6 +579,33 @@ class BiasMonitor:
                     )
                 else:
                     not_measurable_reason = None
+
+                # The fourth door: the BOUND, not the value. See
+                # _unusable_drift_threshold for the measured rows.
+                ungraded_reason = (
+                    _unusable_drift_threshold(metric_name, self.config.drift_threshold)
+                    if not_measurable_reason is None
+                    else None
+                )
+                # The fifth door: a "stable" read off a group too small to certify
+                # (G2 audit, 2026-12-01). There was no group-size floor here at
+                # all: 199 rows against ONE gave a measured-and-stable False, and
+                # equalized odds was graded stable on a single positive label,
+                # where the gate and the test suite refuse both. The floor is the
+                # gate's (30 by default). Asked only of a value that would read
+                # stable: like the gate and the suite, the floor withholds an
+                # all-clear and never invents or hides a drift.
+                if (
+                    ungraded_reason is None
+                    and not_measurable_reason is None
+                    and abs(float(current_value) - float(baseline_value))  # type: ignore[arg-type]
+                    <= self.config.drift_threshold
+                ):
+                    ungraded_reason = self._undersized_reason(
+                        metric_name, y_true, y_pred, protected_attr
+                    )
+                if ungraded_reason is not None:
+                    not_measurable_reason = ungraded_reason
 
                 if not_measurable_reason is not None:
                     could_not_check.append(metric_name)
@@ -463,12 +622,29 @@ class BiasMonitor:
                             current_value=(
                                 current_value if _is_finite(current_value) else float("nan")
                             ),
-                            drift_magnitude=float("nan"),
+                            # With an unusable threshold or an undersized group
+                            # the drift itself WAS measured; only grading it was
+                            # impossible. Both are only consulted once both values
+                            # were found finite above, which mypy cannot carry here.
+                            drift_magnitude=(
+                                abs(float(current_value) - float(baseline_value))  # type: ignore[arg-type]
+                                if ungraded_reason is not None
+                                else float("nan")
+                            ),
                             drift_type=DriftType.NOT_MEASURABLE,
                             custom_message=(
-                                f"{metric_name} could not be measured in this window: "
-                                f"{not_measurable_reason}, so drift could not be checked. "
-                                f"This is a could-not-check result, not a stable metric."
+                                (
+                                    f"{metric_name} was measured in this window "
+                                    f"({float(current_value):.4f}), but drift could not be "
+                                    f"checked: {ungraded_reason}. This is a could-not-check "
+                                    f"result, not a stable metric."
+                                )
+                                if ungraded_reason is not None
+                                else (
+                                    f"{metric_name} could not be measured in this window: "
+                                    f"{not_measurable_reason}, so drift could not be checked. "
+                                    f"This is a could-not-check result, not a stable metric."
+                                )
                             ),
                         )
                         alerts.append(alert)
@@ -853,6 +1029,14 @@ class BiasMonitor:
             below ``min_samples_for_alert`` and has compared nothing). A
             reader must not have to infer that from the sample count and the
             config.
+
+            The summary is a JSON boundary, so a metric value that is not a
+            measurement is written as None with its key kept (follow-up,
+            2026-11-29): an unmeasurable batch put NaN into
+            ``current_metrics`` and ``rolling_average`` and
+            ``json.dumps(summary, allow_nan=False)`` refused the whole summary.
+            ``get_current_metrics()`` and ``get_rolling_average()`` keep the
+            NaN; ``unmeasurable_metrics`` says which metric it was.
         """
         return {
             "batch_count": self._batch_count,
@@ -865,9 +1049,13 @@ class BiasMonitor:
                 for metric in self.config.metrics_to_monitor
                 if metric not in self._current_drift_status
             ],
-            "current_metrics": self.get_current_metrics(),
-            "rolling_average": self.get_rolling_average(),
-            "baseline_metrics": self.baseline_metrics,
+            "current_metrics": {
+                k: _number_or_none(v) for k, v in self.get_current_metrics().items()
+            },
+            "rolling_average": {
+                k: _number_or_none(v) for k, v in self.get_rolling_average().items()
+            },
+            "baseline_metrics": {k: _number_or_none(v) for k, v in self.baseline_metrics.items()},
             "total_alerts": len(self._alerts),
             "config": self.config.to_dict(),
         }
@@ -934,6 +1122,44 @@ class BiasMonitor:
             },
         )
 
+    def _undersized_reason(
+        self, metric_name: str, y_true: Any, y_pred: Any, protected_attr: Any
+    ) -> Optional[str]:
+        """Why a comparison of ``metric_name`` cannot be certified stable, or None.
+
+        The gate's counts against ``config.min_group_size``: the rows of every
+        group, and for this monitor's equalized odds (a true-positive rate gap, see
+        ``_compute_default_metrics``) the rows whose true label is 1, which is the
+        subset that rate rests on. Only that leg: the gate's equalized odds also
+        has a false-positive leg, and counting it here would refuse a gap this
+        monitor never computed. A ``compute_metrics_fn`` rests on rows this monitor
+        cannot see, so only its groups' rows are counted.
+        """
+        floor = self.config.min_group_size
+        attr = np.asarray(protected_attr)
+        sized = [(str(w.group_name), w.sample_size) for w in _undersized_groups(attr, floor)]
+        if (
+            not sized
+            and self.compute_metrics_fn is None
+            and y_true is not None
+            and metric_name == "equalized_odds_difference"
+        ):
+            labels = read_binary_columns(y_true, y_pred, row_count(attr))[0]
+            if labels.shape == attr.shape:
+                for group in np.unique(attr):
+                    # 0 < n: a group with no positive label has an undefined rate,
+                    # which _compute_default_metrics already reports as NaN.
+                    n = int(np.count_nonzero((attr == group) & (labels == 1)))
+                    if 0 < n < floor:
+                        sized.append((f"{group}, rows whose true label is 1", n))
+        if not sized:
+            return None
+        detail = ", ".join(f"'{name}' n={n}" for name, n in sized)
+        return (
+            f"it was computed over fewer rows than the minimum group size of {floor} "
+            f"({detail}), so a stable reading could not be certified"
+        )
+
     def _compute_default_metrics(
         self,
         y_true: Optional[np.ndarray],
@@ -942,9 +1168,39 @@ class BiasMonitor:
     ) -> Dict[str, float]:
         """Compute default fairness metrics."""
         metrics: Dict[str, float] = {}
+        # A row mask needs an array: ``list == g`` is one False, so a plain list
+        # selected no rows and was refused as "no finite value" (G2 audit,
+        # 2026-12-01).
+        protected_attr = np.asarray(protected_attr)
         groups = np.unique(protected_attr)
 
         if len(groups) < 2:
+            return metrics
+
+        # READ BEFORE COUNTED (P2 audit, 2026-11-29). ``np.mean(y_pred)`` is a
+        # selection rate only over 0/1 decisions: over probability scores it
+        # published a MEAN-SCORE gap as demographic_parity_difference (0.59 for a
+        # model scoring one group 0.6 to 0.99 and the other 0.01 to 0.4, where the
+        # thresholded gap is 1.0), and over "1"/"0" strings it raised TypeError.
+        # The columns are read exactly as ModelFairnessGate.evaluate reads them
+        # (see read_binary_columns): numeric strings and booleans are the numbers
+        # they spell, and a prediction column holding any other row leaves every
+        # metric could-not-check with the column named.
+        y_true_numbers, y_pred, label_problem, pred_problem = read_binary_columns(
+            y_true, y_pred, len(protected_attr)
+        )
+        if pred_problem:
+            metrics["demographic_parity_difference"] = float("nan")
+            if y_true is not None:
+                metrics["equalized_odds_difference"] = float("nan")
+            self._label_problems = {name: pred_problem for name in metrics}
+            warnings.warn(
+                f"BiasMonitor: {pred_problem}. Returning nan for "
+                f"{', '.join(sorted(metrics))} (could not measure), never a rate "
+                f"computed over values that are not decisions.",
+                UserWarning,
+                stacklevel=3,
+            )
             return metrics
 
         # Worst-case (max - min) gaps across ALL groups. Truncating to the
@@ -1011,13 +1267,12 @@ class BiasMonitor:
             # ``could_not_check`` and a NOT_MEASURABLE alert, plus this warning for
             # the direct caller.
             unlabelled: Dict[str, int] = {}
-            try:
-                labels = np.asarray(y_true, dtype=float)
-            except (TypeError, ValueError):
-                # A label array float() cannot read holds no binary label in any
-                # row, so every TPR is already NaN and the guard below refuses it.
-                labels = None
-            if labels is not None and labels.shape == np.shape(protected_attr):
+            # The shared reading (read_binary_columns above): a "1"/"0" label is the
+            # number it spells, and a label nothing can read ("yes") is NaN, which
+            # the guard below counts per group, where float() used to raise and
+            # leave every TPR NaN with no group named.
+            labels = y_true_numbers
+            if labels.shape == np.shape(protected_attr):
                 unusable = ~np.isin(labels, (0.0, 1.0))
                 for g in groups:
                     n_bad = int(np.count_nonzero(unusable & (protected_attr == g)))
@@ -1042,11 +1297,13 @@ class BiasMonitor:
                     stacklevel=2,
                 )
                 metrics["equalized_odds_difference"] = float("nan")
+                if label_problem:
+                    self._label_problems["equalized_odds_difference"] = label_problem
                 return metrics
 
             tpr_rates = []
             for g in groups:
-                pos = (protected_attr == g) & (y_true == 1)
+                pos = (protected_attr == g) & (labels == 1)
                 tpr_rates.append(float(np.mean(y_pred[pos])) if np.sum(pos) > 0 else float("nan"))
             if any(r != r for r in tpr_rates):
                 metrics["equalized_odds_difference"] = float("nan")

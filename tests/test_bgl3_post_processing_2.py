@@ -45,6 +45,7 @@ import warnings
 import numpy as np
 import pytest
 
+from tests.test_statistical_validity_coverage import ece_l1_interval
 from vfairness.post_processing.calibration.metrics import (
     cv_calibration_stability,
     ece_confidence_intervals,
@@ -233,9 +234,10 @@ class TestEceConfidenceIntervals:
         assert "fewer than min_group_size=30" in out["C"]["not_assessed"]
 
     def test_control_a_real_interval_is_still_measured(self):
-        """Unchanged by the fix: 50 resamples on group A give ci_lower
-        0.11589460845323353, ci_upper 0.2734240523892867, width
-        0.15752944393605317, se 0.04178458354563346, unstable True."""
+        """Unchanged by the fix: 50 resamples on group A give se
+        0.04178458354563346 and unstable True. The bounds were the percentile
+        interval [0.1159, 0.2734] until 2026-11-30; they are now the L1
+        projection around the ECE, recomputed independently below."""
         y, p, g = _two_groups()
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -243,8 +245,11 @@ class TestEceConfidenceIntervals:
 
         a = out["A"]
         assert a["n_bootstrap_effective"] == 50
-        assert a["ci_lower"] == pytest.approx(0.11589460845323353)
-        assert a["ci_upper"] == pytest.approx(0.2734240523892867)
+        mask = np.asarray(g) == "A"
+        ece, lower, upper = ece_l1_interval(y[mask], p[mask], 50, 42)
+        assert a["ece"] == pytest.approx(ece, abs=1e-12)
+        assert a["ci_lower"] == pytest.approx(lower, abs=1e-12)
+        assert a["ci_upper"] == pytest.approx(upper, abs=1e-12)
         assert a["se"] == pytest.approx(0.04178458354563346)
         assert a["unstable"] is True
         assert a["not_assessed"] is None

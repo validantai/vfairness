@@ -30,6 +30,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness import _association as _assoc
+from vfairness._association import bergsma_cramers_v as _bergsma_cramers_v
+from vfairness._json_boundary import _json_boundary
 from vfairness._names import name_token_list, tokens_contain
 
 from ..._triage import is_measured
@@ -58,6 +61,13 @@ class ProtectedAttributeCandidate:
         n_unique: Number of unique values
         sample_values: Sample of values in the column
         category: Detected category (demographic, geographic, etc.)
+        signals: Which kinds of evidence fired, without any value:
+            ``name_keyword``, ``proxy_name``, ``binary_value_pattern``,
+            ``value_pattern``, ``cardinality``, ``dtype``, ``age_numeric``,
+            ``naming_convention``
+        value_patterns: Names of the value patterns the column matched (keys
+            of ``CATEGORY_VALUE_PATTERNS``, or ``binary``), never the values
+        proxy_for: The protected attribute a proxy-name match points to
     """
 
     column: str
@@ -66,7 +76,11 @@ class ProtectedAttributeCandidate:
     n_unique: int
     sample_values: List[Any]
     category: str = "unknown"
+    signals: List[str] = field(default_factory=list)
+    value_patterns: List[str] = field(default_factory=list)
+    proxy_for: Optional[str] = None
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -76,6 +90,9 @@ class ProtectedAttributeCandidate:
             "n_unique": self.n_unique,
             "sample_values": self.sample_values,
             "category": self.category,
+            "signals": list(self.signals),
+            "value_patterns": list(self.value_patterns),
+            "proxy_for": self.proxy_for,
         }
 
 
@@ -104,6 +121,7 @@ class FairnessViolation:
     disadvantaged_group: str
     disparity: float
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -930,21 +948,33 @@ def detect_protected_attributes(
         >>> for c in candidates:
         ...     print(f"{c.column}: {c.confidence:.1%} confidence ({c.reason})")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: detect_protected_attributes. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
+    from ._statistics import validate_parameter
+
+    # `confidence >= nan` is False for every column, so a NaN threshold returned
+    # no candidate at all, read as "no protected attribute here" (P2 audit,
+    # 2026-11-29, found through classify_column_roles).
+    min_confidence = validate_parameter(
+        min_confidence,
+        "min_confidence",
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="detect_protected_attributes",
+    )
     exclude_columns = exclude_columns or []
     candidates = []
 
@@ -966,7 +996,9 @@ def detect_protected_attributes(
         # Special handling for age columns (numeric but protected).
         # WHOLE-TOKEN, never substring: "age" must not match "average",
         # "mortgage" or "package". See _AGE_TOKENS above for the measurement.
-        col_lower = col.lower().replace("_", " ").replace("-", " ")
+        # str(): a frame built from an array has integer column names (0, 1, ...),
+        # and int has no .lower(), so the whole scan crashed (G2 audit, 2026-12-01).
+        col_lower = str(col).lower().replace("_", " ").replace("-", " ")
         col_tokens = name_token_list(col)
         is_age_column = bool(set(col_tokens) & _AGE_TOKENS)
 
@@ -982,6 +1014,8 @@ def detect_protected_attributes(
         # Calculate confidence based on multiple factors
         confidence = 0.0
         reasons = []
+        signals: List[str] = []
+        value_patterns: List[str] = []
         category = "unknown"
         proxy_risk = None
 
@@ -1005,6 +1039,7 @@ def detect_protected_attributes(
                 else:
                     confidence += 0.4
                     reasons.append(f"Column name contains '{keyword}'")
+                signals.append("name_keyword")
                 category = cat
                 break
             if category != "unknown":
@@ -1021,6 +1056,7 @@ def detect_protected_attributes(
                         confidence += 0.1
                         category = "proxy_indicators"
                     reasons.append(f"High-risk proxy for '{protected_attr}'")
+                    signals.append("proxy_name")
                     break
             if proxy_risk:
                 break
@@ -1035,6 +1071,8 @@ def detect_protected_attributes(
                 if values_lower == pattern or values_lower.issubset(pattern):
                     confidence += 0.35
                     reasons.append(f"Binary protected pattern: {sample_values}")
+                    signals.append("binary_value_pattern")
+                    value_patterns.append("binary")
                     # Infer category from pattern
                     if pattern in [
                         {"m", "f"},
@@ -1070,6 +1108,8 @@ def detect_protected_attributes(
                     if overlap_ratio >= 0.3:  # At least 30% match
                         confidence += 0.3
                         reasons.append(f"Values match {pattern_name} pattern: {list(overlap)[:5]}")
+                        signals.append("value_pattern")
+                        value_patterns.append(str(pattern_name))
                         if category == "unknown":
                             category = cat
                         break
@@ -1080,17 +1120,21 @@ def detect_protected_attributes(
         if not is_numeric and 2 <= n_unique <= 10:
             confidence += 0.2
             reasons.append(f"Low-cardinality categorical ({n_unique} values)")
+            signals.append("cardinality")
         elif not is_numeric and 10 < n_unique <= 25:
             confidence += 0.1
             reasons.append(f"Medium-cardinality categorical ({n_unique} values)")
+            signals.append("cardinality")
 
         # SIGNAL 5: Data type scoring (0.05-0.1 confidence)
         if dtype == "object" or isinstance(dtype, pd.CategoricalDtype):
             confidence += 0.1
             reasons.append("Categorical data type")
+            signals.append("dtype")
         elif is_age_column and is_numeric:
             confidence += 0.15
             reasons.append("Numeric age-related column")
+            signals.append("age_numeric")
             if category == "unknown":
                 category = "demographic"
 
@@ -1111,6 +1155,7 @@ def detect_protected_attributes(
             if pat_key in col_lower:
                 confidence += 0.15
                 reasons.append("Column naming pattern suggests protected attribute")
+                signals.append("naming_convention")
                 if category == "unknown":
                     category = pat_category
                 break
@@ -1134,25 +1179,15 @@ def detect_protected_attributes(
                     n_unique=n_unique,
                     sample_values=sample_values[:10],
                     category=category,
+                    signals=list(dict.fromkeys(signals)),
+                    value_patterns=list(dict.fromkeys(value_patterns)),
+                    proxy_for=proxy_risk,
                 )
             )
 
     # Sort by confidence (descending)
     candidates.sort(key=lambda x: x.confidence, reverse=True)
     return candidates
-
-
-def _chi2_stat(obs: np.ndarray) -> float:
-    """Pearson chi-square of a contingency table (no scipy dependency)."""
-    obs = obs.astype(float)
-    row = obs.sum(axis=1, keepdims=True)
-    col = obs.sum(axis=0, keepdims=True)
-    tot = obs.sum()
-    if tot <= 0:
-        return 0.0
-    exp = row @ col / tot
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return float(np.nansum(np.where(exp > 0, (obs - exp) ** 2 / exp, 0.0)))
 
 
 def _cramers_v(a: pd.Series, b: pd.Series) -> float:
@@ -1222,34 +1257,27 @@ def _cramers_v(a: pd.Series, b: pd.Series) -> float:
             stacklevel=2,
         )
         return float("nan")
-    phi2 = _chi2_stat(ct.values) / n
+    # The arithmetic lives in one place (vfairness._association), shared with
+    # the proxy and historical screens, so the three copies of Bergsma's
+    # correction this library used to carry cannot drift apart again.
     r, k = ct.shape
-    # np.maximum, NOT the builtin max: max(0.0, nan) is 0.0, because every
-    # comparison against NaN is False and max keeps its first argument, so a
-    # chi-square that did not compute would come back an exact zero. The same
-    # idiom is banned by name in feature_engineering/correlation.py.
-    phi2corr = float(np.maximum(0.0, phi2 - (k - 1) * (r - 1) / (n - 1)))
-    rcorr = r - (r - 1) ** 2 / (n - 1)
-    kcorr = k - (k - 1) ** 2 / (n - 1)
-    denom = min(kcorr - 1, rcorr - 1)
-    if denom <= 0:
+    v, why = _bergsma_cramers_v(ct.values)
+    if why == _assoc.CORRECTION_CONSUMED_TABLE:
         warnings.warn(
-            f"_cramers_v: the bias correction leaves no effective dimension "
-            f"(denom={denom:.4g} <= 0) on a {r}x{k} table over {n} rows, which is "
-            f"what happens when the levels are as numerous as the rows, so Cramer's "
-            f"V COULD NOT BE MEASURED. Returning nan, not 0.0, which reads as a "
-            f"measured independence. Bucket the high-cardinality side and measure "
-            f"again.",
+            f"_cramers_v: the bias correction leaves no effective dimension on a "
+            f"{r}x{k} table over {n} rows, which is what happens when the levels are "
+            f"as numerous as the rows, so Cramer's V COULD NOT BE MEASURED. Returning "
+            f"nan, not 0.0, which reads as a measured independence. Bucket the "
+            f"high-cardinality side and measure again.",
             ProxyScanIncompleteWarning,
             stacklevel=2,
         )
         return float("nan")
-    v = float(np.sqrt(phi2corr / denom))
-    if not np.isfinite(v):
+    if why:
         warnings.warn(
-            f"_cramers_v: the corrected statistic came out non-finite on a {r}x{k} "
-            f"table over {n} rows, so it was NOT measured. Returning nan, not 0.0, "
-            f"which reads as a measured independence.",
+            f"_cramers_v: the corrected statistic is not defined on a {r}x{k} "
+            f"table over {n} rows ({why}), so it was NOT measured. Returning nan, "
+            f"not 0.0, which reads as a measured independence.",
             ProxyScanIncompleteWarning,
             stacklevel=2,
         )
@@ -1332,10 +1360,18 @@ def _correlation_ratio(categories: pd.Series, values: pd.Series) -> float:
     ss_between = 0.0
     for _, grp in vals.groupby(cats.values):
         ss_between += len(grp) * (grp.mean() - gmean) ** 2
-    return float(np.sqrt(max(0.0, ss_between) / ss_total))
+    # np.maximum, not the builtin max: max(0.0, nan) is 0.0, which would turn
+    # an uncomputable eta into a measured zero.
+    return float(np.sqrt(np.maximum(0.0, ss_between) / ss_total))
 
 
-def association_strength(a: pd.Series, b: pd.Series) -> float:
+def association_strength(
+    a: pd.Series,
+    b: pd.Series,
+    *,
+    a_nominal: bool = False,
+    b_nominal: bool = False,
+) -> float:
     """Type-aware association in [0,1] between two aligned series. ONE
     source of truth for "how strongly does X track Y" across the library:
       numeric x numeric   -> |Pearson|
@@ -1343,6 +1379,13 @@ def association_strength(a: pd.Series, b: pd.Series) -> float:
       nominal x nominal    -> bias-corrected Cramer's V
     Pearson on pd.Categorical.codes (the legacy approach) is invalid for
     unordered categories and silently missed high-cardinality proxies.
+
+    ``a_nominal`` / ``b_nominal`` declare a side nominal whatever its dtype.
+    An integer-coded race code, ZIP code or occupation code is a category, not
+    a quantity, but its dtype is numeric, so without the declaration it is read
+    as a number and measured with Pearson on its codes, which depends on the
+    arbitrary order the codes were assigned in. Pass the column types the data
+    owner recorded. The defaults keep the dtype rule.
 
     The return is NaN, never 0.0, whenever the chosen measure is not defined
     on the data it was handed: too little overlap, a table the Bergsma
@@ -1352,7 +1395,11 @@ def association_strength(a: pd.Series, b: pd.Series) -> float:
     threshold: `nan >= 0.3` is False, which would turn a could-not-check back
     into a clean bill of health.
     """
-    pair = pd.DataFrame({"_a": a, "_b": b}).dropna()
+    # Rows both sides observed; a numeric side also loses inf / -inf, which
+    # used to turn the whole association into NaN (one inf cell erased a
+    # near-perfect proxy).
+    av, bv, an, bn = _assoc.aligned_pair(a, b, a_nominal, b_nominal)
+    pair = pd.DataFrame({"_a": av, "_b": bv})
     if len(pair) < 10:
         # Too little overlap to measure. NaN, not 0.0: a returned zero is
         # indistinguishable from a genuine measurement of no association.
@@ -1363,15 +1410,25 @@ def association_strength(a: pd.Series, b: pd.Series) -> float:
             stacklevel=2,
         )
         return float("nan")
-    av, bv = pair["_a"], pair["_b"]
-
-    def _num(s: pd.Series) -> bool:
-        try:
-            return bool(np.issubdtype(s.dtype, np.number))
-        except (TypeError, AttributeError):
-            return False
-
-    an, bn = _num(av), _num(bv)
+    # A numeric side whose spread overflows or underflows floating point has
+    # no computable association (G2-R3 re-audit, 2026-12-01): at 1e160 the
+    # variance is infinite and Pearson read 0.0, at 1e-170 it vanishes and
+    # Pearson read 1.0, both for a 0.73 association.
+    for numeric, side, given in ((an, av, a), (bn, bv, b)):
+        if not numeric:
+            continue
+        problem = _assoc.spread_out_of_range(side.to_numpy(dtype=float))
+        if problem is not None:
+            warnings.warn(
+                f"association_strength: the spread of '{getattr(given, 'name', '?')}' "
+                f"{problem} floating point (values from {float(side.min()):.3g} to "
+                f"{float(side.max()):.3g}), so no association with it can be computed. "
+                f"Returning NaN, not a measurement; rescale the column (the association "
+                f"does not depend on its scale).",
+                ProxyScanIncompleteWarning,
+                stacklevel=2,
+            )
+            return float("nan")
     try:
         if an and bn:
             with np.errstate(invalid="ignore", divide="ignore"):
@@ -1428,10 +1485,23 @@ class _ProxyScanResult(list):
     """
 
     not_assessable: List[str]
+    #: Columns refused because they identify rows (``vfairness._identifiers``),
+    #: ``{column: reason}``. Each is also in ``not_assessable``: not measured,
+    #: on purpose, and never "no proxy risk found".
+    identifier_columns: Dict[str, str]
+    #: Columns at or above the strength threshold whose association was not
+    #: significant once corrected, ``{column: adjusted p}``: not returned, and
+    #: neither a proxy finding nor a clean result.
+    not_significant: Dict[str, float]
+    #: Columns tested against the attribute, the size of the corrected family.
+    n_tested: int
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.not_assessable = []
+        self.identifier_columns = {}
+        self.not_significant = {}
+        self.n_tested = 0
 
 
 def identify_proxy_features(
@@ -1440,6 +1510,10 @@ def identify_proxy_features(
     *,
     correlation_threshold: float = 0.3,
     exclude_columns: Optional[List[str]] = None,
+    refuse_identifier_columns: bool = True,
+    significance_level: float = 0.05,
+    n_permutations: int = 199,
+    random_state: Optional[int] = 0,
 ) -> List[Dict[str, Any]]:
     """
     Identify features that may be proxies for a protected attribute.
@@ -1447,25 +1521,89 @@ def identify_proxy_features(
     A proxy feature is one that correlates highly with a protected attribute
     and could lead to indirect discrimination.
 
+    A column is returned when its association reaches ``correlation_threshold``
+    AND its Benjamini-Hochberg adjusted p-value, over every column tested
+    against ``protected_attr``, is below ``significance_level`` (follow-ups 5,
+    2026-11-29). The rule ``run_pulse`` applies to its proxy links: the
+    association is bias-corrected (Bergsma's Cramer's V for two categories;
+    for a number against a category the correlation ratio from eta squared
+    less the share its ``k - 1`` levels explain by chance; |Pearson| for two
+    numbers), tested (the test of independence ``contingency_test`` uses for
+    two categories, otherwise a permutation test of the reported statistic,
+    with draws raised so a corrected p can reach the level), and its risk
+    level is read from the strength's one-sided 95% lower confidence bound
+    (high from 0.7, medium from 0.5, else low), so a level claims only what
+    the sample supports. Before, a random column was "low" risk at 20 rows per
+    group on an uncorrected correlation ratio, with no test.
+
     Args:
         df: DataFrame containing features
         protected_attr: Name of the protected attribute column
-        correlation_threshold: Minimum correlation to flag as proxy
+        correlation_threshold: Minimum association to flag as proxy
         exclude_columns: Columns to exclude from analysis
+        refuse_identifier_columns: Do not measure columns that identify rows
+            (a numeric row id or row number; see ``vfairness._identifiers``).
+            Default True. Each one is reported as not assessed, with its
+            reason, in ``not_assessable`` and ``identifier_columns``.
+        significance_level: Level each column's adjusted p-value must stay
+            below.
+        n_permutations: The fewest permutation draws per test (at least 1),
+            raised where the family needs more.
+        random_state: Seed of the permutation draws.
 
     Returns:
         List of dicts with proxy information:
             - column: Feature name
-            - correlation: Correlation with protected attribute
-            - correlation_type: 'numeric' or 'categorical'
-            - risk_level: 'low', 'medium', 'high'
+            - correlation: Association with the protected attribute (signed
+              Pearson for two numbers)
+            - abs_correlation: Its absolute value, the bias-corrected strength
+            - correlation_type: 'numeric', 'categorical' or 'mixed'
+            - risk_level: 'low', 'medium', 'high', from the lower bound
+            - strength_lower_bound: The one-sided 95% lower confidence bound
+            - p_value, p_value_adjusted, test: The column's test, and its
+              Benjamini-Hochberg adjusted p-value
+
+        The list also carries ``not_assessable`` (columns the scan could not
+        or would not measure, each with its reason), ``identifier_columns``
+        (the row identifiers among them, ``{column: reason}``),
+        ``not_significant`` (columns at or above the threshold that were not
+        significant once corrected, ``{column: adjusted p}``) and ``n_tested``.
 
     Example:
         >>> proxies = identify_proxy_features(df, 'gender')
         >>> for p in proxies:
         ...     print(f"{p['column']}: correlation = {p['correlation']:.2f}")
     """
-    exclude_columns = exclude_columns or []
+    from vfairness.evaluation.vfairness_metrics._statistics import (
+        benjamini_hochberg_correction,
+        validate_alpha,
+        validate_parameter,
+    )
+    from vfairness.preprocessing.bias_detection.proxy import _family_permutations
+
+    # THE STRENGTH IS BOUNDED BY 1, SO IS THE THRESHOLD (G2 audit, 2026-12-01).
+    # correlation_threshold=1.5 returned [] with no warning on a frame holding a
+    # planted proxy at 0.845, the documented "no proxies" answer from a bound no
+    # association can reach; NaN compared False and acted as 0. Zero is kept: it
+    # flags every column that is significant, which is a real (loose) reading.
+    correlation_threshold = validate_parameter(
+        correlation_threshold,
+        "correlation_threshold",
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="identify_proxy_features",
+    )
+    significance_level = validate_alpha(
+        significance_level, name="significance_level", fn="identify_proxy_features"
+    )
+    if int(n_permutations) < 1:
+        raise ConfigurationError(
+            f"identify_proxy_features: n_permutations={n_permutations!r}; every column is "
+            "tested before it is graded, so at least one permutation draw is needed."
+        )
+    # A copy: appending to the caller's own list made a second call with the
+    # same list also skip the first call's protected attribute.
+    exclude_columns = list(exclude_columns or [])
     exclude_columns.append(protected_attr)
     proxies = []
     # Columns the scan could not assess, with the reason. An empty `proxies`
@@ -1480,6 +1618,16 @@ def identify_proxy_features(
 
     protected_series = df[protected_attr]
 
+    # Row identifiers are not proxy findings: measured 2026-11-01, a row ``id``
+    # on a frame sorted by gender came first here at 0.87, risk "high". It is
+    # refused like any column the scan cannot measure, with its reason, so the
+    # result says it was not looked at; it is never dropped in silence.
+    identifiers: Dict[str, str] = {}
+    if refuse_identifier_columns:
+        from vfairness._identifiers import identifier_columns
+
+        identifiers = identifier_columns(df, [c for c in df.columns if c not in exclude_columns])
+
     # Determine whether the protected attribute is numeric (drives the
     # type-aware association choice below).
     try:
@@ -1487,8 +1635,16 @@ def identify_proxy_features(
     except (TypeError, AttributeError):
         _is_numeric = False
 
+    # Pass 1 measures every column; pass 2 tests them, once the family size
+    # (every column measured, below the threshold too) is known, because a
+    # correction over only the columns that cleared the threshold would be a
+    # correction over a selection made on the same data.
+    measured: List[Dict[str, Any]] = []
     for col in df.columns:
         if col in exclude_columns:
+            continue
+        if str(col) in identifiers:
+            unassessable.append(f"{col} ({identifiers[str(col)]})")
             continue
 
         try:
@@ -1500,15 +1656,11 @@ def identify_proxy_features(
                 _feat_numeric = np.issubdtype(feature_series.dtype, np.number)
             except (TypeError, AttributeError):
                 _feat_numeric = False
-            if not _feat_numeric:
-                corr_type = "categorical"
-            else:
-                corr_type = "numeric"
 
             # Type-aware association (NaN-aligned on the raw series):
-            #  numeric x numeric      -> |Pearson|        (unchanged)
+            #  numeric x numeric      -> |Pearson|
             #  nominal x nominal      -> bias-corrected Cramer's V
-            #  numeric x nominal      -> correlation ratio (eta)
+            #  numeric x nominal      -> correlation ratio, bias-corrected
             # All measures live in [0,1] so the existing risk thresholds
             # keep their meaning. This replaces Pearson-on-Categorical.codes
             # which was invalid for unordered categories and silently
@@ -1518,50 +1670,131 @@ def identify_proxy_features(
                 unassessable.append(f"{col} (only {len(pair)} aligned non-null rows, need 10)")
                 continue
             fser, pser = pair["_f"], pair["_p"]
+            n_rows = len(pair)
+            bound: Optional[float]
             if _feat_numeric and _is_numeric:
                 c = np.corrcoef(fser.astype(float), pser.astype(float))[0, 1]
                 if np.isnan(c):
                     unassessable.append(f"{col} (Pearson undefined: zero variance)")
                     continue
                 corr, abs_corr, corr_type = float(c), abs(float(c)), "numeric"
+                bound = _assoc.correlation_lower_bound(c, n_rows)
             elif (not _feat_numeric) and (not _is_numeric):
                 abs_corr = _cramers_v(fser.astype("object"), pser.astype("object"))
                 corr, corr_type = abs_corr, "categorical"
-            elif _feat_numeric and (not _is_numeric):
-                abs_corr = _correlation_ratio(pser.astype("object"), fser)
-                corr, corr_type = abs_corr, "mixed"
-            else:  # feature categorical, protected numeric
-                abs_corr = _correlation_ratio(fser.astype("object"), pser)
-                corr, corr_type = abs_corr, "mixed"
+                bound = None
+                if is_measured(abs_corr):
+                    bound = _assoc.cramers_v_lower_bound(
+                        pd.crosstab(fser.astype("object"), pser.astype("object")).to_numpy()
+                    )
+            else:
+                cats, vals = (pser, fser) if _feat_numeric else (fser, pser)
+                eta = _correlation_ratio(cats.astype("object"), vals)
+                corr_type = "mixed"
+                abs_corr, bound = float("nan"), None
+                if is_measured(eta):
+                    k = int(pd.Series(cats).nunique())
+                    if n_rows <= k:
+                        unassessable.append(
+                            f"{col} ({k} levels over {n_rows} rows leave no residual "
+                            "degrees of freedom for the bias correction)"
+                        )
+                        continue
+                    # The correlation ratio from epsilon squared: eta squared
+                    # less the share k - 1 levels explain by chance, the
+                    # correction run_pulse's crosswalk grades on.
+                    eta2 = float(eta) ** 2
+                    eps2 = max(0.0, eta2 - (k - 1) / (n_rows - k) * (1.0 - eta2))
+                    abs_corr = float(np.sqrt(eps2))
+                    low2 = _assoc.eta_squared_lower_bound(eta2, k, n_rows)
+                    bound = None if low2 is None else float(np.sqrt(low2))
+                corr = abs_corr
 
             if abs_corr is None or np.isnan(abs_corr):
                 unassessable.append(f"{col} (association undefined on this data)")
                 continue
-
-            if abs_corr >= correlation_threshold:
-                # Determine risk level
-                if abs_corr >= 0.7:
-                    risk = "high"
-                elif abs_corr >= 0.5:
-                    risk = "medium"
-                else:
-                    risk = "low"
-
-                proxies.append(
-                    {
-                        "column": col,
-                        "correlation": corr,
-                        "abs_correlation": abs_corr,
-                        "correlation_type": corr_type,
-                        "risk_level": risk,
-                    }
-                )
+            measured.append(
+                {
+                    "column": col,
+                    "correlation": corr,
+                    "abs_correlation": abs_corr,
+                    "correlation_type": corr_type,
+                    "strength_lower_bound": bound,
+                    "_f": fser,
+                    "_p": pser,
+                    "_fn": bool(_feat_numeric),
+                    "_pn": bool(_is_numeric),
+                }
+            )
 
         except Exception as exc:
             # Skip columns that can't be processed, but SAY SO. Silently
             # skipping is what let a perfect proxy read as "no proxies found".
             unassessable.append(f"{col} ({type(exc).__name__}: {exc})")
             continue
+
+    draws = _family_permutations(
+        len(measured), significance_level, int(n_permutations), "fdr", "identify_proxy_features"
+    )
+    tested: List[Dict[str, Any]] = []
+    for m in measured:
+        try:
+            if not m["_fn"] and not m["_pn"]:
+                ct = pd.crosstab(m["_f"].astype("object"), m["_p"].astype("object")).to_numpy()
+                p, test = _assoc.independence_pvalue(ct, n_permutations=max(1999, draws))
+            else:
+                p, _n = _assoc.permutation_pvalue(
+                    m["_f"],
+                    m["_p"],
+                    a_nominal=not m["_fn"],
+                    b_nominal=not m["_pn"],
+                    n_permutations=draws,
+                    random_state=random_state,
+                )
+                test = (
+                    "permutation_pearson"
+                    if m["_fn"] and m["_pn"]
+                    else "permutation_correlation_ratio"
+                )
+        except Exception as exc:  # noqa: BLE001 (recorded below, never swallowed)
+            p, test = None, f"{type(exc).__name__}: {exc}"
+        if p is None:
+            if m["abs_correlation"] >= correlation_threshold:
+                unassessable.append(
+                    f"{m['column']} (association {m['abs_correlation']:.3f} measured, but its "
+                    f"significance test did not run: {test})"
+                )
+            continue
+        m["p_value"], m["test"] = float(p), test
+        tested.append(m)
+    not_significant: Dict[str, float] = {}
+    if tested:
+        res = benjamini_hochberg_correction(
+            np.array([m["p_value"] for m in tested], dtype=float), significance_level
+        )
+        for m, adj in zip(tested, np.asarray(res.adjusted_p_values, dtype=float)):
+            m["p_value_adjusted"] = float(adj)
+            if m["abs_correlation"] < correlation_threshold:
+                continue
+            if not adj < significance_level:
+                not_significant[str(m["column"])] = float(adj)
+                continue
+            bound = m["strength_lower_bound"]
+            low = float(bound) if is_measured(bound) else 0.0
+            risk = "high" if low >= 0.7 else "medium" if low >= 0.5 else "low"
+            proxies.append(
+                {
+                    "column": m["column"],
+                    "correlation": m["correlation"],
+                    "abs_correlation": m["abs_correlation"],
+                    "correlation_type": m["correlation_type"],
+                    "risk_level": risk,
+                    "strength_lower_bound": bound,
+                    "p_value": m["p_value"],
+                    "p_value_adjusted": m["p_value_adjusted"],
+                    "test": m["test"],
+                }
+            )
 
     if unassessable:
         warnings.warn(
@@ -1580,6 +1813,9 @@ def identify_proxy_features(
     # with it instead of living only on the warning channel.
     scanned = _ProxyScanResult(proxies)
     scanned.not_assessable = [f"{protected_attr}/proxy scan: {u}" for u in unassessable]
+    scanned.identifier_columns = identifiers
+    scanned.not_significant = not_significant
+    scanned.n_tested = len(tested)
     return scanned
 
 
@@ -1739,6 +1975,26 @@ class _ScanResult(list):
         # for the measured all-clear that an empty list used to cover.
         self.metrics_not_attempted = []
 
+    @_json_boundary
+    def to_dict(self) -> Dict[str, Any]:
+        """The scan as one JSON-ready dict, keeping what it could not check.
+
+        G2-16 (2026-12-01). The result had no serialised form of its own, and
+        ``json.dumps`` reads a list subclass as a plain list: a scan that skipped
+        a missing column and an attribute with one group serialised as ``[]``,
+        byte-identical to a clean scan of everything. ``violations`` is the list
+        itself; every attribute above travels beside it.
+        """
+        return {
+            "violations": [v.to_dict() if hasattr(v, "to_dict") else dict(v) for v in self],
+            "n_violations": len(self),
+            "not_assessable": list(self.not_assessable),
+            "skipped_columns": list(self.skipped_columns),
+            "zero_selection_alerts": [dict(a) for a in self.zero_selection_alerts],
+            "measured_disparities": list(self.measured_disparities),
+            "metrics_not_attempted": list(self.metrics_not_attempted),
+        }
+
 
 def scan_fairness_violations(
     df: pd.DataFrame,
@@ -1779,7 +2035,11 @@ def scan_fairness_violations(
         min_group_size: Minimum group size for analysis
 
     Returns:
-        List of FairnessViolation objects, sorted by severity/disparity
+        List of FairnessViolation objects, sorted by severity/disparity. The
+        list also carries ``not_assessable``, ``skipped_columns``,
+        ``zero_selection_alerts``, ``measured_disparities`` and
+        ``metrics_not_attempted``; serialise it with ``to_dict()``, which keeps
+        them (``json.dumps`` of the list alone writes only the violations).
 
     Example:
         >>> violations = scan_fairness_violations(
@@ -1809,16 +2069,14 @@ def scan_fairness_violations(
     and is STALE until that ledger, its evidence file and the published tables are
     regenerated together. Read this paragraph, not the stamp, for what is known.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: auto_discovery. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2262,16 +2520,16 @@ def discover_intersectional_groups(
         >>> for r in results:
         ...     print(f"{r['attributes']}: {r['disparity']:.1%} disparity")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: discover_intersectional_groups. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -2995,6 +3253,7 @@ class ColumnRole:
     category: str = ""  # protected category when role == 'protected'
     evidence: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "column": self.column,
@@ -3134,8 +3393,38 @@ def classify_column_roles(
     # caller had named. Not `refuse`, for the same reason as the two cases above.
     prediction_is_target = bool(declared_prediction) and declared_prediction == declared_target
 
-    def _name_hit(col: str, pats: List[str]) -> Optional[str]:
-        cl = col.lower().replace("-", "_")
+    # A DECLARED PROTECTED COLUMN THAT IS ALSO DECLARED THE TARGET OR THE MODEL
+    # OUTPUT (P2 audit, 2026-11-29). The collision above was closed for target
+    # against prediction only. classify_column_roles(df,
+    # declared_protected=['gender'], declared_target='gender') returned gender as
+    # the oracle and protected [] with no mismatch, no not_assessable entry and
+    # no warning, so the one attribute the caller asked about vanished from the
+    # protected list in silence. The resolution is the same as above (the target
+    # and the model output are tested first and win); the contradiction is now
+    # disclosed on the same three channels, and refuse stays False.
+    protected_collisions = [
+        (c, "target" if c == declared_target else "model output")
+        for c in declared_protected
+        if c == declared_target or c == declared_prediction
+    ]
+    # `confidence >= nan` is False for every column, so a NaN threshold
+    # classified 'gender' as job_relevant and returned protected [] (P2 audit,
+    # 2026-11-29). Checked here, before the detector call below, whose
+    # exceptions are swallowed into an empty detection.
+    from ._statistics import validate_parameter
+
+    min_protected_confidence = validate_parameter(
+        min_protected_confidence,
+        "min_protected_confidence",
+        low_inclusive=True,
+        high_inclusive=True,
+        fn="classify_column_roles",
+    )
+
+    def _name_hit(col: Any, pats: List[str]) -> Optional[str]:
+        # str(): an integer column name (a frame built from an array) crashed
+        # here with AttributeError (G2 audit, 2026-12-01).
+        cl = str(col).lower().replace("-", "_")
         toks = set(cl.split("_"))
         for p in pats:
             if p == cl or p in toks or (len(p) >= 4 and p in cl):
@@ -3220,6 +3509,24 @@ def classify_column_roles(
             UserWarning,
             stacklevel=2,
         )
+    for col, other in protected_collisions:
+        role_won = "oracle" if other == "target" else "model output"
+        not_assessable.append(
+            f"{col}: declared as BOTH a protected attribute and the {other}, which "
+            f"cannot both be true of one column. It was classified as the {role_won} "
+            f"(the {other} declaration wins), so it is missing from protected below "
+            f"because the two declarations contradict each other, not because it is "
+            f"not a protected attribute, and it was not screened for proxy risk"
+        )
+        warnings.warn(
+            f"classify_column_roles: {col!r} was declared as BOTH declared_protected and "
+            f"the declared {other}. It is classified as the {role_won} and is NOT in "
+            f"`protected`, as a result of the contradiction and not as a finding about "
+            f"the data: declare the {other} column separately, or drop one of the two "
+            f"declarations.",
+            UserWarning,
+            stacklevel=2,
+        )
     for missing in declared_absent:
         not_assessable.append(
             f"{missing}: declared protected but there is no such column in the "
@@ -3288,7 +3595,7 @@ def classify_column_roles(
         conf = 0.5
         reason = ""
         ev: Dict[str, Any] = {}
-        toks = set(col.lower().replace("-", "_").split("_"))
+        toks = set(str(col).lower().replace("-", "_").split("_"))
 
         # 1. Oracle / model output by EXPLICIT declaration or tight name.
         # A NAME HEURISTIC OUTRANKED AN EXPLICIT DECLARATION.
@@ -3365,6 +3672,9 @@ def classify_column_roles(
                     f"{proxy_hit[col].get('protected_attribute', '')}"
                 )
                 ev["correlation"] = proxy_hit[col].get("correlation")
+                # Which attribute the screen measured it against, so a reader
+                # (the Pulse DAG template) names that one and not another.
+                ev["protected_attribute"] = proxy_hit[col].get("protected_attribute")
             elif has_declared and col in prot_cat and col not in decl_prot:
                 role, conf, cat = "proxy_candidate", 0.6, prot_cat[col][1]
                 reason = (
@@ -3427,6 +3737,21 @@ def classify_column_roles(
                     f"model_output is empty BECAUSE THE TWO DECLARATIONS CONTRADICT EACH "
                     f"OTHER, not because the data holds no model output. Declare the "
                     f"prediction column separately, or drop one of the two declarations."
+                ),
+            }
+        )
+    for col, other in protected_collisions:
+        mismatches.append(
+            {
+                "column": col,
+                "declared": "protected",
+                "inferred": "oracle" if other == "target" else "model_output",
+                "detail": (
+                    f"'{col}' was declared as BOTH a protected attribute and the {other}. "
+                    f"It is classified as the {other} and is absent from the protected "
+                    f"list BECAUSE THE TWO DECLARATIONS CONTRADICT EACH OTHER, not because "
+                    f"the data shows it is not protected. Declare the {other} column "
+                    f"separately, or drop one of the two declarations."
                 ),
             }
         )

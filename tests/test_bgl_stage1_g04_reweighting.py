@@ -92,9 +92,9 @@ class TestPredictionReweighterThreeStates:
 
         # (2) The positive-rate spread is could-not-check, not perfect parity.
         d = rw.result_.to_dict()
-        assert math.isnan(d["original_metrics"]["disparity"])
-        assert math.isnan(d["adjusted_metrics"]["disparity"])
-        assert math.isnan(d["fairness_improvement"]["disparity_reduction"])
+        assert d["original_metrics"]["disparity"] is None
+        assert d["adjusted_metrics"]["disparity"] is None
+        assert d["fairness_improvement"]["disparity_reduction"] is None
 
         # (3) A reader is told why, by name -- not only about argument order.
         named = [m for m in messages if "no finite" in m and "'a'" in m]
@@ -128,8 +128,8 @@ class TestPredictionReweighterThreeStates:
 
         assert math.isnan(rw.adjustments_["B"])
         d = rw.result_.to_dict()
-        assert math.isnan(d["original_metrics"]["disparity"])
-        assert math.isnan(d["fairness_improvement"]["disparity_reduction"])
+        assert d["original_metrics"]["disparity"] is None
+        assert d["fairness_improvement"]["disparity_reduction"] is None
         assert any("'B'" in m and "no finite" in m for m in messages), messages
 
     def test_refit_drops_a_group_that_is_no_longer_present(self):

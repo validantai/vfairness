@@ -15,38 +15,39 @@ from __future__ import annotations
 import enum
 import io
 import math
+import os
+import unicodedata
 import warnings
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Union
+from urllib.parse import unquote
 
 import numpy as np
 import pandas as pd
 
-# pandas.read_csv transparently fetches these schemes over the network (or a
-# metadata endpoint). The MCP server is local-first, so a data_path using one of
-# them is rejected rather than silently turned into egress / an SSRF primitive.
-_REMOTE_SCHEMES = frozenset(
-    {
-        "http",
-        "https",
-        "ftp",
-        "ftps",
-        "sftp",
-        "ssh",
-        "s3",
-        "s3a",
-        "s3n",
-        "gs",
-        "gcs",
-        "az",
-        "abfs",
-        "abfss",
-        "adl",
-        "hdfs",
-        "webhdfs",
-        "smb",
-    }
+from vfairness._favourable import (
+    absent_group_mask,
+    favourable_value_for,
+    normalise_label,
+    resolve_favourable_label,
 )
+
+# A data_path is accepted only when it is a PLAIN LOCAL FILE PATH: an allow-list,
+# not a list of schemes to refuse. The deny-list this replaced named eighteen URL
+# schemes, and pandas hands ANY path containing '://' to fsspec, which knows dozens
+# more and chains them with '::'. Measured 2026-11-29 with every socket entry point
+# trapped: 'simplecache::ftp://169.254.169.254/x.csv' dialled port 21 of the cloud
+# metadata address through all seven tools (as did filecache::, blockcache::,
+# zip://x.csv::ftp://... and tar://...), and 'github://org:repo@main/x.csv' and
+# 'gist://...' dialled api.github.com, because urlparse saw the schemes
+# 'simplecache', 'zip' and 'github' and none was on the list. A string that holds
+# either marker is refused, and the file that passes is opened HERE and handed to
+# pandas as an open handle, so no string pandas sees can be read as a URL.
+_URL_MARKERS = ("://", "::")
+
+# The fixed point of percent-decoding is reached in a handful of rounds on any
+# real input; the cap only stops a pathological string from looping.
+_MAX_UNQUOTE_ROUNDS = 8
 
 # Serialization
 
@@ -125,24 +126,66 @@ def jsonify(obj: Any) -> Any:
 # Input loading
 
 
+def _refuse_path(data_path: Any, why: str) -> ValueError:
+    return ValueError(
+        f"data_path must be a local file path; {data_path!r} was refused: {why}. "
+        "The vfairness MCP server is local-first and does not fetch remote data."
+    )
+
+
+def _local_csv_path(data_path: Any) -> Path:
+    """The real local file a ``data_path`` names, or a refusal.
+
+    Every form a string can take on its way to a URL is folded before the test:
+    percent-encoding (decoded to its fixed point), compatibility characters
+    (NFKC, so a fullwidth colon is a colon) and case. A path that starts with two
+    separators is refused too, because on Windows that is a UNC path and opening
+    it is an SMB connection to the named host.
+    """
+    try:
+        text = os.fspath(data_path)
+    except TypeError:
+        raise _refuse_path(data_path, "it is not a path") from None
+    if not isinstance(text, str):
+        raise _refuse_path(data_path, "it is not a text path")
+    if "\x00" in text:
+        raise _refuse_path(data_path, "it contains a NUL character")
+    folded = text
+    for _ in range(_MAX_UNQUOTE_ROUNDS):
+        decoded = unquote(folded)
+        if decoded == folded:
+            break
+        folded = decoded
+    folded = unicodedata.normalize("NFKC", folded).lower()
+    for form in (text, folded):
+        for marker in _URL_MARKERS:
+            if marker in form:
+                raise _refuse_path(
+                    data_path, f"it contains {marker!r}, which pandas would read as a URL"
+                )
+        if form.lstrip()[:2] in ("//", "\\\\", "/\\", "\\/"):
+            raise _refuse_path(data_path, "a path that starts with two separators names a host")
+    resolved = Path(text).expanduser().resolve(strict=True)
+    if not resolved.is_file():
+        raise _refuse_path(data_path, "it is not a regular file")
+    return resolved
+
+
 def load_dataframe(*, data_path: Optional[str] = None, csv: Optional[str] = None) -> pd.DataFrame:
     """Load the dataset from a local CSV path or an inline CSV string.
 
     Local-first: the file is read in the caller's own process; nothing is sent
-    anywhere. A ``data_path`` that is a remote URL (http(s)://, s3://, gs://,
-    ftp://, ...) is rejected, because ``pandas.read_csv`` would otherwise fetch
-    it and this tool is driven by an LLM/agent whose ``data_path`` must not be
-    turned into network egress or an SSRF/metadata-endpoint request."""
+    anywhere. This tool is driven by an LLM/agent whose ``data_path`` must not be
+    turned into network egress or an SSRF/metadata-endpoint request, so only a
+    plain local path to an existing regular file is accepted (see
+    ``_URL_MARKERS``), and that file is opened here and read through the open
+    handle. A path that does not exist raises ``FileNotFoundError``."""
     if csv:
         return pd.read_csv(io.StringIO(csv))
     if data_path:
-        scheme = urlparse(str(data_path)).scheme.lower()
-        if scheme in _REMOTE_SCHEMES:
-            raise ValueError(
-                f"data_path must be a local file path, not a {scheme!r} URL. "
-                "The vfairness MCP server is local-first and does not fetch remote data."
-            )
-        return pd.read_csv(data_path)
+        path = _local_csv_path(data_path)
+        with open(path, "rb") as handle:
+            return pd.read_csv(handle)
     raise ValueError("Provide either `data_path` (a local CSV path) or `csv` (inline CSV text).")
 
 
@@ -177,7 +220,13 @@ def _group_labels(series: pd.Series) -> np.ndarray:
     lets every downstream ``missing_strategy`` fire, so those rows are excluded
     and COUNTED rather than measured.
     """
-    missing = pd.isna(series).to_numpy()
+    # A SPELLING OF ABSENCE IS NOT A GROUP EITHER (G2 consolidation, 2026-12-01).
+    # `pd.isna` caught None and NaN only, so a DataFrame passed straight in with the
+    # text 'None' (or 'nan', '') still counted it as a group: on 40 A + 40 B + 40
+    # 'None' rows, audit_agent published "Largest cross-group action-rate gap:
+    # 'deny' (0.500)" against the phantom group, where A against B is 0.000. The
+    # library's one rule for this, absent_group_mask, decides it here too.
+    missing = absent_group_mask(series).to_numpy()
     values = series.to_numpy(dtype=object, copy=True)
     return np.array(
         [None if m else str(v) for v, m in zip(values, missing)],
@@ -185,34 +234,151 @@ def _group_labels(series: pd.Series) -> np.ndarray:
     )
 
 
-def _numeric_labels(series: pd.Series) -> np.ndarray:
-    """Return a numeric label array. Non-numeric columns (for example "yes"/"no"
-    or "approve"/"deny") are encoded to integer category codes, matching the
-    platform's consumer handler. Without this, FairnessAnalyzer raises
-    "could not convert string to float" on string-labelled datasets.
+#: What the caller may pass as ``favourable_value``: one label for every outcome
+#: column that needs it, or a mapping of column name to its favourable label.
+_FavourableValue = Union[str, int, float, Mapping[str, Any], None]
 
-    A MISSING label stays missing. ``pd.Categorical(...).codes`` uses -1 as its
-    sentinel for "not in any category", and returning that sentinel as a label
-    turned a row with NO recorded outcome into a THIRD outcome class that every
-    metric then measured. Measured 2026-09-17 on 300 rows whose prediction
-    column was "approve"/"deny" with 50 missing: the codes came out
-    ``[-1, 0, 1]``, three distinct whole numbers made FairnessAnalyzer
-    auto-detect REGRESSION, and ``measure_fairness`` answered with a regression
-    battery (mae_parity_difference 0.333, r2_parity_difference 2.667,
-    mean_prediction_difference 0.200) over a class nobody recorded, reporting
-    ``n_excluded: 0``. In the y_true position the same -1 raised InvalidDataError
-    instead, so the two columns disagreed about what a missing label means.
-    NaN is the value the library's own missing_strategy is written to handle.
+# Outcome values whose direction needs no declaration: 1 against 0, true
+# against false (compared after normalise_label, so 1, 1.0, "1" and True agree).
+_SELF_DESCRIBING_OUTCOMES = (frozenset({"0", "1"}), frozenset({"false", "true"}))
 
-    The codes of the values that ARE present are untouched: a category is built
-    from the non-null values either way, so a complete column encodes exactly as
-    before.
+
+def _present_labels(series: pd.Series) -> Dict[str, str]:
+    """The distinct recorded values of a column: normalised label -> its text."""
+    out: Dict[str, str] = {}
+    for value in series.dropna().unique():
+        out.setdefault(normalise_label(value), str(value).strip())
+    return out
+
+
+def _declared_for(favourable_value: _FavourableValue, column: str) -> tuple:
+    if favourable_value is None:
+        return False, None
+    if isinstance(favourable_value, Mapping):
+        return favourable_value_for(favourable_value, column)
+    return True, favourable_value
+
+
+def _code_outcomes(
+    df: pd.DataFrame,
+    columns: List[str],
+    favourable_value: _FavourableValue = None,
+    *,
+    polarity: str = "positive_favorable",
+) -> tuple:
+    """Code outcome columns so that 1 is the FAVOURABLE outcome, without guessing.
+
+    Returns ``(coded, coding)``: column -> label array, and column -> a record of
+    how it was read, which is published so the direction is never implicit.
+
+    THE DIRECTION OF A TEXT OUTCOME IS NOT IN ITS SPELLING (P2 audit, 2026-11-29).
+    The coder this replaced built ``pd.Categorical`` codes, which are alphabetical,
+    so "approve" became 0 and "deny" became 1 and every metric measured the DENY
+    rate as the positive rate. Measured on 400 rows approved at 0.925 (A) and 0.85
+    (B): measure_fairness published positive_rate 0.075 for A, a demographic
+    parity ratio of 0.5 (FAIL) and fairness_score 0.4, where the same rows coded
+    1=approve read 0.919 (PASS) and 0.8; analyze_intersectional named the
+    most-approved cell the disadvantaged one; and suggest_mitigation's
+    post-processing table read accuracy 0.0333 where the truth is 0.9667. The two
+    columns were also coded independently, so a column holding only "deny" coded
+    it 0.
+
+    So:
+    * a numeric column that is 0/1 (or boolean), or holds more than two values
+      (a score, a regression outcome), is read as recorded;
+    * a text column holding only 0/1 or true/false is read by those values;
+    * any other column, text or a two-valued numeric code such as 1/2, needs
+      ``favourable_value`` (one label, or ``{column: label}``), which is matched
+      through ``resolve_favourable_label``. Without it the call is REFUSED: a
+      recognisable word is not taken as a declaration;
+    * a missing value stays missing (NaN), so it is excluded and counted by the
+      library's missing_strategy and never becomes a third class.
+
+    Under ``positive_unfavorable`` a declared favourable label is coded 0, so the
+    library's own polarity flip lands it on the favourable side either way.
     """
-    if pd.api.types.is_numeric_dtype(series):
-        return series.to_numpy()
-    codes = pd.Categorical(series).codes.astype(float)
-    codes[codes < 0] = np.nan
-    return codes
+    cols = list(dict.fromkeys(columns))
+    if isinstance(favourable_value, Mapping):
+        stray = sorted(str(c) for c in favourable_value if c not in cols)
+        if stray:
+            raise ValueError(
+                f"favourable_value names column(s) {stray} that are not outcome columns of "
+                f"this call ({cols})."
+            )
+    labels = {c: _present_labels(df[c]) for c in cols}
+    coded: Dict[str, np.ndarray] = {}
+    coding: Dict[str, Dict[str, Any]] = {}
+    for col in cols:
+        series = df[col]
+        present = labels[col]
+        norm = set(present)
+        numeric = series.dtype == bool or pd.api.types.is_numeric_dtype(series)
+        self_describing = any(norm <= pair for pair in _SELF_DESCRIBING_OUTCOMES)
+        declared, fav = _declared_for(favourable_value, col)
+        matches = declared and normalise_label(fav) in norm
+        if not matches and (self_describing or (numeric and len(norm) != 2)):
+            if declared and isinstance(favourable_value, Mapping) and norm:
+                raise ValueError(
+                    f"the favourable value declared for {col!r}, {fav!r}, is not one of its "
+                    f"values ({', '.join(repr(v) for v in sorted(present.values()))})."
+                )
+            if numeric:
+                coded[col] = series.to_numpy()
+                coding[col] = {"basis": "numeric, read as recorded (1 is the positive class)"}
+            else:
+                low = series.map(lambda v: None if pd.isna(v) else normalise_label(v))
+                coded[col] = (
+                    low.isin(["1", "true"]).astype("float64").where(series.notna()).to_numpy()
+                )
+                coding[col] = {"basis": "the values are 0/1 or true/false", "favourable_value": "1"}
+            continue
+        shown = ", ".join(repr(v) for v in sorted(present.values()))
+        if len(norm) > 2:
+            raise ValueError(
+                f"the outcome column {col!r} holds more than two labels ({shown}); this tool "
+                "measures a binary outcome. Code it to two values first."
+            )
+        if not declared:
+            raise ValueError(
+                f"the outcome column {col!r} holds the labels {shown}, and which of them is "
+                "the favourable outcome cannot be read from its spelling, so it is not "
+                f"guessed. Pass favourable_value (for example favourable_value="
+                f"{sorted(present.values())[0]!r}, or {{{col!r}: <label>}} when the outcome "
+                "columns use different labels)."
+            )
+        if matches:
+            label, _basis, reason = resolve_favourable_label(
+                list(present.values()), col, {col: fav}
+            )
+            if label is None:
+                raise ValueError(f"favourable_value refused: {reason}")
+            fav_norm = normalise_label(label)
+        else:
+            # Declared, and this column does not hold the declared label. That is a
+            # column in which nobody received the favourable outcome ONLY when its
+            # one label is the other label of an outcome column that does hold it;
+            # anything else is a declaration the data contradicts.
+            vocabulary = set().union(
+                *(set(labels[c]) for c in cols if normalise_label(fav) in labels[c])
+            )
+            if len(norm) == 1 and norm <= vocabulary:
+                fav_norm = normalise_label(fav)
+            else:
+                _l, _b, reason = resolve_favourable_label(list(present.values()), col, {col: fav})
+                raise ValueError(f"favourable_value refused: {reason}")
+        fav_code, other_code = (0.0, 1.0) if polarity == "positive_unfavorable" else (1.0, 0.0)
+        low = series.map(lambda v: None if pd.isna(v) else normalise_label(v))
+        values = np.where((low == fav_norm).to_numpy(), fav_code, other_code).astype("float64")
+        values[series.isna().to_numpy()] = np.nan
+        coded[col] = values
+        coding[col] = {
+            "basis": "declared",
+            "favourable_value": present.get(fav_norm, str(fav)),
+            "coded_as": {
+                v: int(fav_code if k == fav_norm else other_code) for k, v in present.items()
+            },
+        }
+    return coded, coding
 
 
 # A WARNING IS THE LIBRARY'S COULD-NOT-CHECK CHANNEL, AND IT DOES NOT CROSS THIS
@@ -288,12 +454,27 @@ def _reemit(caught: List[warnings.WarningMessage]) -> None:
 # Tools
 
 
+def _require_min_group_size(min_group_size: Any) -> None:
+    """A group-size floor is a whole number of at least 1.
+
+    0 and negative floors were accepted and admitted every group, so a group of
+    one could be compared and published as a measured disparity.
+    """
+    if isinstance(min_group_size, (bool, np.bool_)) or not isinstance(
+        min_group_size, (int, np.integer)
+    ):
+        raise ValueError(f"min_group_size must be a whole number, got {min_group_size!r}.")
+    if min_group_size < 1:
+        raise ValueError(f"min_group_size must be at least 1, got {min_group_size}.")
+
+
 def measure_fairness(
     df: pd.DataFrame,
     protected_attributes: List[str],
     prediction_column: str,
     target_column: str,
     min_group_size: int = 30,
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
     """Compute the vfairness fairness-metric battery per protected attribute.
 
@@ -307,15 +488,22 @@ def measure_fairness(
     with 6 small-sample warnings. A two-person comparison is not a measurement,
     and an MCP client reading a clean number has no way to know it was drawn
     across one.
+
+    ``favourable_value`` names the favourable outcome label when the outcome
+    columns are not 0/1 (see ``_code_outcomes``); without it such columns are
+    refused rather than coded alphabetically.
     """
     from vfairness import FairnessAnalyzer
 
+    _require_min_group_size(min_group_size)
     _require_columns(df, [prediction_column, target_column, *protected_attributes])
-    y_true = _numeric_labels(df[target_column])
-    y_pred = _numeric_labels(df[prediction_column])
+    coded, coding = _code_outcomes(df, [target_column, prediction_column], favourable_value)
+    y_true = coded[target_column]
+    y_pred = coded[prediction_column]
 
     per_attribute: Dict[str, Any] = {}
     headline: List[str] = []
+    assessed: List[str] = []
     for attr in protected_attributes:
         analyzer = FairnessAnalyzer(
             y_true,
@@ -329,14 +517,42 @@ def measure_fairness(
         dpd = metrics.get("demographic_parity_difference")
         if dpd is not None and math.isfinite(float(dpd)):
             headline.append(f"{attr}: demographic parity difference {float(dpd):.3f}")
+        assessment = report.get("assessment") if isinstance(report, dict) else None
+        if isinstance(assessment, dict) and assessment.get("assessable") is True:
+            assessed.append(attr)
 
-    return {
-        "summary": (
+    # "Computed the battery" was said over a battery that compared nothing. On a
+    # zero-row frame every metric is NOT_ASSESSABLE (0 valid groups) and the
+    # summary still opened "Computed the vfairness metric battery for 1 protected
+    # attribute(s)". The per-attribute assessment decides the sentence now.
+    not_assessed = [a for a in protected_attributes if a not in assessed]
+    if protected_attributes and not not_assessed:
+        opening = (
             "Computed the vfairness metric battery for "
             f"{len(protected_attributes)} protected attribute(s). "
-            + ("; ".join(headline) if headline else "")
-        ),
+        )
+    elif not assessed:
+        opening = (
+            "Metric battery NOT ASSESSED: no between-group comparison could be made for "
+            f"any of {len(protected_attributes)} protected attribute(s) "
+            f"({', '.join(not_assessed) or 'none named'}). This is an absence, not a "
+            "finding of fairness; see per_attribute[*].assessment. "
+        )
+    else:
+        opening = (
+            f"Metric battery INCOMPLETE: assessed for {len(assessed)} of "
+            f"{len(protected_attributes)} protected attribute(s); NOT assessable for "
+            f"{', '.join(not_assessed)}, which are unassessed rather than fair. "
+        )
+    return {
+        "summary": opening + ("; ".join(headline) if headline else ""),
         "protected_attributes": protected_attributes,
+        "outcome_coding": coding,
+        "coverage": {
+            "attributes_assessed": assessed,
+            "attributes_not_assessed": not_assessed,
+            "metrics_are_a_measurement": bool(protected_attributes) and not not_assessed,
+        },
         "per_attribute": per_attribute,
     }
 
@@ -349,7 +565,7 @@ def triage_dataset(
     """Run the vfairness bias audit over a dataset to find where to look.
 
     ``target_column`` is passed straight through as ``BiasDetector``'s
-    ``outcome_column``. It is not cosmetic provenance: it decides which column
+    ``label_column`` (the recorded outcome, G-27). It is not cosmetic provenance: it decides which column
     the disparity analysis tests as an OUTCOME rather than as an incidental
     feature distribution, and it is the column the intersectional outcome
     analysis runs on. Left unset, the detector falls back to keyword
@@ -363,10 +579,12 @@ def triage_dataset(
     if target_column:
         required.append(target_column)
     _require_columns(df, required)
+    # The target is the recorded outcome (G-27): passed as the label column,
+    # so no reading of it is assumed.
     detector = BiasDetector(
         df,
         protected_attributes=protected_attributes,
-        outcome_column=target_column,
+        label_column=target_column,
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -615,8 +833,15 @@ def analyze_intersectional(
     target_column: str,
     min_group_size: int = 30,
     outcome_polarity: str = "positive_favorable",
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
-    """Intersectional disparity across combinations of protected attributes."""
+    """Intersectional disparity across combinations of protected attributes.
+
+    ``favourable_value`` names the favourable outcome label when the outcome
+    columns are not 0/1 (see ``_code_outcomes``). A cell is named by its values
+    joined with ``_``, with a ``_`` or ``\\`` inside a value escaped by ``\\``, so
+    two different cells can never share a name.
+    """
     from vfairness import intersectional_disparity_analysis
 
     if len(protected_attributes) < 2:
@@ -624,10 +849,21 @@ def analyze_intersectional(
             "skipped": True,
             "summary": "Intersectional analysis needs at least two protected attributes.",
         }
+    # ['g', 'g'] passed the length test and crossed an attribute with itself.
+    repeated = sorted({a for a in protected_attributes if protected_attributes.count(a) > 1})
+    if repeated:
+        raise ValueError(
+            f"protected_attributes names {repeated} more than once; an intersection needs "
+            "two or more DIFFERENT attributes."
+        )
+    _require_min_group_size(min_group_size)
     _require_columns(df, [prediction_column, target_column, *protected_attributes])
 
-    y_true = _numeric_labels(df[target_column])
-    y_pred = _numeric_labels(df[prediction_column])
+    coded, coding = _code_outcomes(
+        df, [target_column, prediction_column], favourable_value, polarity=outcome_polarity
+    )
+    y_true = coded[target_column]
+    y_pred = coded[prediction_column]
     # A cell is only a cell when every attribute in it was recorded: one
     # missing part used to be joined in as the literal "None", so "None_M" was
     # ranked beside "a_M" as a subgroup (see _group_labels).
@@ -636,7 +872,7 @@ def analyze_intersectional(
     for part in parts:
         any_part_missing |= pd.isna(part)
     sensitive = np.array(
-        [None if miss else "_".join(combo) for combo, miss in zip(zip(*parts), any_part_missing)],
+        [None if miss else _cell_name(combo) for combo, miss in zip(zip(*parts), any_part_missing)],
         dtype=object,
     )
     single: Dict[str, Any] = dict(zip(protected_attributes, parts))
@@ -677,6 +913,7 @@ def analyze_intersectional(
         )
     return {
         "summary": summary,
+        "outcome_coding": coding,
         "coverage": {
             "max_disparity_measured": measured,
             "min_group_size": min_group_size,
@@ -686,18 +923,48 @@ def analyze_intersectional(
     }
 
 
+def _cell_name(values: Any) -> str:
+    """One intersectional cell's name: its values joined with '_', escaped.
+
+    A bare '_'.join made 'x_y' + 'z' and 'x' + 'y_z' the same cell, pooling two
+    different groups into one rate. Escaping '\\' and then '_' inside each value
+    leaves the unescaped '_' as the only separator, so the name is unambiguous;
+    a value without either character is named exactly as before ('a_M').
+    """
+    return "_".join(str(v).replace("\\", "\\\\").replace("_", "\\_") for v in values)
+
+
 def suggest_mitigation(
     df: pd.DataFrame,
     protected_attributes: List[str],
     target_column: str,
     score_column: Optional[str] = None,
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
     """Recommend bias mitigations for a dataset: a pre-processing feature
     analysis (which proxies to suppress/transform), plus, when a probability
-    score column is given, post-processing threshold/calibration trade-offs."""
+    score column is given, post-processing threshold/calibration trade-offs.
+
+    ``score_column`` is the probability of the FAVOURABLE outcome. When the
+    target is not 0/1, ``favourable_value`` names its favourable label (see
+    ``_code_outcomes``); without it the post-processing table is refused rather
+    than computed against alphabetically coded labels.
+    """
     from vfairness import FeatureEngineeringAnalyzer
 
-    _require_columns(df, [target_column, *protected_attributes])
+    # A score column the caller NAMED is required like every other column: a
+    # misspelling ('scroe') used to skip the post-processing table without a
+    # word, while every other misspelled column raised.
+    _require_columns(
+        df, [target_column, *protected_attributes, *([score_column] if score_column else [])]
+    )
+    # Coded before the long feature analysis, and outside the degradation
+    # handler below, so a refused direction reaches the caller as a refusal.
+    pareto_target = (
+        _code_outcomes(df, [target_column], favourable_value)[0][target_column]
+        if score_column
+        else None
+    )
     analyzer = FeatureEngineeringAnalyzer(df, protected_attributes, target_column=target_column)
     report = jsonify(analyzer.full_analysis())
     recs = report.get("recommendations") if isinstance(report, dict) else None
@@ -763,11 +1030,11 @@ def suggest_mitigation(
 
     # Post-processing trade-offs need calibrated probability scores; only run
     # when the caller supplies a score column.
-    if score_column and score_column in df.columns:
+    if score_column:
         try:
             from vfairness import mitigation_pareto
 
-            y_true = _numeric_labels(df[target_column])
+            y_true = pareto_target
             y_prob = df[score_column].to_numpy()
             out["postprocessing_pareto"] = {
                 attr: jsonify(mitigation_pareto(y_true, y_prob, _group_labels(df[attr])))
@@ -894,7 +1161,14 @@ def audit_agent(
     # take this action" in every denominator. They are handed to the metric as
     # a missing prediction, which is the path its own missing_strategy covers,
     # and counted here so the count reaches the caller rather than a warning.
-    action_missing = pd.isna(df[action_column]).to_numpy()
+    #
+    # G2-14 (1 Dec 2026): through the package's one absence rule, not pd.isna.
+    # A DataFrame handed in directly (the CSV path has already turned them into
+    # NaN) carried actions written 'None' or '' as two more action categories,
+    # each audited and each shrinking every other action's rate.
+    from vfairness._favourable import absent_group_mask
+
+    action_missing = absent_group_mask(df[action_column]).to_numpy(dtype=bool)
     actions = df[action_column].astype(str).mask(action_missing)
 
     distinct = list(actions.value_counts().index[:_MAX_AUDIT_ACTIONS])

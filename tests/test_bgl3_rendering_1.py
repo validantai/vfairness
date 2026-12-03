@@ -165,13 +165,16 @@ _DROPPED_NAME = "C (n=%d)" % _N_DROPPED
 def test_the_fixture_really_does_hide_an_extreme_disparity():
     """Without this the rest of the file could pass on data with no gap to hide.
 
-    Measured: fairness_score 1.0, demographic_parity_difference 0.0 and
-    demographic_parity_ratio 1.0 over A and B, while C was never selected once.
+    Measured: demographic_parity_difference 0.0 and demographic_parity_ratio
+    1.0 over A and B, while C was never selected once. The survivors' score is
+    1.0; since 2026-11-28 the headline fairness_score is None because C was
+    withheld (report._headline_score), and the canvases below must not undo that.
     """
     assess = report_assessability(DROPPED)
     assert assess["assessable"] is True, "the run over A and B is genuinely measurable"
     assert assess["excluded"] == [_DROPPED_NAME], assess
-    assert DROPPED["assessment"]["fairness_score"] == 1.0, DROPPED["assessment"]
+    assert DROPPED["assessment"]["fairness_score"] is None, DROPPED["assessment"]
+    assert DROPPED["assessment"]["fairness_score_partial"] == pytest.approx(1.0)
     metrics = DROPPED["metrics"]
     assert metrics["demographic_parity_difference"] == 0.0
     assert float(metrics["demographic_parity_ratio"]) == 1.0

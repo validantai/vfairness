@@ -1,0 +1,53 @@
+{
+  "_what_this_is": "First examination of the four public units added on 23 Nov 2026 for bias detection G-22: a governed legitimate-factor regression for continuous outcomes, after the FOGE Logib Module 1 guideline (reimplemented from the public specification, not the official tool), with the EU raw gap beside it. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 4
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactor": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-legitimate-factor-gap-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a factor with a column and a written basis, numeric, categorical or squared, enters the design as declared. Degenerate input: a blank basis and an unknown kind raise ValueError.",
+      "sabotage": "(8) a factor without a written basis accepted: 1 test failed; restored byte-identical (SHA-256 prefix regression 4e27c6f2633f3567), 14 of 14 pass",
+      "test_file": "tests/test_bias_stage5_legitimate_factor_gap.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactorSet": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-legitimate-factor-gap-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a named, versioned set of factors is echoed by every result. Degenerate input: an empty set, a blank version and a column named twice raise ValueError.",
+      "sabotage": "(10) a duplicated column accepted: 1 test failed; restored byte-identical (SHA-256 prefix regression 4e27c6f2633f3567), 14 of 14 pass",
+      "test_file": "tests/test_bias_stage5_legitimate_factor_gap.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.regression.LegitimateFactorSet.to_dict": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-legitimate-factor-gap-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: name, version and each factor's column, basis, kind and squared flag as plain data. Degenerate input: none exists, the set refuses to be built empty.",
+      "sabotage": "(9) the basis dropped from the echo: 1 test failed; restored byte-identical (SHA-256 prefix regression 4e27c6f2633f3567), 14 of 14 pass",
+      "test_file": "tests/test_bias_stage5_legitimate_factor_gap.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.regression.legitimate_factor_gap": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-legitimate-factor-gap-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the group coefficient, its standard error, p-value, residual degrees of freedom and R squared equal statsmodels OLS on the same design; a 7% gap at equal factors is red with the direction named and its interval covering the planted effect; a 3.5% gap on 8,000 rows is amber, not red; a +7% gap is red too (the limit is read both ways); a large gap that is not significant is not flagged; pay that follows the factors is not flagged while its raw EU gap is above 1%, given overall and per category with the wording note; at exactly 5% the 'at least' reading is true and the 'more than' reading false; the exact reading exp(b) - 1 is given and can be the one rated; every result echoes the factor set and its version, says what is not ruled out and never says compliant. Degenerate input: 49 valid records, an absent group and collinear factors each give could_not_check with the reason; non-positive pay is counted invalid; a free list of columns instead of a factor set raises TypeError and a target above the limit raises. The planted-bias case pay_gap measures refusal, the false significance and red rates, red at 3% by n, red power at 7% and interval coverage over 200 seeds per setting.",
+      "sabotage": "(1) red without the significance condition: 1 test failed; (2) the limit read one way only: 1 test failed; (3) amber without significance: 1 test failed; (4) no minimum of records: 1 test failed; (5) the residual variance on n instead of the residual degrees of freedom: 1 test failed; (6) the EU 'more than' reading made equal to 'at least': 1 test failed; (7) the squared term dropped: 1 test failed; each restored byte-identical (SHA-256 prefix regression 4e27c6f2633f3567), 14 of 14 pass",
+      "test_file": "tests/test_bias_stage5_legitimate_factor_gap.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -49,8 +49,11 @@ this module exists to remove.
 
 from __future__ import annotations
 
+import math
+import re
+from dataclasses import dataclass
 from enum import Enum
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from ..._triage import is_measured, unmeasurable_reason
 
@@ -74,6 +77,11 @@ class ThresholdOutcome(str, Enum):
     #: Neither a pass nor a numeric fail: the comparison could not be performed
     #: (unmeasurable value, or a metric whose better-direction is unknown).
     COULD_NOT_CHECK = "could_not_check"
+    #: The comparison WAS performed and the evidence cannot settle it: the
+    #: interval reaches across the tolerance, or there is no interval at all for a
+    #: point estimate inside it. Returned only by :func:`check_interval_threshold`;
+    #: :func:`check_threshold`, the point comparator, never returns it. Never a pass.
+    INCONCLUSIVE = "inconclusive"
 
 
 # Higher-is-better metrics that do NOT end in "_ratio" and so cannot be caught by
@@ -129,6 +137,12 @@ LOWER_IS_BETTER_METRICS = frozenset(
         "equalized_odds",
         "equal_opportunity",
         "predictive_parity",
+        # The threshold optimisers' and the in-processing layer's names for an
+        # FPR or TPR gap (2026-11-29). With no direction a range is not enough
+        # for vacuous_bound_reason, which needs to know which way a breach goes.
+        "false_positive_parity",
+        "fpr_parity",
+        "tpr_parity",
         # Ranking family (evaluation/vfairness_metrics/ranking.py), registered
         # 2026-08-27 when rendering/adapters_ranking stopped grading by a local
         # name-free ``val <= threshold`` rule. Each of these is a magnitude that
@@ -238,6 +252,15 @@ UNIT_INTERVAL_METRICS = frozenset(
         "fnr_parity_difference",
         "accuracy_parity_difference",
         "negative_predictive_value_difference",
+        # The constraint NAMES the two mitigation layers grade a tolerance
+        # against, each a max - min gap of per-group rates. The threshold
+        # optimisers' false_positive_parity was missing (P2 audit, 2026-11-29), so
+        # ThresholdConstraint accepted tolerance=2.0 for an FPR gap that cannot
+        # exceed 1.0 and the optimiser published a PASS no data could fail; the
+        # in-processing layer spells the same gaps fpr_parity and tpr_parity.
+        "false_positive_parity",
+        "fpr_parity",
+        "tpr_parity",
         # Also in precommit's table: the same rate differences, named there
         # because a config file can configure any of them.
         "predictive_equality_difference",
@@ -362,6 +385,84 @@ def metric_direction(metric_name: str) -> MetricDirection:
     return MetricDirection.UNKNOWN
 
 
+# Lower-is-better names in the tables above that are NOT a disparity between
+# groups: an error or calibration magnitude of the model as a whole. They have a
+# better direction and no parity value, and an estimated error is positive by
+# construction, so an interval that "excludes zero" says nothing about fairness.
+NOT_A_DISPARITY_METRICS = frozenset(
+    {
+        "calibration",
+        "multicalibration",
+        "integrated_calibration_index",
+        "brier_score",
+    }
+)
+
+# Name TOKENS that make a lower-is-better name a GROUP DIFFERENCE, measured from
+# zero. The other violation tokens (error, loss, deviation) name a quantity of the
+# model; "mae_parity_difference" is a difference of errors, "mean_absolute_error"
+# is an error.
+DISPARITY_TOKENS = frozenset({"difference", "diff", "gap", "disparity"})
+
+# A name TOKEN that marks a logarithm, so a ratio carrying it is a log ratio whose
+# parity is 0 (G2-R3 re-audit, 2026-12-01). One exact token "log" left every other
+# spelling at parity 1: log10_odds_ratio, ln_risk_ratio, log2_selection_rate_ratio,
+# logarithmic_disparate_impact_ratio and logodds_ratio each read an interval
+# containing 0 against 1 as "statistically significant". The rule is positive and
+# whole-token: the log word (log, ln, logarithm, logarithmic), then an optional
+# base (2, 10, e), then an optional ratio word written onto it (odds, risk, rate,
+# ratio). So "logistic", "login" and "logit" are not log markers, and a token
+# never matches inside another word.
+_LOG_TOKEN = re.compile(r"(?:log(?:arithm(?:ic)?)?|ln)(?:2|10|e)?(?:odds|risk|rate|ratio)?")
+
+
+def _has_log_marker(name: str) -> bool:
+    """True when a normalised name carries a logarithm token (see _LOG_TOKEN).
+
+    Read only for a name already placed as a ratio, so the "log" of log_loss never
+    gets here: "loss" is a violation token and a ratio of losses is UNKNOWN.
+    """
+    return any(_LOG_TOKEN.fullmatch(token) for token in name.split("_"))
+
+
+def parity_value(metric_name: str) -> Optional[float]:
+    """The value ``metric_name`` takes when the groups are at parity, or None.
+
+    THE NULL A SIGNIFICANCE READING TESTS AGAINST, from this registry alone (G2-R2
+    re-audit, 2026-12-01). ``explain_confidence_interval`` chose it from
+    ``is_ratio_metric`` and the lower-is-better tokens, so a log ratio, whose parity
+    is 0, was tested against 1, and a raw error (``mean_absolute_error``,
+    ``expected_calibration_error``) was read against zero as a "statistically
+    significant disparity".
+
+    * 0.0 for a group difference: a named gap in :data:`LOWER_IS_BETTER_METRICS`
+      or a name carrying a :data:`DISPARITY_TOKENS` token;
+    * 1.0 for a parity ratio, 0.0 for its logarithm (a token :data:`_LOG_TOKEN`
+      matches: log, ln, logarithm, logarithmic, with an optional base 2, 10 or e
+      and an optional odds, risk, rate or ratio written onto it, so log10, log2,
+      logodds; never logistic, login or logit);
+    * None when there is no parity value: a model error or calibration magnitude
+      (:data:`NOT_A_DISPARITY_METRICS`, or a name whose only violation token is
+      error, loss or deviation), a higher-is-better floor such as
+      ``worst_group_accuracy``, and every name :func:`metric_direction` cannot
+      place. None is could-not-check, never zero.
+    """
+    name = _normalize(metric_name)
+    direction = metric_direction(metric_name)
+    if not name or direction is MetricDirection.UNKNOWN:
+        return None
+    if name in NOT_A_DISPARITY_METRICS or name in HIGHER_IS_BETTER_METRICS:
+        return None
+    tokens = set(name.split("_"))
+    if direction is MetricDirection.LOWER_IS_BETTER:
+        if name in LOWER_IS_BETTER_METRICS or tokens & DISPARITY_TOKENS:
+            return 0.0
+        return None
+    if is_ratio_metric(metric_name):
+        return 0.0 if _has_log_marker(name) else 1.0
+    return None
+
+
 def check_threshold(
     metric_name: str,
     value: float,
@@ -481,6 +582,206 @@ def check_threshold(
     )
 
 
+@dataclass(frozen=True)
+class MetricInterval:
+    """The two intervals a tolerance verdict is read from, on the metric's own scale.
+
+    THE RULE (two one-sided tests, Schuirmann 1987; the compendium's pass / fail /
+    inconclusive classification): a metric is WITHIN its tolerance when its 90%
+    interval lies wholly inside it, which is the two one-sided tests at the 5% level,
+    and BEYOND it when its 95% interval lies wholly outside. Anything else is
+    INCONCLUSIVE. That takes two intervals, so this holds both:
+
+    Attributes:
+        lower_90, upper_90: the interval the within-tolerance test reads.
+        lower_95, upper_95: the interval the beyond-tolerance test reads.
+        method: the name of the interval method that produced them (for example
+            ``'newcombe_hybrid_score'``), carried into every report.
+        note: anything a reader needs to interpret them (a multiplicity
+            adjustment, a zero-cell correction), or "".
+
+    A lower-is-better metric may be given on the signed scale (a group-minus-
+    reference difference) or as a magnitude; the comparator works with the
+    magnitudes either way. Every bound must be a finite number, each interval
+    ordered, the 90% interval inside the 95% one and the value inside the 90%
+    interval, or :func:`check_interval_threshold` refuses to read it.
+    """
+
+    lower_90: float
+    upper_90: float
+    lower_95: float
+    upper_95: float
+    method: str
+    note: str = ""
+
+    def to_dict(self) -> Dict[str, Any]:
+        """The four bounds, the method and the note, as plain data, and ``problem``.
+
+        A bound that is not a measurement (NaN, infinity, None, a bool) is written
+        as None, and ``problem`` says why the comparator cannot read the interval
+        (a bound that is not a measurement, a reversed interval, a 90% interval
+        outside the 95% one), or is None when it can. Until 2026-11-28 the bounds
+        went out as they were: a NaN bound made ``json.dumps(allow_nan=False)``
+        refuse the whole gate decision, and a reversed interval read like any
+        other, though no verdict was ever read from it.
+        """
+        return {
+            "lower_90": _bound_or_none(self.lower_90),
+            "upper_90": _bound_or_none(self.upper_90),
+            "lower_95": _bound_or_none(self.lower_95),
+            "upper_95": _bound_or_none(self.upper_95),
+            "method": self.method,
+            "note": self.note,
+            "problem": _bounds_problem(self),
+        }
+
+
+def _bound_or_none(bound: Any) -> Optional[float]:
+    """A bound as a float for JSON, or None when it is not a measurement."""
+    return float(bound) if is_measured(bound) else None
+
+
+_TOL = 1e-9
+
+
+def _bounds_problem(interval: "MetricInterval") -> Optional[str]:
+    """Why the four bounds cannot be read whatever the value, or None when they can."""
+    bounds = (interval.lower_90, interval.upper_90, interval.lower_95, interval.upper_95)
+    if not all(is_measured(b) for b in bounds):
+        bad = next(b for b in bounds if not is_measured(b))
+        return f"an interval bound is not a measurement ({unmeasurable_reason(bad)})"
+    lo90, hi90, lo95, hi95 = (float(b) for b in bounds)
+    if lo90 > hi90 + _TOL or lo95 > hi95 + _TOL:
+        return "an interval has its lower bound above its upper bound"
+    if lo90 < lo95 - _TOL or hi90 > hi95 + _TOL:
+        return "the 90% interval is not inside the 95% interval"
+    return None
+
+
+def _interval_problem(interval: Any, value: float) -> Optional[str]:
+    """Why ``interval`` cannot be read for ``value``, or None when it can.
+
+    The value must lie inside its own 90% interval, not only the 95% one. Checked
+    against the 95% interval alone until 2026-11-28, a point estimate BEYOND the
+    tolerance whose 90% interval lay wholly within it read PASS: a
+    ``demographic_parity_difference`` of 0.06 against 0.05 with the intervals
+    [0.0, 0.04] and [0.0, 0.07] returned ``(PASS, "")``, and ``disparate_impact_ratio`` at 0.78 against a
+    minimum of 0.80 with a 90% interval of [0.81, 0.90] passed the same way. Every
+    interval method this library uses contains its own point estimate, so such an
+    interval was computed for some other statistic and is not evidence about this
+    one; the point rule then decides, and a point beyond the bound stays FAIL.
+    """
+    if not isinstance(interval, MetricInterval):
+        return f"the interval supplied is a {type(interval).__name__}, not a MetricInterval"
+    problem = _bounds_problem(interval)
+    if problem is not None:
+        return problem
+    lo90, hi90 = float(interval.lower_90), float(interval.upper_90)
+    if not (lo90 - _TOL <= float(value) <= hi90 + _TOL):
+        return (
+            f"the value {float(value):.4f} lies outside its own 90% interval "
+            f"[{lo90:.4f}, {hi90:.4f}]"
+        )
+    return None
+
+
+def _magnitude_bounds(lower: float, upper: float) -> Tuple[float, float]:
+    """The smallest and largest ``|x|`` for ``x`` in ``[lower, upper]``."""
+    smallest = 0.0 if lower <= 0.0 <= upper else min(abs(lower), abs(upper))
+    return smallest, max(abs(lower), abs(upper))
+
+
+def check_interval_threshold(
+    metric_name: str,
+    value: float,
+    threshold: float,
+    interval: Optional[MetricInterval],
+) -> Tuple[ThresholdOutcome, str]:
+    """Pass, fail or INCONCLUSIVE: the tolerance verdict read off the intervals.
+
+    Every guard of :func:`check_threshold` runs first and its COULD_NOT_CHECK
+    stands: an unmeasurable value or threshold, an unknown direction, a bound that
+    cannot be breached. Then, for a lower-is-better metric with tolerance ``t``:
+
+    * PASS when the 90% interval lies wholly within ``[-t, t]``;
+    * FAIL when the 95% interval lies wholly beyond it (every magnitude in it
+      exceeds ``t``);
+    * INCONCLUSIVE otherwise.
+
+    For a higher-is-better metric with minimum ``m``: PASS when the 90% interval's
+    lower bound is at or above ``m``, FAIL when the 95% interval's upper bound is
+    below ``m``, INCONCLUSIVE otherwise. The bound itself counts as within, exactly
+    as in :func:`check_threshold`.
+
+    WITH NO INTERVAL (``interval=None``, or one that cannot be read) a point
+    estimate alone is not evidence that the metric is within tolerance, so a value
+    inside the bound is INCONCLUSIVE, never PASS. A value outside the bound is
+    FAIL, as it was: it cannot be shown to be within tolerance either, and a gate
+    that refuses on it fails closed.
+
+    Returns:
+        ``(outcome, message)``; the message is empty only for PASS. A FAIL found on
+        the interval carries the same sentence :func:`check_threshold` writes for
+        the breach, so a breach reads alike under either rule; the bounds are on
+        the interval itself.
+    """
+    outcome, message = check_threshold(metric_name, value, threshold)
+    if outcome is ThresholdOutcome.COULD_NOT_CHECK:
+        return outcome, message
+
+    problem = None if interval is None else _interval_problem(interval, value)
+    if interval is None or problem is not None:
+        why = "no interval was available" if interval is None else problem
+        if outcome is ThresholdOutcome.FAIL:
+            return (
+                ThresholdOutcome.FAIL,
+                f"{message} (point estimate only: {why})",
+            )
+        return (
+            ThresholdOutcome.INCONCLUSIVE,
+            f"{metric_name} ({float(value):.4f}) is inside its bound ({float(threshold):.4f}) "
+            f"as a point estimate, but {why}, and a point estimate alone is not evidence "
+            f"that the metric is within tolerance, so it could not be verified",
+        )
+
+    lo90, hi90 = float(interval.lower_90), float(interval.upper_90)
+    lo95, hi95 = float(interval.lower_95), float(interval.upper_95)
+    t = float(threshold)
+    shown = (
+        f"90% interval [{lo90:.4f}, {hi90:.4f}], 95% interval [{lo95:.4f}, {hi95:.4f}] "
+        f"({interval.method})"
+    )
+    if metric_direction(metric_name) is MetricDirection.HIGHER_IS_BETTER:
+        if lo90 >= t:
+            return ThresholdOutcome.PASS, ""
+        if hi95 < t:
+            # The point comparator's own sentence, unchanged, so a breach reads
+            # the same whichever rule found it; the bounds travel on the interval.
+            return ThresholdOutcome.FAIL, message or (
+                f"{metric_name} ({float(value):.4f}) is below the required minimum ({t:.4f})"
+            )
+        return (
+            ThresholdOutcome.INCONCLUSIVE,
+            f"{metric_name} ({float(value):.4f}) could not be verified against the required "
+            f"minimum ({t:.4f}): the 90% interval reaches below it and the 95% interval "
+            f"does not lie wholly below it, so the data cannot decide: {shown}",
+        )
+    _, largest_90 = _magnitude_bounds(lo90, hi90)
+    smallest_95, _ = _magnitude_bounds(lo95, hi95)
+    if math.isfinite(largest_90) and largest_90 <= t:
+        return ThresholdOutcome.PASS, ""
+    if smallest_95 > t:
+        return ThresholdOutcome.FAIL, message or (
+            f"{metric_name} ({float(value):.4f}) exceeds threshold ({t:.4f})"
+        )
+    return (
+        ThresholdOutcome.INCONCLUSIVE,
+        f"{metric_name} ({float(value):.4f}) could not be verified within threshold "
+        f"({t:.4f}): the 90% interval reaches beyond it and the 95% interval does not "
+        f"lie wholly beyond it, so the data cannot decide: {shown}",
+    )
+
+
 def relax_threshold(
     metric_name: str,
     threshold: float,
@@ -574,6 +875,18 @@ def metric_value_range(metric_name: str) -> Optional[Tuple[float, float]]:
     return None
 
 
+def _show_bound(value: float) -> str:
+    """A bound as text, with every digit it needs to differ from a range edge.
+
+    Four decimals by default, as everywhere else in this module, but a bound that
+    four decimals would round (1.0000001 printed "1.0000", the very edge it was
+    refused for exceeding) is printed in full (G2-R2 re-audit, 2026-12-01).
+    """
+    value = float(value)
+    four = f"{value:.4f}"
+    return four if float(four) == value else repr(value)
+
+
 class BoundRole(str, Enum):
     """Which comparison a configured bound controls, i.e. what makes a check FAIL.
 
@@ -599,6 +912,12 @@ def vacuous_bound_reason(
     role: BoundRole,
 ) -> Optional[str]:
     """Why ``bound`` cannot be breached by ANY value this metric can take, or None.
+
+    Also why it cannot be MET by any value: a required minimum above the top of the
+    range (G2 consolidation, 2026-12-01), a required improvement larger than the
+    range's width and an allowed degradation below minus that width (G2-R2
+    re-audit, 2026-12-01); a negative maximum is check_threshold's to refuse. Then
+    every value breaches it, and the comparison cannot come out both ways either.
 
     **A BOUND IS UNUSABLE WHEN THE COMPARISON IT CONTROLS CANNOT BE FALSE FOR ANY
     DATA IN THE METRIC'S RANGE.** That is a property of the bound and the metric's
@@ -660,26 +979,47 @@ def vacuous_bound_reason(
     # lower-is-better one, and both are inside [-(high - low), high - low].
     span = high - low
 
+    # EVERY ROLE HAS TWO POLES (G2-R2 re-audit, 2026-12-01). A bound can be met by
+    # every result (the comparison always passes) or by none (it always fails); in
+    # both the comparison cannot come out both ways, so whatever it reports is not a
+    # measurement. Only the first pole was checked for the two margins, so a required
+    # improvement of 1.5 on a rate gap, which no model can achieve, read as a
+    # measured "did not improve by required margin" BLOCKED.
+    edges = f"[{_show_bound(low)}, {_show_bound(high)}]"
+    shown = _show_bound(bound)
     if role is BoundRole.REQUIRED_IMPROVEMENT:
-        # ``improvement < bound`` is what fails the requirement. The worst
-        # possible result improves by -span, so a bound at or below -span is met
-        # by every result including the worst one.
+        # ``improvement < bound`` is what fails the requirement, and improvement
+        # lies in [-span, span]. A bound at or below -span is met by every result
+        # including the worst one; a bound above span by none, the best included.
         if bound <= -span:
             return (
-                f"a required improvement of {bound:.4f} on a metric whose values lie in "
-                f"[{low:.4f}, {high:.4f}], where the largest possible DEGRADATION is "
-                f"{span:.4f}, so no result can fall short of it"
+                f"a required improvement of {shown} on a metric whose values lie in "
+                f"{edges}, where the largest possible DEGRADATION is "
+                f"{_show_bound(span)}, so no result can fall short of it"
+            )
+        if bound > span:
+            return (
+                f"a required improvement of {shown} on a metric whose values lie in "
+                f"{edges}, where the largest possible improvement is "
+                f"{_show_bound(span)}, so no result can meet it"
             )
         return None
 
     if role is BoundRole.ALLOWED_DEGRADATION:
         # ``degradation > bound`` is what fails the requirement, and degradation
-        # cannot exceed span, so a bound at or above span allows everything.
+        # lies in [-span, span]: a bound at or above span allows everything, and a
+        # bound below -span allows nothing, not even the largest improvement.
         if bound >= span:
             return (
-                f"an allowed degradation of {bound:.4f} on a metric whose values lie in "
-                f"[{low:.4f}, {high:.4f}], where the largest possible degradation is "
-                f"{span:.4f}, so no result can exceed it"
+                f"an allowed degradation of {shown} on a metric whose values lie in "
+                f"{edges}, where the largest possible degradation is "
+                f"{_show_bound(span)}, so no result can exceed it"
+            )
+        if bound < -span:
+            return (
+                f"an allowed degradation of {shown} on a metric whose values lie in "
+                f"{edges}, where the largest possible improvement is "
+                f"{_show_bound(span)}, so every result exceeds it"
             )
         return None
 
@@ -716,10 +1056,12 @@ def vacuous_bound_reason(
         worst = max(abs(low), abs(high))
         if bound >= worst:
             return (
-                f"a maximum of {bound:.4f} on a metric whose values lie in "
-                f"[{low:.4f}, {high:.4f}], where the largest possible magnitude is "
-                f"{worst:.4f}, so no result can exceed it"
+                f"a maximum of {shown} on a metric whose values lie in "
+                f"{edges}, where the largest possible magnitude is "
+                f"{_show_bound(worst)}, so no result can exceed it"
             )
+        # The other pole, a negative maximum, is check_threshold's own degenerate
+        # bound and is refused there; FairnessMonitorConfig words it separately.
         return None
 
     if direction is MetricDirection.HIGHER_IS_BETTER:
@@ -730,12 +1072,90 @@ def vacuous_bound_reason(
         # the same for both roles.
         if bound <= low:
             return (
-                f"a required minimum of {bound:.4f} on a metric whose values lie in "
-                f"[{low:.4f}, {high:.4f}], so no result can fall below it"
+                f"a required minimum of {shown} on a metric whose values lie in "
+                f"{edges}, so no result can fall below it"
+            )
+        # THE MIRROR (G2 consolidation, 2026-12-01): a minimum ABOVE the top of the
+        # range is breached by every value, so the comparison cannot come out both
+        # ways either. ModelFairnessGate read disparate_impact_ratio against 1.2 (the
+        # four-fifths rule written the other way up) as a measured BEYOND, BLOCKED,
+        # on a model at ratio 0.98, while a coverage policy with the same bound was
+        # already refused. One rule here closes it for every caller.
+        if bound > high:
+            return (
+                f"a required minimum of {shown} on a metric whose values lie in "
+                f"{edges}, so no result can reach it"
             )
         return None
 
     # An unknown direction is not gradable at all, which check_threshold already
     # fails closed on. Claiming vacuity here would need a direction we do not
     # have.
+    return None
+
+
+def _unreachable_margin_reason(
+    metric_name: str,
+    bound: float,
+    role: BoundRole,
+    baseline_value: Any,
+) -> Optional[str]:
+    """Why no result can satisfy a margin FROM THIS BASELINE, or None.
+
+    :func:`vacuous_bound_reason` judges a margin against the whole width of the
+    metric's range. A margin inside that width can still be out of reach from the
+    baseline it is compared with (G2-R3 re-audit, 2026-12-01): a
+    ``disparate_impact_ratio`` baseline of 0.98 can improve by 0.02 at most, so a
+    required improvement of 0.05 BLOCKED a model at 1.0, the best a ratio can be,
+    as a measured "did not improve by required margin". The comparison cannot come
+    out both ways, so its verdict grades nothing; the same class as a margin outside
+    the range, and refused the same way.
+
+    Only the pole where NO result satisfies the margin is named here: a required
+    improvement above the largest improvement the baseline allows, and an allowed
+    degradation below minus that improvement (every result exceeds it). The other
+    pole, a margin every result meets from this baseline, can never block and so
+    never fabricates a fail; refusing it would block models over a loose allowance
+    the baseline happened to make (the over-correction). Its range-wide form stays
+    :func:`vacuous_bound_reason`'s.
+
+    ``None`` when nothing can be shown: no declared range, no known direction, a
+    bound or baseline that is not a measurement (the callers' own guards refuse
+    those), or a baseline outside the declared range.
+    """
+    if role not in (BoundRole.REQUIRED_IMPROVEMENT, BoundRole.ALLOWED_DEGRADATION):
+        return None
+    if not is_measured(bound) or not is_measured(baseline_value):
+        return None
+    value_range = metric_value_range(metric_name)
+    if value_range is None:
+        return None
+    low, high = value_range
+    baseline = float(baseline_value)
+    if not low - _TOL <= baseline <= high + _TOL:
+        return None
+    direction = metric_direction(metric_name)
+    if direction is MetricDirection.HIGHER_IS_BETTER:
+        best_gain = high - baseline
+    elif direction is MetricDirection.LOWER_IS_BETTER:
+        # improvement is abs(baseline) - abs(value); the smallest magnitude in
+        # the range is 0 when the range holds 0.
+        smallest = 0.0 if low <= 0.0 <= high else min(abs(low), abs(high))
+        best_gain = abs(baseline) - smallest
+    else:
+        return None
+    bound = float(bound)
+    # Rounded for the sentence only: 1 - 0.98 is 0.020000000000000018 in floats.
+    gain_shown = _show_bound(round(best_gain, 12))
+    where = (
+        f"from a baseline of {_show_bound(baseline)} on a metric whose values lie in "
+        f"[{_show_bound(low)}, {_show_bound(high)}], where the largest improvement any "
+        f"result can make is {gain_shown}"
+    )
+    # _TOL: a margin equal to the best gain is reachable (by the best value), and
+    # 1 - 0.9 is 0.09999999999999998, which must not refuse a margin of 0.1.
+    if role is BoundRole.REQUIRED_IMPROVEMENT and bound > best_gain + _TOL:
+        return f"a required improvement of {_show_bound(bound)} {where}, so no result can meet it"
+    if role is BoundRole.ALLOWED_DEGRADATION and bound < -best_gain - _TOL:
+        return f"an allowed degradation of {_show_bound(bound)} {where}, so every result exceeds it"
     return None

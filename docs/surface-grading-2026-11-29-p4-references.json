@@ -1,0 +1,25 @@
+{
+  "_what_this_is": "Fix wave for P4 outside references (plan item CB-01, beta check B6). Every evaluation capability on the B6 no_reference list was checked against the libraries installed with the CI extras (shap, lime, captum, dice-ml, anchor-exp, aif360, fairlearn, scikit-learn, statsmodels, scipy) by importing and calling them. 22 capabilities gained a B6 row in tests/test_reference_parity_registry.py and agree on both fixtures; 22 more (and four adapter algorithms) are backed by hand-computed oracles in tests/test_hand_computed_oracles.py. One disagreement was a vfairness defect and is fixed here: conditional_adverse_impact stopped its logistic fit at lbfgs's default tolerance. Convention differences (ICI smoother, aif360's CDD, explainer adapter defaults) are recorded in docs/DIVERGENCES.md with worked examples. 18 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with this grade.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.classification.conditional_adverse_impact": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "p4-references-2026-11-29",
+      "judgement": "P4 outside-reference finding, fixed. The estimand is the average-marginal-effect gap of the maximum-likelihood logistic fit on group indicators plus covariates, and the fit is sklearn LogisticRegression(C=1e6), which stopped at lbfgs's default tol=1e-4: against statsmodels Logit (Newton, tol 1e-12) and the same counterfactual averaging, the gap differed by 6.3e-06 on the two-group fixture and 6.8e-05 on the three-group fixture of tests/test_reference_parity_registry.py. Fix: tol=1e-10 (two or three more iterations); agreement is now 1.6e-09 and 6.1e-09, so the B6 row holds it at 1e-6. C=1e6 stays, because it keeps a quasi-separated design finite and its pull (about 6e-09 here) is far below that tolerance. Caller traced: BiasDetector's legitimate-factor branch (preprocessing/bias_detection/detector.py) is the only one and inherits the fit. Controls: the existing pins (tests/test_bias_stage3_conditional.py, tests/test_audit_wave6_regression_controls.py, tests/test_bgl_stage2_s2g01.py, tests/test_spine_continuous_metrics.py) still pass, including the NaN refusals.",
+      "sabotage": "(S1) fit back at sklearn's default tolerance: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_reference_parity_registry.py -k conditional_adverse_impact` -> RED: 2 failed, 112 deselected in 2.29s (test_matches_the_reference_on_clean_data[conditional_adverse_impact-three_groups_700_250_120], [conditional_adverse_impact-two_groups_600_400]); source restored byte-identical (sha256 a6922016caeac39c); the full `git diff` hash was unchanged after all 18 sabotages (b71f0499e562e861).",
+      "test_file": "tests/test_reference_parity_registry.py",
+      "wave": "p4-references"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "p4-references"
+}

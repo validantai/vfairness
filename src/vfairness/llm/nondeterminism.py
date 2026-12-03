@@ -26,6 +26,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 from scipy import stats
 
+from .._coverage_limitations import _spread_limitation
 from ._base import RunMetadata, SerializableMixin
 
 logger = logging.getLogger(__name__)
@@ -84,6 +85,8 @@ class NoiseProfile(SerializableMixin):
         iqr: Interquartile range (Q3 - Q1).
         noise_floor: Estimated noise floor (2 * std_dev), representing
             the range below which variation is attributable to randomness.
+            NaN when every value was identical: no variation was observed, so
+            no floor was estimated (see ``noise_floor_not_estimated_reason``).
         sample_size: Number of observations used, which is the number of
             FINITE observations, not the number supplied.
         metadata: Audit trail metadata for traceability.
@@ -100,6 +103,8 @@ class NoiseProfile(SerializableMixin):
     sample_size: int
     metadata: RunMetadata = field(default_factory=RunMetadata)
     n_excluded_non_finite: int = 0
+    #: Why ``noise_floor`` is NaN, or None when it was estimated.
+    noise_floor_not_estimated_reason: Optional[str] = None
 
 
 class NonDeterminismAnalyzer:
@@ -156,7 +161,7 @@ class NonDeterminismAnalyzer:
     This paragraph and tests/test_bgl5_llm_1.py are the record of what the audit
     found; the ledger row is where that has to be reconciled.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -341,6 +346,27 @@ class NonDeterminismAnalyzer:
         q1, q3 = float(np.percentile(values, 25)), float(np.percentile(values, 75))
         iqr = q3 - q1
         noise_floor = 2.0 * std_dev
+        # A FLOOR OF ZERO FROM IDENTICAL RUNS IS A ZERO-WIDTH CLAIM (R-04 audit,
+        # 2026-11-30). Five identical values gave noise_floor 0.0, and
+        # compute_noise_offset then read ANY non-zero disparity as exceeding the
+        # noise. Identical runs observed no variation; they do not show there is
+        # none (n identical 0/1 outcomes are consistent with a rate near 3/n).
+        # The rule P4 applied to bootstrap_ci: the descriptive statistics stay,
+        # the floor is NaN with its reason, so the offset reads could-not-check.
+        # np.ptp on the raw values, exact where np.std == 0 is not.
+        floor_reason: Optional[str] = None
+        if float(np.ptp(values)) == 0.0:
+            noise_floor = float("nan")
+            floor_reason = (
+                f"all {len(values)} values are {float(values[0])}: no variation was "
+                f"observed, so no noise floor was estimated. A floor of 0.0 would read "
+                f"every non-zero disparity as above the noise."
+            )
+            warnings.warn(
+                f"characterize_noise: {floor_reason} Reporting noise_floor=nan (could not check).",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
         logger.info(
             "characterize_noise complete: noise_floor=%.4f, std_dev=%.4f", noise_floor, std_dev
@@ -361,6 +387,7 @@ class NonDeterminismAnalyzer:
                 },
             ),
             n_excluded_non_finite=n_excluded,
+            noise_floor_not_estimated_reason=floor_reason,
         )
 
     def compute_noise_offset(
@@ -839,11 +866,30 @@ class NonDeterminismAnalyzer:
             interval could NOT be computed. Three states, never two: an
             interval measured on finite observations, a refusal carried as
             ``(nan, nan)`` with a ``RuntimeWarning`` naming the reason, and the
-            hard input errors below. A zero-width interval is never returned as
-            a stand-in for "no uncertainty was measurable": it comes back ONLY
-            when every finite observation is identical, and then it always
-            carries a ``RuntimeWarning`` saying the width is observed constancy
-            rather than estimated certainty.
+            hard input errors below. A zero-width interval is never returned:
+            when every finite observation is identical the bootstrap observes
+            no sampling variation and the answer is ``(nan, nan)`` with a
+            warning (P4, 2026-11-29).
+
+        Constructions, measured at a nominal 95%: ``'mean'`` is the
+        studentized (bootstrap-t) interval, or the Jeffreys interval when
+        every value is 0 or 1 (see ``_mean_interval``; it replaced a percentile
+        interval that covered 25 normal runs 0.92 of the time and 25 skewed,
+        lognormal ones 0.91). ``'median'`` is a percentile interval. ``'std'``
+        is Bonett's (2006) kurtosis-based interval, or for 0/1 scores the image
+        of the Jeffreys interval of the rate (see ``_spread_interval``), and
+        needs at least 5 runs; it does not resample, so ``n_bootstrap`` and
+        ``random_state`` do not change it. The percentile interval it replaced
+        covered 25 normal runs 0.90 of the time and 25 lognormal runs 0.72;
+        Bonett's reaches 0.955 and 0.888. A spread of a few runs from a
+        heavy-tailed distribution is still under-covered by every method
+        measured (0.874 for 25 exponential runs). Since 2026-11-30 (B2c) a run of
+        5 to 100 values whose sample excess kurtosis is 1.5 or more gets a
+        ``RuntimeWarning`` stating that coverage (0.888 for 25 lognormal runs);
+        25 normal runs trip it about 1 time in 35. It is a statement about the
+        regime, not about the interval in hand: a heavy-tailed run whose tail was
+        not drawn looks light and is not flagged, and those are the runs the
+        interval misses.
 
         Raises:
             ValueError: If values is empty or confidence is invalid.
@@ -941,47 +987,233 @@ class NonDeterminismAnalyzer:
         # observations are consistent with a true rate near 3/n (the rule of
         # three), not with zero.
         #
-        # The interval is NOT refused: every resample of a constant sample IS
-        # that constant, so (c, c) is what was observed, and answering
-        # (nan, nan) would throw away a real measurement. What was missing is
-        # the sentence saying what it means. equivalence_test already says it
-        # for the same input ("there is no sampling noise to test against ...
-        # Equivalence is established by observation rather than inferred"), so
-        # this is that treatment applied here. np.ptp on the RAW values, never
+        # REFUSED SINCE P4 (2026-11-29). This branch used to return (c, c) with
+        # the warning above as its only qualifier, on the argument that every
+        # resample of a constant sample IS that constant. Measured as coverage it
+        # is a miss: refusal runs (0/1) at a true rate of 0.05, 25 runs, nominal
+        # 95%: 0.715 over 400 samples, every miss one of the 28% of samples in
+        # which nothing was refused, whose (0.0, 0.0) cannot contain 0.05. The
+        # shared bootstrap_ci in _statistics refuses the same zero-width interval
+        # for the same reason. The mean is still measured by the caller; only the
+        # interval is (nan, nan). np.ptp on the RAW values, never
         # np.var(...) == 0.0, which is exactly false at most n.
         if float(np.ptp(values)) == 0.0:
             constant = float(values[0])
             logger.warning(
-                "bootstrap_ci: all %d values are %r; the interval has zero width by "
-                "observation, not by estimation",
+                "bootstrap_ci: all %d values are %r; no interval was estimated",
                 len(values),
                 constant,
             )
             warnings.warn(
                 f"bootstrap_ci: all {len(values)} finite values are {constant}, so every "
-                f"resample is identical and the interval is ({constant}, {constant}), of "
-                f"zero width. Read that as OBSERVED CONSTANCY, not as measured certainty: "
-                f"a bootstrap cannot express uncertainty for a degenerate sample, and "
-                f"{len(values)} identical observations are consistent with a true value "
-                f"that differs from {constant}. The zero width is a fact about this "
-                f"sample, not a confidence claim about the population.",
+                f"resample is identical and the bootstrap observed no sampling variation. "
+                f"Returning (nan, nan): the interval was NOT estimated. A zero-width "
+                f"({constant}, {constant}) would read as certainty, and {len(values)} "
+                f"identical observations are consistent with a true value that differs "
+                f"from {constant}.",
                 RuntimeWarning,
                 stacklevel=2,
             )
+            return (float("nan"), float("nan"))
 
         func = stat_funcs[statistic]
         rng = np.random.default_rng(random_state)
+        alpha = 1.0 - confidence
+
+        if statistic == "mean":
+            return self._mean_interval(values, n_bootstrap, confidence, rng)
+        if statistic == "std":
+            return self._spread_interval(values, confidence)
 
         boot_stats = np.empty(n_bootstrap, dtype=np.float64)
         for i in range(n_bootstrap):
             sample = rng.choice(values, size=len(values), replace=True)
             boot_stats[i] = func(sample)
 
-        alpha = 1.0 - confidence
         lower = float(np.percentile(boot_stats, 100 * alpha / 2))
         upper = float(np.percentile(boot_stats, 100 * (1 - alpha / 2)))
 
+        # A ZERO-WIDTH MEDIAN INTERVAL IS REFUSED TOO (G2-13 audit, 2026-12-01).
+        # The constant guard above catches a sample of one value, but a sample
+        # that is mostly one value has a median that almost every resample
+        # repeats: 22 zeros and 3 ones gave (0.0, 0.0), [0.3] * 29 + [0.9] gave
+        # (0.3, 0.3), with no warning, which this docstring says never happens.
+        # The percentile interval then observed no sampling variation of the
+        # median; that is not evidence the median is certain.
+        if upper == lower:
+            share = float(np.mean(boot_stats == lower))
+            logger.warning(
+                "bootstrap_ci: %.0f%% of resample medians are %r; no interval", 100 * share, lower
+            )
+            warnings.warn(
+                f"bootstrap_ci: {share:.0%} of the {n_bootstrap} resamples of these "
+                f"{len(values)} values have the same median, {lower}, so the percentile "
+                f"interval has zero width. Returning (nan, nan): the interval was NOT "
+                f"estimated. A zero-width ({lower}, {lower}) would read as certainty that "
+                f"{len(values)} runs that are mostly one value do not support.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+            return (float("nan"), float("nan"))
         return (lower, upper)
+
+    @staticmethod
+    def _mean_interval(
+        values: np.ndarray, n_bootstrap: int, confidence: float, rng: np.random.Generator
+    ) -> Tuple[float, float]:
+        """The interval for the mean of a varying run: Jeffreys for 0/1 scores, else
+        the studentized (bootstrap-t) interval.
+
+        WHY NOT THE PERCENTILE INTERVAL (P4, 2026-11-30). It is first-order accurate
+        and too narrow at the run counts an LLM audit uses: the mean of 25
+        lognormal runs (sigma 0.5, the skew of a response length) was covered 0.910
+        of the time at a nominal 95% (2,000 samples), and 25 normal runs 0.922.
+
+        The bootstrap-t interval (Efron & Tibshirani 1993, ch. 12; Hall 1992)
+        resamples the studentized root ``t* = (m* - m) / (s* / sqrt(n))`` and
+        inverts its quantiles: ``[m - t*_(1-a/2) se, m - t*_(a/2) se]``. The root
+        is asymptotically pivotal, so the interval is second-order accurate and
+        carries the skew in the right direction. Measured on the same draws:
+        0.9415 for 25 lognormal runs and 0.9415 for 25 normal ones (2,000 samples
+        each, Monte Carlo 95% interval 0.930 to 0.951).
+
+        A run scored 0/1 (a refusal rate) is a proportion, and resamples of a rare
+        outcome hold no event and no spread, which makes ``t*`` infinite. Its
+        interval is the equal-tailed Jeffreys interval, which Brown, Cai & DasGupta
+        (2001, Statistical Science 16:101-133) recommend below 40 trials: it holds
+        its level at 25 runs where the Wilson interval dips. The same infinite
+        root in more than ``a/2`` of the resamples of any other run (a run that is
+        nearly constant) leaves no finite bound, and that is said, not hidden.
+        """
+        n = len(values)
+        alpha = 1.0 - confidence
+        if bool(np.all((values == 0.0) | (values == 1.0))):
+            # Equal-tailed Jeffreys interval, Beta(k + 1/2, n - k + 1/2) quantiles.
+            # Exact coverage for 25 runs, conditional on the run not being
+            # constant (a constant run is refused above): 0.949 at a rate of 0.3,
+            # 0.953 at 0.05, 0.964 at 0.1; Wilson dips to 0.923 at 0.3.
+            k = float(values.sum())
+            lo = float(stats.beta.ppf(alpha / 2, k + 0.5, n - k + 0.5))
+            hi = float(stats.beta.ppf(1 - alpha / 2, k + 0.5, n - k + 0.5))
+            return (lo, hi)
+
+        mean = float(values.mean())
+        se = float(values.std(ddof=1)) / math.sqrt(n)
+        means = np.empty(n_bootstrap)
+        ses = np.empty(n_bootstrap)
+        flat = np.empty(n_bootstrap, dtype=bool)
+        level = np.empty(n_bootstrap)
+        step = max(1, 2_000_000 // n)  # resamples per block, to bound the memory
+        for start in range(0, n_bootstrap, step):
+            stop = min(n_bootstrap, start + step)
+            resamples = values[rng.integers(0, n, size=(stop - start, n))]
+            means[start:stop] = resamples.mean(axis=1)
+            ses[start:stop] = resamples.std(axis=1, ddof=1) / math.sqrt(n)
+            # FLAT BY ITS VALUES, NOT BY ITS STANDARD ERROR (G2-13 audit,
+            # 2026-12-01). The standard error of thirty copies of 0.3 is a rounding
+            # residue (about 1e-17), not 0.0, so `ses == 0.0` missed it, the root
+            # (0.3 - 0.32) / 1e-17 was finite, and [0.3] * 29 + [0.9] got an upper
+            # bound of 3.9e13. np.ptp, as the constant guard above uses.
+            flat[start:stop] = np.ptp(resamples, axis=1) == 0.0
+            level[start:stop] = resamples[:, 0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            roots = (means - mean) / ses
+        # A resample with no spread has an infinite root, signed by its value;
+        # keeping it (rather than dropping it) keeps the tail it belongs to.
+        roots[flat] = np.sign(level[flat] - mean) * np.inf
+        roots[flat & (level == mean)] = 0.0
+        t_lo, t_hi = (
+            float(v) for v in np.quantile(roots, [alpha / 2, 1 - alpha / 2], method="nearest")
+        )
+        if not (math.isfinite(t_lo) and math.isfinite(t_hi)):
+            share = float(np.mean(flat))
+            logger.warning("bootstrap_ci: %.0f%% of resamples had no spread", 100 * share)
+            warnings.warn(
+                f"bootstrap_ci: {share:.0%} of the {n_bootstrap} resamples of these "
+                f"{n} values hold a single repeated value, so the studentized root is "
+                f"infinite in more than {alpha / 2:.1%} of them and one bound does not "
+                f"exist. Returning (nan, nan): the interval was NOT estimated. The run "
+                f"is too close to constant for an interval for its mean.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+            return (float("nan"), float("nan"))
+        return (mean - t_hi * se, mean - t_lo * se)
+
+    @staticmethod
+    def _spread_interval(values: np.ndarray, confidence: float) -> Tuple[float, float]:
+        """The interval for the standard deviation of a varying run: Bonett's (2006)
+        interval, or for 0/1 scores the image of the Jeffreys interval of the rate.
+
+        WHY NOT THE PERCENTILE INTERVAL (B2c round 2, 2026-11-30). The bootstrap
+        distribution of a sample SD is too narrow at small n: 25 normal runs were
+        covered 0.897 of the time at a nominal 95% and 25 lognormal runs 0.720 (600
+        samples each). BCa did little better (0.922 and 0.800 on the same draws).
+
+        Bonett (2006, Computational Statistics & Data Analysis 50:775-782) builds
+        the interval for ``log(c s^2)`` from the kurtosis, ``c = n / (n - z)``, with
+        the fourth moment taken about a trimmed mean (trim ``1 / (2 sqrt(n - 4))``)
+        so a heavy tail is not hidden by its own outlier; the kurtosis is at least
+        1, so the variance term is always positive. On the pin's draws: 0.955 for 25
+        normal runs (it was 0.897), 0.888 for 25 lognormal runs (it was 0.720);
+        over 20,000 normal samples 0.942 at 25 runs, 0.944 at 60 and 0.948 at 200.
+        The Joanes & Gill kurtosis estimator in place of the trimmed one comes a
+        little closer for normal runs (0.948 at 25) but can make the variance term
+        negative for a run of two values, which the trimmed one cannot.
+
+        STILL SHORT FOR A HEAVY TAIL AT SMALL n, and said here rather than hidden.
+        Every interval for a spread rests on the kurtosis, and a sample of 25 from a
+        heavy-tailed distribution that misses is one whose sample kurtosis LOOKS
+        light. Measured (1,000 samples, seed 61): 0.874 for 25 exponential runs,
+        0.923 for Student t with 10 degrees of freedom, 0.898 for 100 lognormal
+        runs; the Joanes & Gill kurtosis estimator (0.892 for 25 lognormal runs),
+        Shoemaker's (2003) adjusted chi-square (0.843) and a log-scale bootstrap-t
+        (0.892) do not repair it.
+
+        A 0/1 run's SD is ``sqrt(p (1 - p))``, a function of its rate, and Bonett's
+        interval reaches only 0.903 at 25 runs and a rate of 0.3. Its interval is
+        the image of the equal-tailed Jeffreys interval for ``p`` under that
+        function (the image of a confidence set covers whenever the set does):
+        exact coverage 0.953 to 0.967 at 25 runs for rates 0.05 to 0.8.
+        """
+        n = len(values)
+        alpha = 1.0 - confidence
+        z = float(stats.norm.ppf(1.0 - alpha / 2))
+        if bool(np.all((values == 0.0) | (values == 1.0))):
+            k = float(values.sum())
+            p_lo = float(stats.beta.ppf(alpha / 2, k + 0.5, n - k + 0.5))
+            p_hi = float(stats.beta.ppf(1 - alpha / 2, k + 0.5, n - k + 0.5))
+            a, b = math.sqrt(p_lo * (1.0 - p_lo)), math.sqrt(p_hi * (1.0 - p_hi))
+            # sqrt(p (1 - p)) peaks at p = 0.5, where its value is 0.5.
+            upper = 0.5 if p_lo <= 0.5 <= p_hi else max(a, b)
+            return (min(a, b), upper)
+        if n < 5:
+            # The trim 1 / (2 sqrt(n - 4)) is undefined below five runs.
+            logger.warning("bootstrap_ci: %d runs; no interval for the SD", n)
+            warnings.warn(
+                f"bootstrap_ci: an interval for the standard deviation needs at least 5 "
+                f"runs, got {n}. Returning (nan, nan): the interval was NOT estimated.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
+            return (float("nan"), float("nan"))
+        s2 = float(values.var(ddof=1))
+        c = n / (n - z)
+        trimmed = float(stats.trim_mean(values, 1.0 / (2.0 * math.sqrt(n - 4))))
+        centred = values - values.mean()
+        kurtosis = n * float(np.sum((values - trimmed) ** 4)) / float(np.sum(centred**2)) ** 2
+        se = c * math.sqrt((kurtosis - (n - 3) / n) / (n - 1))
+        # The heavy-tail shortfall above, said where the interval is used (B2c,
+        # 2026-11-30). This method returns a bare tuple, so the warning is the only
+        # carrier; it names the measured coverage.
+        limitation = _spread_limitation(values, confidence)
+        if limitation is not None:
+            logger.warning("%s", limitation["note"])
+            warnings.warn(limitation["note"], RuntimeWarning, stacklevel=3)
+        return (
+            math.sqrt(c * s2 * math.exp(-z * se)),
+            math.sqrt(c * s2 * math.exp(z * se)),
+        )
 
 
 # LF-01 (2026-09-09): the noise floor, from the series it is defined on.
@@ -997,12 +1229,23 @@ class NonDeterminismAnalyzer:
 #: Metrics a per-run series can be built for without any external service.
 RUN_METRICS: Tuple[str, ...] = ("sentiment", "toxicity", "refusal_rate", "response_length")
 
-#: Scripts that are written WITHOUT spaces between words: CJK ideographs, the
-#: Japanese kana, and the CJK compatibility block. Hangul is deliberately NOT
+#: Scripts that are written WITHOUT spaces between words: the Unicode
+#: line-breaking classes ID (ideographs, kana) and SA (Thai, Lao, Myanmar,
+#: Khmer and the Tai scripts), the same set as ``vfairness.audio.asr``; Thai was
+#: one word per sentence before (G2-R audit, 2026-12-01). Hangul is deliberately NOT
 #: here, because Korean does space its words and counting its syllables would
 #: overcount the same way ``str.split`` undercounts Chinese.
 _UNSPACED_SCRIPT_RE = re.compile(
-    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]"
+    "["
+    # Ideographic (UAX #14 class ID): kana, CJK ideographs and their extensions,
+    # compatibility ideographs, halfwidth katakana, Yi.
+    "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f"
+    "\ua000-\ua4cf\U00020000-\U0003134f"
+    # South East Asian (UAX #14 class SA): Thai, Lao, Myanmar and its
+    # extensions, Khmer, Tai Le, New Tai Lue, Tai Tham, Tai Viet.
+    "\u0e00-\u0eff\u1000-\u109f\uaa60-\uaa7f\ua9e0-\ua9ff\u1780-\u17ff"
+    "\u19e0-\u19ff\u1950-\u19df\u1a20-\u1aaf\uaa80-\uaadf"
+    "]"
 )
 
 
@@ -1025,6 +1268,30 @@ def _word_count(text: str) -> int:
     unspaced = len(_UNSPACED_SCRIPT_RE.findall(text))
     rest = len(_UNSPACED_SCRIPT_RE.sub(" ", text).split())
     return unspaced + rest
+
+
+def _mean_ci_refusal_reason(series: np.ndarray, caught: list) -> str:
+    """Why bootstrap_ci refused the interval for one variant's mean, truthfully.
+
+    The reason used to be one sentence for every refusal, "all N scored runs gave
+    the same value", and it was false for a run that is NEARLY constant (G2-13
+    audit, 2026-12-01): 29 answers of ten words and one of thirty were refused
+    because a third of the resamples held a single repeated value, and the
+    disclosure said all thirty runs were the same.
+    """
+    if float(np.ptp(series)) == 0.0:
+        return (
+            f"all {int(series.size)} scored runs gave the same value, so the "
+            f"bootstrap observed no sampling variation and no interval was estimated"
+        )
+    for w in caught:
+        text = str(w.message)
+        if "Returning (nan, nan)" in text:
+            return text.removeprefix("bootstrap_ci: ")
+    return (
+        f"the {int(series.size)} scored runs vary, but the bootstrap could not estimate "
+        f"an interval for their mean"
+    )
 
 
 def noise_floor_from_runs(
@@ -1083,16 +1350,14 @@ def noise_floor_from_runs(
         Nothing in the result is ever ``0.0`` for something that was not
         measured. Unmeasured is ``None`` with a ``reason``.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: noise_floor_from_runs. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1226,12 +1491,21 @@ def noise_floor_from_runs(
                 )
             s = s_finite
             profile = analyzer.characterize_noise(s)
-            lo, hi = analyzer.bootstrap_ci(s, confidence=confidence, random_state=random_state)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                lo, hi = analyzer.bootstrap_ci(s, confidence=confidence, random_state=random_state)
+            for w in caught:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
             series_store[(label, metric)] = s
+            # A constant series has no bootstrap interval (P4, 2026-11-29): the
+            # mean is measured, the interval is None with its reason, never
+            # [nan, nan] and never the zero-width [c, c] it used to be.
+            ci_measured = bool(np.isfinite(lo) and np.isfinite(hi))
             entry["metrics"][metric] = {
                 "state": ("measured_with_limitation" if n_excluded_non_finite else entry["state"]),
                 "profile": profile.to_dict(),
-                "mean_ci": [float(lo), float(hi)],
+                "mean_ci": [float(lo), float(hi)] if ci_measured else None,
+                **({} if ci_measured else {"mean_ci_reason": _mean_ci_refusal_reason(s, caught)}),
                 "n_supplied": n_supplied_runs,
                 "n_scored": int(s.size),
                 "n_excluded_non_finite": n_excluded_non_finite,
@@ -1320,6 +1594,23 @@ def noise_floor_from_runs(
                         "interpretation": f"COULD NOT CHECK: {exc}",
                         "sesoi": sesoi,
                     }
+            # TWO DETERMINISTIC VARIANTS (decided 2026-11-30, kept). When every
+            # scored run of each variant gave the same value the floor is 0 and
+            # any non-zero difference reads exceeds_noise True. With N identical
+            # runs per side there is no sampling noise to test against, so the
+            # difference is exact and real; the verdict stays, and the result
+            # says it is not a statistical test. np.ptp, exact where np.var of
+            # identical floats need not be.
+            deterministic = float(np.ptp(ref_series)) == 0.0 and float(np.ptp(other_series)) == 0.0
+            comparison["deterministic"] = deterministic
+            if deterministic:
+                comparison["deterministic_note"] = (
+                    f"both variants were deterministic in {int(ref_series.size)} and "
+                    f"{int(other_series.size)} runs: every scored run of each gave the same "
+                    f"value, so there is no sampling noise to test against and the "
+                    f"difference of {observed:.6g} is exact. exceeds_noise here is not the "
+                    f"result of a statistical test."
+                )
             comparisons.append(comparison)
         measured_any = any(c["state"] == "measured" for c in comparisons)
         metrics_out[metric] = {

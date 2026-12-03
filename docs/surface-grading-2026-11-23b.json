@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 23 Nov 2026 for bias detection G-25: the proxy-use reading on the audited model (assess_proxy_use), which wraps fairness_decomposition with the bootstrap interval that function gains in the same change. It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.proxy_use.assess_proxy_use": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-proxy-use-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on 1,500 rows a proxy (zip_score, 80% agreement with race) is used_by_model under a model that weights it and not_used, with a contribution of exactly zero, under one that ignores it; the same used proxy declared legitimate is used_declared_legitimate with the basis in the reason, also through BiasDetector's legitimate_factors; a categorical model input is passed to the model as real categories on every call; a proxy whose push toward one group is offset by another input, so that the net gap is near zero, is still used; a model that takes the attribute itself reports its counterfactual flip as direct use apart, and the proxy then carries none of it. Degenerate input: no model gives could_be_proxy_no_model_access with status not_run; a candidate outside the model's inputs is not_used by construction; a model returning NaN and a missing model input each give could_not_check with the reason, never not_used; an interval reaching zero or the bar is could_not_check. The planted-bias case proxy_use measures false 'used', clearance, power at a weak weight and the declared state over 50 seeds per setting.",
+      "sabotage": "(1) a declared-legitimate proxy reported as plainly used: 2 tests failed; (2) the interval gate dropped from used: 1 test failed; (3) not used read off the point instead of the interval: 1 test failed; (4) category codes handed to the model undecoded: 1 test failed; (5) a candidate outside the model graded as used: 1 test failed; (6) in fairness_decomposition, a share interval given when the gap changes side: 1 test failed; (7) in fairness_decomposition, one group's rows not resampled: 1 test failed; each restored byte-identical (SHA-256 prefix proxy_use fa26574cbc044383, fairness_decomposition a00d9a75d821959d), 15 of 15 pass",
+      "test_file": "tests/test_bias_stage3_proxy_use.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

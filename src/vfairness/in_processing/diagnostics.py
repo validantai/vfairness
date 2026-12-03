@@ -50,6 +50,9 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from vfairness.evaluation.vfairness_metrics._statistics import validate_parameter
+from vfairness.exceptions import ConfigurationError
+
 # Rows above this are subsampled (seeded) so the alternating game stays
 # interactive; the same subset is used for training and evaluation every round.
 _MAX_TRAIN_ROWS = 20000
@@ -68,6 +71,7 @@ def sklearn_adversarial_debiasing(
     n_rounds: int = 50,
     learning_rate: float = 1.0,
     seed: int = 42,
+    min_group_size: int = 30,
 ) -> Dict[str, Any]:
     """Torch-free alternating adversarial debiasing game.
 
@@ -80,6 +84,13 @@ def sklearn_adversarial_debiasing(
         n_rounds: Number of predictor / adversary rounds to play.
         learning_rate: Scales the per-round reweighting strength.
         seed: Random seed for subsampling (the estimators are deterministic).
+        min_group_size: Fewest rows a protected group may hold for the
+            adversary's accuracy to support a debiasing claim. Below it the game
+            is still played and the histories are returned as measured, but
+            ``insufficient_data`` is True: a logistic adversary facing a group of
+            a handful of rows predicts the majority for every row, so its
+            accuracy is the majority share by construction and the skill 0.00
+            that follows is not evidence that the attribute was hidden.
 
     Returns:
         Dict with:
@@ -88,14 +99,20 @@ def sklearn_adversarial_debiasing(
             adversary_acc_history: list[float], adversary accuracy per round.
             predictor_loss_history: list[float], predictor log loss per round.
             n_rounds: int, the number of rounds played.
-            majority_share: float, largest protected-group share of the rows
-                actually trained on. This is the zero-information adversary
+            n_sensitive_missing: int, rows whose protected label is absent
+                (None, NaN, blank or an absence spelling). They train the
+                predictor and are left out of the adversary's task.
+            sensitive_missing_spellings: list[str], how those labels were
+                written.
+            majority_share: float, largest protected-group share of the
+                labelled rows actually trained on. This is the zero-information adversary
                 accuracy baseline; pass it to
                 adversarial_convergence_diagnostics so the verdict is not
                 base-rate blind.
             insufficient_data: bool, True when the game could not be played as
                 described, so nothing here supports a debiasing claim. Read it
-                before reading the histories.
+                before reading the histories, and pass it to
+                :func:`adversarial_convergence_diagnostics`.
             not_assessed_reason: str, what was degenerate when
                 insufficient_data is True, empty otherwise.
             predictor_fitted: bool, whether a predictor was actually trained.
@@ -118,6 +135,10 @@ def sklearn_adversarial_debiasing(
                 was derived from.
 
     Raises:
+        ConfigurationError: if learning_rate is negative or not finite (a
+            negative rate UPWEIGHTS the rows the adversary recovers, the reverse
+            of the emulated gradient reversal), or min_group_size is not a
+            positive integer.
         ValueError: if n_rounds is below 1. The loop then runs zero times, no
             predictor is ever fitted, and every history comes back empty while
             ``predictions`` is still populated with a constant label. Measured
@@ -149,6 +170,33 @@ def sklearn_adversarial_debiasing(
             "completed fit. Pass n_rounds >= 1.".format(n_rounds)
         )
 
+    # A NEGATIVE RATE REVERSES THE EMULATION (P2 audit, 2026-11-29). The
+    # reweighting is `w / (1 + learning_rate * p_correct)`, which DOWNWEIGHTS
+    # the rows whose attribute the adversary recovers. With learning_rate -0.9
+    # it divides by a number below 1 and UPWEIGHTS them, the original sign bug
+    # this module's header documents, and nothing said so: measured on 400 rows,
+    # adversary accuracy 0.6525 -> 0.6625 over 20 rounds with zero warnings,
+    # where 0.0 and 2.0 stay at 0.6525. Zero is allowed: it plays the game
+    # without reweighting, which is an honest measurement of the undebiased
+    # model.
+    learning_rate = validate_parameter(
+        learning_rate,
+        "learning_rate",
+        low=0.0,
+        high=None,
+        low_inclusive=True,
+        fn="sklearn_adversarial_debiasing",
+    )
+    if (
+        isinstance(min_group_size, bool)
+        or not isinstance(min_group_size, (int, np.integer))
+        or int(min_group_size) < 1
+    ):
+        raise ConfigurationError(
+            "sklearn_adversarial_debiasing: min_group_size must be a positive integer, "
+            "got {0!r}.".format(min_group_size)
+        )
+
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
 
@@ -158,10 +206,33 @@ def sklearn_adversarial_debiasing(
     y = np.asarray(y)
     sensitive = np.asarray(sensitive)
 
+    # A MISSING PROTECTED LABEL IS NOT A GROUP (G2 audit, 2026-12-01). NaN went
+    # into np.unique as a level of its own, so 195 + 195 rows beside 10 NaN
+    # labels were refused as "the smallest protected group holds 10 of 400
+    # rows" (healthy data refused), and with 50 NaN labels the NaN rows became a
+    # third group in the adversary's task and in the majority baseline (0.4375),
+    # a skill and verdict about a group nobody chose. A None in an object column
+    # raised TypeError inside np.unique. Rows whose label is absent by the
+    # package's one rule (_favourable.group_label_is_absent: None, NaN, pd.NA,
+    # blank text and the absence spellings) still train the predictor, because
+    # their features and target are real, but the adversary is fitted, scored
+    # and reweighted on the labelled rows only, and they are counted and named.
+    import pandas as pd
+
+    from vfairness._favourable import absent_group_mask
+
+    s_missing = absent_group_mask(pd.Series(sensitive.ravel(), dtype=object)).to_numpy(dtype=bool)
+    missing_spellings = sorted(
+        {"None" if v is None else str(v) for v in sensitive.ravel()[s_missing]}
+    )
+
     # Encode target and sensitive to contiguous integer codes so log_loss and
     # accuracy have a stable, explicit label set regardless of the input dtype.
+    # A row without a protected label carries the code -1.
     y_classes, y_codes = np.unique(y, return_inverse=True)
-    s_classes, s_codes = np.unique(sensitive, return_inverse=True)
+    s_classes, known_codes = np.unique(sensitive.ravel()[~s_missing], return_inverse=True)
+    s_codes = np.full(s_missing.shape[0], -1, dtype=int)
+    s_codes[~s_missing] = known_codes
 
     # A NON-BINARY y is refused, the same way n_rounds < 1 is, and for the same
     # reason: the game below cannot be played on it, and every number it hands
@@ -210,6 +281,11 @@ def sklearn_adversarial_debiasing(
         s_codes = s_codes[sel]
         n = _MAX_TRAIN_ROWS
 
+    # The rows the adversary can be asked about: those with a protected label.
+    labelled = s_codes >= 0
+    n_labelled = int(labelled.sum())
+    n_sensitive_missing = int(n - n_labelled)
+
     # Standardize features so LogisticRegression converges quickly.
     mu = X.mean(axis=0)
     sd = X.std(axis=0)
@@ -241,18 +317,57 @@ def sklearn_adversarial_debiasing(
     # The histories become NaN rather than 1.0 / 0.0 so the verdict layer cannot
     # read a number off them, and the reason travels with the result.
     not_assessed_reasons: List[str] = []
-    if single_s_class:
+    if single_s_class and not len(s_classes):
+        not_assessed_reasons.append(
+            "every row's protected label is missing ({0}), so the adversary has no "
+            "attribute to recover and its accuracy is not a measurement".format(
+                ", ".join(repr(v) for v in missing_spellings)
+            )
+        )
+    elif single_s_class:
         not_assessed_reasons.append(
             "sensitive holds a single group ({0!r}), so the adversary has no "
-            "attribute to recover and its accuracy is not a measurement".format(
-                s_classes[0] if len(s_classes) else None
-            )
+            "attribute to recover and its accuracy is not a measurement".format(s_classes[0])
         )
     if single_y_class:
         not_assessed_reasons.append(
             "y holds a single class ({0!r}), so no predictor is trained and the "
             "score every round is a constant".format(y_classes[0] if len(y_classes) else None)
         )
+    # A GROUP TOO SMALL TO BE PREDICTED IS NOT A HIDDEN ATTRIBUTE (P2 audit,
+    # 2026-11-29). With one protected row in 400 the logistic adversary predicts
+    # the majority for every row, so its accuracy IS the majority share (0.9975)
+    # by construction, the skill is 0.00, and the documented hand-off to
+    # adversarial_convergence_diagnostics answered "Debiasing converged" with
+    # insufficient_data False and zero warnings. Measured the same for minorities
+    # of 2 and 5 rows. That is the reasoning the constant-predictor flag below
+    # applies to the predictor, applied here to the adversary's task.
+    if not single_s_class:
+        smallest_group = int(np.bincount(s_codes[labelled], minlength=len(s_classes)).min())
+        if smallest_group < int(min_group_size):
+            not_assessed_reasons.append(
+                "the smallest protected group holds {0} of {1} labelled row(s), below "
+                "min_group_size={2}, so an adversary predicting the majority for every "
+                "row scores the majority share by construction and its accuracy is not "
+                "evidence about the attribute".format(
+                    smallest_group, n_labelled, int(min_group_size)
+                )
+            )
+
+    if n_sensitive_missing:
+        # Disclosed, not refused: the labelled rows are a real game.
+        warnings.warn(
+            "sklearn_adversarial_debiasing: {0} of {1} row(s) carry no protected label "
+            "(spelled {2}). They are not a protected group: the predictor is trained on "
+            "every row, and the adversary is fitted, scored and reweighted on the {3} "
+            "labelled row(s) only, so majority_share and the accuracy history describe "
+            "those rows. See n_sensitive_missing.".format(
+                n_sensitive_missing, n, ", ".join(repr(v) for v in missing_spellings), n_labelled
+            ),
+            UserWarning,
+            stacklevel=2,
+        )
+
     if not_assessed_reasons:
         warnings.warn(
             "sklearn_adversarial_debiasing: "
@@ -270,7 +385,7 @@ def sklearn_adversarial_debiasing(
     if single_s_class:
         majority_share = 1.0
     else:
-        majority_share = float(np.bincount(s_codes).max()) / float(n)
+        majority_share = float(np.bincount(s_codes[labelled]).max()) / float(n_labelled)
 
     w = np.ones(n, dtype=float)
 
@@ -318,14 +433,18 @@ def sklearn_adversarial_debiasing(
             adversary_loss_history.append(float("nan"))
             continue
 
+        # Only the labelled rows: a row with no protected label has no group
+        # for the adversary to recover (see the note on s_missing above).
+        p_lab = p_hat[labelled].reshape(-1, 1)
+        s_lab = s_codes[labelled]
         adv = LogisticRegression(max_iter=1000, solver="lbfgs")
-        adv.fit(p_hat.reshape(-1, 1), s_codes)
-        adv_proba = adv.predict_proba(p_hat.reshape(-1, 1))
+        adv.fit(p_lab, s_lab)
+        adv_proba = adv.predict_proba(p_lab)
         adv_pred = adv.classes_[np.argmax(adv_proba, axis=1)]
 
-        adversary_acc_history.append(float(accuracy_score(s_codes, adv_pred)))
+        adversary_acc_history.append(float(accuracy_score(s_lab, adv_pred)))
         try:
-            adversary_loss_history.append(float(log_loss(s_codes, adv_proba, labels=adv.classes_)))
+            adversary_loss_history.append(float(log_loss(s_lab, adv_proba, labels=adv.classes_)))
         except Exception as exc:  # noqa: BLE001 - recorded below, never swallowed
             adversary_loss_history.append(float("nan"))
             loss_failures.append("adversary log loss: {0}: {1}".format(type(exc).__name__, exc))
@@ -342,9 +461,9 @@ def sklearn_adversarial_debiasing(
         # so the effective sample size stays n (prevents weight drift /
         # collapse).
         class_to_col = {c: j for j, c in enumerate(adv.classes_.tolist())}
-        cols = np.array([class_to_col[int(c)] for c in s_codes])
-        adv_prob_correct = adv_proba[np.arange(n), cols]
-        w = w / (1.0 + float(learning_rate) * adv_prob_correct)
+        cols = np.array([class_to_col[int(c)] for c in s_lab])
+        adv_prob_correct = adv_proba[np.arange(n_labelled), cols]
+        w[labelled] = w[labelled] / (1.0 + float(learning_rate) * adv_prob_correct)
         total = w.sum()
         if total > 0:
             w = w * (n / total)
@@ -443,6 +562,10 @@ def sklearn_adversarial_debiasing(
         "predictor_loss_history": predictor_loss_history,
         "n_rounds": int(n_rounds),
         "majority_share": majority_share,
+        # Rows trained on whose protected label is absent, and how they were
+        # spelled. Not a group: the adversary never saw them.
+        "n_sensitive_missing": n_sensitive_missing,
+        "sensitive_missing_spellings": missing_spellings,
         "insufficient_data": bool(not_assessed_reasons),
         "not_assessed_reason": "; ".join(not_assessed_reasons),
         # False means `predictions` is the constant fallback, not a model's
@@ -553,6 +676,7 @@ def adversarial_convergence_diagnostics(
     predictor_loss_history: Optional[List[float]] = None,
     majority_share: Optional[float] = None,
     degenerate_constant_predictions: Optional[bool] = None,
+    insufficient_data: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Classify an adversarial-debiasing trajectory as converged / oscillating /
     diverged / plateau.
@@ -563,13 +687,13 @@ def adversarial_convergence_diagnostics(
         predictor_loss_history: Optional per-round predictor log loss.
         majority_share: Largest protected-group share, i.e. the accuracy of a
             zero-information majority-class adversary (the ``majority_share``
-            key of :func:`sklearn_adversarial_debiasing`). ALWAYS pass this
-            for imbalanced groups: without it a 0.5 baseline is assumed
-            (balanced groups), which reproduces the historical CS-T-44
-            raw-accuracy thresholds but misreads any imbalanced split - e.g.
-            a 75/25 split where the attribute is entirely unrecoverable still
-            read as "debiasing did not succeed" because a majority guesser
-            already scores 75%.
+            key of :func:`sklearn_adversarial_debiasing`). REQUIRED for a
+            verdict: without it the classification is ``"not_assessed"`` with a
+            warning. Until 2026-11-29 a 0.5 baseline was assumed in silence,
+            which misread every imbalanced split: on a 75/25 split an adversary
+            with no information at all, scoring the majority share of 75%, read
+            "debiasing did not succeed". Pass 0.5 explicitly for balanced
+            groups.
         degenerate_constant_predictions: Whether the PREDICTOR whose output the
             adversary was scored against produced a constant value (the
             ``degenerate_constant_predictions`` key of
@@ -582,6 +706,16 @@ def adversarial_convergence_diagnostics(
             reported as such in the returned dict, because a constant model is
             trivially uninformative about the attribute, which is the degenerate
             solution and not the goal.
+        insufficient_data: The ``insufficient_data`` key of
+            :func:`sklearn_adversarial_debiasing`. True withholds the verdict as
+            ``not_assessed``: the game itself said its histories support no
+            debiasing claim (a single group, a single target class, a collapsed
+            predictor, or a protected group below ``min_group_size``), and the
+            trajectory alone cannot show that.
+
+    Raises:
+        ValueError: if a recorded accuracy is a finite number outside [0, 1],
+            or ``majority_share`` is outside (0, 1].
 
     Returns:
         Dict with classification, final_adversary_accuracy, final_adversary_loss,
@@ -685,10 +819,33 @@ def adversarial_convergence_diagnostics(
     else:
         pred_loss = []
 
+    # AN ACCURACY IS A SHARE OF ROWS (P2 audit, 2026-11-29). Nothing checked the
+    # range, so a value no adversary can score was classified as though it had:
+    # [-0.2]*5 at a 0.5 baseline read "Debiasing converged" (skill -1.4) and
+    # [52.0]*5 read "diverged" at 5200% accuracy, both silent. A finite value
+    # outside [0, 1] is a caller passing something else (a percentage, a loss),
+    # so it is refused; a non-finite round stays the disclosed hole it is below.
+    off_scale = [a for a in acc if math.isfinite(a) and not (0.0 <= a <= 1.0)]
+    if off_scale:
+        raise ValueError(
+            "adversarial_convergence_diagnostics: {0} recorded adversary accuracy value(s) "
+            "lie outside [0, 1] (for example {1}). An accuracy is the share of rows the "
+            "adversary got right, so these cannot be classified; pass accuracies as "
+            "fractions, not percentages or losses.".format(len(off_scale), off_scale[:3])
+        )
+
     # Baseline: accuracy of a zero-information majority-class adversary.
-    # None keeps the historical balanced-groups assumption (p = 0.5).
+    # None is NOT a balanced split (P2 audit, 2026-11-29). It used to be read
+    # as p = 0.5 in silence, so on a 75/25 split an adversary with no
+    # information at all, scoring the majority share of 75%, was classified
+    # "diverged" with the verdict "debiasing did not succeed" and zero warnings;
+    # the same history with majority_share=0.75 is "converged" at skill 0.00.
+    # This function cannot compute the share from accuracies, so without it the
+    # skill, and every classification built on it, is not assessed.
+    # sklearn_adversarial_debiasing returns the share for exactly this call.
+    baseline: Optional[float]
     if majority_share is None:
-        baseline = 0.5
+        baseline = None
     else:
         baseline = float(majority_share)
         if not (0.0 < baseline <= 1.0):
@@ -703,9 +860,21 @@ def adversarial_convergence_diagnostics(
     # oscillation_score of 0.0 is "perfectly settled", so both were answers to
     # questions nobody asked. _NOT_ASSESSED is neither a pass nor a fail.
     final_acc = float(acc[-1]) if acc else float("nan")
-    skill = _adversary_skill(final_acc, baseline) if acc else float("nan")
+    skill = _adversary_skill(final_acc, baseline) if acc and baseline is not None else float("nan")
     if not acc:
         not_assessed = "no adversary trajectory was recorded"
+    elif insufficient_data is True:
+        # THE GAME'S OWN WITHDRAWAL TRAVELS WITH THE HAND-OFF (P2 audit,
+        # 2026-11-29). A protected group of one row in 400 gives an adversary
+        # that predicts the majority everywhere, accuracy = majority share,
+        # skill 0.00, and this function answered "Debiasing converged" from the
+        # histories alone. sklearn_adversarial_debiasing now reports
+        # insufficient_data for it; passing that flag here keeps the verdict
+        # from being re-derived from numbers the game already disowned.
+        not_assessed = (
+            "the caller reports insufficient_data from the game itself (see its "
+            "not_assessed_reason), so its histories support no debiasing claim"
+        )
     elif degenerate_constant_predictions is True:
         # A CONSTANT MODEL OUTPUT IS NOT A HIDDEN ATTRIBUTE (BGL4 audit wave 4).
         # This function sees only the histories, and a collapsed predictor and a
@@ -728,6 +897,15 @@ def adversarial_convergence_diagnostics(
         not_assessed = (
             "the final round's adversary accuracy is not a number ({0} of {1} round(s) "
             "recorded no usable accuracy)".format(n_rounds_unusable, len(acc))
+        )
+    elif baseline is None:
+        not_assessed = (
+            "majority_share was not supplied, so the accuracy a zero-information "
+            "adversary scores (the majority-group share) is unknown and the adversary's "
+            "skill above it cannot be computed: a final accuracy of {0:.1%} is chance when "
+            "the largest group holds {0:.1%} of the rows and real recovery when the groups "
+            "are balanced. Pass the majority_share key of "
+            "sklearn_adversarial_debiasing".format(final_acc)
         )
     elif not math.isfinite(skill):
         not_assessed = (
@@ -773,6 +951,9 @@ def adversarial_convergence_diagnostics(
                 "whether debiasing converged, stalled or failed.".format(not_assessed)
             ),
         }
+
+    # Every path without a baseline returned above as not assessed.
+    assert baseline is not None
 
     # None, not NaN: this field's third state on the not-assessed path above is
     # already None, and a NaN handed to a reader as final_adversary_loss is a

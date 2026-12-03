@@ -464,14 +464,14 @@ def _two_groups(per_group: int, seed: int = 1):
     return y_true, y_pred, g
 
 
-class TestF18BayesianIsDocumentedAsNotImplemented:
-    """Pre-fix, measured 2026-09-09: method='auto' with two groups of 20
-    warned "Bayesian method requested but using bootstrap ..." for a request
-    nobody made, because 'auto' selected a 'bayesian' branch that has no
-    estimator behind it. result.method was truthful throughout
-    ('stratified_bootstrap_fold_debiased'); the documented option was not."""
+class TestF18BayesianIsRealForRatesAndRefusedOtherwise:
+    """F18, measured 2026-09-09: method='auto' with two groups of 20 warned
+    "Bayesian method requested but using bootstrap ..." for a request nobody
+    made, and method='bayesian' ran the bootstrap. Since 2026-11-16 'bayesian' is
+    a genuine Jeffreys posterior for a rate metric and is REFUSED for any other
+    metric; 'auto' gives a rate metric its closed form at any group size."""
 
-    def test_requesting_bayesian_warns_and_reports_the_bootstrap_that_ran(self):
+    def test_requesting_bayesian_on_a_rate_gap_is_a_credible_interval(self):
         y_true, y_pred, g = _two_groups(20)
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
@@ -480,17 +480,29 @@ class TestF18BayesianIsDocumentedAsNotImplemented:
                 y_true,
                 y_pred,
                 g,
-                n_bootstrap=200,
+                n_bootstrap=2000,
                 method="bayesian",
                 random_state=0,
                 min_group_size=1,
             )
 
-        named = _messages(w, "Bayesian method requested but using bootstrap")
-        assert named and "not implemented" in named[0]
-        assert result.method.startswith("stratified_bootstrap")
-        assert "bayes" not in result.method.lower()
-        assert result.n_bootstrap == 400
+        assert not _messages(w, "Bayesian method requested but using bootstrap")
+        assert result.method == "jeffreys_beta_monte_carlo"
+        assert result.interval_type.value == "credible"
+        assert result.metadata["random_seed"] == 0
+        assert result.metadata["n_draws"] == 2000
+
+    def test_requesting_bayesian_where_no_posterior_exists_is_refused(self):
+        y_true, y_pred, g = _two_groups(20)
+        with pytest.raises(ConfigurationError, match="rate metrics only"):
+            compute_metric_with_ci(
+                lambda yt, yp, a, **kw: float(np.mean(yp)),
+                y_true,
+                y_pred,
+                g,
+                n_bootstrap=50,
+                method="bayesian",
+            )
 
     def test_auto_on_small_groups_does_not_claim_a_bayesian_request(self):
         y_true, y_pred, g = _two_groups(20)
@@ -509,23 +521,15 @@ class TestF18BayesianIsDocumentedAsNotImplemented:
             )
 
         assert not _messages(w, "Bayesian method requested")
-        small = _messages(w, "Small sample (min group: 20")
-        assert small and "A Bayesian interval is not implemented" in small[0]
-        assert result.method.startswith("stratified_bootstrap")
-        assert result.n_bootstrap == 400
+        assert not _messages(w, "Small sample")
+        assert result.method == "newcombe_hybrid_score"
 
-    def test_auto_no_longer_names_a_branch_that_does_not_exist(self):
+    def test_the_docstring_describes_what_runs(self):
         source = inspect.getsource(compute_metric_with_ci)
         assert 'method = "bayesian"' not in source
-        # Both places the docstring describes 'bayesian' must say it is not
-        # implemented: the method-selection paragraph and the Args entry. A
-        # looser `"NOT implemented" in doc` stayed green when one of the two
-        # was sabotaged (sabotage check, 2026-09-09).
         doc = " ".join(compute_metric_with_ci.__doc__.split())
-        assert (
-            "``method='bayesian'`` is accepted for API compatibility but is NOT implemented" in doc
-        )
-        assert "'bayesian' (NOT implemented: warns and falls back" in doc
+        assert "Jeffreys posterior" in doc
+        assert "NOT implemented" not in doc
 
     def test_unknown_method_is_refused_not_silently_bootstrapped(self):
         y_true, y_pred, g = _two_groups(60)
@@ -540,7 +544,7 @@ class TestF18BayesianIsDocumentedAsNotImplemented:
                 min_group_size=1,
             )
 
-    def test_control_auto_on_adequate_groups_is_a_plain_bootstrap_without_warning(self):
+    def test_control_an_explicit_bootstrap_is_a_plain_bootstrap_without_warning(self):
         y_true, y_pred, g = _two_groups(60)
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
@@ -550,7 +554,7 @@ class TestF18BayesianIsDocumentedAsNotImplemented:
                 y_pred,
                 g,
                 n_bootstrap=200,
-                method="auto",
+                method="bootstrap",
                 random_state=0,
                 min_group_size=1,
             )

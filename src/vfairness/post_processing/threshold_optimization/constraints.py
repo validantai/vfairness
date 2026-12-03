@@ -14,11 +14,50 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    value_key,
 )
+
+
+def _zero_one_column(values: ArrayLike, name: str, caller: str) -> np.ndarray:
+    """``values`` as 0/1 integers, or InvalidDataError naming the column.
+
+    ``astype(int)`` read whatever it was given (G2 consolidation, 2026-12-01): NaN
+    labels became 0, a {1, 2} coding was scored with 1 as the positive class, and
+    probabilities passed as ``y_pred`` truncated to all 0, so
+    compute_constraint_violation reported demographic parity satisfied with a
+    violation of 0.0 for any scores at all.
+    """
+    from vfairness.evaluation.vfairness_metrics._validation import read_binary
+    from vfairness.exceptions import InvalidDataError
+
+    arr = coerce_to_array(values)
+    if arr.dtype.kind == "b":
+        return arr.astype(int)
+    if arr.dtype.kind in "iuf":
+        bad = ~np.isin(arr, (0, 1))
+        problem = (
+            f"{name} holds {int(np.count_nonzero(bad))} of {arr.size} value(s) that are "
+            f"not a 0 or 1 (for example {arr[bad][0].item()!r})"
+            if bad.any()
+            else None
+        )
+    else:
+        numbers, problem = read_binary(arr, name)
+        if problem is None and not np.all(np.isfinite(numbers)):
+            problem = f"{name} holds a row with no 0/1 value"
+        arr = numbers
+    if problem is not None:
+        raise InvalidDataError(
+            f"{caller}: {problem}. Every rate here counts {name} == 1 as the positive "
+            "class and 0 as the negative one, so a value on any other scale would be "
+            "truncated or misread rather than measured."
+        )
+    return np.asarray(arr).astype(int)
 
 
 class FairnessConstraintType(Enum):
@@ -89,6 +128,7 @@ class ConstraintViolation:
     unmeasured: Tuple[str, ...] = ()
     violation_is_lower_bound: bool = False
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -106,13 +146,80 @@ class ConstraintViolation:
         }
 
 
+def _read_sample_weight(sample_weight: Any, n_rows: int, *, caller: str) -> Optional[np.ndarray]:
+    """``sample_weight`` as a float array the rates can be weighted by, or None.
+
+    G2 audit, 2026-12-01. The threshold classes weighted their performance
+    metrics and left every fairness rate unweighted, so the two halves of one
+    verdict described two different populations (see
+    ``compute_constraint_violation``). Weighting both needs weights that can be
+    weights: one finite, non-negative number per row with something to weigh.
+    A negative weight was accepted (an accuracy of 0.7325 came back from one) and
+    NaN would turn every rate into NaN without saying why, so each is refused
+    here, once, for every caller.
+    """
+    if sample_weight is None:
+        return None
+    try:
+        weights = np.asarray(coerce_to_array(sample_weight), dtype=float).reshape(-1)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"{caller}: sample_weight could not be read as numbers ({exc}). A weight says "
+            f"how much a row counts in every rate, so it has to be a number per row."
+        ) from exc
+    if weights.size != n_rows:
+        raise ValueError(
+            f"{caller}: sample_weight has {weights.size} value(s) for {n_rows} row(s). "
+            f"Pass one weight per row."
+        )
+    n_bad = int(np.count_nonzero(~np.isfinite(weights)))
+    if n_bad:
+        raise ValueError(
+            f"{caller}: sample_weight has {n_bad} of {n_rows} value(s) that are not finite "
+            f"numbers. A row whose weight is unknown cannot count for any amount in a rate."
+        )
+    n_negative = int(np.count_nonzero(weights < 0.0))
+    if n_negative:
+        raise ValueError(
+            f"{caller}: sample_weight has {n_negative} negative value(s) (smallest "
+            f"{float(weights.min())!r}). A negative weight subtracts a row from a rate, so "
+            f"rates and accuracies stop being shares of anything. Weights are non-negative."
+        )
+    if n_rows and float(weights.sum()) <= 0.0:
+        raise ValueError(
+            f"{caller}: every sample_weight is 0, so no row counts and no rate can be "
+            f"measured. Pass weights with a positive total."
+        )
+    return weights
+
+
+def _weighted_mean(values: np.ndarray, weights: Optional[np.ndarray]) -> float:
+    """Mean of ``values`` under ``weights``; NaN when nothing carries weight.
+
+    With no weights this is ``np.mean``. A selection that carries no weight at all
+    is an empty denominator, the same could-not-check an empty selection is.
+    """
+    if len(values) == 0:
+        return float("nan")
+    if weights is None:
+        return float(np.mean(values))
+    total = float(np.sum(weights))
+    if total <= 0.0:
+        return float("nan")
+    return float(np.sum(weights * values) / total)
+
+
 def _compute_group_rates(
-    y_true: np.ndarray, y_pred: np.ndarray, groups: np.ndarray
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    groups: np.ndarray,
+    sample_weight: Optional[np.ndarray] = None,
 ) -> Dict[str, Dict[str, float]]:
     """
     Compute classification rates for each group.
 
-    Returns dict with TPR, FPR, precision, positive_rate for each group.
+    Returns dict with TPR, FPR, precision, positive_rate for each group, as
+    weighted shares when ``sample_weight`` is given (the counts stay row counts).
     """
     unique_groups = np.unique(groups)
     rates = {}
@@ -121,6 +228,7 @@ def _compute_group_rates(
         mask = groups == group
         y_t = y_true[mask]
         y_p = y_pred[mask]
+        w = None if sample_weight is None else sample_weight[mask]
 
         # C-09. All four of these defaulted to 0.0 on an EMPTY denominator, and
         # 0.0 is a real, meaningful rate, so an unmeasurable group became a
@@ -135,16 +243,21 @@ def _compute_group_rates(
         # both with zero warnings. An empty denominator is NaN: the rate was not
         # measured, and NaN propagates into the violation so the verdict below
         # can see it rather than averaging it away.
-        positive_rate = float(np.mean(y_p)) if len(y_p) > 0 else float("nan")
+        def _share(values: np.ndarray, select: Optional[np.ndarray] = None) -> float:
+            if select is None:
+                return _weighted_mean(values, w)
+            return _weighted_mean(values[select], None if w is None else w[select])
+
+        positive_rate = _share(y_p)
 
         pos_mask = y_t == 1
-        tpr = float(np.mean(y_p[pos_mask])) if pos_mask.sum() > 0 else float("nan")
+        tpr = _share(y_p, pos_mask)
 
         neg_mask = y_t == 0
-        fpr = float(np.mean(y_p[neg_mask])) if neg_mask.sum() > 0 else float("nan")
+        fpr = _share(y_p, neg_mask)
 
         pred_pos = y_p == 1
-        precision = float(np.mean(y_t[pred_pos])) if pred_pos.sum() > 0 else float("nan")
+        precision = _share(y_t, pred_pos)
 
         rates[str(group)] = {
             "positive_rate": positive_rate,
@@ -277,6 +390,7 @@ def compute_constraint_violation(
     constraint: Union[FairnessConstraintType, str],
     tolerance: float = 0.05,
     reference_group: Optional[str] = None,
+    sample_weight: Optional[ArrayLike] = None,
 ) -> ConstraintViolation:
     """
     Compute the violation of a fairness constraint.
@@ -296,6 +410,14 @@ def compute_constraint_violation(
             pair). Passing a reference group is an opt-in override that
             measures each group's deviation from that one group; note this
             understates the true disparity for 3+ groups.
+        sample_weight: Optional per-row weights. Every group rate is then the
+            weighted share (the population the weights describe), the same
+            weighting the threshold classes apply to their performance metrics.
+            G2 audit, 2026-12-01: the classes accepted weights and weighted only
+            accuracy, so on 400 rows weighted 9 on group B's high scores the
+            demographic parity verdict at 0.5 was the UNWEIGHTED 0.015 (satisfied)
+            beside a weighted accuracy, where the weighted gap is 0.404. Refused
+            when not one finite, non-negative number per row.
 
     Returns:
         ConstraintViolation object with detailed violation metrics
@@ -309,8 +431,8 @@ def compute_constraint_violation(
         >>> print(f"Violation: {violation.violation:.3f}")
         >>> print(f"Satisfied: {violation.is_satisfied}")
     """
-    y_true = coerce_to_array(y_true).astype(int)
-    y_pred = coerce_to_array(y_pred).astype(int)
+    y_true = _zero_one_column(y_true, "y_true", "compute_constraint_violation")
+    y_pred = _zero_one_column(y_pred, "y_pred", "compute_constraint_violation")
     sensitive_attr = coerce_to_array(sensitive_attr)
     check_consistent_length(y_true, y_pred, sensitive_attr)
 
@@ -348,7 +470,8 @@ def compute_constraint_violation(
             f"one grades even a disparity of exactly 0.0 as a violation."
         )
 
-    rates = _compute_group_rates(y_true, y_pred, sensitive_attr)
+    weights = _read_sample_weight(sample_weight, len(y_true), caller="compute_constraint_violation")
+    rates = _compute_group_rates(y_true, y_pred, sensitive_attr, weights)
 
     # The disparity is the max-min spread across ALL groups (worst pair) by
     # default. A reference-group comparison (only equivalent in the 2-group
@@ -531,6 +654,22 @@ _CONSTRAINT_RATE_KEYS: Dict[FairnessConstraintType, Tuple[str, ...]] = {
 }
 
 
+#: The text ``str()`` writes for a bool (and a numpy bool), read back as that bool.
+_BOOL_TEXT = {"True": True, "False": False}
+
+
+def _written_group_value(key: Any) -> Any:
+    """The group value a :class:`FeasibleThresholds` key stands for, by ``value_key``.
+
+    The keys are ``str(g)`` of the caller's group values. Every scalar ``str()``
+    writes is read back by ``value_key`` (``'1'``, ``'1.0'``, a label) except a
+    bool's ``'True'`` / ``'False'``, which is read as the bool it was written from.
+    """
+    if isinstance(key, str) and key in _BOOL_TEXT:
+        return value_key(_BOOL_TEXT[key])
+    return value_key(key)
+
+
 class FeasibleThresholds(Dict[str, List[float]]):
     """Feasible thresholds per group, plus the groups that could not be assessed.
 
@@ -577,8 +716,21 @@ class FeasibleThresholds(Dict[str, List[float]]):
         unmeasurable_thresholds: Optional[Dict[str, int]] = None,
     ) -> None:
         super().__init__(feasible or {})
+        # RE-WRAPPING KEEPS WHAT WAS NOT ASSESSED (G2-R audit, 2026-12-01).
+        # FeasibleThresholds(ft) copied the items only, so the new mapping's
+        # .get(group, []) minted [] for a group ft refuses. A FeasibleThresholds
+        # passed in brings its own disclosure unless the caller names another.
+        if isinstance(feasible, FeasibleThresholds):
+            if not_assessable is None:
+                not_assessable = feasible.not_assessable
+            if unmeasurable_thresholds is None:
+                unmeasurable_thresholds = feasible.unmeasurable_thresholds
         self.not_assessable: Dict[str, str] = dict(not_assessable or {})
         self.unmeasurable_thresholds: Dict[str, int] = dict(unmeasurable_thresholds or {})
+        # An entry for a group named not assessed contradicts itself; it reaches
+        # here from {'True': []} | ft (G2-R2 audit, 2026-12-01).
+        for held in list(dict.keys(self)):
+            self._refuse_write(held)
 
     @property
     def feasible(self) -> Dict[str, List[float]]:
@@ -590,11 +742,117 @@ class FeasibleThresholds(Dict[str, List[float]]):
         """True only when every group in the data got a feasibility answer."""
         return not self.not_assessable
 
-    def __missing__(self, key: str) -> List[float]:
-        self._refuse_if_not_assessed(key)
+    def __missing__(self, key: Any) -> List[float]:
+        norm = self._group_key(key)
+        self._refuse_if_not_assessed(norm)
+        if norm is not key and dict.__contains__(self, norm):
+            return dict.__getitem__(self, norm)
         raise KeyError(key)
 
-    def _refuse_if_not_assessed(self, key: str) -> None:
+    def __contains__(self, key: object) -> bool:
+        return dict.__contains__(self, self._group_key(key))
+
+    def _group_key(self, key: Any) -> Any:
+        """The key this mapping holds for ``key``: ``str(key)`` for a group label
+        passed as the caller's own value.
+
+        R-03 (2026-11-30). ``find_feasible_thresholds`` keys every group by
+        ``str(g)``, and the refusal compared the caller's key as given. On an
+        integer-coded attribute where group 1 has no negatives, ``ft['1']``
+        refused, but ``ft.get(1, [])`` and ``ft.get(np.int64(1), [])`` returned
+        ``[]`` and ``setdefault(1, [])`` INSERTED it: the label the caller
+        passed in, the common case, bypassed every door. An exact key wins, so a
+        hand-built mapping keyed by non-strings behaves as a dict.
+
+        G2 audit, 2026-12-01: ``str(key)`` covered an int against str keys only.
+        A float-coded attribute (what pandas hands over once a column held a NaN)
+        is keyed ``'0.0'`` / ``'1.0'``, and ``str(1)`` is ``'1'``: measured,
+        ``get(1, [])``, ``pop(1, [])`` and ``setdefault(1, [])`` each returned
+        ``[]`` for the not-assessed group 1.0, and setdefault inserted it. So a
+        key that is not held as given is matched by VALUE, through the library's
+        one rule for "the same class" (``value_key``: ``1``, ``1.0``, ``True``,
+        ``np.int64(1)`` and ``"1"`` are one value), against the held keys and
+        the not-assessed groups alike.
+
+        G2-R audit, 2026-12-01: a bool-coded attribute is keyed ``'True'`` /
+        ``'False'``, the text ``str()`` writes for a bool, and ``value_key`` reads
+        that text as text, so ``get(1, [])``, ``get(np.int64(1), [])``,
+        ``get(1.0, [])`` and ``get('1', [])`` again returned ``[]`` for the
+        not-assessed group True. Every key here was written by ``str(g)``, so a
+        held key is read back as the value it was written from
+        (:func:`_written_group_value`), and the caller's key through the same
+        reader: one rule for both sides, whatever the coding.
+
+        WHAT THE RULE DOES NOT EQUATE (G2-R2 audit, 2026-12-01), decided by that
+        rule and not widened: ``value_key`` reads text as text unless it spells a
+        number, so ``'true'`` and ``'TRUE'`` are not the bool ``True`` (only the
+        exact ``'True'`` that ``str(True)`` writes is), and a complex number such
+        as ``1+0j`` is its text ``'(1+0j)'``, not 1. Such a key names no group
+        here: ``get`` returns the default and ``pop`` raises, as for any key a
+        ``dict`` does not hold, and no write can use one to reach a group that
+        was not assessed (see :meth:`__setitem__`).
+        """
+        try:
+            if dict.__contains__(self, key) or key in self.not_assessable:
+                return key
+        except TypeError:
+            return key  # unhashable: let dict raise its own error
+        as_str = str(key)
+        if dict.__contains__(self, as_str) or as_str in self.not_assessable:
+            return as_str
+        wanted = _written_group_value(key)
+        if wanted is None:
+            return key
+        for held in list(dict.keys(self)) + list(self.not_assessable):
+            if _written_group_value(held) == wanted:
+                return held
+        return key
+
+    def _refuse_write(self, key: Any) -> Any:
+        """The key to write ``key`` under, or the could-not-check KeyError.
+
+        G2-R2 audit, 2026-12-01: ``get``, ``pop`` and ``setdefault`` refused a
+        not-assessed group, and the plain writes did not: ``ft[1] = []`` and
+        ``ft.update({1: []})`` put an assessed-looking empty feasible set beside
+        the group's not-assessed reason, and every later reader saw
+        "no threshold works". A write that names a group that was not assessed
+        is refused by the same matching rule as a read; a measured answer for
+        it goes through a new :class:`FeasibleThresholds` without that group in
+        ``not_assessable``.
+        """
+        # Unpickling sets the items before the attributes: nothing to guard yet.
+        not_assessed = self.__dict__.get("not_assessable")
+        if not not_assessed:
+            return key
+        # Matched against the not-assessed groups FIRST: a held key equal to the
+        # one written ({1: []} | ft holds 1 itself) must not shadow the group.
+        wanted = _written_group_value(key)
+        for group in not_assessed:
+            if str(key) == group or (wanted is not None and wanted == _written_group_value(group)):
+                raise KeyError(
+                    f"{key!r} was NOT assessed: {not_assessed[group]}. Writing a "
+                    f"feasible set for it would read as a measurement; build a new "
+                    f"FeasibleThresholds without it in not_assessable instead."
+                )
+        return self._group_key(key)
+
+    def __setitem__(self, key: Any, value: List[float]) -> None:
+        dict.__setitem__(self, self._refuse_write(key), value)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:  # type: ignore[override]
+        """Like ``dict.update``, except it will not write a group that was not
+        assessed; nothing is written when one key is refused."""
+        items = dict(*args, **kwargs)
+        keys = [self._refuse_write(k) for k in items]
+        for key, value in zip(keys, items.values()):
+            dict.__setitem__(self, key, value)
+
+    def __ior__(self, other: Any) -> "FeasibleThresholds":  # type: ignore[override]
+        # dict.__ior__ writes in C, past update and __setitem__.
+        self.update(other)
+        return self
+
+    def _refuse_if_not_assessed(self, key: Any) -> None:
         """Raise the could-not-check KeyError for a group that was not assessed."""
         if key in self.not_assessable:
             raise KeyError(
@@ -624,6 +882,7 @@ class FeasibleThresholds(Dict[str, List[float]]):
         group raises here too, with the same message as indexing; every other
         key behaves as ``dict.get`` always has, default included.
         """
+        key = self._group_key(key)
         self._refuse_if_not_assessed(key)
         return super().get(key, default)
 
@@ -635,8 +894,80 @@ class FeasibleThresholds(Dict[str, List[float]]):
         after which the group reads as assessed-and-infeasible to every later
         caller and to :attr:`all_groups_assessed`.
         """
+        key = self._group_key(key)
         self._refuse_if_not_assessed(key)
         return super().setdefault(key, default)
+
+    # THE OTHER DOORS (P2 audit, 2026-11-29). ``get`` and ``setdefault`` were
+    # closed and three more stayed open, measured on
+    # ``FeasibleThresholds({'a': [0.1, 0.2]}, not_assessable={'b': 'no negatives'})``:
+    #
+    #     ft.pop('b', [])        -> []      dict.pop bypasses __missing__ too
+    #     ft.copy()              -> dict    not_assessable gone, after which
+    #     ft.copy().get('b', []) -> []      mints the same fabrication
+    #     ft | {}                -> dict    the same loss through the operator
+    #
+    # ``copy.copy`` and pickle already kept the attribute (they copy __dict__).
+
+    def pop(self, key, *default):  # type: ignore[override]
+        """Like ``dict.pop``, EXCEPT for a group that was not assessed, which raises
+        the could-not-check KeyError exactly as indexing and :meth:`get` do."""
+        key = self._group_key(key)
+        self._refuse_if_not_assessed(key)
+        return super().pop(key, *default)
+
+    def copy(self) -> "FeasibleThresholds":  # type: ignore[override]
+        """A copy that keeps ``not_assessable`` and ``unmeasurable_thresholds``."""
+        return FeasibleThresholds(
+            {group: list(thresholds) for group, thresholds in self.items()},
+            not_assessable=self.not_assessable,
+            unmeasurable_thresholds=self.unmeasurable_thresholds,
+        )
+
+    def __or__(self, other: Any) -> "FeasibleThresholds":  # type: ignore[override]
+        if not isinstance(other, dict):
+            return NotImplemented
+        merged = self.copy()
+        merged.update(other)
+        return merged
+
+    def __ror__(self, other: Any) -> "FeasibleThresholds":  # type: ignore[override]
+        """``other | ft``: the merged mapping keeps ``not_assessable`` too.
+
+        G2 audit, 2026-12-01. ``ft | {}`` was closed and its mirror was not:
+        ``{} | ft`` called ``dict.__or__`` and returned a plain dict, after which
+        ``.get('b', [])`` minted ``[]`` for a group never assessed. Python asks a
+        dict subclass for ``__ror__`` first, so this is the one place to keep it.
+        ``ft``'s entries win, as they would in ``dict.__or__``.
+        """
+        if not isinstance(other, dict):
+            return NotImplemented
+        merged = FeasibleThresholds(
+            dict(other),
+            not_assessable=self.not_assessable,
+            unmeasurable_thresholds=self.unmeasurable_thresholds,
+        )
+        dict.update(merged, {group: list(ts) for group, ts in self.items()})
+        return merged
+
+    @_json_boundary
+    def to_dict(self) -> Dict[str, Any]:
+        """The JSON form, with the groups that were NOT assessed in it.
+
+        ``json.dumps(ft)`` cannot carry them: the encoder writes a ``dict``
+        subclass from its items alone, and the not-assessed groups are absent
+        from the items on purpose (an entry there would be read as a feasible
+        set). That bare encoding is the assessed groups only, which is why the
+        serialised form is this method: ``feasible`` holds the assessed groups,
+        ``not_assessable`` names every group that got no answer and why, and
+        ``all_groups_assessed`` says whether ``feasible`` is the whole story.
+        """
+        return {
+            "feasible": {group: [float(t) for t in ts] for group, ts in self.items()},
+            "not_assessable": dict(self.not_assessable),
+            "unmeasurable_thresholds": dict(self.unmeasurable_thresholds),
+            "all_groups_assessed": self.all_groups_assessed,
+        }
 
     def __repr__(self) -> str:
         return f"FeasibleThresholds({dict(self)!r}, not_assessable={self.not_assessable!r})"
@@ -691,22 +1022,25 @@ def find_feasible_thresholds(
         >>> for group, thresholds in feasible.items():
         ...     print(f"{group}: {len(thresholds)} feasible thresholds")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: find_feasible_thresholds. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
     (end Beta Go-Live proof status)
     """
-    y_true = coerce_to_array(y_true).astype(int)
+    # The optimizers' one label reader (G2 consolidation, 2026-12-01): this was
+    # `astype(int)` unread, so 20 NaN labels became label 0 and a {1, 2} coding
+    # was searched with 1 as the positive class, every threshold "feasible".
+    from .optimizer import _read_binary_labels
+
+    y_true = _read_binary_labels(y_true, y_prob, caller="find_feasible_thresholds")
     y_prob = coerce_to_array(y_prob)
     sensitive_attr = coerce_to_array(sensitive_attr)
     check_consistent_length(y_true, y_prob, sensitive_attr)

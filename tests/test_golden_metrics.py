@@ -4,7 +4,7 @@ VI_A_GR_028: the core-metric tests elsewhere use loose bounds or trivial
 inputs. This module pins values two ways:
 
 1. REGRESSION pins (``GOLDEN`` below): computed once BY THE CODE UNDER TEST
-   on ``tests/fixtures/recruitment_fairness_dataset.csv``. They are honest
+   on ``docs/site/test-objects/data/predictive/recruitment_fairness_dataset.csv``. They are honest
    drift detectors, not independent ground truth: if the implementation was
    wrong when they were generated, they pin the wrong value. Note also that
    this fixture is DEGENERATE for equalized odds: every group has FPR = 0
@@ -41,7 +41,15 @@ from vfairness.evaluation.vfairness_metrics import classification as C
 from vfairness.evaluation.vfairness_metrics import ranking as K
 from vfairness.evaluation.vfairness_metrics import regression as R
 
-FIXTURE = Path(__file__).parent / "fixtures" / "recruitment_fairness_dataset.csv"
+FIXTURE = (
+    Path(__file__).parent.parent
+    / "docs"
+    / "site"
+    / "test-objects"
+    / "data"
+    / "predictive"
+    / "recruitment_fairness_dataset.csv"
+)
 
 # Tolerance for the pinned golden values. Tight enough to catch a real drift,
 # loose enough to survive platform float rounding.

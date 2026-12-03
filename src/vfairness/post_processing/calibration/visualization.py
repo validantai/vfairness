@@ -215,10 +215,14 @@ def plot_reliability_diagram(
         # prints "ECE = nan", which is visible and is not a number a reader can
         # mistake for a measurement. A guard that reddens an existing control is
         # the wrong guard; the reasoning is left here instead of the change.
+        # The caption says WHY when missing labels are the reason for a NaN
+        # (follow-up, 2026-11-29); the "nan" spelling above stays.
+        missing = int(getattr(curve, "n_missing_labels", 0) or 0)
+        why = f" ({missing} of {len(y_true)} labels missing)" if missing else ""
         ax1.text(
             0.05,
             0.95,
-            f"ECE = {ece:.3f}",
+            f"ECE = {ece:.3f}{why}",
             transform=ax1.transAxes,
             fontsize=12,
             verticalalignment="top",
@@ -283,6 +287,7 @@ def plot_calibration_comparison(
     ax.plot([0, 1], [0, 1], "k--", alpha=0.7, label="Perfect")
 
     colors = _get_colors(len(results))
+    below_floor: List[Tuple[str, int]] = []
 
     for (name, probs), color in zip(results.items(), colors):
         if isinstance(probs, tuple):
@@ -294,6 +299,29 @@ def plot_calibration_comparison(
         prob_array = coerce_to_array(prob_values, name)
         curve = calibration_curve(y_true, prob_array, n_bins)
 
+        # THE LIBRARY'S 10-ROW FLOOR (G2 audit, 2026-12-01). The legend printed
+        # an ECE from any number of rows: one row read "ECE=0.950", three rows
+        # "ECE=0.200", while plot_group_calibration and create_calibration_dashboard
+        # withhold a reading below MIN_ROWS_PER_GROUP_FOR_CALIBRATION. Below it
+        # no curve is drawn and the legend says the ECE was not measured, with
+        # the row count; zero rows read the same way. At or above it a NaN ECE
+        # still prints "ECE=nan", the sentinel spelling of the sibling charts.
+        n_rows = int(len(prob_array))
+        if n_rows < _MIN_SAMPLES_PER_GROUP_CURVE:
+            below_floor.append((str(name), n_rows))
+            ax.plot(
+                [],
+                [],
+                "o-",
+                color=color,
+                linewidth=2,
+                markersize=6,
+                label=(
+                    f"{name} (ECE=nan, not measured: n={n_rows} < {_MIN_SAMPLES_PER_GROUP_CURVE})"
+                ),
+            )
+            continue
+
         ax.plot(
             curve.prob_pred,
             curve.prob_true,
@@ -302,6 +330,15 @@ def plot_calibration_comparison(
             linewidth=2,
             markersize=6,
             label=f"{name} (ECE={curve.overall_ece:.3f})",
+        )
+
+    if below_floor:
+        named = ", ".join(f"{g} (n={n})" for g, n in below_floor)
+        warnings.warn(
+            f"plot_calibration_comparison: no curve and no ECE for {named}; fewer than "
+            f"{_MIN_SAMPLES_PER_GROUP_CURVE} rows means the calibration was NOT MEASURED, "
+            f"which is not the same as being well or badly calibrated.",
+            stacklevel=2,
         )
 
     ax.set_xlabel("Mean Predicted Probability", fontsize=12)
@@ -808,6 +845,30 @@ def plot_tradeoff_curve(
     cbar = plt.colorbar(scatter, ax=ax)
     cbar.set_label("Decision Threshold", fontsize=11)
 
+    # A POINT MATPLOTLIB DROPS IS NOT A POINT ON THE CHART (G2-16, 2026-12-01).
+    # A group with no negative labels leaves the FPR gap NaN at every threshold,
+    # and scatter silently draws none of the 17 points; the chart still carried a
+    # "Current (t=0.5)" legend entry over an X that was never drawn and a
+    # "Trade-off Severity: SEVERE" box over an empty plot, with no warning. What
+    # is drawn is counted here, and an empty chart says so instead.
+    n_drawn = sum(
+        1
+        for ce, fv in zip(calibration_errors, fairness_violations)
+        if _is_measured(ce) and _is_measured(fv)
+    )
+    current = tradeoff_result.current_point
+    current_measured = _is_measured(current.calibration_error) and _is_measured(
+        current.fairness_violation
+    )
+    if not n_drawn:
+        warnings.warn(
+            f"plot_tradeoff_curve: no threshold ({len(fairness_violations)} evaluated) has a "
+            "measured calibration error and fairness violation, so no trade-off point is "
+            "drawn. This is NOT MEASURED, not a chart without a trade-off.",
+            UserWarning,
+            stacklevel=2,
+        )
+
     # Plot Pareto frontier
     if show_pareto and tradeoff_result.pareto_points:
         pareto_cal = [p.calibration_error for p in tradeoff_result.pareto_points]
@@ -824,7 +885,7 @@ def plot_tradeoff_curve(
             label="Pareto Optimal",
         )
 
-    if show_current:
+    if show_current and current_measured:
         ax.scatter(
             [tradeoff_result.current_point.calibration_error],
             [tradeoff_result.current_point.fairness_violation],
@@ -832,7 +893,9 @@ def plot_tradeoff_curve(
             s=200,
             marker="X",
             zorder=6,
-            label="Current (t=0.5)",
+            # The threshold the point was measured at, read off the point
+            # (G2-07, 2026-12-01: it was the literal 0.5 whatever the point held).
+            label=f"Current (t={float(tradeoff_result.current_point.threshold):g})",
             edgecolors="black",
             linewidths=2,
         )
@@ -840,14 +903,55 @@ def plot_tradeoff_curve(
     ax.set_xlabel("Expected Calibration Error", fontsize=12)
     ax.set_ylabel("Fairness Violation", fontsize=12)
     ax.set_title(title, fontsize=14)
-    ax.legend(loc="upper right")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(loc="upper right")
     ax.grid(True, alpha=0.3)
 
+    if not n_drawn:
+        # No grade is boxed over an empty chart: the base-rate severity says
+        # nothing about a trade-off that was never drawn.
+        ax.text(
+            0.5,
+            0.5,
+            "NOT MEASURED: no threshold has a measured\n"
+            "fairness violation, so no trade-off point is drawn",
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            fontsize=11,
+            bbox=dict(boxstyle="round", facecolor="#f1f5f9", alpha=0.9),
+        )
+        ax.text(
+            0.02,
+            0.98,
+            "Trade-off Severity: NOT ASSESSED",
+            transform=ax.transAxes,
+            fontsize=10,
+            verticalalignment="top",
+            bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.5),
+        )
+        return ax
+
     severity = tradeoff_result.tradeoff_severity
+    # THE CHART CARRIES THE RESULT'S OWN CAVEATS (G2-07, 2026-12-01). A grade over
+    # a subset of the groups was boxed as "MODERATE" with nothing naming the group
+    # left out, though the result says severity_is_lower_bound True (A and B at
+    # base rates 0.45 and 0.55 beside a 20-row C all positive: "severe" once C is
+    # compared). The same for groups with no measured fairness rate.
+    caveats = []
+    uncovered = list(getattr(tradeoff_result, "uncovered_groups", []) or [])
+    if uncovered:
+        caveats.append(
+            f"{'at least, ' if tradeoff_result.severity_is_lower_bound else ''}"
+            f"not covering {', '.join(uncovered)} (below the size gate)"
+        )
+    no_rate = list(getattr(tradeoff_result, "groups_without_measured_rate", []) or [])
+    if no_rate:
+        caveats.append(f"no fairness rate for {', '.join(no_rate)}")
     ax.text(
         0.02,
         0.98,
-        f"Trade-off Severity: {severity.upper()}",
+        f"Trade-off Severity: {severity.upper()}" + "".join(f"\n({c})" for c in caveats),
         transform=ax.transAxes,
         fontsize=10,
         verticalalignment="top",

@@ -83,7 +83,7 @@ class TestPlattConstantColumnAtEveryScale:
         record = cal.fit_result.to_dict()
         assert np.isnan(cal.a_) and np.isnan(cal.b_), (cal.a_, cal.b_)
         assert np.all(np.isnan(out)), np.unique(out)
-        assert np.isnan(record["fit_metrics"]["log_loss"])
+        assert record["fit_metrics"]["log_loss"] is None
         assert record["fit_metrics"]["iterations"] == 0
         assert record["warnings"], "warnings == [] reads as a clean fit"
         assert "rank-deficient" in _joined(record["warnings"])
@@ -137,7 +137,7 @@ class TestPlattConstantColumnAtEveryScale:
         assert np.isnan(cal.a_) and np.isnan(cal.b_)
         assert np.all(np.isnan(out))
         assert not np.any(out == 0.5)
-        assert np.isnan(record["fit_metrics"]["log_loss"])
+        assert record["fit_metrics"]["log_loss"] is None
         assert record["fit_metrics"]["log_loss"] != pytest.approx(np.log(2))
         assert record["fit_metrics"]["iterations"] == 0, "a loop body that ran zero times"
         assert "max_iter=0 allowed no Newton step" in _joined(record["warnings"])
@@ -209,7 +209,7 @@ class TestTemperatureDegeneracy:
         assert np.isnan(cal.temperature_)
         assert np.all(np.isnan(out))
         assert record["parameters"]["temperature"] != pytest.approx(100.0, abs=1e-3)
-        assert np.isnan(record["fit_metrics"]["nll"])
+        assert record["fit_metrics"]["nll"] is None
         assert record["warnings"], "warnings == [] reads as a clean fit"
         assert "rank-deficient" in _joined(record["warnings"])
         assert any("could-not-check" in m for m in _messages(caught))

@@ -103,15 +103,23 @@ reference libraries are in [DIVERGENCES.md](DIVERGENCES.md). The families are:
 
 A fairness gap is a sample estimate, not a fact; the methodology treats it as one.
 
-- **Confidence intervals.** Every `*_with_ci` metric returns a bootstrap interval
-  (stratified by group to preserve group proportions). There is no Bayesian
-  estimator for a disparity metric in this library: below the small-sample
-  threshold `method='auto'` doubles the resamples and warns, and `method='bayesian'`
-  is accepted for API compatibility but warns that it is not implemented and runs
-  that same doubled-resample bootstrap. `StatisticalResult.method` on the returned
-  interval names the bootstrap that ran and never says `bayesian`. Genuine credible
-  intervals exist for the quantities that have a conjugate posterior and are
-  reached by their own functions, not by `method=`: `bayesian_proportion_ci` for one
+- **Confidence intervals, chosen by metric type.** A single rate gets the Wilson
+  score interval. A gap between two groups' rates (demographic parity, equal
+  opportunity, false-positive and false-negative rate parity, predictive and
+  negative predictive value parity) gets the Newcombe hybrid score interval, and a
+  ratio of rates (the disparate impact ratio) the Katz logarithmic interval, with
+  0.5 added to the cells only when a cell is zero. With more than two groups the
+  highest-minus-lowest gap (or lowest-over-highest ratio) gets the pairwise
+  intervals at the Bonferroni level, so the bounds hold simultaneously. These
+  closed forms stay valid for small groups, where a bootstrap cannot resample what
+  a group did not show. Metrics without a closed form (equalized odds, the
+  regression and calibration metrics) get a bootstrap interval stratified by group;
+  below the small-sample threshold `method='auto'` doubles the resamples and warns.
+  `method='bayesian'` is a genuine credible interval for the rate metrics (the
+  Jeffreys `Beta(0.5, 0.5)` posterior of each group's rate, Monte Carlo with a
+  recorded seed) and is refused for every other metric. `StatisticalResult.method`
+  names the interval that was built. Credible intervals for other quantities with a
+  conjugate posterior are reached by their own functions: `bayesian_proportion_ci` for one
   group's rate, `bayesian_difference_ci` for a two-group rate gap (used by the
   intersectional findings path), `bayesian_mean_ci` for a mean, and
   `get_group_metrics_with_ci(method='bayesian')` for the per-group rates.
@@ -143,8 +151,9 @@ A fairness gap is a sample estimate, not a fact; the methodology treats it as on
   Benjamini-Hochberg.
 - **Reliability tiers.** Every per-group number carries a sample-size honesty
   flag, so a 31-person group is not read like a 3,000-person one. The boundaries
-  (source: `_statistics.reliability_tier`, following the Fairlearn small-group
-  convention and the Turing M3 minimum-reporting guidance) are:
+  (source: `_statistics.reliability_tier`; library defaults, not a published
+  standard: 30 is the common n >= 30 rule of thumb for a normal-approximation
+  interval, with a band either side of it) are:
 
   | Tier | Group size n | Treatment |
   |---|---|---|
@@ -247,6 +256,13 @@ Stated plainly, because an honest limit is part of the methodology:
   as good as the supplied `sensitive_attr`; a mislabeled or coarsened attribute
   produces a mislabeled or coarsened assessment. The library measures the groups
   it is given; it cannot discover a protected group that is absent from the data.
+  Without the attribute, `bias_detection.attribute_free_scan` finds regions of the
+  feature space served worse (described by features, never named as protected
+  groups); with membership probabilities from a calibrated source the user
+  supplies, `proxy_weighted_disparity` gives an interval the data cannot narrow
+  further, never a point; with a small labelled random sample,
+  `ppi_corrected_disparity` corrects the proxy. The last two need a necessity
+  record, and no reference table (surname, first name or geocoding) is shipped.
 - **Small groups bound what can be claimed.** Below the `invalid` tier a rate is
   not interpretable; the honest output there is insufficient evidence, not a
   number.

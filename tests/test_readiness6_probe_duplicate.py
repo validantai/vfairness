@@ -62,10 +62,12 @@ def _run(which, predict_fn):
                 x=x,
                 background=background,
                 n_seeds=4,
-                n_perturbations=40,
+                # 50: the fewest perturbed points a clean reading may rest on
+                # since G2-R2 (2026-12-01); 40 is now could-not-check when clean.
+                n_perturbations=50,
             )
         else:
-            result = probe_evaluation(predict_fn, x, background, n_perturbations=40, n_seeds=4)
+            result = probe_evaluation(predict_fn, x, background, n_perturbations=50, n_seeds=4)
     return result, [str(w.message) for w in caught]
 
 

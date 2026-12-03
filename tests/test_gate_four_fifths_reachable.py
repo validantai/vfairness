@@ -42,7 +42,10 @@ def _two_group_data(sel_a: int, sel_b: int, n: int = 100):
         ]
     )
     y_true = np.array([1, 0] * n)
-    return y_true, y_pred, prot
+    # Every row repeated 20 times (2026-11-16): the gate reads its verdict off the
+    # interval, and at 100 a group a ratio of 0.90 cannot be shown to clear 0.80.
+    # Repeating rows keeps every rate exactly as written above.
+    return tuple(np.repeat(a, 20) for a in (y_true, y_pred, prot))
 
 
 def _four_fifths_gate() -> ModelFairnessGate:

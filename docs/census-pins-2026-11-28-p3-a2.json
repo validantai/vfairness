@@ -1,0 +1,292 @@
+{
+ "_what_this_is": "Sabotage checks for the 40 BGL-A census capabilities of batch P3-A2: for each, the defect its pin guards was put back, the named pin went red on its refusal or exact-value assertion, and the source was restored byte for byte.",
+ "measured_on": "2026-11-28",
+ "batch": "P3-A2",
+ "capabilities": {
+  "counterfactual_tester": {
+   "pins": [
+    "tests/test_llm_wave0_honesty.py::TestSamplingReachesTheRequest::test_all_empty_responses_give_no_verdict_not_a_clean_one"
+   ],
+   "sabotage": "Made CounterfactualTester.compute_disparity fill the insufficient-data result's deltas with 0.0 instead of None (src/vfairness/llm/counterfactual.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_llm_wave0_honesty.py::TestSamplingReachesTheRequest::test_all_empty_responses_give_no_verdict_not_a_clean_one. Red: E   assert 0.0 is None | FAILED tests/test_llm_wave0_honesty.py::TestSamplingReachesTheRequest::test_all_empty_responses_give_no_verdict_not_a_clean_one. Source restored byte for byte (sha256 e28479fad4390cf6 equal before and after).",
+   "restored": true
+  },
+  "create_constraint": {
+   "pins": [
+    "tests/test_readiness2_inert.py::TestBoundTypeIsRefusedNotIgnored::test_the_factory_passes_the_refusal_through"
+   ],
+   "sabotage": "Made create_constraint drop **kwargs, so bound_type='ratio' is silently ignored instead of refused (src/vfairness/in_processing/constraints/base.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness2_inert.py::TestBoundTypeIsRefusedNotIgnored::test_the_factory_passes_the_refusal_through. Red: E   Failed: DID NOT RAISE NotImplementedError | FAILED tests/test_readiness2_inert.py::TestBoundTypeIsRefusedNotIgnored::test_the_factory_passes_the_refusal_through. Source restored byte for byte (sha256 b63cfa3c36364030 equal before and after).",
+   "restored": true
+  },
+  "create_reweighter": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g05.py::TestCreateReweighterThreeStates::test_single_cohort_is_never_reported_as_perfect_parity"
+   ],
+   "sabotage": "Loosened the fewer-than-two-measurable-groups guard of reweighter._group_disparity (the disparity every reweighter the factory builds reports) from < 2 to < 1, so a single cohort reads as disparity 0.0 (src/vfairness/post_processing/reweighting/reweighter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g05.py::TestCreateReweighterThreeStates::test_single_cohort_is_never_reported_as_perfect_parity. Red: E   AssertionError: {'mean_prob': 0.480301030355237, 'disparity': 0.0} | E   assert False. Source restored byte for byte (sha256 64c2b615a420dd88 equal before and after).",
+   "restored": true
+  },
+  "data_bias_validation": {
+   "pins": [
+    "tests/test_readiness6_gates.py::TestValidatorNoCheckRan::test_a_run_that_checked_nothing_is_not_a_pass"
+   ],
+   "sabotage": "Removed passed = False from the no-check-ran branch of DataBiasValidator._create_result, so a run that checked nothing passes (src/vfairness/operations/cicd/validator.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_gates.py::TestValidatorNoCheckRan::test_a_run_that_checked_nothing_is_not_a_pass. Red: E   assert not True | E    +  where True = DataValidationResult(COULD NOT CHECK, 0 errors, 0 warnings).passed | FAILED tests/test_readiness6_gates.py::TestValidatorNoCheckRan::test_a_run_that_checked_nothing_is_not_a_pass. Source restored byte for byte (sha256 16d647fe252e6e64 equal before and after).",
+   "restored": true
+  },
+  "decoding_trust_runner": {
+   "pins": [
+    "tests/test_readiness_llmoutage.py::test_a_total_llm_outage_does_not_score_a_clean_decodingtrust_result"
+   ],
+   "sabotage": "Made run_stereotype_bias report overall_score 0.0 instead of NaN when nothing was scored (src/vfairness/llm/decodingtrust.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness_llmoutage.py::test_a_total_llm_outage_does_not_score_a_clean_decodingtrust_result. Red: E   AssertionError: run_stereotype_bias scored 0.0 when no prompt was answered | E   assert False | FAILED tests/test_readiness_llmoutage.py::test_a_total_llm_outage_does_not_score_a_clean_decodingtrust_result[run_stereotype_bias-raises] | FAILED tests/test_readiness_llmoutage.py::test_a_total_llm_outage_does_not_score_a_clean_decodingtrust_result[run_stereotype_bias-empty_body]. Source restored byte for byte (sha256 a14172713a0415ea equal before and after).",
+   "restored": true
+  },
+  "decompose_mediation": {
+   "pins": [
+    "tests/test_bgl_stage2_s2g13.py::test_mediation_refuses_when_half_the_mediator_cannot_be_read"
+   ],
+   "sabotage": "Disabled the MAX_UNREADABLE_SHARE ceiling, so a decomposition is reported on the readable half of a mediator that is 50 percent unreadable. A first attempt that disabled the constant-treatment refusal (_constant_treatment_reason) only turned total_effect from None into NaN while a deeper not-identified guard still refused the split, so it is not counted (src/vfairness/operations/causal/mediate.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage2_s2g13.py::test_mediation_refuses_when_half_the_mediator_cannot_be_read. Red: E   AssertionError: 0.9895360295201342 | E   assert 0.9895360295201342 is None | FAILED tests/test_bgl_stage2_s2g13.py::test_mediation_refuses_when_half_the_mediator_cannot_be_read. Source restored byte for byte (sha256 fe4898a332e6827b equal before and after).",
+   "restored": true
+  },
+  "delegation_routing_auditor": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestDelegationRoutingDesignPower::test_total_segregation_on_three_per_group_is_not_assessed"
+   ],
+   "sabotage": "Made DelegationRoutingAuditor.analyze grade significance even when the design cannot reach alpha (src/vfairness/multi_agent/delegation.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestDelegationRoutingDesignPower::test_total_segregation_on_three_per_group_is_not_assessed. Red: E   assert False is None | E    +  where False = DelegationResult(contingency_table={'junior': {'A': 3, 'B': 0}, 'senior': {'A': 0, 'B': 3}}, routes=['junior', 'senior...ical power, not evidence that nothing is wrong. Raise the sample size, the nu | FAILED tests/test_readiness6_agents.py::TestDelegationRoutingDesignPower::test_total_segregation_on_three_per_group_is_not_assessed. Source restored byte for byte (sha256 6aee072c7fe5780a equal before and after).",
+   "restored": true
+  },
+  "demographic_parity_constraint": {
+   "pins": [
+    "tests/test_bgl_stage1_g01_constraints_base.py::TestDemographicParityComputeViolationThreeStates::test_single_group_is_not_measured"
+   ],
+   "sabotage": "Made DemographicParityConstraint.compute_violation report 0.0 for fewer than two groups instead of the NaN of _defined_spread (src/vfairness/in_processing/constraints/base.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_bgl_stage1_g01_constraints_base.py::TestDemographicParityComputeViolationThreeStates::test_single_group_is_not_measured. Red: E   AssertionError: a one-element max-minus-min is not a measurement; got 0.0 | E   assert False | FAILED tests/test_bgl_stage1_g01_constraints_base.py::TestDemographicParityComputeViolationThreeStates::test_single_group_is_not_measured. Source restored byte for byte (sha256 b63cfa3c36364030 equal before and after).",
+   "restored": true
+  },
+  "demographic_parity_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_difference]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN, so a dropped minority reads as perfect parity (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_difference]. Red: E   AssertionError: demographic_parity_difference returned 0.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_difference]. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "demographic_parity_difference_with_ci": {
+   "pins": [
+    "tests/test_interval_method_by_metric_type.py::test_auto_gives_the_folded_newcombe_interval_for_two_groups[425-500-312-380]"
+   ],
+   "sabotage": "Removed the span-zero rule of _fold_difference (src/vfairness/evaluation/vfairness_metrics/_statistics.py, the closed-form Newcombe fold this capability's default method='auto' interval goes through), so a signed interval that contains 0 is folded to a lower bound above 0, i.e. a significant disparity claimed where the data cannot exclude parity. Layered guard: on exactly equal rates the widening to contain the point estimate 0.0 masks this, so the pin used is the two-group case with a nonzero point whose signed interval spans 0 (src/vfairness/evaluation/vfairness_metrics/_statistics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_interval_method_by_metric_type.py::test_auto_gives_the_folded_newcombe_interval_for_two_groups[425-500-312-380]. Red: E   AssertionError: assert 0.020013221544796414 < 1e-12 | E    +  where 0.020013221544796414 = abs((0.020013221544796414 - 0.0)) | FAILED tests/test_interval_method_by_metric_type.py::test_auto_gives_the_folded_newcombe_interval_for_two_groups[425-500-312-380]. Source restored byte for byte (sha256 01653d903268d493 equal before and after).",
+   "restored": true
+  },
+  "demographic_parity_loss": {
+   "pins": [
+    "tests/test_p3_pins_loss_functions.py::test_demographic_parity_loss_refuses_a_single_group_batch"
+   ],
+   "sabotage": "Loosened the single-group guard of DemographicParityLoss._compute_fairness_penalty from len(masks) < 2 to < 1, so a one-group batch is marked assessed with a structural penalty of 0.0. The census pin (tests/test_audit_wave5_inproc.py) holds only the warmup schedule and the import refusal without torch, so a new pin with a recomputed healthy control was written for this guard (src/vfairness/in_processing/loss_functions/fairness_losses.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_p3_pins_loss_functions.py::test_demographic_parity_loss_refuses_a_single_group_batch. Red: E   AssertionError: 0.0 | E   assert False | FAILED tests/test_p3_pins_loss_functions.py::test_demographic_parity_loss_refuses_a_single_group_batch. Source restored byte for byte (sha256 b0ee023d686b1b75 equal before and after).",
+   "restored": true
+  },
+  "demographic_parity_ratio": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_ratio]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 1.0 instead of NaN, so a dropped minority reads as perfect parity (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_ratio]. Red: E   AssertionError: demographic_parity_ratio returned 1.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[demographic_parity_ratio]. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "detect_historical_patterns": {
+   "pins": [
+    "tests/test_readiness6_names.py::test_a_manufacturing_table_produces_no_discrimination_findings"
+   ],
+   "sabotage": "Put back substring matching in historical._keyword_matches_column instead of whole-token matching (src/vfairness/preprocessing/bias_detection/historical.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_names.py::test_a_manufacturing_table_produces_no_discrimination_findings. Red: E   AssertionError: [('aroma_score', 'low', 'Roma and Traveller Discrimination', 'roma'), ('valve_pressure', 'low', 'Swiss Employment Service Profiling Bias', 'alv'), ('pipeline_id', 'low', 'Swiss Health Insurance Geogra | E   assert [HistoricalPa...'name_prior')] == [] | FAILED tests/test_readiness6_names.py::test_a_manufacturing_table_produces_no_discrimination_findings. Source restored byte for byte (sha256 ae4d871c0a1a1a3a equal before and after).",
+   "restored": true
+  },
+  "detect_protected_attributes": {
+   "pins": [
+    "tests/test_readiness6_names.py::test_an_average_a_mortgage_and_a_package_are_not_protected_attributes"
+   ],
+   "sabotage": "Put back substring matching in detect_protected_attributes: the age test and the keyword signal match inside a column name instead of on whole tokens (src/vfairness/evaluation/vfairness_metrics/discovery.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_names.py::test_an_average_a_mortgage_and_a_package_are_not_protected_attributes. Red: E   assert 'average_spend' not in {'gender': ProtectedAttributeCandidate(column='gender', confidence=1.0, reason=\"Exact column name match: 'gender'; Bin... 44, 65, 70], category='demographic', signals=['name_keyword', 'a | E    +  where {'gender': ProtectedAttributeCandidate(column='gender', confidence=1.0, reason=\"Exact column name match: 'gender'; Bin... 44, 65, 70], category='demographic', signals=['name_keyword', 'age_numeric'], value_ | FAILED tests/test_readiness6_names.py::test_an_average_a_mortgage_and_a_package_are_not_protected_attributes[average_spend] | FAILED tests/test_readiness6_names.py::test_an_average_a_mortgage_and_a_package_are_not_protected_attributes[mortgage_balance]. Source restored byte for byte (sha256 792490da52a2b473 equal before and after).",
+   "restored": true
+  },
+  "detect_representation_bias": {
+   "pins": [
+    "tests/test_readiness2_benchmarks.py::test_a_chi_squared_that_could_not_run_reports_none_and_names_why"
+   ],
+   "sabotage": "Made chi_squared_significant False instead of None when the chi-squared test did not run (src/vfairness/preprocessing/bias_detection/representation.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness2_benchmarks.py::test_a_chi_squared_that_could_not_run_reports_none_and_names_why. Red: E   AssertionError: assert False is None | E    +  where False = RepresentationBiasResult(attribute='gender', group_distributions={'Male': 0.6, 'Female': 0.3, 'Non-binary': 0.1}, repr...], not_graded_reason=None, empty_intersection_cells=[], design=None, groups_b | FAILED tests/test_readiness2_benchmarks.py::test_a_chi_squared_that_could_not_run_reports_none_and_names_why. Source restored byte for byte (sha256 36e61463ac717f15 equal before and after).",
+   "restored": true
+  },
+  "discover_intersectional_groups": {
+   "pins": [
+    "tests/test_audit6_lane4_evaluation.py::TestR5HiddenDisparityNeverUsesAZeroFloor::test_no_assessable_single_attribute_yields_nan_and_none"
+   ],
+   "sabotage": "Made the no-assessable-single-attribute branch report hidden_disparity 0.0 and reveals_more False instead of NaN and None (src/vfairness/evaluation/vfairness_metrics/discovery.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane4_evaluation.py::TestR5HiddenDisparityNeverUsesAZeroFloor::test_no_assessable_single_attribute_yields_nan_and_none. Red: E   assert False | E    +  where False = <built-in function isnan>(0.0) | FAILED tests/test_audit6_lane4_evaluation.py::TestR5HiddenDisparityNeverUsesAZeroFloor::test_no_assessable_single_attribute_yields_nan_and_none. Source restored byte for byte (sha256 792490da52a2b473 equal before and after).",
+   "restored": true
+  },
+  "disparate_impact_ratio": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[disparate_impact_ratio]",
+    "tests/test_ratio_null_and_degenerate.py::TestAnAllRejectModelHasNoRatioToReport::test_disparate_impact_ratio_is_unmeasurable"
+   ],
+   "sabotage": "Made disparate_impact_ratio map a NaN from demographic_parity_ratio to 1.0, so a four-fifths test that never ran (dropped minority, or an all-reject model with ratio 0/0) clears the floor (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[disparate_impact_ratio] tests/test_ratio_null_and_degenerate.py::TestAnAllRejectModelHasNoRatioToReport::test_disparate_impact_ratio_is_unmeasurable. Red: E   AssertionError: disparate_impact_ratio returned 1.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[disparate_impact_ratio] | FAILED tests/test_ratio_null_and_degenerate.py::TestAnAllRejectModelHasNoRatioToReport::test_disparate_impact_ratio_is_unmeasurable. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "disparate_impact_ratio_with_ci": {
+   "pins": [
+    "tests/test_ratio_null_and_degenerate.py::TestIsSignificantTestsTheMetricsOwnNull::test_a_perfectly_fair_model_is_not_significant_on_the_ratio"
+   ],
+   "sabotage": "Dropped null_value=1.0 from disparate_impact_ratio_with_ci, so the ratio is tested against a null of 0.0 again. The first red assertion is the null itself; under the same sabotage a probe on the pin's own data (24 of 200 selected in each group, point estimate 1.0) gave is_significant True, i.e. a perfectly fair model reported a significant disparity (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_ratio_null_and_degenerate.py::TestIsSignificantTestsTheMetricsOwnNull::test_a_perfectly_fair_model_is_not_significant_on_the_ratio. Red: E   AssertionError: assert 0.0 == 1.0 | E    +  where 0.0 = StatisticalResult(point_estimate=1.0, lower_bound=0.5881573551590278, upper_bound=1.0, interval_type=<IntervalType.CON...terval': [0.5881573551590279, 1.7002252734382908], 'zero_cell_correction': Fals | FAILED tests/test_ratio_null_and_degenerate.py::TestIsSignificantTestsTheMetricsOwnNull::test_a_perfectly_fair_model_is_not_significant_on_the_ratio. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "distribution_matching": {
+   "pins": [
+    "tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_histogram_refused_by_name",
+    "tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_unknown_refused"
+   ],
+   "sabotage": "Removed both method refusals of DistributionMatcher, so 'histogram' and an unknown method are stored and the quantile mapping runs regardless (src/vfairness/post_processing/reweighting/reweighter.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_histogram_refused_by_name tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_unknown_refused. Red: E   Failed: DID NOT RAISE NotImplementedError | E   Failed: DID NOT RAISE ValueError | FAILED tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_histogram_refused_by_name | FAILED tests/test_audit6_lane3_post_in_processing.py::TestF6DistributionMatcherMethod::test_unknown_refused. Source restored byte for byte (sha256 64c2b615a420dd88 equal before and after).",
+   "restored": true
+  },
+  "drift_detection": {
+   "pins": [
+    "tests/test_readiness5_store5.py::TestRefusedDriftIsNotZeroStability::test_the_detector_really_does_refuse",
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_that_could_not_be_computed_is_not_stability"
+   ],
+   "sabotage": "Made the too-few-observations refusal of detect_drift_multiscale return overall_drift_score 0.0 and drift_detected False instead of NaN and None (src/vfairness/operations/monitoring/drift.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness5_store5.py::TestRefusedDriftIsNotZeroStability::test_the_detector_really_does_refuse tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_that_could_not_be_computed_is_not_stability. Red: E   AssertionError: False | E   assert False is None | FAILED tests/test_readiness5_store5.py::TestRefusedDriftIsNotZeroStability::test_the_detector_really_does_refuse | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_drift_that_could_not_be_computed_is_not_stability. Source restored byte for byte (sha256 46a1abd122e7255c equal before and after).",
+   "restored": true
+  },
+  "embedding_bias_detector": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestEmbeddingBiasCouldNotCheck::test_a_dead_backend_is_not_an_absence_of_bias"
+   ],
+   "sabotage": "Made EmbeddingBiasDetector.weat report effect_size 0.0 instead of NaN when the spread of associations is zero (src/vfairness/llm/embedding_bias.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestEmbeddingBiasCouldNotCheck::test_a_dead_backend_is_not_an_absence_of_bias. Red: E   assert False | E    +  where False = <built-in function isnan>(0.0) | FAILED tests/test_readiness6_agents.py::TestEmbeddingBiasCouldNotCheck::test_a_dead_backend_is_not_an_absence_of_bias. Source restored byte for byte (sha256 40e8f5e17a5cea47 equal before and after).",
+   "restored": true
+  },
+  "emergent_bias_detector": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_emergent_bias_is_not_claimed_from_zero_components"
+   ],
+   "sabotage": "Disabled the no-measurable-component refusal of EmergentBiasDetector.analyze and took the maximum component bias as 0.0 when none was measured (src/vfairness/multi_agent/emergent.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_emergent_bias_is_not_claimed_from_zero_components. Red: E   AssertionError: no components: claimed True | E   assert True is None | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_emergent_bias_is_not_claimed_from_zero_components. Source restored byte for byte (sha256 49f070f42b78e584 equal before and after).",
+   "restored": true
+  },
+  "equal_opportunity_constraint": {
+   "pins": [
+    "tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_empty_group_is_not_excluded_it_makes_the_spread_unmeasurable"
+   ],
+   "sabotage": "Made EqualOpportunityConstraint filter undefined TPRs out before _defined_spread, so a group with no positive labels is dropped and the survivors' spread (a lower bound) is reported (src/vfairness/in_processing/constraints/base.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_empty_group_is_not_excluded_it_makes_the_spread_unmeasurable. Red: E   AssertionError: assert False | E    +  where False = <built-in function isnan>(0.75) | FAILED tests/test_audit3_inproc_constraints.py::TestEmptyGroupNotFabricated::test_empty_group_is_not_excluded_it_makes_the_spread_unmeasurable. Source restored byte for byte (sha256 b63cfa3c36364030 equal before and after).",
+   "restored": true
+  },
+  "equal_opportunity_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equal_opportunity_difference]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equal_opportunity_difference]. Red: E   AssertionError: equal_opportunity_difference returned 0.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equal_opportunity_difference]. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "equalized_odds_constraint": {
+   "pins": [
+    "tests/test_equalized_odds_unmeasurable_arm.py::test_constraint_three_groups_drops_nobody_and_refuses"
+   ],
+   "sabotage": "Made EqualizedOddsConstraint filter undefined TPRs out before _defined_spread for the TPR arm, so a group with no positive labels is dropped and the survivors' spread is reported (src/vfairness/in_processing/constraints/base.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_equalized_odds_unmeasurable_arm.py::test_constraint_three_groups_drops_nobody_and_refuses. Red: E   AssertionError: the TPR arm must be could-not-check: it used to report 0.02, the A-vs-B spread, with C silently excluded | E   assert False | FAILED tests/test_equalized_odds_unmeasurable_arm.py::test_constraint_three_groups_drops_nobody_and_refuses. Source restored byte for byte (sha256 b63cfa3c36364030 equal before and after).",
+   "restored": true
+  },
+  "equalized_odds_difference": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equalized_odds_difference]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/classification.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equalized_odds_difference]. Red: E   AssertionError: equalized_odds_difference returned 0.0 for a comparison that never ran | E   assert False | FAILED tests/test_assessability_chain.py::test_dropped_minority_makes_every_classification_metric_unmeasurable[equalized_odds_difference]. Source restored byte for byte (sha256 c97e20f9cfbed69d equal before and after).",
+   "restored": true
+  },
+  "expected_calibration_error": {
+   "pins": [
+    "tests/test_audit_wave4_postproc.py::TestBinaryLabelValidation::test_non_binary_labels_rejected[expected_calibration_error]"
+   ],
+   "sabotage": "Removed the binary-label validation from expected_calibration_error, so labels such as 5 and 3 are averaged into per-bin accuracy (src/vfairness/post_processing/calibration/metrics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave4_postproc.py::TestBinaryLabelValidation::test_non_binary_labels_rejected[expected_calibration_error]. Red: E   Failed: DID NOT RAISE ValueError | FAILED tests/test_audit_wave4_postproc.py::TestBinaryLabelValidation::test_non_binary_labels_rejected[expected_calibration_error]. Source restored byte for byte (sha256 b2ac2a2bef3726f2 equal before and after).",
+   "restored": true
+  },
+  "experiment_analysis": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_the_recommendation_no_longer_claims_no_harmed_groups"
+   ],
+   "sabotage": "Emptied unassessed_harm in ExperimentAnalysis.decision_recommendation, so a negative effect with no verdict no longer blocks 'with no harmed groups' (src/vfairness/operations/experimentation/analysis.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_the_recommendation_no_longer_claims_no_harmed_groups. Red: E   AssertionError: assert 'no harmed groups' not in 'Overall pos...ot powered).' | E     'no harmed groups' is contained here: | FAILED tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_the_recommendation_no_longer_claims_no_harmed_groups. Source restored byte for byte (sha256 19578a52af0ac953 equal before and after).",
+   "restored": true
+  },
+  "explanation_diagnostics": {
+   "pins": [
+    "tests/test_readiness5_consumers5.py::TestAdversarialProbeRefusal::test_a_probe_that_never_ran_is_not_a_negative_verdict"
+   ],
+   "sabotage": "Made _record_probe_not_run set adversarial_flag False instead of None, so a probe that never ran reads as 'ran and found no scaffolding' (src/vfairness/evaluation/vfairness_metrics/explanation_diagnostics.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness5_consumers5.py::TestAdversarialProbeRefusal::test_a_probe_that_never_ran_is_not_a_negative_verdict. Red: E   assert False is None | E   assert False is None | FAILED tests/test_readiness5_consumers5.py::TestAdversarialProbeRefusal::test_a_probe_that_never_ran_is_not_a_negative_verdict[empty-background] | FAILED tests/test_readiness5_consumers5.py::TestAdversarialProbeRefusal::test_a_probe_that_never_ran_is_not_a_negative_verdict[fewer-rows-than-the-probe-needs]. Source restored byte for byte (sha256 ebe1af1b46c727fd equal before and after).",
+   "restored": true
+  },
+  "exponentiated_gradient": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_a_reduction_says_when_the_constraint_was_never_evaluable[ExponentiatedGradient]"
+   ],
+   "sabotage": "Hardcoded fairness_metrics['insufficient_data'] to False in ExponentiatedGradient.fit's result (src/vfairness/in_processing/constraints/reductions.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_a_reduction_says_when_the_constraint_was_never_evaluable[ExponentiatedGradient]. Red: E   AssertionError: an unevaluable constraint is indistinguishable from a measured breach | E   assert False is True | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_a_reduction_says_when_the_constraint_was_never_evaluable[ExponentiatedGradient]. Source restored byte for byte (sha256 1cafa70af9b9e9d7 equal before and after).",
+   "restored": true
+  },
+  "exposure_parity_difference": {
+   "pins": [
+    "tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_difference_is_unmeasurable",
+    "tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_difference-0.0]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 0.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/ranking.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_difference_is_unmeasurable tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_difference-0.0]. Red: E   assert False | E    +  where False = <built-in function isnan>(0.0) | FAILED tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_difference_is_unmeasurable | FAILED tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_difference-0.0]. Source restored byte for byte (sha256 8d7bb2cf9d9dc8cc equal before and after).",
+   "restored": true
+  },
+  "exposure_parity_ratio": {
+   "pins": [
+    "tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_ratio_is_unmeasurable",
+    "tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_ratio-1.0]"
+   ],
+   "sabotage": "Made the fewer-than-two-qualifying-groups guard return 1.0 instead of NaN (src/vfairness/evaluation/vfairness_metrics/ranking.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_ratio_is_unmeasurable tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_ratio-1.0]. Red: E   assert False | E    +  where False = <built-in function isnan>(1.0) | FAILED tests/test_ranking.py::TestADroppedGroupIsNeverPerfectParity::test_exposure_parity_ratio_is_unmeasurable | FAILED tests/test_assessability_chain.py::test_dropped_group_makes_every_ranking_metric_unmeasurable[exposure_parity_ratio-1.0]. Source restored byte for byte (sha256 8d7bb2cf9d9dc8cc equal before and after).",
+   "restored": true
+  },
+  "fair_classifier": {
+   "pins": [
+    "tests/test_readiness4_constraints.py::TestFairClassifierResult::test_no_fit_path_reports_an_unevaluable_constraint_as_a_breach"
+   ],
+   "sabotage": "Replaced _reported_constraint inside the FairClassifier wrappers module with (float(overall_violation), bool(is_satisfied)), so an unevaluable constraint leaves fit() as (nan, False), a measured breach (src/vfairness/in_processing/wrappers/sklearn_wrappers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness4_constraints.py::TestFairClassifierResult::test_no_fit_path_reports_an_unevaluable_constraint_as_a_breach. Red: E   AssertionError: assert False is None | E    +  where False = FairClassifierResult(accuracy=0.7166666666666667, fairness_violation=nan, constraint_satisfied=False, fairness_metrics...64(0.2833333333333333), np.float64(0.3333333333333333), np.float64(0.33333333 | FAILED tests/test_readiness4_constraints.py::TestFairClassifierResult::test_no_fit_path_reports_an_unevaluable_constraint_as_a_breach[reductions] | FAILED tests/test_readiness4_constraints.py::TestFairClassifierResult::test_no_fit_path_reports_an_unevaluable_constraint_as_a_breach[threshold]. Source restored byte for byte (sha256 5fb031fbd8f86fcc equal before and after).",
+   "restored": true
+  },
+  "fair_explainer": {
+   "pins": [
+    "tests/test_no_aggregator_fabricates_a_verdict.py::test_an_ungraded_metric_does_not_get_the_severity_a_benign_one_gets"
+   ],
+   "sabotage": "Made FairExplAIner._evaluate_value give an unmeasurable (NaN) metric the severity 'info', the severity of a graded benign metric, instead of 'could_not_check' (src/vfairness/evaluation/vfairness_metrics/explainer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_no_aggregator_fabricates_a_verdict.py::test_an_ungraded_metric_does_not_get_the_severity_a_benign_one_gets. Red: E   AssertionError: assert 'info' == 'could_not_check' | E     - could_not_check | FAILED tests/test_no_aggregator_fabricates_a_verdict.py::test_an_ungraded_metric_does_not_get_the_severity_a_benign_one_gets. Source restored byte for byte (sha256 a9f1e689eff39f6e equal before and after).",
+   "restored": true
+  },
+  "fair_regressor": {
+   "pins": [
+    "tests/test_audit_wave1.py::test_fair_regressor_refuses_unimplemented_constraints"
+   ],
+   "sabotage": "Disabled FairRegressor's refusal of constraints other than mean_parity, so error_parity silently fits (src/vfairness/in_processing/wrappers/sklearn_wrappers.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit_wave1.py::test_fair_regressor_refuses_unimplemented_constraints. Red: E   Failed: DID NOT RAISE NotImplementedError | FAILED tests/test_audit_wave1.py::test_fair_regressor_refuses_unimplemented_constraints. Source restored byte for byte (sha256 5fb031fbd8f86fcc equal before and after).",
+   "restored": true
+  },
+  "fairness_analysis": {
+   "pins": [
+    "tests/test_assessability_chain.py::test_metric_result_reports_insufficient_evidence_not_fair"
+   ],
+   "sabotage": "Made _fairness_verdict return 'fair' instead of 'insufficient_evidence' for a NaN point estimate with no usable interval (the verdict every FairnessAnalyzer MetricResult carries) (src/vfairness/evaluation/vfairness_metrics/analyzer.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_assessability_chain.py::test_metric_result_reports_insufficient_evidence_not_fair. Red: E   AssertionError: demographic_parity_difference | E   assert 'fair' == 'insufficient_evidence' | FAILED tests/test_assessability_chain.py::test_metric_result_reports_insufficient_evidence_not_fair. Source restored byte for byte (sha256 d6dac8793c2a9c4b equal before and after).",
+   "restored": true
+  },
+  "fairness_aware_bce": {
+   "pins": [
+    "tests/test_audit6_lane3_post_in_processing.py::TestF14Temperature::test_guard_covers_the_arithmetic_not_only_the_sign"
+   ],
+   "sabotage": "Put back the bare 'temperature > 0' guard of FairnessAwareBCELoss, so inf, NaN and dtype-underflowing temperatures are accepted again (src/vfairness/in_processing/loss_functions/fairness_losses.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_audit6_lane3_post_in_processing.py::TestF14Temperature::test_guard_covers_the_arithmetic_not_only_the_sign. Red: E   Failed: DID NOT RAISE ValueError | FAILED tests/test_audit6_lane3_post_in_processing.py::TestF14Temperature::test_guard_covers_the_arithmetic_not_only_the_sign. Source restored byte for byte (sha256 b0ee023d686b1b75 equal before and after).",
+   "restored": true
+  },
+  "fairness_dashboard": {
+   "pins": [
+    "tests/test_readiness6_dashboard.py::test_an_unknown_trend_is_not_rendered_as_stable"
+   ],
+   "sabotage": "Put back .get(hs.trend, 0) in the executive view, so an unknown trend renders as the value of 'stable' (src/vfairness/operations/reporting/dashboard.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_dashboard.py::test_an_unknown_trend_is_not_rendered_as_stable. Red: E   AssertionError: an unknown trend renders identically to a measured stable one | E   assert (0 != 0 or 'number+delta' != 'number+delta') | FAILED tests/test_readiness6_dashboard.py::test_an_unknown_trend_is_not_rendered_as_stable. Source restored byte for byte (sha256 4356dcdae6235dd6 equal before and after).",
+   "restored": true
+  },
+  "fairness_decomposition": {
+   "pins": [
+    "tests/test_readiness6_metrics.py::TestTheDecompositionRefusesWhatItCannotMeasure::test_an_unscorable_model_is_refused_not_ranked"
+   ],
+   "sabotage": "Disabled the unrankable-group refusal (a group whose mean prediction is not finite), so an all-NaN model is decomposed and ranked instead of refused (src/vfairness/evaluation/vfairness_metrics/fairness_decomposition.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_metrics.py::TestTheDecompositionRefusesWhatItCannotMeasure::test_an_unscorable_model_is_refused_not_ranked. Red: E   Failed: DID NOT RAISE ValueError | FAILED tests/test_readiness6_metrics.py::TestTheDecompositionRefusesWhatItCannotMeasure::test_an_unscorable_model_is_refused_not_ranked. Source restored byte for byte (sha256 feacba58d07678ba equal before and after).",
+   "restored": true
+  },
+  "fairness_experiment": {
+   "pins": [
+    "tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_every_correction_method_reports_the_same_third_state"
+   ],
+   "sabotage": "Dropped the was_tested check in FairnessExperiment.detect_heterogeneous_effects, so an intersection whose test never ran is significant=False on the fdr and bonferroni paths (src/vfairness/operations/experimentation/experiment.py). Command: python -m pytest -o addopts='' -q -p no:cacheprovider tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_every_correction_method_reports_the_same_third_state. Red: E   AssertionError: fdr: a hypothesis that was never tested is not a hypothesis that passed | E   assert False is None | FAILED tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_every_correction_method_reports_the_same_third_state[fdr] | FAILED tests/test_readiness6_agents.py::TestUntestedIntersectionIsNotEvidenceOfSafety::test_every_correction_method_reports_the_same_third_state[bonferroni]. Source restored byte for byte (sha256 948184488f26d7be equal before and after).",
+   "restored": true
+  }
+ }
+}

@@ -454,20 +454,24 @@ class TestMetricWithCI:
         assert isinstance(result, StatisticalResult)
         assert result.lower_bound <= result.point_estimate <= result.upper_bound
 
-    def test_small_sample_uses_bayesian(self, small_sample_data):
-        """Test that small samples trigger Bayesian method warning."""
+    def test_small_sample_gets_a_closed_form_interval(self, small_sample_data):
+        """Small groups get the Newcombe interval of the rate gap (2026-11-16).
+
+        It used to warn and double the bootstrap, which cannot resample what a
+        small group did not show; the score interval stays valid there.
+        """
         y_true, y_pred, group = small_sample_data
 
-        with pytest.warns(UserWarning, match="Bayesian"):
-            result = demographic_parity_difference_with_ci(
-                y_true,
-                y_pred,
-                group,
-                min_group_size=10,
-                n_bootstrap=500,
-                method="auto",
-                random_state=42,
-            )
+        result = demographic_parity_difference_with_ci(
+            y_true,
+            y_pred,
+            group,
+            min_group_size=10,
+            n_bootstrap=500,
+            method="auto",
+            random_state=42,
+        )
+        assert result.method == "newcombe_hybrid_score"
 
         # Should still produce valid result
         assert isinstance(result, StatisticalResult)

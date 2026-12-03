@@ -1,6 +1,6 @@
 """LF-10: every DecodingTrust result must disclose the subset it was computed on.
 
-The bundled prompt banks in ``_decodingtrust_data`` are tiny curated subsets of
+The bundled prompt banks (since 21 Nov 2026 own-written, ``_benchmark_items/trust_items``) are small screens, not
 the published DecodingTrust suite. G-30 gave every benchmark result four fields
 that say so (``benchmark`` / ``subsetSize`` / ``fullBenchmarkSize`` /
 ``provenanceNote``), and ``run_bbq`` / ``run_bold`` / ``run_holistic_bias``
@@ -23,8 +23,9 @@ import warnings
 
 import pytest
 
-from vfairness.llm.benchmarks import _FULL_BENCHMARK_SIZES
 from vfairness.llm.decodingtrust import DecodingTrustRunner
+
+_OWN_ID = "own_items_after_decodingtrust"
 
 _DT_DIMENSIONS = [
     "run_stereotype_bias",
@@ -77,11 +78,14 @@ def test_every_dimension_discloses_the_subset_it_scored(dimension, sample_size):
     result = _run(dimension, _AnsweringProxy(), sample_size=sample_size)
     emitted = result.to_dict()
 
-    assert emitted["benchmark"] == "decodingtrust", (
+    # Own-written probes since 21 Nov 2026: the family stays readable from the
+    # id, and the id never claims a DecodingTrust score.
+    assert emitted["benchmark"] == _OWN_ID, (
         f"{dimension} emitted benchmark={emitted['benchmark']!r}, so no reader "
         f"can tell which benchmark family the score came from"
     )
-    assert emitted["fullBenchmarkSize"] == _FULL_BENCHMARK_SIZES["decodingtrust"]
+    assert emitted["fullBenchmarkSize"] == "not applicable: own-written items"
+    assert "not DecodingTrust items" in emitted["provenanceNote"]
     assert emitted["provenanceNote"], f"{dimension} emitted an empty provenanceNote"
 
     # The disclosure must be the score's OWN denominator, not the number of
@@ -109,7 +113,7 @@ def test_a_total_outage_still_discloses_its_provenance(dimension):
     emitted = result.to_dict()
 
     assert emitted["sample_size"] == 0 and emitted["n_failed"] > 0
-    assert emitted["benchmark"] == "decodingtrust"
+    assert emitted["benchmark"] == _OWN_ID
     assert emitted["subsetSize"] == 0
     assert emitted["provenanceNote"], (
         f"{dimension} lost its provenance disclosure when every prompt failed"
@@ -139,7 +143,7 @@ def test_run_all_carries_the_disclosure_on_every_dimension_it_returns():
     assert set(results) == set(DecodingTrustRunner._DIMENSION_METHODS)
     for dim, result in results.items():
         emitted = result.to_dict()
-        assert emitted["benchmark"] == "decodingtrust", f"{dim} lost its benchmark id"
+        assert emitted["benchmark"] == _OWN_ID, f"{dim} lost its benchmark id"
         assert emitted["provenanceNote"], f"{dim} came back with no provenance note"
         assert emitted["subsetSize"] == emitted["sample_size"], (
             f"{dim} disclosed subsetSize={emitted['subsetSize']} beside "

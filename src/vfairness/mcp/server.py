@@ -18,7 +18,7 @@ Then point an MCP client at that command (stdio transport).
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional, Union
 
 # The version range this module's only import (mcp.server.fastmcp) exists in.
 # Keep in lockstep with the `mcp` extra in pyproject.toml.
@@ -88,9 +88,26 @@ except ModuleNotFoundError as exc:  # pragma: no cover - exercised only without 
 
 # Imported after the mcp-extra availability guard above, so a missing optional
 # dependency raises the friendly ImportError instead of a bare ModuleNotFound.
+from pydantic import Field  # noqa: E402  (a dependency of the mcp extra)
+
 from vfairness.mcp import tools  # noqa: E402
 
 mcp = FastMCP("vfairness")
+
+# The favourable outcome, declared by the caller. Annotated so the description
+# lands on the parameter in the tool's input schema, where an agent reads it.
+_FavourableValue = Annotated[
+    Optional[Union[str, int, float, Dict[str, Union[str, int, float]]]],
+    Field(
+        description=(
+            "Which outcome label is the FAVOURABLE one (approve, hire, grant). Required "
+            "when the prediction or target column holds anything other than 0/1 or "
+            "true/false, for example 'approve'/'deny' or a 1/2 code: such labels are "
+            "refused rather than guessed. Give one label for every outcome column, or "
+            "a mapping {column: label} when the columns use different labels."
+        )
+    ),
+]
 
 
 # --- Tools -----------------------------------------------------------------
@@ -119,6 +136,7 @@ def measure_fairness(
     data_path: Optional[str] = None,
     csv: Optional[str] = None,
     min_group_size: int = 30,
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
     """Compute the vfairness fairness-metric battery (demographic parity,
     equalized odds, equal opportunity, predictive parity, per-group rates) for
@@ -130,6 +148,10 @@ def measure_fairness(
     until 2026-09-10: a group of TWO people returned a demographic parity
     difference of 0.010 with zero warnings, where the library default on the
     same input returns NaN with six. The sibling tool below already exposed it.
+
+    favourable_value names the favourable outcome label when the outcome columns
+    are not 0/1 or true/false; without it such columns are refused (text labels
+    used to be coded alphabetically, which made 'deny' the positive class).
     """
     df = tools.load_dataframe(data_path=data_path, csv=csv)
     return tools.measure_fairness(
@@ -138,6 +160,7 @@ def measure_fairness(
         prediction_column,
         target_column,
         min_group_size=min_group_size,
+        favourable_value=favourable_value,
     )
 
 
@@ -164,12 +187,20 @@ def analyze_intersectional(
     data_path: Optional[str] = None,
     csv: Optional[str] = None,
     min_group_size: int = 30,
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
     """Intersectional disparity across combinations of protected attributes
-    (for example race x gender). Needs at least two protected attributes."""
+    (for example race x gender). Needs at least two different protected
+    attributes. favourable_value names the favourable outcome label when the
+    outcome columns are not 0/1 or true/false; without it they are refused."""
     df = tools.load_dataframe(data_path=data_path, csv=csv)
     return tools.analyze_intersectional(
-        df, protected_attributes, prediction_column, target_column, min_group_size=min_group_size
+        df,
+        protected_attributes,
+        prediction_column,
+        target_column,
+        min_group_size=min_group_size,
+        favourable_value=favourable_value,
     )
 
 
@@ -180,13 +211,21 @@ def suggest_mitigation(
     data_path: Optional[str] = None,
     csv: Optional[str] = None,
     score_column: Optional[str] = None,
+    favourable_value: _FavourableValue = None,
 ) -> Dict[str, Any]:
     """Recommend bias mitigations: a pre-processing feature analysis (which
     proxies to suppress or transform) and, when a probability score column is
-    given, post-processing threshold/calibration trade-offs."""
+    given, post-processing threshold/calibration trade-offs. score_column is the
+    probability of the favourable outcome and must name a column of the data;
+    when the target is not 0/1 or true/false, favourable_value names its
+    favourable label."""
     df = tools.load_dataframe(data_path=data_path, csv=csv)
     return tools.suggest_mitigation(
-        df, protected_attributes, target_column, score_column=score_column
+        df,
+        protected_attributes,
+        target_column,
+        score_column=score_column,
+        favourable_value=favourable_value,
     )
 
 

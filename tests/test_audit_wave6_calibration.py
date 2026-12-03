@@ -282,15 +282,18 @@ class TestIciDisparityInsufficientGroups:
         assert np.isfinite(ici.ici_disparity)
         assert ici.ici_disparity > 0.05
 
-    def test_no_protected_attr_keeps_zero_disparity(self):
-        # Does-not-overcorrect: with no group analysis requested, no disparity
-        # question was asked; the documented 0.0 stays.
+    def test_no_protected_attr_measures_no_disparity(self):
+        # With no group analysis requested no disparity question was asked, so no
+        # disparity was measured: NaN, not the 0.0 (perfect parity) this test held
+        # until G2-07 (2026-12-01), which to_dict serialised as a measurement.
+        # Does-not-overcorrect: the overall ICI is still measured.
         rng = np.random.default_rng(8)
         n = 500
         p = rng.uniform(0, 1, n)
         y = (rng.uniform(0, 1, n) < p).astype(int)
         ici = integrated_calibration_index(y, p)
-        assert ici.ici_disparity == 0.0
+        assert np.isnan(ici.ici_disparity) and np.isnan(ici.ici_disparity_debiased)
+        assert ici.has_significant_disparity is None
         assert np.isfinite(ici.overall_ici)
 
 

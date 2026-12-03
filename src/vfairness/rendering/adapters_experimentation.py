@@ -11,11 +11,14 @@ Adapters Implemented:
 """
 
 import math
+import numbers
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union, cast
 
 from .._triage import is_flag
+from ..exceptions import ConfigurationError
 from .adapters_fairness import _is_missing_level
+from .adapters_validation import _coerce_passed
 from .engine import JINJA2_AVAILABLE, raise_jinja2_missing, render_svg
 
 # Shown wherever an interval is absent. Never a number: a confidence interval is
@@ -102,6 +105,51 @@ def _interval(lower: Any, upper: Any) -> Optional[Tuple[float, float]]:
     if lo is None or hi is None:
         return None
     return (lo, hi)
+
+
+def _flag(raw: Any) -> Optional[bool]:
+    """A reported yes/no verdict (significant, powered, heterogeneity), or None.
+
+    The library's three-state reader (``adapters_validation._coerce_passed``):
+    only a real boolean, numpy's included, and the integers 0 and 1 are a
+    verdict. G2 audit, 2026-12-01: ``bool(raw)`` read a NaN flag, which is what
+    a None verdict becomes after any DataFrame or CSV round trip, and the text
+    "False" as True, so a row with p 0.5 was badged SIGNIFICANT and a 30% power
+    against an 80% target was counted adequately powered.
+    """
+    return _coerce_passed(raw)
+
+
+def _probability(value: Any) -> Optional[float]:
+    """A finite number in [0, 1], or None: outside it, it is not a probability.
+
+    The rule R-01 applied to a power (2026-11-30), applied to a confidence: a
+    confidence of 1.7 printed "CONFIDENCE 170%" under a real verdict and -0.2
+    printed "-20%" (G2 audit, 2026-12-01).
+    """
+    f = _finite(value)
+    if f is None or not 0.0 <= f <= 1.0:
+        return None
+    return f
+
+
+#: What a p-value outside [0, 1] prints instead of a number.
+P_NOT_A_PROBABILITY = "not a probability"
+
+
+def _p_value(raw: Any) -> Tuple[Optional[float], str]:
+    """A p-value and how it is printed: a probability, or None with the reason.
+
+    G2-R audit, 2026-12-01. The rule :func:`_probability` applied to the
+    confidence was not applied to the p-values on the same canvases, and an
+    unreadable significance flag falls back to the p-value: a p of -0.1 printed
+    "<0.0001" and was badged SIGNIFICANT, overall and per row, and 1.7 printed
+    "1.7000". Every p-value printed or used as a fallback is read here.
+    """
+    p = _probability(raw)
+    if p is None:
+        return None, P_NOT_A_PROBABILITY if _finite(raw) is not None else P_NOT_COMPUTED
+    return p, f"{p:.4f}" if p >= 0.0001 else "<0.0001"
 
 
 if TYPE_CHECKING:
@@ -213,7 +261,7 @@ def experiment_results_to_svg(
         band = _interval(eff.get("ci_lower"), eff.get("ci_upper"))
         # An absent p-value stays absent, exactly like an absent CI bound: it is
         # never defaulted to 1.0 and never used to derive a significance verdict.
-        p_val = _finite(eff.get("p_value"))
+        p_val, p_display = _p_value(eff.get("p_value"))
 
         # Two arms, either of which may be absent. A row that reported one arm
         # did report a sample size; a row that reported neither did not report a
@@ -232,15 +280,18 @@ def experiment_results_to_svg(
 
         # POWERED and UNDERPOWERED are both verdicts about this subgroup, and
         # there is nothing to derive one from: no reported flag, no verdict.
-        raw_powered = eff.get("powered")
-        powered_known = raw_powered is not None
-        powered = bool(raw_powered)
+        # Read through _flag: a NaN or "False" flag is no verdict (G2 audit,
+        # 2026-12-01), never True.
+        powered_flag = _flag(eff.get("powered"))
+        powered_known = powered_flag is not None
+        powered = powered_flag is True
 
         # Significance keeps its old derivation from a KNOWN p-value, and gains
-        # the third state the derivation could not express.
-        raw_significant = eff.get("significant")
-        if raw_significant is not None:
-            significant = bool(raw_significant)
+        # the third state the derivation could not express. A flag that is not
+        # a verdict falls through to the p-value, as an absent one does.
+        significant_flag = _flag(eff.get("significant"))
+        if significant_flag is not None:
+            significant = significant_flag
             significant_known = True
         elif p_val is not None:
             significant = p_val < 0.05
@@ -263,11 +314,7 @@ def experiment_results_to_svg(
                 "ci_upper_raw": band[1] if band else None,
                 "has_p": p_val is not None,
                 "p_value": p_val,
-                "p_display": (
-                    P_NOT_COMPUTED
-                    if p_val is None
-                    else (f"{p_val:.4f}" if p_val >= 0.0001 else "<0.0001")
-                ),
+                "p_display": p_display,
                 "n_known": n_known,
                 "n_total": n_total,
                 "n_display": str(n_total) if n_known else "not reported",
@@ -329,7 +376,7 @@ def experiment_results_to_svg(
     # "no test was reported" into "p = 1.0000", and the template rendered a
     # confident grey NOT SIGNIFICANT badge from it. A verdict requires a
     # measurement.
-    overall_p = _finite(data.get("overall_p_value"))
+    overall_p, overall_p_display = _p_value(data.get("overall_p_value"))
     overall_p_known = overall_p is not None
     # Narrow on `is not None` directly rather than through the bool above: a
     # plain bool carries no type information, so a checker cannot see that
@@ -341,9 +388,9 @@ def experiment_results_to_svg(
     # positive finding about between-group consistency, for an experiment that
     # never ran the test. The verdict and its p-value are tracked separately: a
     # reported verdict with no p-value is still a verdict.
-    het_detected_raw = data.get("heterogeneity_detected")
-    heterogeneity_known = het_detected_raw is not None
-    heterogeneity_p = _finite(data.get("heterogeneity_p_value"))
+    het_detected = _flag(data.get("heterogeneity_detected"))
+    heterogeneity_known = het_detected is not None
+    heterogeneity_p, heterogeneity_p_display = _p_value(data.get("heterogeneity_p_value"))
 
     # Count powered intersections. Supplied / graded / powered are three
     # different counts, and the denominator of a power verdict is the GRADED
@@ -480,11 +527,7 @@ def experiment_results_to_svg(
         "overall_ci_upper": f"{overall_band[1]:.4f}" if overall_band else "",
         "overall_p_known": overall_p_known,
         "overall_p": overall_p,
-        "overall_p_display": (
-            P_NOT_COMPUTED
-            if overall_p is None
-            else (f"{overall_p:.4f}" if overall_p >= 0.0001 else "<0.0001")
-        ),
+        "overall_p_display": overall_p_display,
         "overall_significant": overall_significant,
         "effects": effects[:12],
         # Only the rows that reported an effect are drawn. A marker placed at
@@ -499,11 +542,11 @@ def experiment_results_to_svg(
         "forest_q1": f"{-abs_max / 2:.2f}",
         "forest_q3": f"{abs_max / 2:.2f}",
         "heterogeneity_known": heterogeneity_known,
-        "heterogeneity_detected": bool(het_detected_raw),
+        "heterogeneity_detected": het_detected is True,
         "heterogeneity_p_known": heterogeneity_p is not None,
         "heterogeneity_p": heterogeneity_p,
         "heterogeneity_p_display": (
-            P_NOT_COMPUTED if heterogeneity_p is None else f"{heterogeneity_p:.4f}"
+            heterogeneity_p_display if heterogeneity_p is None else f"{heterogeneity_p:.4f}"
         ),
         "could_not_check_text": COULD_NOT_CHECK_TEXT,
         "n_powered": n_powered,
@@ -608,14 +651,23 @@ def experiment_recommendation_to_svg(
     enum_value = getattr(raw_decision, "value", None)
     if enum_value is not None:
         raw_decision = enum_value
-    decision = str(raw_decision).upper().replace(" ", "_").strip() if raw_decision else ""
+    # Split on whitespace, then joined: spaces became underscores BEFORE the strip,
+    # so a decision of three spaces read "DECISION NOT RECOGNISED, supplied: ___"
+    # and " keep control " was not recognised (G2 consolidation, 2026-12-01). Blank
+    # is no decision; padding is not part of one.
+    decision = "_".join(str(raw_decision).split()).upper() if raw_decision else ""
     decision_known = bool(decision)
 
     # A confidence of 0 is a real value (no confidence at all) and must keep
     # rendering as 0%, so the absence is read off the KEY, not off falsiness.
-    confidence_value = _finite(rec_data.get("confidence"))
+    # A number outside [0, 1] is not a confidence and is withheld with that
+    # reason (see _probability), never printed as 170%.
+    raw_confidence = rec_data.get("confidence")
+    confidence_value = _probability(raw_confidence)
     confidence_known = confidence_value is not None
     confidence = confidence_value if confidence_value is not None else 0.0
+    confidence_out_of_range = not confidence_known and _finite(raw_confidence) is not None
+    confidence_unknown_text = "not a probability" if confidence_out_of_range else "not reported"
 
     reasoning = rec_data.get("reasoning", [])
     if not isinstance(reasoning, list):
@@ -665,11 +717,11 @@ def experiment_recommendation_to_svg(
     experiment_metrics_known = bool(exp_data)
 
     overall_effect = _finite(exp_data.get("overall_effect"))
-    overall_p = _finite(exp_data.get("overall_p_value"))
+    overall_p, overall_p_display = _p_value(exp_data.get("overall_p_value"))
     # A reported verdict with no p-value is still a verdict, so the verdict and
     # its p-value are tracked separately (as in experiment_results_to_svg).
-    het_detected_raw = exp_data.get("heterogeneity_detected")
-    heterogeneity_known = het_detected_raw is not None
+    het_detected = _flag(exp_data.get("heterogeneity_detected"))
+    heterogeneity_known = het_detected is not None
 
     # The COUNTS, which the 2026-08-27 pass above left alone. It hardened the
     # effect, the p-value and the heterogeneity verdict, and the very next block
@@ -709,10 +761,11 @@ def experiment_recommendation_to_svg(
             continue
         n_rows += 1
         # POWERED and UNDERPOWERED are both verdicts about a subgroup, and an
-        # absent flag supports neither.
-        if raw_powered is not None:
+        # absent flag supports neither; nor does a NaN or "False" one (_flag).
+        powered_flag = _flag(raw_powered)
+        if powered_flag is not None:
             n_power_graded += 1
-            if raw_powered:
+            if powered_flag:
                 n_powered += 1
         # The raw value is added, not the coerced float, so a count of 610 keeps
         # printing as "610" rather than "610.0" (see the same note in
@@ -793,6 +846,8 @@ def experiment_recommendation_to_svg(
         "confidence": confidence,
         "confidence_known": confidence_known,
         "confidence_display": f"{confidence * 100:.0f}" if confidence_known else "",
+        # Read by the template and by explain._fr_experiment_recommendation.
+        "confidence_unknown_text": confidence_unknown_text,
         "summary_text": summary_text,
         # Read by rendering.explain.build_explanation, which replaces the
         # accessible <desc> and the action line whenever it is set. Without it
@@ -825,13 +880,9 @@ def experiment_recommendation_to_svg(
         ),
         "overall_p_known": overall_p is not None,
         "overall_p": overall_p,
-        "overall_p_display": (
-            P_NOT_COMPUTED
-            if overall_p is None
-            else (f"{overall_p:.4f}" if overall_p >= 0.0001 else "<0.0001")
-        ),
+        "overall_p_display": overall_p_display,
         "heterogeneity_known": heterogeneity_known,
-        "heterogeneity_detected": bool(het_detected_raw),
+        "heterogeneity_detected": het_detected is True,
         "could_not_check_text": COULD_NOT_CHECK_TEXT,
         "n_powered": n_powered,
         "n_power_graded": n_power_graded,
@@ -907,13 +958,52 @@ def power_analysis_to_svg(
 
     Returns:
         SVG markup string.
+
+    Raises:
+        ConfigurationError: If ``power_target`` or ``alpha`` is not a number
+            strictly between 0 and 1, the rule ``PowerAnalysisConfig`` applies.
     """
     if not JINJA2_AVAILABLE:
         raise_jinja2_missing()
 
-    # Normalise input to list of dicts
+    # THE CHART'S OWN BOUNDS (R-01 audit, 2026-11-30). power_target grades
+    # every row that arrives without an is_powered verdict (a documented dict
+    # input), and it was never checked. Measured before: power_target=0.0
+    # certified a 10% power "adequately powered" at INFO, a NaN target called a
+    # 90% power underpowered at HIGH ("target nan%"), because every comparison
+    # against NaN is False. The rule is the producer's: PowerAnalysisConfig
+    # refuses a target_power or alpha outside (0, 1), and this chart would
+    # otherwise print a standard its own analyser cannot be configured with.
+    for _name, _bound in (("power_target", power_target), ("alpha", alpha)):
+        # A real number only: a numeric string would pass a float() reading and
+        # then crash the "{:.0%}" the subtitle formats it with.
+        if is_flag(_bound) or not isinstance(_bound, numbers.Real) or not 0.0 < float(_bound) < 1.0:
+            raise ConfigurationError(
+                f"power_analysis_to_svg() got {_name}={_bound!r}: it must be a number strictly "
+                f"between 0 and 1, the rule PowerAnalysisConfig applies. A target of 0 is met by "
+                f"every power and a target that is not a number by none, so the chart would "
+                f"grade nothing while printing a verdict."
+            )
+
+    # Normalise input to list of dicts.
+    #
+    # THE TABLE get_power_summary() RETURNS IS AN INPUT (G2 audit, 2026-12-01).
+    # The docstring names it, and it is a DataFrame, which fell to the `else`
+    # below: the chart said "No power result was supplied" over a summary of
+    # two graded intersections. Its column-oriented ``to_dict()`` (a dict of
+    # columns keyed by row index) did the same. Both are read as rows now.
+    import pandas as pd
+
     raw_list: Any
-    if isinstance(power_results, dict):
+    if isinstance(power_results, pd.DataFrame):
+        raw_list = power_results.to_dict("records")
+    elif (
+        isinstance(power_results, dict)
+        and isinstance(power_results.get("intersection"), (dict, list))
+        and not any(k in power_results for k in ("results", "intersections", "overall_power"))
+    ):
+        raw_list = pd.DataFrame(power_results).to_dict("records")
+    elif isinstance(power_results, dict):
         # Summary dict format from get_power_summary()
         raw_list = power_results.get("results", power_results.get("intersections", []))
         if not raw_list and "overall_power" in power_results:
@@ -983,8 +1073,20 @@ def power_analysis_to_svg(
         # as the effect-size fix below does: only an absent, unparseable, NaN or
         # infinite value is an absence.
         power_val = _finite(pr_dict.get("power"))
+        # A power is a probability. Measured before (R-01 audit, 2026-11-30): a
+        # row with power 1.7 rendered "avg power 170%" and was graded powered,
+        # -0.5 rendered "-50%". Outside [0, 1] it is not a power, so it is an
+        # absence like NaN: no percentage, no derived verdict, and the average
+        # is taken over the rows that reported a real one.
+        if power_val is not None and not 0.0 <= power_val <= 1.0:
+            power_val = None
         power_known = power_val is not None
-        required_val = _finite(pr_dict.get("required_n"))
+        # get_power_summary() names the column required_n_per_arm; PowerResult
+        # names the same quantity required_n.
+        raw_required = pr_dict.get("required_n")
+        if raw_required is None:
+            raw_required = pr_dict.get("required_n_per_arm")
+        required_val = _finite(raw_required)
         required_known = required_val is not None
         n_ctrl = _finite(pr_dict.get("n_control"))
         n_trt = _finite(pr_dict.get("n_treatment"))
@@ -1011,9 +1113,13 @@ def power_analysis_to_svg(
         # information, so a checker cannot see that the value is a float here.
         # Same behaviour, expressed checkably (the note on `overall_p` in
         # experiment_results_to_svg records the same reason).
-        raw_powered = pr_dict.get("is_powered")
-        if raw_powered is not None:
-            is_powered = bool(raw_powered)
+        # Read through _flag (G2 audit, 2026-12-01): get_power_summary() writes
+        # None for an unmeasured power, a CSV round trip turns it into NaN, and
+        # bool(nan) counted a 30% power against an 80% target as POWERED. A
+        # flag that is not a verdict falls through to the power, as None does.
+        powered_flag = _flag(pr_dict.get("is_powered"))
+        if powered_flag is not None:
+            is_powered = powered_flag
             powered_known = True
         elif power_val is not None:
             is_powered = power_val >= power_target
@@ -1294,6 +1400,11 @@ def causal_decomposition_to_svg(
     direct = direct_val if direct_val is not None else 0.0
     indirect = indirect_val if indirect_val is not None else 0.0
     prop_med = prop_med_val if prop_med_val is not None else 0.0
+    # ONE rounded percentage for every place this canvas prints it. The gauge
+    # printed `int(prop_med * 100)` (truncated) and the recommendation
+    # `f"{prop_med:.0%}"` (rounded), so 0.755 read 75% on the dial and 76% in
+    # the text of the same SVG.
+    prop_med_pct = int(round(prop_med * 100))
     raw_mediator = dec.get("mediator")
     mediator_known = bool(str(raw_mediator or "").strip())
     mediator = str(raw_mediator) if mediator_known else "not reported"
@@ -1321,15 +1432,39 @@ def causal_decomposition_to_svg(
     # "0/4 satisfied" is literally true of a ladder nobody climbed; what the
     # ungraded count buys is the canvas saying WHY, instead of showing four
     # crosses that claim four failed tests.
+    #
+    # THE PRODUCER'S KEYS, read BY MEANING (BGL4 follow-up, 2026-11-28). This
+    # panel read only `step_1`..`step_4`, while ExperimentAnalysis.
+    # mediation_analysis writes `step1_treatment_to_outcome` and so on, so every
+    # real decomposition rendered "0/4 Baron-Kenny steps satisfied, 4 step(s)
+    # reported no verdict": four measured steps shown as never tested. The
+    # producer numbers its last two steps the other way round from this panel:
+    # its step 3 is "c' no longer significant or smaller than c" (this panel's
+    # step_4) and its step 4 is "b significant" (this panel's step_3), so the
+    # aliases follow what each step tests, not its number. The short keys stay
+    # first: hand-built dicts and the demo fixture use them.
     bk_steps = []
     step_labels = [
-        ("step_1", "Treatment → Outcome (c path)"),
-        ("step_2", "Treatment → Mediator (a path)"),
-        ("step_3", "Mediator → Outcome controlling Treatment (b path)"),
-        ("step_4", "Direct effect reduced when mediator included (c' < c)"),
+        ("step_1", ("step1_treatment_to_outcome",), "Treatment → Outcome (c path)"),
+        ("step_2", ("step2_treatment_to_mediator",), "Treatment → Mediator (a path)"),
+        (
+            "step_3",
+            ("step4_mediator_significant",),
+            "Mediator → Outcome controlling Treatment (b path)",
+        ),
+        (
+            "step_4",
+            ("step3_mediator_controls_treatment",),
+            "Direct effect reduced when mediator included (c' < c)",
+        ),
     ]
-    for key, label in step_labels:
-        raw_step = steps.get(key) if isinstance(steps, dict) else None
+    for key, aliases, label in step_labels:
+        raw_step = None
+        if isinstance(steps, dict):
+            for name in (key, *aliases):
+                if steps.get(name) is not None:
+                    raw_step = steps[name]
+                    break
         step_known = raw_step is not None
         bk_steps.append(
             {
@@ -1425,10 +1560,12 @@ def causal_decomposition_to_svg(
         )
     elif prop_med_known and prop_med > 0.5:
         recs.append(
-            f"Mediator '{mediator}' accounts for {prop_med:.0%}, consider mediator intervention."
+            f"Mediator '{mediator}' accounts for {prop_med_pct}%, consider mediator intervention."
         )
     elif prop_med_known and prop_med > 0.2:
-        recs.append(f"Partial mediation ({prop_med:.0%}) through '{mediator}', monitor both paths.")
+        recs.append(
+            f"Partial mediation ({prop_med_pct}%) through '{mediator}', monitor both paths."
+        )
     if measured and n_steps_ok < 4:
         recs.append(
             f"Only {n_steps_ok}/4 Baron-Kenny steps satisfied, causal interpretation is limited."
@@ -1520,7 +1657,7 @@ def causal_decomposition_to_svg(
         "indirect_w": max(4, indirect_w),
         "proportion_mediated": prop_med,
         "proportion_mediated_known": prop_med_known,
-        "prop_med_pct": int(prop_med * 100),
+        "prop_med_pct": prop_med_pct,
         "prop_med_arc": int(prop_med * 180),
         "bk_steps": bk_steps,
         "n_steps_ok": n_steps_ok,

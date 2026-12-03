@@ -262,7 +262,13 @@ class TestThePermutationBudgetIsBounded:
         y_true, y_pred, groups = _data()
 
         result = demographic_parity_difference_with_ci(
-            y_true, y_pred, groups, n_bootstrap=60, confidence_level=0.99999, random_state=5
+            y_true,
+            y_pred,
+            groups,
+            n_bootstrap=60,
+            confidence_level=0.99999,
+            random_state=5,
+            method="bootstrap",  # the permutation gate belongs to the bootstrap path
         )
 
         assert result.metadata.get("permutation_resolution_limited") is True
@@ -273,7 +279,13 @@ class TestThePermutationBudgetIsBounded:
         y_true, y_pred, groups = _data()
 
         result = demographic_parity_difference_with_ci(
-            y_true, y_pred, groups, n_bootstrap=60, confidence_level=0.95, random_state=5
+            y_true,
+            y_pred,
+            groups,
+            n_bootstrap=60,
+            confidence_level=0.95,
+            random_state=5,
+            method="bootstrap",
         )
 
         assert "permutation_resolution_limited" not in result.metadata

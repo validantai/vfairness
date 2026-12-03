@@ -10,10 +10,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-0.2.0%20beta-006686.svg" alt="Status: 0.2.0 beta">
+  <img src="https://img.shields.io/badge/status-0.3.0%20beta-006686.svg" alt="Status: 0.3.0 beta">
   <img src="https://img.shields.io/badge/python-3.11%2B-blue.svg" alt="Requires Python 3.11 or newer">
   <a href="https://github.com/validantai/vfairness/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
   <a href="https://vfairness.validant.ai"><img src="https://img.shields.io/badge/docs-vfairness.validant.ai-006686.svg" alt="Documentation"></a>
+  <a href="https://github.com/sponsors/validantai"><img src="https://img.shields.io/badge/sponsor-GitHub%20Sponsors-006686.svg" alt="Sponsor vfairness on GitHub Sponsors"></a>
 </p>
 
 **vfairness** is a Python library for auditing whether a machine-learning system
@@ -36,11 +37,13 @@ the same honest way, never as a silent pass.
 
 > ### Beta
 >
-> `0.2.0` is the second public beta, released 2026-10-26 and installable with
-> `pip install vfairness`. New in 0.2.0: deployment policies that hold a model
-> to the coverage a deployment requires. It is a `0.x` release: the frozen
-> public surface is stable and changes only through a deprecation cycle, while
-> experimental surface may still move before `1.0.0`. See
+> `0.3.0` is the third public beta, released 2026-12-04 and installable with
+> `pip install vfairness`. New in 0.3.0: every public code unit graded, a
+> second examiner run over most of the grades, and every defect that examiner
+> proved fixed and pinned by a test. Eight changes alter what existing code
+> receives; the changelog lists them under "Read before upgrading". It is a
+> `0.x` release: the frozen public surface is stable and changes only through a
+> deprecation cycle, while experimental surface may still move before `1.0.0`. See
 > [Beta and API stability](#beta-and-api-stability) and the
 > [release history](https://vfairness.validant.ai/concepts/changelog.html).
 
@@ -51,9 +54,15 @@ the same honest way, never as a silent pass.
   large-sample gap and a wide small-sample gap of the same size are treated
   differently, as they should be. A "within tolerance" result is then positive
   evidence of practical equivalence, not merely a failure to prove disparity.
-  Bootstrap and Bayesian intervals, effect sizes and multiple-testing correction
-  are all available, and the `*_with_ci` functions provide an interval for every
-  metric that has one.
+  The interval is chosen by metric type: Wilson for a single rate, Newcombe for a
+  gap between two groups' rates, Katz for a ratio of rates, a stratified bootstrap
+  where no closed form exists, and a Jeffreys posterior when you ask for a Bayesian
+  interval on a rate metric. Effect sizes and multiple-testing correction are
+  available too, and the `*_with_ci` functions provide an interval for every
+  metric that has one. The deployment gate (`ModelFairnessGate`) reads the same
+  three states: within when the 90% interval lies inside the tolerance, beyond when
+  the 95% interval lies outside it, inconclusive otherwise, and inconclusive never
+  approves a deployment.
 
   **Know which route you are on.** `get_report(include_ci=True)` populates
   `metrics_with_ci` for three of the five default metrics
@@ -67,7 +76,9 @@ the same honest way, never as a silent pass.
 - **Fails closed, not silent.** An undefined group rate, or a run left with a
   single assessable group, does not return a number: the report comes back
   `assessable: False` with `fairness_score: None` and every metric listed under
-  `not_assessable_metrics`, rather than a fabricated score. The two release
+  `not_assessable_metrics`, rather than a fabricated score. When the group-size
+  floor withholds a group, `fairness_score` is `None` too, and the share over
+  the groups that were measured is kept in `fairness_score_partial`. The two release
   gates behave the same way. `assert_fairness` refuses a metric whose value is
   NaN with "NOT MEASURABLE ... so the metric was never compared against
   threshold (fail closed)", and `ModelFairnessGate` blocks on a metric it could
@@ -77,7 +88,8 @@ the same honest way, never as a silent pass.
   calibration and thresholding, evaluation, operations (CI/CD gates, monitoring,
   drift), and reporting.
 - **Beyond tabular models.** Dedicated surfaces for LLMs (counterfactual prompt
-  testing, BBQ / BOLD / DecodingTrust benchmarks), agents and multi-agent
+  testing, a BBQ excerpt and own screens after BOLD, HolisticBias and
+  DecodingTrust, with the upstream sets fetched on request), agents and multi-agent
   systems, vision, and retrieval groundedness.
 - **Explainability built in.** SHAP-family attributions, a fairness
   decomposition, counterfactuals, and faithfulness / stability diagnostics, so
@@ -117,7 +129,8 @@ Optional capabilities are opt-in extras, so a lean install stays lean:
 | `causal` | Causal fairness graphs |
 | `xai` | SHAP-family attributions and explainability diagnostics |
 | `mcp` | Model Context Protocol server |
-| `all` | Everything above |
+| `audio` | Speech recognition error disparity on transcripts (jiwer, statsmodels) |
+| `all` | Every extra, including those not listed here |
 
 ```bash
 pip install "vfairness[rendering,viz]"     # reports + charts
@@ -152,7 +165,7 @@ result = demographic_parity_difference_with_ci(y_true, y_pred, gender, random_st
 print(f"Demographic parity gap: {result.point_estimate:.3f}  "
       f"95% CI [{result.lower_bound:.3f}, {result.upper_bound:.3f}]  "
       f"significant={result.is_significant}")
-# -> Demographic parity gap: 0.199  95% CI [0.157, 0.243]  significant=True
+# -> Demographic parity gap: 0.199  95% CI [0.156, 0.241]  significant=True
 
 # The same metric through the analyzer carries the three-state verdict, and the
 # verdict is read from the whole interval, not from the point estimate.
@@ -166,7 +179,7 @@ small = FairnessAnalyzer(y_true[:60], y_pred[:60], gender[:60], min_group_size=5
 thin = small.demographic_parity_difference(include_ci=True, random_state=0)
 lo, hi = thin.confidence_interval
 print(f"60 rows: {thin.value:.3f}  95% CI [{lo:.3f}, {hi:.3f}]  verdict={thin.verdict}")
-# -> 60 rows: 0.029  95% CI [0.000, 0.292]  verdict=insufficient_evidence
+# -> 60 rows: 0.029  95% CI [0.000, 0.267]  verdict=insufficient_evidence
 
 # The third state at group level, on data that actually triggers it. Add 12
 # nonbinary rows: too few to support a verdict, so instead of quietly dropping
@@ -203,15 +216,16 @@ tested against hand-derived values and cross-library references:
   benefit parity, conditional adverse impact, and proxy-leakage audits.
 - **Ranking**: exposure and representation parity over ranked output.
 
-**Fifteen sub-packages**: the six-stage pipeline (`preprocessing`,
+**Seventeen sub-packages**: the six-stage pipeline (`preprocessing`,
 `in_processing`, `post_processing`, `evaluation`, `operations`, `rendering`),
-eight specialized surfaces (`llm`, `agents`\*, `multi_agent`\*, `xai`,
-`vision`\*, `legal`\*, `mcp`\*, `validity`\*), and a cross-cutting `net` egress
-guard.
+nine specialized surfaces (`llm`, `agents`\*, `multi_agent`\*, `xai`,
+`vision`\*, `audio`\*, `legal`\*, `mcp`\*, `validity`\*), a cross-cutting `net` egress
+guard, and `reference_data`, the cited population tables, deprivation indices and
+precedents the analyses read.
 
 > \* **Open today; not guaranteed to remain part of this distribution.** The
-> surfaces marked with an asterisk (`agents`, `multi_agent`, `vision`, `legal`,
-> `mcp`, `validity`) are specialized, research-stage capabilities. As they
+> surfaces marked with an asterisk (`agents`, `multi_agent`, `vision`, `audio`,
+> `legal`, `mcp`, `validity`) are specialized, research-stage capabilities. As they
 > mature into validated, production-grade tooling, some may be taken forward as
 > part of the commercial Validant platform rather than this open-source
 > distribution, and may therefore be withdrawn from, or not included in, future
@@ -261,8 +275,9 @@ explanation, and the assurance handled for you.
 ## Beta and API stability
 
 vfairness follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-`0.2.0` is the second beta, published to PyPI on 2026-10-26 from the `v0.2.0`
-tag on `validantai/vfairness`; the first, `0.1.0`, was published on 2026-10-02. The API is
+`0.3.0` is the third beta, published to PyPI on 2026-12-04 from the `v0.3.0`
+tag on `validantai/vfairness`; `0.1.0` was published on 2026-10-02 and `0.2.0`
+on 2026-10-26. The API is
 not frozen until `1.0.0`, so a `0.x` minor release may still change experimental
 surface. The frozen public surface
 (`FairnessAnalyzer`, `MetricResult`, and the core classification, regression, and
@@ -270,6 +285,17 @@ ranking metric functions) is already treated as stable and changes only through 
 one-minor-version deprecation warning, with removals reserved for `1.0.0`. See
 [`docs/API_STABILITY.md`](https://github.com/validantai/vfairness/blob/main/docs/API_STABILITY.md) and the
 [changelog](https://github.com/validantai/vfairness/blob/main/CHANGELOG.md).
+
+## Support vfairness
+
+vfairness is free and stays free: every metric and feature, no gates. If it
+helps you, sponsor it on [GitHub Sponsors](https://github.com/sponsors/validantai),
+monthly or one-time. Sponsorship funds maintenance, documentation and new
+methods; it does not buy private features. A monthly Patron sponsorship (USD 50,
+USD 25 during the beta) also includes Validant Platform Pro once you have
+platform access (the platform is in closed beta). Tiers and what they include:
+[Our Offering](https://vfairness.validant.ai/our-offering/#sponsor). Patrons are
+credited in [`SPONSORS.md`](https://github.com/validantai/vfairness/blob/main/SPONSORS.md).
 
 ## Citation
 

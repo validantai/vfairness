@@ -1,0 +1,5137 @@
+{
+ "age_bands": [
+  [
+   "under_18",
+   0,
+   17
+  ],
+  [
+   "18-24",
+   18,
+   24
+  ],
+  [
+   "25-34",
+   25,
+   34
+  ],
+  [
+   "35-44",
+   35,
+   44
+  ],
+  [
+   "45-54",
+   45,
+   54
+  ],
+  [
+   "55-64",
+   55,
+   64
+  ],
+  [
+   "65+",
+   65,
+   null
+  ]
+ ],
+ "built_by": "scripts/build_reference_data.py",
+ "retrieved": "2026-11-24",
+ "schema": "vfairness.reference-population/1",
+ "sources": {
+  "eurostat_demo_pjan": {
+   "attribution": "Source: Eurostat, demo_pjan (https://doi.org/10.2908/DEMO_PJAN), accessed 2026-11-24.",
+   "changes": "Counts copied as published for EU and EFTA geographies and the latest period; single years of age summed into seven bands (under 18, 18-24, 25-34, 35-44, 45-54, 55-64, 65+), ages recorded as unknown left out of the age table and counted in 'age_unknown'.",
+   "data_updated": "2026-11-19T23:00:00+0100",
+   "doi": "https://doi.org/10.2908/DEMO_PJAN",
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Eurostat reuse policy (Commission Decision of 12 December 2011); CC BY 4.0 for editorial content",
+    "share_alike": false,
+    "terms_read": "Reuse of statistical data, metadata, publications, and other dissemination tools published on this website for commercial or non-commercial purposes is authorised provided the source is acknowledged. Excepted from commercial reuse: data identified as belonging to sources other than Eurostat, and data for countries other than EU Member States, EFTA Member States and official EU acceding and candidate countries.",
+    "terms_url": "https://ec.europa.eu/eurostat/help/copyright-notice",
+    "verdict": "packaged: only EU and EFTA geographies are requested, and no row is marked as third-party data"
+   },
+   "period": "2025",
+   "publisher": "Eurostat",
+   "reference_date": "2025-01-01",
+   "refresh": "python scripts/build_reference_data.py (Eurostat publishes the 1 January figures yearly)",
+   "retrieved": "2026-11-24",
+   "table_id": "demo_pjan",
+   "title": "Population on 1 January by age and sex",
+   "url": "https://ec.europa.eu/eurostat/databrowser/view/demo_pjan/default/table?lang=en"
+  },
+  "eurostat_migr_pop1ctz": {
+   "attribution": "Source: Eurostat, migr_pop1ctz (https://doi.org/10.2908/MIGR_POP1CTZ), accessed 2026-11-24.",
+   "changes": "Counts copied as published for EU and EFTA geographies and the latest period.",
+   "data_updated": "2026-11-19T23:00:00+0100",
+   "doi": "https://doi.org/10.2908/MIGR_POP1CTZ",
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Eurostat reuse policy (Commission Decision of 12 December 2011); CC BY 4.0 for editorial content",
+    "share_alike": false,
+    "terms_read": "Reuse of statistical data, metadata, publications, and other dissemination tools published on this website for commercial or non-commercial purposes is authorised provided the source is acknowledged. Excepted from commercial reuse: data identified as belonging to sources other than Eurostat, and data for countries other than EU Member States, EFTA Member States and official EU acceding and candidate countries.",
+    "terms_url": "https://ec.europa.eu/eurostat/help/copyright-notice",
+    "verdict": "packaged: only EU and EFTA geographies are requested, and no row is marked as third-party data"
+   },
+   "period": "2025",
+   "publisher": "Eurostat",
+   "reference_date": "2025-01-01",
+   "refresh": "python scripts/build_reference_data.py (Eurostat publishes the 1 January figures yearly)",
+   "retrieved": "2026-11-24",
+   "table_id": "migr_pop1ctz",
+   "title": "Population on 1 January by age group, sex and citizenship",
+   "url": "https://ec.europa.eu/eurostat/databrowser/view/migr_pop1ctz/default/table?lang=en"
+  },
+  "eurostat_migr_pop3ctb": {
+   "attribution": "Source: Eurostat, migr_pop3ctb (https://doi.org/10.2908/MIGR_POP3CTB), accessed 2026-11-24.",
+   "changes": "Counts copied as published for EU and EFTA geographies and the latest period.",
+   "data_updated": "2026-11-19T23:00:00+0100",
+   "doi": "https://doi.org/10.2908/MIGR_POP3CTB",
+   "geographies_withheld": [
+    {
+     "geography": "EU27_2020",
+     "reason": "a category is flagged 'not for publication'"
+    },
+    {
+     "geography": "LT",
+     "reason": "a category is flagged 'not for publication'"
+    }
+   ],
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Eurostat reuse policy (Commission Decision of 12 December 2011); CC BY 4.0 for editorial content",
+    "share_alike": false,
+    "terms_read": "Reuse of statistical data, metadata, publications, and other dissemination tools published on this website for commercial or non-commercial purposes is authorised provided the source is acknowledged. Excepted from commercial reuse: data identified as belonging to sources other than Eurostat, and data for countries other than EU Member States, EFTA Member States and official EU acceding and candidate countries.",
+    "terms_url": "https://ec.europa.eu/eurostat/help/copyright-notice",
+    "verdict": "packaged: only EU and EFTA geographies are requested, and no row is marked as third-party data"
+   },
+   "period": "2025",
+   "publisher": "Eurostat",
+   "reference_date": "2025-01-01",
+   "refresh": "python scripts/build_reference_data.py (Eurostat publishes the 1 January figures yearly)",
+   "retrieved": "2026-11-24",
+   "table_id": "migr_pop3ctb",
+   "title": "Population on 1 January by age group, sex and country of birth",
+   "url": "https://ec.europa.eu/eurostat/databrowser/view/migr_pop3ctb/default/table?lang=en"
+  },
+  "fso_px-x-0102010000_101": {
+   "attribution": "Source: FSO, STATPOP, STAT-TAB px-x-0102010000_101 (permanent resident population, 2025), © FSO, accessed 2026-11-24.",
+   "changes": "Permanent resident population only; single years of age summed into seven bands; counts per canton and for Switzerland as published.",
+   "data_updated": "2026-08-20",
+   "doi": null,
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "FSO terms of use OPEN-BY (Open use. Must provide the source)",
+    "share_alike": false,
+    "terms_read": "Since the revised fee ordinance (SR 431.09) took effect on 15 July 2026, FSO data may be used commercially free of charge without prior permission; naming the source is the only condition. The dataset page of px-x-0102010000_101 shows the terms of use 'OPEN-BY: Open use - Must provide the source'.",
+    "terms_url": "https://www.bfs.admin.ch/de/kommerzielle-nutzung",
+    "verdict": "packaged"
+   },
+   "period": "2025",
+   "publisher": "Swiss Federal Statistical Office (FSO), Population and Households Statistics (STATPOP)",
+   "reference_date": "2025-12-31",
+   "refresh": "python scripts/build_reference_data.py (STATPOP publishes the 31 December figures each August)",
+   "retrieved": "2026-11-24",
+   "table_id": "px-x-0102010000_101",
+   "title": "Permanent and non-permanent resident population by institutional units, citizenship (category), sex and age",
+   "universe": "permanent resident population (Ständige Wohnbevölkerung)",
+   "url": "https://www.bfs.admin.ch/asset/en/px-x-0102010000_101"
+  },
+  "ons_census2021_ts007": {
+   "attribution": "Source: Office for National Statistics, Census 2021 (TS007), licensed under the Open Government Licence v3.0, accessed 2026-11-24.",
+   "changes": "Counts as returned by the ONS census API for England and Wales, its two countries and the nine English regions; the 'Does not apply' row (zero) left out; single years of age summed into seven bands.",
+   "data_updated": null,
+   "disclosure_control": "ONS applied targeted record swapping and cell key perturbation to Census 2021 counts; small counts may differ slightly between tables.",
+   "doi": null,
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Open Government Licence v3.0",
+    "share_alike": false,
+    "terms_read": "ONS dataset pages state 'All content is available under the Open Government Licence v3.0, except where otherwise stated'.",
+    "terms_url": "https://www.ons.gov.uk/help/termsandconditions",
+    "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "verdict": "packaged"
+   },
+   "period": "2021",
+   "publisher": "Office for National Statistics (ONS), Census 2021",
+   "reference_date": "2021-03-21",
+   "refresh": "Census 2021 is final; the next census figures replace it.",
+   "retrieved": "2026-11-24",
+   "table_id": "TS007 (ONS API population type UR, dimension resident_age_101a)",
+   "title": "Age by single year, usual residents, England and Wales, Census 2021",
+   "universe": "usual residents of England and Wales",
+   "url": "https://www.ons.gov.uk/datasets/TS007/editions/2021"
+  },
+  "ons_census2021_ts008": {
+   "attribution": "Source: Office for National Statistics, Census 2021 (TS008), licensed under the Open Government Licence v3.0, accessed 2026-11-24.",
+   "changes": "Counts as returned by the ONS census API for England and Wales, its two countries and the nine English regions; the 'Does not apply' row (zero) left out.",
+   "data_updated": null,
+   "disclosure_control": "ONS applied targeted record swapping and cell key perturbation to Census 2021 counts; small counts may differ slightly between tables.",
+   "doi": null,
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Open Government Licence v3.0",
+    "share_alike": false,
+    "terms_read": "ONS dataset pages state 'All content is available under the Open Government Licence v3.0, except where otherwise stated'.",
+    "terms_url": "https://www.ons.gov.uk/help/termsandconditions",
+    "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "verdict": "packaged"
+   },
+   "period": "2021",
+   "publisher": "Office for National Statistics (ONS), Census 2021",
+   "reference_date": "2021-03-21",
+   "refresh": "Census 2021 is final; the next census figures replace it.",
+   "retrieved": "2026-11-24",
+   "table_id": "TS008 (ONS API population type UR, dimension sex)",
+   "title": "Sex, usual residents, England and Wales, Census 2021",
+   "universe": "usual residents of England and Wales",
+   "url": "https://www.ons.gov.uk/datasets/TS008/editions/2021"
+  },
+  "ons_census2021_ts021": {
+   "attribution": "Source: Office for National Statistics, Census 2021 (TS021), licensed under the Open Government Licence v3.0, accessed 2026-11-24.",
+   "changes": "Counts as returned by the ONS census API for England and Wales, its two countries and the nine English regions; the 'Does not apply' row (zero) left out.",
+   "data_updated": null,
+   "disclosure_control": "ONS applied targeted record swapping and cell key perturbation to Census 2021 counts; small counts may differ slightly between tables.",
+   "doi": null,
+   "licence": {
+    "attribution_required": true,
+    "commercial_use": true,
+    "name": "Open Government Licence v3.0",
+    "share_alike": false,
+    "terms_read": "ONS dataset pages state 'All content is available under the Open Government Licence v3.0, except where otherwise stated'.",
+    "terms_url": "https://www.ons.gov.uk/help/termsandconditions",
+    "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "verdict": "packaged"
+   },
+   "period": "2021",
+   "publisher": "Office for National Statistics (ONS), Census 2021",
+   "reference_date": "2021-03-21",
+   "refresh": "Census 2021 is final; the next census figures replace it.",
+   "retrieved": "2026-11-24",
+   "table_id": "TS021 (ONS API population type UR, dimension ethnic_group_tb_20b)",
+   "title": "Ethnic group, usual residents, England and Wales, Census 2021",
+   "universe": "usual residents of England and Wales",
+   "url": "https://www.ons.gov.uk/datasets/TS021/editions/2021"
+  }
+ },
+ "tables": [
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 686735,
+    "25-34": 1214706,
+    "35-44": 1265676,
+    "45-54": 1209304,
+    "55-64": 1380610,
+    "65+": 1859677,
+    "under_18": 1580505
+   },
+   "flags": [],
+   "geography": {
+    "code": "AT",
+    "level": "country",
+    "name": "Austria"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:AT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9197213
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 979760,
+    "25-34": 1527817,
+    "35-44": 1556524,
+    "45-54": 1523870,
+    "55-64": 1557054,
+    "65+": 2405772,
+    "under_18": 2332698
+   },
+   "flags": [],
+   "geography": {
+    "code": "BE",
+    "level": "country",
+    "name": "Belgium"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:BE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 11883495
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 408429,
+    "25-34": 613611,
+    "35-44": 872056,
+    "45-54": 989377,
+    "55-64": 906532,
+    "65+": 1544245,
+    "under_18": 1103110
+   },
+   "flags": [],
+   "geography": {
+    "code": "BG",
+    "level": "country",
+    "name": "Bulgaria"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:BG:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 6437360
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 655849,
+    "25-34": 1207103,
+    "35-44": 1315401,
+    "45-54": 1229826,
+    "55-64": 1257881,
+    "65+": 1769253,
+    "under_18": 1615716
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Switzerland"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:CH:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9051029
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 71990,
+    "25-34": 144203,
+    "35-44": 161453,
+    "45-54": 130079,
+    "55-64": 117715,
+    "65+": 179570,
+    "under_18": 177956
+   },
+   "flags": [],
+   "geography": {
+    "code": "CY",
+    "level": "country",
+    "name": "Cyprus"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:CY:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 982966
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 767542,
+    "25-34": 1219936,
+    "35-44": 1514113,
+    "45-54": 1769542,
+    "55-64": 1311547,
+    "65+": 2255887,
+    "under_18": 2070933
+   },
+   "flags": [],
+   "geography": {
+    "code": "CZ",
+    "level": "country",
+    "name": "Czechia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:CZ:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10909500
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 5993048,
+    "25-34": 10214256,
+    "35-44": 11105851,
+    "45-54": 10231388,
+    "55-64": 13052481,
+    "65+": 19005074,
+    "under_18": 13975042
+   },
+   "flags": [],
+   "geography": {
+    "code": "DE",
+    "level": "country",
+    "name": "Germany"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:DE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 83577140
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 520029,
+    "25-34": 820558,
+    "35-44": 708884,
+    "45-54": 763395,
+    "55-64": 788769,
+    "65+": 1250183,
+    "under_18": 1140916
+   },
+   "flags": [],
+   "geography": {
+    "code": "DK",
+    "level": "country",
+    "name": "Denmark"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:DK:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5992734
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 98396,
+    "25-34": 155910,
+    "35-44": 209109,
+    "45-54": 187551,
+    "55-64": 170001,
+    "65+": 286443,
+    "under_18": 262585
+   },
+   "flags": [],
+   "geography": {
+    "code": "EE",
+    "level": "country",
+    "name": "Estonia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:EE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 1369995
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 763878,
+    "25-34": 1058410,
+    "35-44": 1342137,
+    "45-54": 1588796,
+    "55-64": 1491314,
+    "65+": 2460660,
+    "under_18": 1667140
+   },
+   "flags": [],
+   "geography": {
+    "code": "EL",
+    "level": "country",
+    "name": "Greece"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:EL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10372335
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 3774015,
+    "25-34": 5571657,
+    "35-44": 6609023,
+    "45-54": 8031266,
+    "55-64": 7002766,
+    "65+": 10178625,
+    "under_18": 7960945
+   },
+   "flags": [],
+   "geography": {
+    "code": "ES",
+    "level": "country",
+    "name": "Spain"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:ES:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 49128297
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 33875328,
+    "25-34": 53118860,
+    "35-44": 60044513,
+    "45-54": 63079541,
+    "55-64": 62707678,
+    "65+": 98966201,
+    "under_18": 79492437
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "EU27_2020",
+    "level": "union",
+    "name": "European Union - 27 countries (from 2020)"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:EU27_2020:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 451284558
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 439936,
+    "25-34": 722829,
+    "35-44": 749279,
+    "45-54": 669440,
+    "55-64": 712402,
+    "65+": 1328817,
+    "under_18": 1013268
+   },
+   "flags": [],
+   "geography": {
+    "code": "FI",
+    "level": "country",
+    "name": "Finland"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:FI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5635971
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 5628677,
+    "25-34": 8000783,
+    "35-44": 8727570,
+    "45-54": 8700212,
+    "55-64": 8738278,
+    "65+": 15059530,
+    "under_18": 14027550
+   },
+   "flags": [
+    "provisional"
+   ],
+   "geography": {
+    "code": "FR",
+    "level": "country",
+    "name": "France"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:FR:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 68882600
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 277454,
+    "25-34": 460366,
+    "35-44": 520289,
+    "45-54": 521569,
+    "55-64": 540305,
+    "65+": 902344,
+    "under_18": 652023
+   },
+   "flags": [],
+   "geography": {
+    "code": "HR",
+    "level": "country",
+    "name": "Croatia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:HR:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 3874350
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 714864,
+    "25-34": 1146939,
+    "35-44": 1275027,
+    "45-54": 1570294,
+    "55-64": 1180097,
+    "65+": 1991000,
+    "under_18": 1661281
+   },
+   "flags": [],
+   "geography": {
+    "code": "HU",
+    "level": "country",
+    "name": "Hungary"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:HU:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9539502
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 464259,
+    "25-34": 672389,
+    "35-44": 817725,
+    "45-54": 773428,
+    "55-64": 626215,
+    "65+": 853555,
+    "under_18": 1232707
+   },
+   "flags": [],
+   "geography": {
+    "code": "IE",
+    "level": "country",
+    "name": "Ireland"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:IE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5440278
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 35193,
+    "25-34": 61078,
+    "35-44": 55428,
+    "45-54": 47892,
+    "55-64": 43085,
+    "65+": 61752,
+    "under_18": 85016
+   },
+   "flags": [],
+   "geography": {
+    "code": "IS",
+    "level": "country",
+    "name": "Iceland"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:IS:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 389444
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 4165755,
+    "25-34": 6233035,
+    "35-44": 6959416,
+    "45-54": 8956996,
+    "55-64": 9282393,
+    "65+": 14579867,
+    "under_18": 8766002
+   },
+   "flags": [],
+   "geography": {
+    "code": "IT",
+    "level": "country",
+    "name": "Italy"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:IT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 58943464
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 2940,
+    "25-34": 4861,
+    "35-44": 5466,
+    "45-54": 5766,
+    "55-64": 6357,
+    "65+": 8455,
+    "under_18": 7041
+   },
+   "flags": [],
+   "geography": {
+    "code": "LI",
+    "level": "country",
+    "name": "Liechtenstein"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:LI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 40886
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 190342,
+    "25-34": 360183,
+    "35-44": 423935,
+    "45-54": 394146,
+    "55-64": 421420,
+    "65+": 603510,
+    "under_18": 497128
+   },
+   "flags": [],
+   "geography": {
+    "code": "LT",
+    "level": "country",
+    "name": "Lithuania"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:LT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 2890664
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 53382,
+    "25-34": 106857,
+    "35-44": 106665,
+    "45-54": 95610,
+    "55-64": 87225,
+    "65+": 103889,
+    "under_18": 128345
+   },
+   "flags": [],
+   "geography": {
+    "code": "LU",
+    "level": "country",
+    "name": "Luxembourg"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:LU:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 681973
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 126623,
+    "25-34": 198323,
+    "35-44": 278058,
+    "45-54": 250999,
+    "55-64": 256180,
+    "65+": 406827,
+    "under_18": 343555
+   },
+   "flags": [],
+   "geography": {
+    "code": "LV",
+    "level": "country",
+    "name": "Latvia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:LV:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 1860565
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 40104,
+    "25-34": 108931,
+    "35-44": 102349,
+    "45-54": 74676,
+    "55-64": 58868,
+    "65+": 105909,
+    "under_18": 83413
+   },
+   "flags": [],
+   "geography": {
+    "code": "MT",
+    "level": "country",
+    "name": "Malta"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:MT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 574250
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 1610852,
+    "25-34": 2402439,
+    "35-44": 2247630,
+    "45-54": 2244100,
+    "55-64": 2490122,
+    "65+": 3755679,
+    "under_18": 3293205
+   },
+   "flags": [],
+   "geography": {
+    "code": "NL",
+    "level": "country",
+    "name": "Netherlands"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:NL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 18044027
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 468940,
+    "25-34": 765730,
+    "35-44": 759091,
+    "45-54": 733671,
+    "55-64": 698326,
+    "65+": 1060363,
+    "under_18": 1108219
+   },
+   "flags": [],
+   "geography": {
+    "code": "NO",
+    "level": "country",
+    "name": "Norway"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:NO:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5594340
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 2433624,
+    "25-34": 4374738,
+    "35-44": 5778526,
+    "45-54": 5329476,
+    "55-64": 4329619,
+    "65+": 7667043,
+    "under_18": 6584469
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "PL",
+    "level": "country",
+    "name": "Poland"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:PL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 36497495
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 863290,
+    "25-34": 1442674,
+    "35-44": 1523489,
+    "45-54": 1674018,
+    "55-64": 1492281,
+    "65+": 2622928,
+    "under_18": 1768542
+   },
+   "flags": [],
+   "geography": {
+    "code": "PT",
+    "level": "country",
+    "name": "Portugal"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:PT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 11387222
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 1450721,
+    "25-34": 2063092,
+    "35-44": 2658536,
+    "45-54": 2940694,
+    "55-64": 2457310,
+    "65+": 3862154,
+    "under_18": 3610644
+   },
+   "flags": [
+    "estimated"
+   ],
+   "geography": {
+    "code": "RO",
+    "level": "country",
+    "name": "Romania"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:RO:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 19043151
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 841749,
+    "25-34": 1399660,
+    "35-44": 1397451,
+    "45-54": 1305718,
+    "55-64": 1280779,
+    "65+": 2206488,
+    "under_18": 2155865
+   },
+   "flags": [],
+   "geography": {
+    "code": "SE",
+    "level": "country",
+    "name": "Sweden"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:SE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10587710
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 144100,
+    "25-34": 230761,
+    "35-44": 297847,
+    "45-54": 312759,
+    "55-64": 296848,
+    "65+": 471800,
+    "under_18": 376735
+   },
+   "flags": [],
+   "geography": {
+    "code": "SI",
+    "level": "country",
+    "name": "Slovenia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:SI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 2130850
+  },
+  {
+   "age_unknown": 0,
+   "counts": {
+    "18-24": 365774,
+    "25-34": 653797,
+    "35-44": 835895,
+    "45-54": 840838,
+    "55-64": 678547,
+    "65+": 1018725,
+    "under_18": 1025875
+   },
+   "flags": [],
+   "geography": {
+    "code": "SK",
+    "level": "country",
+    "name": "Slovakia"
+   },
+   "ground": "age",
+   "id": "eurostat_demo_pjan:age:SK:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5419451
+  },
+  {
+   "counts": {
+    "female": 4664333,
+    "male": 4532880
+   },
+   "flags": [],
+   "geography": {
+    "code": "AT",
+    "level": "country",
+    "name": "Austria"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:AT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9197213
+  },
+  {
+   "counts": {
+    "female": 6012626,
+    "male": 5870869
+   },
+   "flags": [],
+   "geography": {
+    "code": "BE",
+    "level": "country",
+    "name": "Belgium"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:BE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 11883495
+  },
+  {
+   "counts": {
+    "female": 3342220,
+    "male": 3095140
+   },
+   "flags": [],
+   "geography": {
+    "code": "BG",
+    "level": "country",
+    "name": "Bulgaria"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:BG:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 6437360
+  },
+  {
+   "counts": {
+    "female": 4550640,
+    "male": 4500389
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Switzerland"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:CH:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9051029
+  },
+  {
+   "counts": {
+    "female": 498765,
+    "male": 484201
+   },
+   "flags": [],
+   "geography": {
+    "code": "CY",
+    "level": "country",
+    "name": "Cyprus"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:CY:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 982966
+  },
+  {
+   "counts": {
+    "female": 5554921,
+    "male": 5354579
+   },
+   "flags": [],
+   "geography": {
+    "code": "CZ",
+    "level": "country",
+    "name": "Czechia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:CZ:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10909500
+  },
+  {
+   "counts": {
+    "female": 42335439,
+    "male": 41241701
+   },
+   "flags": [],
+   "geography": {
+    "code": "DE",
+    "level": "country",
+    "name": "Germany"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:DE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 83577140
+  },
+  {
+   "counts": {
+    "female": 3013749,
+    "male": 2978985
+   },
+   "flags": [],
+   "geography": {
+    "code": "DK",
+    "level": "country",
+    "name": "Denmark"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:DK:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5992734
+  },
+  {
+   "counts": {
+    "female": 720242,
+    "male": 649753
+   },
+   "flags": [],
+   "geography": {
+    "code": "EE",
+    "level": "country",
+    "name": "Estonia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:EE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 1369995
+  },
+  {
+   "counts": {
+    "female": 5278241,
+    "male": 5094094
+   },
+   "flags": [],
+   "geography": {
+    "code": "EL",
+    "level": "country",
+    "name": "Greece"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:EL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10372335
+  },
+  {
+   "counts": {
+    "female": 25037928,
+    "male": 24090369
+   },
+   "flags": [],
+   "geography": {
+    "code": "ES",
+    "level": "country",
+    "name": "Spain"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:ES:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 49128297
+  },
+  {
+   "counts": {
+    "female": 230198610,
+    "male": 221085948
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "EU27_2020",
+    "level": "union",
+    "name": "European Union - 27 countries (from 2020)"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:EU27_2020:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 451284558
+  },
+  {
+   "counts": {
+    "female": 2845199,
+    "male": 2790772
+   },
+   "flags": [],
+   "geography": {
+    "code": "FI",
+    "level": "country",
+    "name": "Finland"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:FI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5635971
+  },
+  {
+   "counts": {
+    "female": 35448530,
+    "male": 33434070
+   },
+   "flags": [
+    "provisional"
+   ],
+   "geography": {
+    "code": "FR",
+    "level": "country",
+    "name": "France"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:FR:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 68882600
+  },
+  {
+   "counts": {
+    "female": 1982195,
+    "male": 1892155
+   },
+   "flags": [],
+   "geography": {
+    "code": "HR",
+    "level": "country",
+    "name": "Croatia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:HR:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 3874350
+  },
+  {
+   "counts": {
+    "female": 4933836,
+    "male": 4605666
+   },
+   "flags": [],
+   "geography": {
+    "code": "HU",
+    "level": "country",
+    "name": "Hungary"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:HU:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 9539502
+  },
+  {
+   "counts": {
+    "female": 2749740,
+    "male": 2690538
+   },
+   "flags": [],
+   "geography": {
+    "code": "IE",
+    "level": "country",
+    "name": "Ireland"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:IE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5440278
+  },
+  {
+   "counts": {
+    "female": 189712,
+    "male": 199732
+   },
+   "flags": [],
+   "geography": {
+    "code": "IS",
+    "level": "country",
+    "name": "Iceland"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:IS:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 389444
+  },
+  {
+   "counts": {
+    "female": 30071747,
+    "male": 28871717
+   },
+   "flags": [],
+   "geography": {
+    "code": "IT",
+    "level": "country",
+    "name": "Italy"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:IT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 58943464
+  },
+  {
+   "counts": {
+    "female": 20656,
+    "male": 20230
+   },
+   "flags": [],
+   "geography": {
+    "code": "LI",
+    "level": "country",
+    "name": "Liechtenstein"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:LI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 40886
+  },
+  {
+   "counts": {
+    "female": 1516981,
+    "male": 1373683
+   },
+   "flags": [],
+   "geography": {
+    "code": "LT",
+    "level": "country",
+    "name": "Lithuania"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:LT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 2890664
+  },
+  {
+   "counts": {
+    "female": 339161,
+    "male": 342812
+   },
+   "flags": [],
+   "geography": {
+    "code": "LU",
+    "level": "country",
+    "name": "Luxembourg"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:LU:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 681973
+  },
+  {
+   "counts": {
+    "female": 997641,
+    "male": 862924
+   },
+   "flags": [],
+   "geography": {
+    "code": "LV",
+    "level": "country",
+    "name": "Latvia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:LV:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 1860565
+  },
+  {
+   "counts": {
+    "female": 269303,
+    "male": 304947
+   },
+   "flags": [],
+   "geography": {
+    "code": "MT",
+    "level": "country",
+    "name": "Malta"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:MT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 574250
+  },
+  {
+   "counts": {
+    "female": 9065576,
+    "male": 8978451
+   },
+   "flags": [],
+   "geography": {
+    "code": "NL",
+    "level": "country",
+    "name": "Netherlands"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:NL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 18044027
+  },
+  {
+   "counts": {
+    "female": 2775143,
+    "male": 2819197
+   },
+   "flags": [],
+   "geography": {
+    "code": "NO",
+    "level": "country",
+    "name": "Norway"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:NO:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5594340
+  },
+  {
+   "counts": {
+    "female": 18855180,
+    "male": 17642315
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "PL",
+    "level": "country",
+    "name": "Poland"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:PL:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 36497495
+  },
+  {
+   "counts": {
+    "female": 5822439,
+    "male": 5564783
+   },
+   "flags": [],
+   "geography": {
+    "code": "PT",
+    "level": "country",
+    "name": "Portugal"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:PT:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 11387222
+  },
+  {
+   "counts": {
+    "female": 9752617,
+    "male": 9290534
+   },
+   "flags": [
+    "estimated"
+   ],
+   "geography": {
+    "code": "RO",
+    "level": "country",
+    "name": "Romania"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:RO:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 19043151
+  },
+  {
+   "counts": {
+    "female": 5262925,
+    "male": 5324785
+   },
+   "flags": [],
+   "geography": {
+    "code": "SE",
+    "level": "country",
+    "name": "Sweden"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:SE:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 10587710
+  },
+  {
+   "counts": {
+    "female": 1058574,
+    "male": 1072276
+   },
+   "flags": [],
+   "geography": {
+    "code": "SI",
+    "level": "country",
+    "name": "Slovenia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:SI:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 2130850
+  },
+  {
+   "counts": {
+    "female": 2768502,
+    "male": 2650949
+   },
+   "flags": [],
+   "geography": {
+    "code": "SK",
+    "level": "country",
+    "name": "Slovakia"
+   },
+   "ground": "sex",
+   "id": "eurostat_demo_pjan:sex:SK:2025",
+   "period": "2025",
+   "source": "eurostat_demo_pjan",
+   "total": 5419451
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 909689,
+    "citizens_of_other_eu27_countries": 923854,
+    "nationals": 7341794,
+    "stateless": 4990,
+    "unknown": 16886
+   },
+   "flags": [],
+   "geography": {
+    "code": "AT",
+    "level": "country",
+    "name": "Austria"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:AT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 9197213
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 662127,
+    "citizens_of_other_eu27_countries": 1006037,
+    "nationals": 10193392,
+    "stateless": 643,
+    "unknown": 21296
+   },
+   "flags": [],
+   "geography": {
+    "code": "BE",
+    "level": "country",
+    "name": "Belgium"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:BE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 11883495
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 115754,
+    "citizens_of_other_eu27_countries": 31035,
+    "nationals": 6284422,
+    "stateless": 630,
+    "unknown": 5519
+   },
+   "flags": [],
+   "geography": {
+    "code": "BG",
+    "level": "country",
+    "name": "Bulgaria"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:BG:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 6437360
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 920762,
+    "citizens_of_other_eu27_countries": 1556464,
+    "nationals": 6571141,
+    "stateless": 908,
+    "unknown": 1754
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Switzerland"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:CH:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 9051029
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 144259,
+    "citizens_of_other_eu27_countries": 99030,
+    "nationals": 739677,
+    "stateless": 0,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "CY",
+    "level": "country",
+    "name": "Cyprus"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:CY:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 982966
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 784772,
+    "citizens_of_other_eu27_countries": 197668,
+    "nationals": 9926844,
+    "stateless": 216,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "CZ",
+    "level": "country",
+    "name": "Czechia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:CZ:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 10909500
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 8024309,
+    "citizens_of_other_eu27_countries": 4350923,
+    "nationals": 71184865,
+    "stateless": 17043,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "DE",
+    "level": "country",
+    "name": "Germany"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:DE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 83577140
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 392951,
+    "citizens_of_other_eu27_countries": 276115,
+    "nationals": 5315187,
+    "stateless": 8443,
+    "unknown": 38
+   },
+   "flags": [],
+   "geography": {
+    "code": "DK",
+    "level": "country",
+    "name": "Denmark"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:DK:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 5992734
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 223135,
+    "citizens_of_other_eu27_countries": 22690,
+    "nationals": 1123385,
+    "stateless": 0,
+    "unknown": 785
+   },
+   "flags": [],
+   "geography": {
+    "code": "EE",
+    "level": "country",
+    "name": "Estonia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:EE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 1369995
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 622933,
+    "citizens_of_other_eu27_countries": 114128,
+    "nationals": 9635274,
+    "stateless": 0,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "EL",
+    "level": "country",
+    "name": "Greece"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:EL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 10372335
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 5149235,
+    "citizens_of_other_eu27_countries": 1757955,
+    "nationals": 42216326,
+    "stateless": 4781,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "ES",
+    "level": "country",
+    "name": "Spain"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:ES:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 49128297
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 31163578,
+    "citizens_of_other_eu27_countries": 14060765,
+    "nationals": 405924644,
+    "stateless": 54723,
+    "unknown": 80848
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "EU27_2020",
+    "level": "union",
+    "name": "European Union - 27 countries (from 2020)"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:EU27_2020:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 451284558
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 300096,
+    "citizens_of_other_eu27_countries": 107956,
+    "nationals": 5224870,
+    "stateless": 1317,
+    "unknown": 1732
+   },
+   "flags": [],
+   "geography": {
+    "code": "FI",
+    "level": "country",
+    "name": "Finland"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:FI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 5635971
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 4847178,
+    "citizens_of_other_eu27_countries": 1621028,
+    "nationals": 62414394,
+    "stateless": 0,
+    "unknown": 0
+   },
+   "flags": [
+    "provisional"
+   ],
+   "geography": {
+    "code": "FR",
+    "level": "country",
+    "name": "France"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:FR:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 68882600
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 129750,
+    "citizens_of_other_eu27_countries": 23448,
+    "nationals": 3720379,
+    "stateless": 558,
+    "unknown": 215
+   },
+   "flags": [],
+   "geography": {
+    "code": "HR",
+    "level": "country",
+    "name": "Croatia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:HR:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 3874350
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 167205,
+    "citizens_of_other_eu27_countries": 87962,
+    "nationals": 9284059,
+    "stateless": 57,
+    "unknown": 219
+   },
+   "flags": [],
+   "geography": {
+    "code": "HU",
+    "level": "country",
+    "name": "Hungary"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:HU:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 9539502
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 506707,
+    "citizens_of_other_eu27_countries": 366693,
+    "nationals": 4565956,
+    "stateless": 922,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "IE",
+    "level": "country",
+    "name": "Ireland"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:IE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 5440278
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 19801,
+    "citizens_of_other_eu27_countries": 47753,
+    "nationals": 321854,
+    "stateless": 0,
+    "unknown": 36
+   },
+   "flags": [],
+   "geography": {
+    "code": "IS",
+    "level": "country",
+    "name": "Iceland"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:IS:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 389444
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 3996856,
+    "citizens_of_other_eu27_countries": 1373870,
+    "nationals": 53572213,
+    "stateless": 525,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "IT",
+    "level": "country",
+    "name": "Italy"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:IT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 58943464
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 7050,
+    "citizens_of_other_eu27_countries": 7317,
+    "nationals": 26518,
+    "stateless": 1,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "LI",
+    "level": "country",
+    "name": "Liechtenstein"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:LI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 40886
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 144294,
+    "citizens_of_other_eu27_countries": 3662,
+    "nationals": 2740912,
+    "stateless": 1796,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "LT",
+    "level": "country",
+    "name": "Lithuania"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:LT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 2890664
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 76142,
+    "citizens_of_other_eu27_countries": 244291,
+    "nationals": 361247,
+    "stateless": 175,
+    "unknown": 118
+   },
+   "flags": [],
+   "geography": {
+    "code": "LU",
+    "level": "country",
+    "name": "Luxembourg"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:LU:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 681973
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 225629,
+    "citizens_of_other_eu27_countries": 3937,
+    "nationals": 1630884,
+    "stateless": 115,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "LV",
+    "level": "country",
+    "name": "Latvia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:LV:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 1860565
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 123167,
+    "citizens_of_other_eu27_countries": 45771,
+    "nationals": 405312,
+    "stateless": 0,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "MT",
+    "level": "country",
+    "name": "Malta"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:MT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 574250
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 821732,
+    "citizens_of_other_eu27_countries": 770888,
+    "nationals": 16428041,
+    "stateless": 4364,
+    "unknown": 19002
+   },
+   "flags": [],
+   "geography": {
+    "code": "NL",
+    "level": "country",
+    "name": "Netherlands"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:NL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 18044027
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 283251,
+    "citizens_of_other_eu27_countries": 360805,
+    "nationals": 4948711,
+    "stateless": 1519,
+    "unknown": 54
+   },
+   "flags": [],
+   "geography": {
+    "code": "NO",
+    "level": "country",
+    "name": "Norway"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:NO:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 5594340
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 392169,
+    "citizens_of_other_eu27_countries": 32317,
+    "nationals": 36069586,
+    "stateless": 618,
+    "unknown": 2805
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "PL",
+    "level": "country",
+    "name": "Poland"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:PL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 36497495
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 1375721,
+    "citizens_of_other_eu27_countries": 162643,
+    "nationals": 9848796,
+    "stateless": 12,
+    "unknown": 50
+   },
+   "flags": [],
+   "geography": {
+    "code": "PT",
+    "level": "country",
+    "name": "Portugal"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:PT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 11387222
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 299603,
+    "citizens_of_other_eu27_countries": 68774,
+    "nationals": 18674247,
+    "stateless": 293,
+    "unknown": 234
+   },
+   "flags": [
+    "estimated"
+   ],
+   "geography": {
+    "code": "RO",
+    "level": "country",
+    "name": "Romania"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:RO:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 19043151
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 508931,
+    "citizens_of_other_eu27_countries": 306724,
+    "nationals": 9755897,
+    "stateless": 7221,
+    "unknown": 8937
+   },
+   "flags": [],
+   "geography": {
+    "code": "SE",
+    "level": "country",
+    "name": "Sweden"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:SE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 10587710
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 193498,
+    "citizens_of_other_eu27_countries": 21433,
+    "nationals": 1915919,
+    "stateless": 0,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "SI",
+    "level": "country",
+    "name": "Slovenia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:SI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 2130850
+  },
+  {
+   "counts": {
+    "citizens_of_non_eu27_countries": 25736,
+    "citizens_of_other_eu27_countries": 39933,
+    "nationals": 5350766,
+    "stateless": 4,
+    "unknown": 3012
+   },
+   "flags": [],
+   "geography": {
+    "code": "SK",
+    "level": "country",
+    "name": "Slovakia"
+   },
+   "ground": "citizenship",
+   "id": "eurostat_migr_pop1ctz:citizenship:SK:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop1ctz",
+   "total": 5419451
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 894264,
+    "born_in_reporting_country": 7112135,
+    "born_outside_eu27": 1175140,
+    "unknown": 15674
+   },
+   "flags": [],
+   "geography": {
+    "code": "AT",
+    "level": "country",
+    "name": "Austria"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:AT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 9197213
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 959986,
+    "born_in_reporting_country": 9480921,
+    "born_outside_eu27": 1439636,
+    "unknown": 2952
+   },
+   "flags": [],
+   "geography": {
+    "code": "BE",
+    "level": "country",
+    "name": "Belgium"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:BE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 11883495
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 75774,
+    "born_in_reporting_country": 6189558,
+    "born_outside_eu27": 170801,
+    "unknown": 1227
+   },
+   "flags": [],
+   "geography": {
+    "code": "BG",
+    "level": "country",
+    "name": "Bulgaria"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:BG:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 6437360
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 1521815,
+    "born_in_reporting_country": 6111865,
+    "born_outside_eu27": 1348309,
+    "unknown": 69040
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Switzerland"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:CH:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 9051029
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 89587,
+    "born_in_reporting_country": 712145,
+    "born_outside_eu27": 181234,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "CY",
+    "level": "country",
+    "name": "Cyprus"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:CY:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 982966
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 314459,
+    "born_in_reporting_country": 9813901,
+    "born_outside_eu27": 781140,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "CZ",
+    "level": "country",
+    "name": "Czechia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:CZ:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 10909500
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 6329946,
+    "born_in_reporting_country": 65853411,
+    "born_outside_eu27": 10823599,
+    "unknown": 570184
+   },
+   "flags": [
+    "estimated"
+   ],
+   "geography": {
+    "code": "DE",
+    "level": "country",
+    "name": "Germany"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:DE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 83577140
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 278351,
+    "born_in_reporting_country": 5129923,
+    "born_outside_eu27": 583723,
+    "unknown": 737
+   },
+   "flags": [],
+   "geography": {
+    "code": "DK",
+    "level": "country",
+    "name": "Denmark"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:DK:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 5992734
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 26036,
+    "born_in_reporting_country": 1126120,
+    "born_outside_eu27": 217219,
+    "unknown": 620
+   },
+   "flags": [],
+   "geography": {
+    "code": "EE",
+    "level": "country",
+    "name": "Estonia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:EE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 1369995
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 233614,
+    "born_in_reporting_country": 9230120,
+    "born_outside_eu27": 908601,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "EL",
+    "level": "country",
+    "name": "Greece"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:EL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 10372335
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 1601863,
+    "born_in_reporting_country": 39664087,
+    "born_outside_eu27": 7862347,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "ES",
+    "level": "country",
+    "name": "Spain"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:ES:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 49128297
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 135155,
+    "born_in_reporting_country": 5052816,
+    "born_outside_eu27": 430898,
+    "unknown": 17102
+   },
+   "flags": [],
+   "geography": {
+    "code": "FI",
+    "level": "country",
+    "name": "Finland"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:FI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 5635971
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 2008725,
+    "born_in_reporting_country": 59248870,
+    "born_outside_eu27": 7625005,
+    "unknown": 0
+   },
+   "flags": [
+    "provisional"
+   ],
+   "geography": {
+    "code": "FR",
+    "level": "country",
+    "name": "France"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:FR:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 68882600
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 66952,
+    "born_in_reporting_country": 3327550,
+    "born_outside_eu27": 479670,
+    "unknown": 178
+   },
+   "flags": [],
+   "geography": {
+    "code": "HR",
+    "level": "country",
+    "name": "Croatia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:HR:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 3874350
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 349414,
+    "born_in_reporting_country": 8846309,
+    "born_outside_eu27": 343742,
+    "unknown": 37
+   },
+   "flags": [],
+   "geography": {
+    "code": "HU",
+    "level": "country",
+    "name": "Hungary"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:HU:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 9539502
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 365376,
+    "born_in_reporting_country": 4173134,
+    "born_outside_eu27": 901768,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "IE",
+    "level": "country",
+    "name": "Ireland"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:IE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 5440278
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 51455,
+    "born_in_reporting_country": 303454,
+    "born_outside_eu27": 33557,
+    "unknown": 978
+   },
+   "flags": [],
+   "geography": {
+    "code": "IS",
+    "level": "country",
+    "name": "Iceland"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:IS:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 389444
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 1591703,
+    "born_in_reporting_country": 52015419,
+    "born_outside_eu27": 5336342,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "IT",
+    "level": "country",
+    "name": "Italy"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:IT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 58943464
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 8650,
+    "born_in_reporting_country": 11812,
+    "born_outside_eu27": 20052,
+    "unknown": 372
+   },
+   "flags": [],
+   "geography": {
+    "code": "LI",
+    "level": "country",
+    "name": "Liechtenstein"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:LI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 40886
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 221726,
+    "born_in_reporting_country": 329990,
+    "born_outside_eu27": 129661,
+    "unknown": 596
+   },
+   "flags": [],
+   "geography": {
+    "code": "LU",
+    "level": "country",
+    "name": "Luxembourg"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:LU:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 681973
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 21182,
+    "born_in_reporting_country": 1644959,
+    "born_outside_eu27": 194424,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "LV",
+    "level": "country",
+    "name": "Latvia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:LV:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 1860565
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 42604,
+    "born_in_reporting_country": 390485,
+    "born_outside_eu27": 141161,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "MT",
+    "level": "country",
+    "name": "Malta"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:MT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 574250
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 795637,
+    "born_in_reporting_country": 15018371,
+    "born_outside_eu27": 2230019,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "NL",
+    "level": "country",
+    "name": "Netherlands"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:NL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 18044027
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 382310,
+    "born_in_reporting_country": 4548555,
+    "born_outside_eu27": 663475,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "NO",
+    "level": "country",
+    "name": "Norway"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:NO:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 5594340
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 239532,
+    "born_in_reporting_country": 35536952,
+    "born_outside_eu27": 700727,
+    "unknown": 20284
+   },
+   "flags": [
+    "estimated, provisional"
+   ],
+   "geography": {
+    "code": "PL",
+    "level": "country",
+    "name": "Poland"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:PL:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 36497495
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 295590,
+    "born_in_reporting_country": 9089750,
+    "born_outside_eu27": 2001384,
+    "unknown": 498
+   },
+   "flags": [],
+   "geography": {
+    "code": "PT",
+    "level": "country",
+    "name": "Portugal"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:PT:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 11387222
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 321821,
+    "born_in_reporting_country": 17860178,
+    "born_outside_eu27": 850002,
+    "unknown": 11150
+   },
+   "flags": [
+    "estimated"
+   ],
+   "geography": {
+    "code": "RO",
+    "level": "country",
+    "name": "Romania"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:RO:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 19043151
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 552988,
+    "born_in_reporting_country": 8387472,
+    "born_outside_eu27": 1646058,
+    "unknown": 1192
+   },
+   "flags": [],
+   "geography": {
+    "code": "SE",
+    "level": "country",
+    "name": "Sweden"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:SE:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 10587710
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 60676,
+    "born_in_reporting_country": 1801335,
+    "born_outside_eu27": 268839,
+    "unknown": 0
+   },
+   "flags": [],
+   "geography": {
+    "code": "SI",
+    "level": "country",
+    "name": "Slovenia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:SI:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 2130850
+  },
+  {
+   "counts": {
+    "born_in_other_eu27_country": 154484,
+    "born_in_reporting_country": 5190325,
+    "born_outside_eu27": 61457,
+    "unknown": 13185
+   },
+   "flags": [],
+   "geography": {
+    "code": "SK",
+    "level": "country",
+    "name": "Slovakia"
+   },
+   "ground": "country_of_birth",
+   "id": "eurostat_migr_pop3ctb:country_of_birth:SK:2025",
+   "period": "2025",
+   "source": "eurostat_migr_pop3ctb",
+   "total": 5419451
+  },
+  {
+   "counts": {
+    "18-24": 51760,
+    "25-34": 95070,
+    "35-44": 110246,
+    "45-54": 100217,
+    "55-64": 105955,
+    "65+": 145041,
+    "under_18": 135479
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AG",
+    "level": "canton",
+    "name": "Aargau"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-AG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 743768
+  },
+  {
+   "counts": {
+    "18-24": 1179,
+    "25-34": 2121,
+    "35-44": 2204,
+    "45-54": 1995,
+    "55-64": 2578,
+    "65+": 3705,
+    "under_18": 3108
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AI",
+    "level": "canton",
+    "name": "Appenzell Innerrhoden"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-AI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 16890
+  },
+  {
+   "counts": {
+    "18-24": 3711,
+    "25-34": 6347,
+    "35-44": 7868,
+    "45-54": 7286,
+    "55-64": 8618,
+    "65+": 12699,
+    "under_18": 10692
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AR",
+    "level": "canton",
+    "name": "Appenzell Ausserrhoden"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-AR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 57221
+  },
+  {
+   "counts": {
+    "18-24": 72005,
+    "25-34": 132521,
+    "35-44": 150298,
+    "45-54": 139921,
+    "55-64": 152774,
+    "65+": 244289,
+    "under_18": 184319
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BE",
+    "level": "canton",
+    "name": "Bern / Berne"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-BE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1076127
+  },
+  {
+   "counts": {
+    "18-24": 20643,
+    "25-34": 33144,
+    "35-44": 40509,
+    "45-54": 40682,
+    "55-64": 45078,
+    "65+": 71310,
+    "under_18": 52506
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BL",
+    "level": "canton",
+    "name": "Basel-Landschaft"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-BL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 303872
+  },
+  {
+   "counts": {
+    "18-24": 12829,
+    "25-34": 31972,
+    "35-44": 33886,
+    "45-54": 26772,
+    "55-64": 25800,
+    "65+": 40146,
+    "under_18": 32752
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BS",
+    "level": "canton",
+    "name": "Basel-Stadt"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-BS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 204157
+  },
+  {
+   "counts": {
+    "18-24": 27915,
+    "25-34": 48982,
+    "35-44": 50336,
+    "45-54": 47133,
+    "55-64": 47398,
+    "65+": 61267,
+    "under_18": 67887
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-FR",
+    "level": "canton",
+    "name": "Fribourg / Freiburg"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-FR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 350918
+  },
+  {
+   "counts": {
+    "18-24": 42922,
+    "25-34": 75965,
+    "35-44": 81026,
+    "45-54": 78571,
+    "55-64": 68377,
+    "65+": 89771,
+    "under_18": 100452
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GE",
+    "level": "canton",
+    "name": "Genève"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-GE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 537084
+  },
+  {
+   "counts": {
+    "18-24": 2867,
+    "25-34": 5034,
+    "35-44": 6180,
+    "45-54": 5466,
+    "55-64": 6157,
+    "65+": 9401,
+    "under_18": 7346
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GL",
+    "level": "canton",
+    "name": "Glarus"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-GL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 42451
+  },
+  {
+   "counts": {
+    "18-24": 13615,
+    "25-34": 24576,
+    "35-44": 27887,
+    "45-54": 27570,
+    "55-64": 32026,
+    "65+": 49721,
+    "under_18": 32005
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GR",
+    "level": "canton",
+    "name": "Graubünden / Grigioni / Grischun"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-GR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 207400
+  },
+  {
+   "counts": {
+    "18-24": 5773,
+    "25-34": 8913,
+    "35-44": 9281,
+    "45-54": 9354,
+    "55-64": 10921,
+    "65+": 17535,
+    "under_18": 13401
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-JU",
+    "level": "canton",
+    "name": "Jura"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-JU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 75178
+  },
+  {
+   "counts": {
+    "18-24": 31934,
+    "25-34": 60718,
+    "35-44": 64413,
+    "45-54": 57672,
+    "55-64": 61403,
+    "65+": 85646,
+    "under_18": 79714
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-LU",
+    "level": "canton",
+    "name": "Luzern"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-LU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 441500
+  },
+  {
+   "counts": {
+    "18-24": 14475,
+    "25-34": 24062,
+    "35-44": 24448,
+    "45-54": 24655,
+    "55-64": 24126,
+    "65+": 36536,
+    "under_18": 32063
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NE",
+    "level": "canton",
+    "name": "Neuchâtel"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-NE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 180365
+  },
+  {
+   "counts": {
+    "18-24": 2900,
+    "25-34": 5214,
+    "35-44": 6098,
+    "45-54": 5909,
+    "55-64": 7385,
+    "65+": 10857,
+    "under_18": 7301
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NW",
+    "level": "canton",
+    "name": "Nidwalden"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-NW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 45664
+  },
+  {
+   "counts": {
+    "18-24": 2678,
+    "25-34": 4531,
+    "35-44": 5456,
+    "45-54": 5278,
+    "55-64": 6134,
+    "65+": 8855,
+    "under_18": 6947
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-OW",
+    "level": "canton",
+    "name": "Obwalden"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-OW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 39879
+  },
+  {
+   "counts": {
+    "18-24": 40573,
+    "25-34": 72787,
+    "35-44": 77947,
+    "45-54": 69251,
+    "55-64": 75699,
+    "65+": 108100,
+    "under_18": 99683
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SG",
+    "level": "canton",
+    "name": "St. Gallen"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-SG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 544040
+  },
+  {
+   "counts": {
+    "18-24": 5997,
+    "25-34": 11172,
+    "35-44": 12825,
+    "45-54": 11486,
+    "55-64": 12955,
+    "65+": 20233,
+    "under_18": 15419
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SH",
+    "level": "canton",
+    "name": "Schaffhausen"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-SH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 90087
+  },
+  {
+   "counts": {
+    "18-24": 19637,
+    "25-34": 35651,
+    "35-44": 41467,
+    "45-54": 37422,
+    "55-64": 43310,
+    "65+": 63201,
+    "under_18": 50895
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SO",
+    "level": "canton",
+    "name": "Solothurn"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-SO:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 291583
+  },
+  {
+   "counts": {
+    "18-24": 11260,
+    "25-34": 20183,
+    "35-44": 24172,
+    "45-54": 23941,
+    "55-64": 27016,
+    "65+": 34665,
+    "under_18": 28835
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SZ",
+    "level": "canton",
+    "name": "Schwyz"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-SZ:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 170072
+  },
+  {
+   "counts": {
+    "18-24": 20872,
+    "25-34": 37886,
+    "35-44": 44433,
+    "45-54": 38851,
+    "55-64": 44775,
+    "65+": 60664,
+    "under_18": 55325
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TG",
+    "level": "canton",
+    "name": "Thurgau"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-TG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 302806
+  },
+  {
+   "counts": {
+    "18-24": 26236,
+    "25-34": 39846,
+    "35-44": 43413,
+    "45-54": 51198,
+    "55-64": 57158,
+    "65+": 87476,
+    "under_18": 54456
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TI",
+    "level": "canton",
+    "name": "Ticino"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-TI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 359783
+  },
+  {
+   "counts": {
+    "18-24": 2815,
+    "25-34": 4641,
+    "35-44": 4985,
+    "45-54": 4987,
+    "55-64": 5599,
+    "65+": 8825,
+    "under_18": 6729
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-UR",
+    "level": "canton",
+    "name": "Uri"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-UR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 38581
+  },
+  {
+   "counts": {
+    "18-24": 74311,
+    "25-34": 120845,
+    "35-44": 126727,
+    "45-54": 121256,
+    "55-64": 108633,
+    "65+": 147626,
+    "under_18": 164252
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VD",
+    "level": "canton",
+    "name": "Vaud"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-VD:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 863650
+  },
+  {
+   "counts": {
+    "18-24": 27457,
+    "25-34": 50129,
+    "35-44": 52382,
+    "45-54": 49150,
+    "55-64": 53412,
+    "65+": 79674,
+    "under_18": 63909
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VS",
+    "level": "canton",
+    "name": "Valais / Wallis"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-VS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 376113
+  },
+  {
+   "counts": {
+    "18-24": 8837,
+    "25-34": 15555,
+    "35-44": 20547,
+    "45-54": 20058,
+    "55-64": 20370,
+    "65+": 25468,
+    "under_18": 24183
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZG",
+    "level": "canton",
+    "name": "Zug"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-ZG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 135018
+  },
+  {
+   "counts": {
+    "18-24": 113701,
+    "25-34": 238535,
+    "35-44": 263429,
+    "45-54": 229638,
+    "55-64": 211179,
+    "65+": 287937,
+    "under_18": 288499
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZH",
+    "level": "canton",
+    "name": "Zürich"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH-ZH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1632918
+  },
+  {
+   "counts": {
+    "18-24": 658902,
+    "25-34": 1206400,
+    "35-44": 1332463,
+    "45-54": 1235719,
+    "55-64": 1264836,
+    "65+": 1810648,
+    "under_18": 1618157
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Schweiz"
+   },
+   "ground": "age",
+   "id": "fso_px-x-0102010000_101:age:CH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 9127125
+  },
+  {
+   "counts": {
+    "foreign_citizens": 209284,
+    "nationals": 534484
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AG",
+    "level": "canton",
+    "name": "Aargau"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-AG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 743768
+  },
+  {
+   "counts": {
+    "foreign_citizens": 2195,
+    "nationals": 14695
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AI",
+    "level": "canton",
+    "name": "Appenzell Innerrhoden"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-AI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 16890
+  },
+  {
+   "counts": {
+    "foreign_citizens": 10433,
+    "nationals": 46788
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AR",
+    "level": "canton",
+    "name": "Appenzell Ausserrhoden"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-AR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 57221
+  },
+  {
+   "counts": {
+    "foreign_citizens": 200123,
+    "nationals": 876004
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BE",
+    "level": "canton",
+    "name": "Bern / Berne"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-BE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1076127
+  },
+  {
+   "counts": {
+    "foreign_citizens": 78615,
+    "nationals": 225257
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BL",
+    "level": "canton",
+    "name": "Basel-Landschaft"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-BL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 303872
+  },
+  {
+   "counts": {
+    "foreign_citizens": 80021,
+    "nationals": 124136
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BS",
+    "level": "canton",
+    "name": "Basel-Stadt"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-BS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 204157
+  },
+  {
+   "counts": {
+    "foreign_citizens": 90585,
+    "nationals": 260333
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-FR",
+    "level": "canton",
+    "name": "Fribourg / Freiburg"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-FR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 350918
+  },
+  {
+   "counts": {
+    "foreign_citizens": 225267,
+    "nationals": 311817
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GE",
+    "level": "canton",
+    "name": "Genève"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-GE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 537084
+  },
+  {
+   "counts": {
+    "foreign_citizens": 11409,
+    "nationals": 31042
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GL",
+    "level": "canton",
+    "name": "Glarus"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-GL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 42451
+  },
+  {
+   "counts": {
+    "foreign_citizens": 44059,
+    "nationals": 163341
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GR",
+    "level": "canton",
+    "name": "Graubünden / Grigioni / Grischun"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-GR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 207400
+  },
+  {
+   "counts": {
+    "foreign_citizens": 12383,
+    "nationals": 62795
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-JU",
+    "level": "canton",
+    "name": "Jura"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-JU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 75178
+  },
+  {
+   "counts": {
+    "foreign_citizens": 96796,
+    "nationals": 344704
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-LU",
+    "level": "canton",
+    "name": "Luzern"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-LU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 441500
+  },
+  {
+   "counts": {
+    "foreign_citizens": 49276,
+    "nationals": 131089
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NE",
+    "level": "canton",
+    "name": "Neuchâtel"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-NE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 180365
+  },
+  {
+   "counts": {
+    "foreign_citizens": 8279,
+    "nationals": 37385
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NW",
+    "level": "canton",
+    "name": "Nidwalden"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-NW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 45664
+  },
+  {
+   "counts": {
+    "foreign_citizens": 6949,
+    "nationals": 32930
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-OW",
+    "level": "canton",
+    "name": "Obwalden"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-OW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 39879
+  },
+  {
+   "counts": {
+    "foreign_citizens": 147947,
+    "nationals": 396093
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SG",
+    "level": "canton",
+    "name": "St. Gallen"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-SG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 544040
+  },
+  {
+   "counts": {
+    "foreign_citizens": 26530,
+    "nationals": 63557
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SH",
+    "level": "canton",
+    "name": "Schaffhausen"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-SH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 90087
+  },
+  {
+   "counts": {
+    "foreign_citizens": 75418,
+    "nationals": 216165
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SO",
+    "level": "canton",
+    "name": "Solothurn"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-SO:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 291583
+  },
+  {
+   "counts": {
+    "foreign_citizens": 41347,
+    "nationals": 128725
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SZ",
+    "level": "canton",
+    "name": "Schwyz"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-SZ:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 170072
+  },
+  {
+   "counts": {
+    "foreign_citizens": 84459,
+    "nationals": 218347
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TG",
+    "level": "canton",
+    "name": "Thurgau"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-TG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 302806
+  },
+  {
+   "counts": {
+    "foreign_citizens": 107200,
+    "nationals": 252583
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TI",
+    "level": "canton",
+    "name": "Ticino"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-TI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 359783
+  },
+  {
+   "counts": {
+    "foreign_citizens": 6098,
+    "nationals": 32483
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-UR",
+    "level": "canton",
+    "name": "Uri"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-UR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 38581
+  },
+  {
+   "counts": {
+    "foreign_citizens": 295819,
+    "nationals": 567831
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VD",
+    "level": "canton",
+    "name": "Vaud"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-VD:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 863650
+  },
+  {
+   "counts": {
+    "foreign_citizens": 99670,
+    "nationals": 276443
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VS",
+    "level": "canton",
+    "name": "Valais / Wallis"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-VS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 376113
+  },
+  {
+   "counts": {
+    "foreign_citizens": 41347,
+    "nationals": 93671
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZG",
+    "level": "canton",
+    "name": "Zug"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-ZG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 135018
+  },
+  {
+   "counts": {
+    "foreign_citizens": 476608,
+    "nationals": 1156310
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZH",
+    "level": "canton",
+    "name": "Zürich"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH-ZH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1632918
+  },
+  {
+   "counts": {
+    "foreign_citizens": 2528117,
+    "nationals": 6599008
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Schweiz"
+   },
+   "ground": "citizenship",
+   "id": "fso_px-x-0102010000_101:citizenship:CH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 9127125
+  },
+  {
+   "counts": {
+    "female": 368488,
+    "male": 375280
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AG",
+    "level": "canton",
+    "name": "Aargau"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-AG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 743768
+  },
+  {
+   "counts": {
+    "female": 8206,
+    "male": 8684
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AI",
+    "level": "canton",
+    "name": "Appenzell Innerrhoden"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-AI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 16890
+  },
+  {
+   "counts": {
+    "female": 28446,
+    "male": 28775
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-AR",
+    "level": "canton",
+    "name": "Appenzell Ausserrhoden"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-AR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 57221
+  },
+  {
+   "counts": {
+    "female": 547111,
+    "male": 529016
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BE",
+    "level": "canton",
+    "name": "Bern / Berne"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-BE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1076127
+  },
+  {
+   "counts": {
+    "female": 154590,
+    "male": 149282
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BL",
+    "level": "canton",
+    "name": "Basel-Landschaft"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-BL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 303872
+  },
+  {
+   "counts": {
+    "female": 104283,
+    "male": 99874
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-BS",
+    "level": "canton",
+    "name": "Basel-Stadt"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-BS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 204157
+  },
+  {
+   "counts": {
+    "female": 175251,
+    "male": 175667
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-FR",
+    "level": "canton",
+    "name": "Fribourg / Freiburg"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-FR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 350918
+  },
+  {
+   "counts": {
+    "female": 277150,
+    "male": 259934
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GE",
+    "level": "canton",
+    "name": "Genève"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-GE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 537084
+  },
+  {
+   "counts": {
+    "female": 21048,
+    "male": 21403
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GL",
+    "level": "canton",
+    "name": "Glarus"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-GL:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 42451
+  },
+  {
+   "counts": {
+    "female": 102786,
+    "male": 104614
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-GR",
+    "level": "canton",
+    "name": "Graubünden / Grigioni / Grischun"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-GR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 207400
+  },
+  {
+   "counts": {
+    "female": 37906,
+    "male": 37272
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-JU",
+    "level": "canton",
+    "name": "Jura"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-JU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 75178
+  },
+  {
+   "counts": {
+    "female": 220940,
+    "male": 220560
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-LU",
+    "level": "canton",
+    "name": "Luzern"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-LU:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 441500
+  },
+  {
+   "counts": {
+    "female": 91693,
+    "male": 88672
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NE",
+    "level": "canton",
+    "name": "Neuchâtel"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-NE:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 180365
+  },
+  {
+   "counts": {
+    "female": 22306,
+    "male": 23358
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-NW",
+    "level": "canton",
+    "name": "Nidwalden"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-NW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 45664
+  },
+  {
+   "counts": {
+    "female": 19677,
+    "male": 20202
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-OW",
+    "level": "canton",
+    "name": "Obwalden"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-OW:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 39879
+  },
+  {
+   "counts": {
+    "female": 270338,
+    "male": 273702
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SG",
+    "level": "canton",
+    "name": "St. Gallen"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-SG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 544040
+  },
+  {
+   "counts": {
+    "female": 45228,
+    "male": 44859
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SH",
+    "level": "canton",
+    "name": "Schaffhausen"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-SH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 90087
+  },
+  {
+   "counts": {
+    "female": 145557,
+    "male": 146026
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SO",
+    "level": "canton",
+    "name": "Solothurn"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-SO:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 291583
+  },
+  {
+   "counts": {
+    "female": 82749,
+    "male": 87323
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-SZ",
+    "level": "canton",
+    "name": "Schwyz"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-SZ:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 170072
+  },
+  {
+   "counts": {
+    "female": 149854,
+    "male": 152952
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TG",
+    "level": "canton",
+    "name": "Thurgau"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-TG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 302806
+  },
+  {
+   "counts": {
+    "female": 184233,
+    "male": 175550
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-TI",
+    "level": "canton",
+    "name": "Ticino"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-TI:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 359783
+  },
+  {
+   "counts": {
+    "female": 18864,
+    "male": 19717
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-UR",
+    "level": "canton",
+    "name": "Uri"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-UR:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 38581
+  },
+  {
+   "counts": {
+    "female": 438613,
+    "male": 425037
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VD",
+    "level": "canton",
+    "name": "Vaud"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-VD:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 863650
+  },
+  {
+   "counts": {
+    "female": 188173,
+    "male": 187940
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-VS",
+    "level": "canton",
+    "name": "Valais / Wallis"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-VS:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 376113
+  },
+  {
+   "counts": {
+    "female": 66463,
+    "male": 68555
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZG",
+    "level": "canton",
+    "name": "Zug"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-ZG:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 135018
+  },
+  {
+   "counts": {
+    "female": 816849,
+    "male": 816069
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH-ZH",
+    "level": "canton",
+    "name": "Zürich"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH-ZH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 1632918
+  },
+  {
+   "counts": {
+    "female": 4586802,
+    "male": 4540323
+   },
+   "flags": [],
+   "geography": {
+    "code": "CH",
+    "level": "country",
+    "name": "Schweiz"
+   },
+   "ground": "sex",
+   "id": "fso_px-x-0102010000_101:sex:CH:2025",
+   "period": "2025",
+   "source": "fso_px-x-0102010000_101",
+   "total": 9127125
+  },
+  {
+   "counts": {
+    "18-24": 226899,
+    "25-34": 328709,
+    "35-44": 315568,
+    "45-54": 342400,
+    "55-64": 367578,
+    "65+": 540558,
+    "under_18": 525303
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000001",
+    "level": "region",
+    "name": "North East"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 2647015
+  },
+  {
+   "counts": {
+    "18-24": 626594,
+    "25-34": 982761,
+    "35-44": 930422,
+    "45-54": 971884,
+    "55-64": 956229,
+    "65+": 1386312,
+    "under_18": 1563191
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000002",
+    "level": "region",
+    "name": "North West"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000002:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 7417393
+  },
+  {
+   "counts": {
+    "18-24": 480389,
+    "25-34": 718232,
+    "35-44": 673578,
+    "45-54": 718577,
+    "55-64": 701363,
+    "65+": 1040987,
+    "under_18": 1147648
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000003",
+    "level": "region",
+    "name": "Yorkshire and The Humber"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000003:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 5480774
+  },
+  {
+   "counts": {
+    "18-24": 429744,
+    "25-34": 620300,
+    "35-44": 600296,
+    "45-54": 654929,
+    "55-64": 632221,
+    "65+": 951777,
+    "under_18": 990789
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000004",
+    "level": "region",
+    "name": "East Midlands"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 4880056
+  },
+  {
+   "counts": {
+    "18-24": 505778,
+    "25-34": 772940,
+    "35-44": 743573,
+    "45-54": 782902,
+    "55-64": 735100,
+    "65+": 1117237,
+    "under_18": 1293234
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000005",
+    "level": "region",
+    "name": "West Midlands"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000005:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 5950764
+  },
+  {
+   "counts": {
+    "18-24": 469809,
+    "25-34": 812351,
+    "35-44": 823739,
+    "45-54": 853643,
+    "55-64": 801973,
+    "65+": 1243124,
+    "under_18": 1330436
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000006",
+    "level": "region",
+    "name": "East of England"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000006:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 6335075
+  },
+  {
+   "counts": {
+    "18-24": 776400,
+    "25-34": 1594891,
+    "35-44": 1402991,
+    "45-54": 1167763,
+    "55-64": 916200,
+    "65+": 1043416,
+    "under_18": 1898062
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000007",
+    "level": "region",
+    "name": "London"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000007:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 8799723
+  },
+  {
+   "counts": {
+    "18-24": 718996,
+    "25-34": 1149570,
+    "35-44": 1212113,
+    "45-54": 1271818,
+    "55-64": 1183248,
+    "65+": 1804259,
+    "under_18": 1938059
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000008",
+    "level": "region",
+    "name": "South East"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000008:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 9278063
+  },
+  {
+   "counts": {
+    "18-24": 463118,
+    "25-34": 688111,
+    "35-44": 673513,
+    "45-54": 746483,
+    "55-64": 768461,
+    "65+": 1273631,
+    "under_18": 1087873
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000009",
+    "level": "region",
+    "name": "South West"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E12000009:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 5701190
+  },
+  {
+   "counts": {
+    "18-24": 4697723,
+    "25-34": 7667865,
+    "35-44": 7375794,
+    "45-54": 7510397,
+    "55-64": 7062364,
+    "65+": 10401300,
+    "under_18": 11774602
+   },
+   "flags": [],
+   "geography": {
+    "code": "E92000001",
+    "level": "country",
+    "name": "England"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:E92000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 56490045
+  },
+  {
+   "counts": {
+    "18-24": 4957271,
+    "25-34": 8050540,
+    "35-44": 7737374,
+    "45-54": 7912153,
+    "55-64": 7484647,
+    "65+": 11063347,
+    "under_18": 12392214
+   },
+   "flags": [],
+   "geography": {
+    "code": "K04000001",
+    "level": "england_and_wales",
+    "name": "England and Wales"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:K04000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 59597546
+  },
+  {
+   "counts": {
+    "18-24": 259545,
+    "25-34": 382674,
+    "35-44": 361582,
+    "45-54": 401757,
+    "55-64": 422278,
+    "65+": 662043,
+    "under_18": 617613
+   },
+   "flags": [],
+   "geography": {
+    "code": "W92000004",
+    "level": "country",
+    "name": "Wales"
+   },
+   "ground": "age",
+   "id": "ons_census2021_ts007:age:W92000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts007",
+   "total": 3107492
+  },
+  {
+   "counts": {
+    "female": 1353618,
+    "male": 1293395
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000001",
+    "level": "region",
+    "name": "North East"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 2647013
+  },
+  {
+   "counts": {
+    "female": 3777256,
+    "male": 3640141
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000002",
+    "level": "region",
+    "name": "North West"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000002:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 7417397
+  },
+  {
+   "counts": {
+    "female": 2791685,
+    "male": 2689092
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000003",
+    "level": "region",
+    "name": "Yorkshire and The Humber"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000003:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 5480777
+  },
+  {
+   "counts": {
+    "female": 2477865,
+    "male": 2402189
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000004",
+    "level": "region",
+    "name": "East Midlands"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 4880054
+  },
+  {
+   "counts": {
+    "female": 3023193,
+    "male": 2927564
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000005",
+    "level": "region",
+    "name": "West Midlands"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000005:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 5950757
+  },
+  {
+   "counts": {
+    "female": 3228097,
+    "male": 3106977
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000006",
+    "level": "region",
+    "name": "East of England"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000006:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 6335074
+  },
+  {
+   "counts": {
+    "female": 4531622,
+    "male": 4268106
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000007",
+    "level": "region",
+    "name": "London"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000007:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 8799728
+  },
+  {
+   "counts": {
+    "female": 4738825,
+    "male": 4539240
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000008",
+    "level": "region",
+    "name": "South East"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000008:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 9278065
+  },
+  {
+   "counts": {
+    "female": 2911551,
+    "male": 2789635
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000009",
+    "level": "region",
+    "name": "South West"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E12000009:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 5701186
+  },
+  {
+   "counts": {
+    "female": 28833712,
+    "male": 27656336
+   },
+   "flags": [],
+   "geography": {
+    "code": "E92000001",
+    "level": "country",
+    "name": "England"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:E92000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 56490048
+  },
+  {
+   "counts": {
+    "female": 30420202,
+    "male": 29177340
+   },
+   "flags": [],
+   "geography": {
+    "code": "K04000001",
+    "level": "england_and_wales",
+    "name": "England and Wales"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:K04000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 59597542
+  },
+  {
+   "counts": {
+    "female": 1586490,
+    "male": 1521004
+   },
+   "flags": [],
+   "geography": {
+    "code": "W92000004",
+    "level": "country",
+    "name": "Wales"
+   },
+   "ground": "sex",
+   "id": "ons_census2021_ts008:sex:W92000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts008",
+   "total": 3107494
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 16355,
+    "Asian, Asian British or Asian Welsh: Chinese": 14442,
+    "Asian, Asian British or Asian Welsh: Indian": 22021,
+    "Asian, Asian British or Asian Welsh: Other Asian": 17938,
+    "Asian, Asian British or Asian Welsh: Pakistani": 27290,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 22066,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 1704,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 2865,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 8604,
+    "Mixed or Multiple ethnic groups: White and Asian": 12490,
+    "Mixed or Multiple ethnic groups: White and Black African": 6527,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 5650,
+    "Other ethnic group: Any other ethnic group": 15936,
+    "Other ethnic group: Arab": 10406,
+    "White: English, Welsh, Scottish, Northern Irish or British": 2397557,
+    "White: Gypsy or Irish Traveller": 2621,
+    "White: Irish": 8384,
+    "White: Other White": 51783,
+    "White: Roma": 2375
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000001",
+    "level": "region",
+    "name": "North East"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 2647014
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 60859,
+    "Asian, Asian British or Asian Welsh: Chinese": 54051,
+    "Asian, Asian British or Asian Welsh: Indian": 140413,
+    "Asian, Asian British or Asian Welsh: Other Asian": 63751,
+    "Asian, Asian British or Asian Welsh: Pakistani": 303611,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 126608,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 25919,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 21391,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 38443,
+    "Mixed or Multiple ethnic groups: White and Asian": 47829,
+    "Mixed or Multiple ethnic groups: White and Black African": 30011,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 46962,
+    "Other ethnic group: Any other ethnic group": 66291,
+    "Other ethnic group: Arab": 43865,
+    "White: English, Welsh, Scottish, Northern Irish or British": 6019385,
+    "White: Gypsy or Irish Traveller": 5741,
+    "White: Irish": 61422,
+    "White: Other White": 253487,
+    "White: Roma": 7359
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000002",
+    "level": "region",
+    "name": "North West"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000002:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 7417398
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 29018,
+    "Asian, Asian British or Asian Welsh: Chinese": 29589,
+    "Asian, Asian British or Asian Welsh: Indian": 81322,
+    "Asian, Asian British or Asian Welsh: Other Asian": 50689,
+    "Asian, Asian British or Asian Welsh: Pakistani": 296437,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 80907,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 22736,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 14000,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 25189,
+    "Mixed or Multiple ethnic groups: White and Asian": 36888,
+    "Mixed or Multiple ethnic groups: White and Black African": 15644,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 39296,
+    "Other ethnic group: Any other ethnic group": 53620,
+    "Other ethnic group: Arab": 25474,
+    "White: English, Welsh, Scottish, Northern Irish or British": 4431265,
+    "White: Gypsy or Irish Traveller": 5891,
+    "White: Irish": 25215,
+    "White: Other White": 208130,
+    "White: Roma": 9464
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000003",
+    "level": "region",
+    "name": "Yorkshire and The Humber"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000003:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 5480774
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 20980,
+    "Asian, Asian British or Asian Welsh: Chinese": 22973,
+    "Asian, Asian British or Asian Welsh: Indian": 229831,
+    "Asian, Asian British or Asian Welsh: Other Asian": 46281,
+    "Asian, Asian British or Asian Welsh: Pakistani": 71038,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 83161,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 30828,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 15997,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 25703,
+    "Mixed or Multiple ethnic groups: White and Asian": 30803,
+    "Mixed or Multiple ethnic groups: White and Black African": 14341,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 46400,
+    "Other ethnic group: Any other ethnic group": 48584,
+    "Other ethnic group: Arab": 13360,
+    "White: English, Welsh, Scottish, Northern Irish or British": 3882390,
+    "White: Gypsy or Irish Traveller": 4620,
+    "White: Irish": 27130,
+    "White: Other White": 258438,
+    "White: Roma": 7196
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000004",
+    "level": "region",
+    "name": "East Midlands"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 4880054
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 77518,
+    "Asian, Asian British or Asian Welsh: Chinese": 33301,
+    "Asian, Asian British or Asian Welsh: Indian": 276030,
+    "Asian, Asian British or Asian Welsh: Other Asian": 88250,
+    "Asian, Asian British or Asian Welsh: Pakistani": 319165,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 146089,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 90192,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 32738,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 34542,
+    "Mixed or Multiple ethnic groups: White and Asian": 46478,
+    "Mixed or Multiple ethnic groups: White and Black African": 16011,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 81193,
+    "Other ethnic group: Any other ethnic group": 92436,
+    "Other ethnic group: Arab": 31790,
+    "White: English, Welsh, Scottish, Northern Irish or British": 4275557,
+    "White: Gypsy or Irish Traveller": 6207,
+    "White: Irish": 47886,
+    "White: Other White": 248565,
+    "White: Roma": 6809
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000005",
+    "level": "region",
+    "name": "West Midlands"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000005:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 5950757
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 50685,
+    "Asian, Asian British or Asian Welsh: Chinese": 38444,
+    "Asian, Asian British or Asian Welsh: Indian": 136974,
+    "Asian, Asian British or Asian Welsh: Other Asian": 80314,
+    "Asian, Asian British or Asian Welsh: Pakistani": 99452,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 118731,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 41884,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 24334,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 48880,
+    "Mixed or Multiple ethnic groups: White and Asian": 51448,
+    "Mixed or Multiple ethnic groups: White and Black African": 27376,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 51950,
+    "Other ethnic group: Any other ethnic group": 70593,
+    "Other ethnic group: Arab": 15639,
+    "White: English, Welsh, Scottish, Northern Irish or British": 4972149,
+    "White: Gypsy or Irish Traveller": 8977,
+    "White: Irish": 57964,
+    "White: Other White": 429599,
+    "White: Roma": 9675
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000006",
+    "level": "region",
+    "name": "East of England"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000006:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 6335068
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 322054,
+    "Asian, Asian British or Asian Welsh: Chinese": 147520,
+    "Asian, Asian British or Asian Welsh: Indian": 656272,
+    "Asian, Asian British or Asian Welsh: Other Asian": 401245,
+    "Asian, Asian British or Asian Welsh: Pakistani": 290549,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 697054,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 345405,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 145911,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 170691,
+    "Mixed or Multiple ethnic groups: White and Asian": 125188,
+    "Mixed or Multiple ethnic groups: White and Black African": 77341,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 132555,
+    "Other ethnic group: Any other ethnic group": 416977,
+    "Other ethnic group: Arab": 139791,
+    "White: English, Welsh, Scottish, Northern Irish or British": 3239281,
+    "White: Gypsy or Irish Traveller": 7031,
+    "White: Irish": 156333,
+    "White: Other White": 1290838,
+    "White: Roma": 37689
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000007",
+    "level": "region",
+    "name": "London"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000007:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 8799725
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 39881,
+    "Asian, Asian British or Asian Welsh: Chinese": 64329,
+    "Asian, Asian British or Asian Welsh: Indian": 241537,
+    "Asian, Asian British or Asian Welsh: Other Asian": 159487,
+    "Asian, Asian British or Asian Welsh: Pakistani": 145311,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 150540,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 43523,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 27521,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 72045,
+    "Mixed or Multiple ethnic groups: White and Asian": 88106,
+    "Mixed or Multiple ethnic groups: White and Black African": 38633,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 62087,
+    "Other ethnic group: Any other ethnic group": 106109,
+    "Other ethnic group: Arab": 29574,
+    "White: English, Welsh, Scottish, Northern Irish or British": 7315058,
+    "White: Gypsy or Irish Traveller": 16748,
+    "White: Irish": 78219,
+    "White: Other White": 586569,
+    "White: Roma": 12786
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000008",
+    "level": "region",
+    "name": "South East"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000008:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 9278063
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 12217,
+    "Asian, Asian British or Asian Welsh: Chinese": 26516,
+    "Asian, Asian British or Asian Welsh: Indian": 58847,
+    "Asian, Asian British or Asian Welsh: Other Asian": 44172,
+    "Asian, Asian British or Asian Welsh: Pakistani": 17432,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 43318,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 17226,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 9070,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 30253,
+    "Mixed or Multiple ethnic groups: White and Asian": 34960,
+    "Mixed or Multiple ethnic groups: White and Black African": 15644,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 33217,
+    "Other ethnic group: Any other ethnic group": 38404,
+    "Other ethnic group: Arab": 10302,
+    "White: English, Welsh, Scottish, Northern Irish or British": 5008149,
+    "White: Gypsy or Irish Traveller": 6382,
+    "White: Irish": 31698,
+    "White: Other White": 257594,
+    "White: Roma": 5785
+   },
+   "flags": [],
+   "geography": {
+    "code": "E12000009",
+    "level": "region",
+    "name": "South West"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E12000009:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 5701186
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 629567,
+    "Asian, Asian British or Asian Welsh: Chinese": 431165,
+    "Asian, Asian British or Asian Welsh: Indian": 1843248,
+    "Asian, Asian British or Asian Welsh: Other Asian": 952127,
+    "Asian, Asian British or Asian Welsh: Pakistani": 1570285,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 1468474,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 619419,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 293831,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 454350,
+    "Mixed or Multiple ethnic groups: White and Asian": 474190,
+    "Mixed or Multiple ethnic groups: White and Black African": 241528,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 499310,
+    "Other ethnic group: Any other ethnic group": 908950,
+    "Other ethnic group: Arab": 320203,
+    "White: English, Welsh, Scottish, Northern Irish or British": 41540790,
+    "White: Gypsy or Irish Traveller": 64218,
+    "White: Irish": 494251,
+    "White: Other White": 3585003,
+    "White: Roma": 99138
+   },
+   "flags": [],
+   "geography": {
+    "code": "E92000001",
+    "level": "country",
+    "name": "England"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:E92000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 56490047
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 644881,
+    "Asian, Asian British or Asian Welsh: Chinese": 445619,
+    "Asian, Asian British or Asian Welsh: Indian": 1864318,
+    "Asian, Asian British or Asian Welsh: Other Asian": 972783,
+    "Asian, Asian British or Asian Welsh: Pakistani": 1587819,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 1488381,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 623119,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 297778,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 467113,
+    "Mixed or Multiple ethnic groups: White and Asian": 488225,
+    "Mixed or Multiple ethnic groups: White and Black African": 249596,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 513042,
+    "Other ethnic group: Any other ethnic group": 923775,
+    "Other ethnic group: Arab": 331844,
+    "White: English, Welsh, Scottish, Northern Irish or British": 44355040,
+    "White: Gypsy or Irish Traveller": 67768,
+    "White: Irish": 507465,
+    "White: Other White": 3667997,
+    "White: Roma": 100981
+   },
+   "flags": [],
+   "geography": {
+    "code": "K04000001",
+    "level": "england_and_wales",
+    "name": "England and Wales"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:K04000001:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 59597544
+  },
+  {
+   "counts": {
+    "Asian, Asian British or Asian Welsh: Bangladeshi": 15314,
+    "Asian, Asian British or Asian Welsh: Chinese": 14454,
+    "Asian, Asian British or Asian Welsh: Indian": 21070,
+    "Asian, Asian British or Asian Welsh: Other Asian": 20656,
+    "Asian, Asian British or Asian Welsh: Pakistani": 17534,
+    "Black, Black British, Black Welsh, Caribbean or African: African": 19907,
+    "Black, Black British, Black Welsh, Caribbean or African: Caribbean": 3700,
+    "Black, Black British, Black Welsh, Caribbean or African: Other Black": 3947,
+    "Mixed or Multiple ethnic groups: Other Mixed or Multiple ethnic groups": 12763,
+    "Mixed or Multiple ethnic groups: White and Asian": 14035,
+    "Mixed or Multiple ethnic groups: White and Black African": 8068,
+    "Mixed or Multiple ethnic groups: White and Black Caribbean": 13732,
+    "Other ethnic group: Any other ethnic group": 14825,
+    "Other ethnic group: Arab": 11641,
+    "White: English, Welsh, Scottish, Northern Irish or British": 2814247,
+    "White: Gypsy or Irish Traveller": 3550,
+    "White: Irish": 13214,
+    "White: Other White": 82994,
+    "White: Roma": 1843
+   },
+   "flags": [],
+   "geography": {
+    "code": "W92000004",
+    "level": "country",
+    "name": "Wales"
+   },
+   "ground": "ethnicity",
+   "id": "ons_census2021_ts021:ethnicity:W92000004:2021",
+   "period": "2021",
+   "source": "ons_census2021_ts021",
+   "total": 3107494
+  }
+ ]
+}

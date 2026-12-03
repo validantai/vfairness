@@ -1,0 +1,32 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "lending",
+  "jurisdiction": "eu",
+  "entries": [
+    {
+      "id": "library-lending-regulatory-2",
+      "jurisdiction": "eu",
+      "countries": [],
+      "kind": "regulation",
+      "grounds": [],
+      "sector": "lending",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "EU AI Act Annex III(5)(b): creditworthiness is high-risk",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "EU AI Act Annex III(5)(b): creditworthiness is high-risk",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    }
+  ]
+}

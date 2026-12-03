@@ -249,14 +249,17 @@ class TestTheRankingBadgeRefusesANonMeasurement:
 
         assert _badges(svg) == ["FAIL"]
 
-    def test_control_an_unmeasurable_number_still_fails_closed(self):
-        """NaN and inf must NOT be relaxed into the neutral state: this page has
-        always failed closed on a metric that was requested and not produced."""
+    def test_control_an_unmeasurable_number_is_not_assessed(self):
+        """NaN and inf are NOT ASSESSED, never FAIL: the owner's decision of
+        2026-11-29 (fix wave P2-03, pinned in test_adapters_ranking_verdicts).
+        Until then this control asserted the page failed closed, which badged
+        FAIL two exposure metrics the producer could not compute for one group.
+        They are refused like an absent value, never graded either way."""
         for bad in (NAN, float("inf")):
             svg = ranking_fairness_to_svg(
                 [{"metric_name": "exposure_parity_ratio", "value": bad, "threshold": 0.8}]
             )
-            assert _badges(svg) == ["FAIL"], bad
+            assert _badges(svg) == ["NOT MEASURED"], bad
 
     def test_a_row_whose_name_is_none_is_not_labelled_none(self):
         svg = ranking_fairness_to_svg([{"metric_name": None, "value": 0.62, "threshold": 0.8}])

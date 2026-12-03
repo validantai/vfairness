@@ -11,13 +11,17 @@ from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    read_binary,
 )
+from vfairness.exceptions import InvalidDataError
 
 from .reweighter import (
+    _DEFAULT_MIN_GROUP_SIZE,
     BaseReweighter,
     CalibratedEqualizer,
     DistributionMatcher,
@@ -25,6 +29,7 @@ from .reweighter import (
     RejectionOptionClassifier,
     _compute_group_positive_rates,
     _group_disparity,
+    _validate_sample_weight,
 )
 
 
@@ -53,6 +58,7 @@ class ReweightingImpactResult:
     calibration_metrics: Dict[str, float]
     trade_off_score: float
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -84,7 +90,8 @@ class ReweightingAnalysisReport:
         failed_methods: Methods that raised during analysis, mapped to the
             failure reason; best_method is chosen only among survivors
         metadata: Run context. Always carries
-            ``no_method_reduced_disparity`` (bool),
+            ``no_method_reduced_disparity`` (True, False, or None when no
+            method could be evaluated at all, so nothing was compared),
             ``best_fairness_improvement`` and
             ``original_demographic_parity_diff`` on a report from
             ``full_analysis``, so a consumer never has to read an absent key
@@ -98,6 +105,7 @@ class ReweightingAnalysisReport:
     metadata: Dict[str, Any] = field(default_factory=dict)
     failed_methods: Dict[str, str] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -323,7 +331,7 @@ class ReweightingAnalyzer:
         >>> # Compare specific methods
         >>> comparison = analyzer.compare_methods(['multiplicative', 'rejection_option'])
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -343,25 +351,63 @@ class ReweightingAnalyzer:
         y_prob: ArrayLike,
         sensitive_attr: ArrayLike,
         sample_weight: Optional[ArrayLike] = None,
+        min_group_size: int = _DEFAULT_MIN_GROUP_SIZE,
     ):
         """
         Initialize the reweighting analyzer.
 
         Args:
-            y_true: True binary labels
-            y_prob: Predicted probabilities
+            y_true: True binary labels, coded 0/1 (booleans and the text "0" /
+                "1" read as the same labels). Anything else is refused.
+            y_prob: Predicted probabilities in [0, 1]; a NaN is an unscored row.
             sensitive_attr: Sensitive attribute for grouping
-            sample_weight: Optional sample weights
+            sample_weight: None, or a uniform vector (which is the unweighted
+                analysis). The analysis has no weighted form, so any other
+                weighting is refused rather than accepted and ignored.
+            min_group_size: Fewest labelled rows a group needs before its
+                positive rate enters a demographic-parity gap. Smaller groups
+                keep their key with a NaN rate and are named in
+                ``groups_below_min_group_size``. The default 30 is the
+                library-wide group-size floor.
         """
         y_true_raw = coerce_to_array(y_true)
         self.y_prob = coerce_to_array(y_prob)
         self.sensitive_attr = coerce_to_array(sensitive_attr)
         check_consistent_length(y_true_raw, self.y_prob, self.sensitive_attr)
 
+        # P2-10 (2026-11-29). sample_weight was stored and never read: weights
+        # that zeroed a whole group, or were all NaN, gave results identical to
+        # the unweighted run. The analysis has no weighted form, so the module's
+        # rule for such classes applies (see _refuse_unimplemented_sample_weight):
+        # None and a uniform vector are accepted, anything else is refused.
         if sample_weight is not None:
-            self.sample_weight = coerce_to_array(sample_weight)
+            weights = _validate_sample_weight(sample_weight, len(y_true_raw))
+            if weights.size and not (
+                np.all(np.isfinite(weights)) and np.all(weights == weights[0]) and weights[0] > 0
+            ):
+                raise NotImplementedError(
+                    "ReweightingAnalyzer does not honour a non-uniform sample_weight: "
+                    "its accuracies, calibration errors and positive rates are "
+                    "unweighted, so a weighting would be accepted and ignored. Pass "
+                    "sample_weight=None (a uniform positive vector is the same "
+                    "analysis), or weight the data before analysing it."
+                )
+            self.sample_weight = weights
         else:
             self.sample_weight = np.ones(len(y_true_raw))
+
+        # A probability is in [0, 1]. P2-10: every rate here cuts the score at a
+        # threshold on that scale, so scores times 100 put every row of every
+        # group above 0.5 and the parity gap read 0.0 before and after. NaN stays
+        # allowed: it is an unscored row, handled by _decisions.
+        scores = np.asarray(self.y_prob, dtype=float)
+        present = scores[~np.isnan(scores)]
+        if present.size and (present.min() < 0.0 or present.max() > 1.0):
+            raise InvalidDataError(
+                f"ReweightingAnalyzer: y_prob must be a probability in [0, 1]; it ranges "
+                f"from {float(present.min()):g} to {float(present.max()):g}. Rescale it "
+                f"before analysing it."
+            )
 
         # A row nothing LABELLED cannot be graded, so it leaves the analysis here,
         # once, rather than being cast to a label and then counted as correct or
@@ -393,9 +439,46 @@ class ReweightingAnalyzer:
             self.sensitive_attr = self.sensitive_attr[labelled]
             self.sample_weight = self.sample_weight[labelled]
 
-        self.y_true = y_true_raw.astype(int)
+        # P2-10 (2026-11-29). ``astype(int)`` took any number as a label, so
+        # labels coded 1/2 were graded against 0/1 decisions: accuracy 0.14 where
+        # the same frame coded 0/1 gives 0.69, and an ECE above 1, with no
+        # warning. The labels are read as 0/1 (booleans and the text "0"/"1" are
+        # the same labels) and anything else is refused, naming what was found.
+        label_numbers, label_problem = read_binary(y_true_raw, "y_true")
+        if label_problem is not None:
+            raise InvalidDataError(f"ReweightingAnalyzer: {label_problem}.")
+        self.y_true = label_numbers.astype(int)
 
         self.unique_groups = sorted([str(g) for g in np.unique(self.sensitive_attr)])
+
+        # A GROUP RATE NEEDS ROWS TO BE A RATE. P2-10 (2026-11-29): there was no
+        # floor at all, so a ONE-row group C, whose positive rate can only be 0.0
+        # or 1.0, decided the demographic-parity gap: appending one row scored
+        # 0.99 moved the gap of two 150-row groups from 0.25 to 0.64, with no
+        # warning. A group below min_group_size keeps its key in group_rates with
+        # a NaN rate, so it is visible and outside every gap (_group_disparity
+        # spreads over the measured rates), and it is named here and on every
+        # result. min_group_size is the library-wide 30 by default, the floor the
+        # reweighters in this module already use.
+        self.min_group_size = int(min_group_size)
+        sizes = {
+            str(g): int(np.count_nonzero(self.sensitive_attr == g))
+            for g in np.unique(self.sensitive_attr)
+        }
+        self.groups_below_min_group_size = sorted(
+            g for g, n in sizes.items() if n < self.min_group_size
+        )
+        if self.groups_below_min_group_size:
+            detail = ", ".join(f"{g} ({sizes[g]} rows)" for g in self.groups_below_min_group_size)
+            warnings.warn(
+                f"ReweightingAnalyzer: {len(self.groups_below_min_group_size)} group(s) "
+                f"hold fewer than min_group_size={self.min_group_size} labelled rows "
+                f"({detail}). Their positive rate is NaN in group_rates and they are "
+                f"NOT part of any demographic-parity gap; nothing here is evidence "
+                f"about them.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         # A between-group disparity does not exist with fewer than two groups:
         # max-min over one value is structurally 0.0 for every possible input,
@@ -413,6 +496,15 @@ class ReweightingAnalyzer:
                 UserWarning,
                 stacklevel=2,
             )
+
+    def _floored(self, rates: Dict[str, float]) -> Dict[str, float]:
+        """Group rates with every group below min_group_size set to NaN.
+
+        The key is kept, so the group stays visible in group_rates, and NaN
+        keeps it out of every gap _group_disparity takes.
+        """
+        below = set(self.groups_below_min_group_size)
+        return {g: (float("nan") if g in below else r) for g, r in rates.items()}
 
     def analyze_method(
         self, method: Union[str, BaseReweighter], threshold: float = 0.5, **method_kwargs
@@ -485,20 +577,25 @@ class ReweightingAnalyzer:
             f"ReweightingAnalyzer.analyze_method ({method_name} adjusted scores)",
         )
 
-        original_rates = _compute_group_positive_rates(self.y_prob, self.sensitive_attr, threshold)
-        adjusted_rates = _compute_group_positive_rates(
-            y_prob_adjusted, self.sensitive_attr, threshold
+        original_rates = self._floored(
+            _compute_group_positive_rates(self.y_prob, self.sensitive_attr, threshold)
+        )
+        adjusted_rates = self._floored(
+            _compute_group_positive_rates(y_prob_adjusted, self.sensitive_attr, threshold)
         )
 
         # NaN, not 0.0, when there is no between-group comparison to make:
-        # one group, or a group with no finite score (BGL-D, 2026-09-11).
+        # one group, or a group with no finite score (BGL-D, 2026-09-11), or
+        # fewer than two groups at min_group_size (P2-10).
         original_fairness: Dict[str, Any] = {
             "demographic_parity_diff": _group_disparity(original_rates),
             "group_rates": original_rates,
+            "groups_below_min_group_size": list(self.groups_below_min_group_size),
         }
         adjusted_fairness: Dict[str, Any] = {
             "demographic_parity_diff": _group_disparity(adjusted_rates),
             "group_rates": adjusted_rates,
+            "groups_below_min_group_size": list(self.groups_below_min_group_size),
         }
 
         # Every accuracy and ECE below is published beside the number of rows
@@ -645,9 +742,10 @@ class ReweightingAnalyzer:
                 if not np.isfinite(fairness_improvement):
                     reason = (
                         "NotMeasurable: the demographic-parity gap could not be "
-                        "measured on this data (fewer than two groups, or a group "
-                        "with no finite score), so the method's fairness effect is "
-                        "NaN, not 0.0, and it cannot be compared or ranked."
+                        "measured on this data (fewer than two groups at "
+                        "min_group_size, or a group with no finite score), so the "
+                        "method's fairness effect is NaN, not 0.0, and it cannot be "
+                        "compared or ranked."
                     )
                     failed_methods[method] = reason
                     warnings.warn(f"Cannot measure fairness effect of {method}: {reason}")
@@ -703,7 +801,14 @@ class ReweightingAnalyzer:
             if comparison_summary
             else float("nan")
         )
-        no_method_reduced_disparity = bool(comparison_summary) and not (best_reduction > 0)
+        # Three states. R-03 (2026-11-30): with EVERY method failed this was
+        # `bool({}) and ...`, i.e. False, the value that says some method DID
+        # reduce the gap, beside best_method "None (all methods failed)" and a NaN
+        # best_fairness_improvement (measured on 300 rows of one group). Nothing
+        # was compared, so neither True nor False is a finding: None.
+        no_method_reduced_disparity: Optional[bool] = (
+            not (best_reduction > 0) if comparison_summary else None
+        )
         if no_method_reduced_disparity:
             warnings.warn(
                 f"ReweightingAnalyzer.full_analysis: NOT ONE of the "
@@ -739,9 +844,13 @@ class ReweightingAnalyzer:
                 # n_samples is the GRADED sample. Always present, 0 when nothing
                 # was excluded, so a reader can reconcile it with their input.
                 "n_rows_unlabelled_excluded": self.n_rows_unlabelled_excluded,
+                # P2-10. Always present, [] when every group reached the floor.
+                "min_group_size": self.min_group_size,
+                "groups_below_min_group_size": list(self.groups_below_min_group_size),
                 # G10. Always present (False, never absent, on a run where a
                 # method did reduce the gap) so a consumer can test it without
                 # a `.get` default that would read an absent key as good news.
+                # None when every method failed (R-03).
                 "no_method_reduced_disparity": no_method_reduced_disparity,
                 "best_fairness_improvement": float(best_reduction),
                 "original_demographic_parity_diff": _baseline_disparity(method_results),

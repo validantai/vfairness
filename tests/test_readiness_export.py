@@ -45,6 +45,7 @@ from __future__ import annotations
 import ast
 import base64
 import functools
+import gzip
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -295,6 +296,19 @@ def _fold_strings(source: str) -> list[str]:
 
 _FRAGMENT = re.compile(r"""(?<!\\)"([^"\n]*)"|(?<!\\)'([^'\n]*)'""")
 
+#: The one file the glue half does not read: the lock. It lists a few thousand
+#: package names, URLs and hashes that nothing ever concatenates (uv reads it as
+#: TOML, one value at a time), so glued end to end its neighbouring names spell
+#: whatever a long alphanumeric pattern asks for. Measured 2 Nov 2026 on #94: a
+#: re-lock with a newer uv (lock revision 5) no longer writes the marker string
+#: that revision 3 put between entries, and the names flask-cors, graphene,
+#: gunicorn, huey, matplotlib and mlflow-skinny glued into 40 characters behind
+#: the sk- prefix of the secret pattern. The lock stays covered where it can be:
+#: the export script's grep gate and gitleaks read it for literals, and this scan
+#: still decodes and counts it. The skip is by exact name so nothing else rides
+#: along; the coverage test pins the list and a control below pins the name.
+_NOT_GLUED = frozenset({"uv.lock"})
+
 
 def _glued_fragments(text: str) -> str:
     """Every quoted fragment in the file, in source order, with the glue removed.
@@ -316,6 +330,7 @@ class _Scan:
     unparsed: list[str] = field(default_factory=list)
     undecodable: list[str] = field(default_factory=list)
     unscanned: list[str] = field(default_factory=list)
+    not_glued: list[str] = field(default_factory=list)
 
 
 def _scan_tree(root: Path) -> _Scan:
@@ -325,6 +340,26 @@ def _scan_tree(root: Path) -> _Scan:
             continue
         rel = str(path.relative_to(root))
         raw = path.read_bytes()
+        # A GZIP FILE IS READ THROUGH ITS COMPRESSION (2026-12-03). The G2-R3
+        # language gate ships a compressed word list (llm/_english_words/*.txt.gz);
+        # the grep-based leak gate cannot see inside it, and this scan left it
+        # unread. Its decompressed text is scanned for the literal tokens here, and
+        # then like any other text file below.
+        if path.suffix == ".gz":
+            try:
+                raw = gzip.decompress(raw)
+            except (OSError, EOFError):
+                scan.undecodable.append(rel)
+                continue
+            try:
+                inner = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                scan.undecodable.append(rel)
+                continue
+            for pattern, matched in _denylist_hits(inner):
+                scan.findings.append(
+                    f"{rel} (decompressed): holds {matched!r} (denylist {pattern})"
+                )
         if b"\x00" in raw[:8000]:
             scan.unscanned.append(rel)
             continue
@@ -347,6 +382,9 @@ def _scan_tree(root: Path) -> _Scan:
                 for pattern, matched in _denylist_hits(value):
                     scan.findings.append(f"{rel}: rebuilt {matched!r} (denylist {pattern})")
 
+        if path.name in _NOT_GLUED:
+            scan.not_glued.append(rel)
+            continue
         for pattern, matched in _denylist_hits(_glued_fragments(text)):
             scan.findings.append(f"{rel}: fragments glue to {matched!r} (denylist {pattern})")
     return scan
@@ -593,6 +631,13 @@ def test_the_scan_actually_read_the_export_tree(tree_scan: _Scan) -> None:
     assert not tree_scan.undecodable, f"could not decode: {tree_scan.undecodable}"
     stray = [p for p in tree_scan.unscanned if Path(p).suffix.lower() not in _MEDIA_SUFFIXES]
     assert not stray, f"unread non-media files; these were NOT checked at all: {stray}"
+    # The glue skips exactly one file, by name, and that file is in the tree. A
+    # second entry means the skip has widened; an empty list means the lock left
+    # the export and the entry in _NOT_GLUED has nothing left to do.
+    assert tree_scan.not_glued == ["uv.lock"], (
+        f"the fragment glue skipped {tree_scan.not_glued}; only uv.lock may be "
+        "skipped, and it must still be in the export tree"
+    )
 
 
 def test_the_detector_rebuilds_a_split_token_for_every_denylist_pattern(tmp_path) -> None:
@@ -706,6 +751,34 @@ def test_the_detector_leaves_the_librarys_own_text_alone(tmp_path) -> None:
     assert scan.folded_strings >= 0 and scan.python_files == 1, (
         f"the control file was not actually scanned: {scan}"
     )
+
+
+def test_the_lock_is_read_but_not_glued(tmp_path) -> None:
+    """OVER-CORRECTION CONTROL on the one file the glue skips.
+
+    The skip is by exact name. The same two fragments under any other name are
+    still glued and reported, and the lock itself is still decoded and counted,
+    so an undecodable lock would still surface as could-not-check.
+    """
+    pattern = next(pat for _half, pat, _rx in _denylist() if _sample_from_pattern(pat))
+    sample = _sample_from_pattern(pattern)
+    halves = _split_invisibly(sample)
+    assert halves is not None, f"no invisible split for {pattern}"
+    head, tail = halves
+    # Two neighbouring entries, the shape a lock file has. Not a token as written.
+    entries = f"[[package]]\nname = {head!r}\n\n[[package]]\nname = {tail!r}\n"
+    assert not _denylist_hits(entries), "the control trips the denylist as written"
+    (tmp_path / "uv.lock").write_text(entries, encoding="utf-8")
+    (tmp_path / "other.toml").write_text(entries, encoding="utf-8")
+
+    scan = _scan_tree(tmp_path)
+
+    assert scan.text_files == 2, f"both control files must be read: {scan}"
+    assert scan.not_glued == ["uv.lock"], scan.not_glued
+    assert any(finding.startswith("other.toml:") for finding in scan.findings), (
+        f"the same fragments under another name were not glued: {scan.findings}"
+    )
+    assert not any(finding.startswith("uv.lock:") for finding in scan.findings), scan.findings
 
 
 def test_this_module_is_itself_safe_to_publish() -> None:

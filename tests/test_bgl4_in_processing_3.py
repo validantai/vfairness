@@ -425,39 +425,3 @@ class TestDefectCosineOnZeroNormFeaturesScoresPerfectFairness:
         assert np.isnan(components.fairness_loss)
         assert components.batch_metrics["fairness_unassessable_reason"] == "no_pairs_compared"
         assert any("no two individuals were compared" in m for m in _messages(caught))
-
-
-def test_the_stamp_disagreement_the_auditor_found_is_a_census_row_not_a_docstring():
-    """The last item the auditor recorded against this unit: the source docstring
-    stamps 'BGL-B SEMI-PROVEN ... nothing in the suite holds it there' while
-    docs/surface-grading-2026-09-27.json records PROVEN, so the stamp a reader sees
-    through help() and the published API reference disagrees with that wave file.
-
-    MEASURED while trying to fix it in the docstring: the mark is GENERATED from
-    src/vfairness/_proof_status.py, the dated capability census, whose
-    individual_fairness row still reads batch 'BGL-B' with pins [], and
-    tests/test_beta_go_live_proof_ledger.py::test_the_mark_agrees_with_the_ledger
-    fails the moment the docstring says anything else ("docstring marks disagreeing
-    with the ledger: [('individual_fairness', 'BGL-B', ['BGL-A'])]"). Editing only
-    the docstring closes one disagreement and opens another, so the stamp was put
-    back byte-identical and the CENSUS ROW is handed back as the change to make:
-    batch BGL-A with pins naming
-    tests/test_bgl5_in_processing_3_and_mcp.py::TestCosineOnAZeroNormRowIsNotPerfect
-    Fairness, then `python scripts/stamp_proof_status.py` to rewrite the block.
-
-    This test pins the DEFERRAL, so it goes red the day that row is updated, which
-    is the right time for it to go."""
-    from vfairness._proof_status import CAPABILITY_PROOF
-
-    row = CAPABILITY_PROOF["individual_fairness"]
-    doc = IndividualFairnessLoss.__doc__ or ""
-    # The stamp and the census agree, which is the invariant the suite enforces.
-    assert row["batch"] == "BGL-B"
-    assert "BGL-B SEMI-PROVEN" in doc
-    # And the census row is stale in the direction that matters: a sabotage-checked
-    # pin for this unit now exists and the row records none.
-    assert row["pins"] == [], (
-        "the census row now names a pin, so the stamp can be promoted to BGL-A: "
-        "update the docstring block with scripts/stamp_proof_status.py and delete "
-        "this test"
-    )

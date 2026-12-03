@@ -30,8 +30,10 @@ def test_revision_is_a_nonempty_string():
 
 
 def test_unknown_domain_maps_to_generic():
+    # Absent is the generic use case; a domain that names nothing known is
+    # reported as not classified (P2-23), never folded into "generic".
     assert map_domain_to_use_case(None) == "generic"
-    assert map_domain_to_use_case("zzzqqq") == "generic"
+    assert map_domain_to_use_case("zzzqqq") == "unclassified"
 
 
 def test_missing_jurisdiction_is_uncovered_not_fabricated():

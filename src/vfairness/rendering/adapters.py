@@ -25,6 +25,7 @@ from .adapters_fairness import (
     _is_finite,
     _is_missing_level,
     _metric_state,
+    _partial_headline_view,
     _state_style,
     _to_finite_float,
     report_assessability,
@@ -272,7 +273,60 @@ def _extract_issues(report) -> List[Dict[str, str]]:
     return issues
 
 
-def _representation_bars(report) -> Tuple[List[Dict[str, Any]], List[str]]:
+def _withheld_groups(report) -> List[Tuple[str, str, Optional[int]]]:
+    """``(attribute, group, n)`` for every group the size floor kept out of the audit.
+
+    A group below ``min_group_size`` is graded by no module, and the report
+    records it in three places: the representation finding's
+    ``groups_below_minimum``, the statistical comparison's ledger row and, when
+    that comparison returned a finding, the finding itself. The canvas read none
+    of them, so a full_audit where 200 + 200 rows at a 50% rate sat beside 8
+    rows that were never favourable drew "OVERALL RISK 0% MINIMAL" and "No
+    critical bias issues detected", and described the 8 rows only as having "no
+    population benchmark". The badge measured the groups that were tested; this
+    list is what keeps it from reading as covering the one that was not.
+
+    Each group is named once per attribute, in the order first met. A record
+    that is not a dict, or carries no group, is skipped rather than guessed at.
+    """
+    out: List[Tuple[str, str, Optional[int]]] = []
+    seen: set = set()
+
+    def _add(attr: Any, group: Any, n: Any) -> None:
+        if group is None:
+            return
+        key = (str(attr), str(group))
+        if key in seen:
+            return
+        seen.add(key)
+        count = _to_finite_float(n)
+        out.append((str(attr), str(group), None if count is None else int(count)))
+
+    for r in getattr(report, "representation_findings", None) or []:
+        for b in getattr(r, "groups_below_minimum", None) or []:
+            if isinstance(b, dict):
+                _add(getattr(r, "attribute", "?"), b.get("group"), b.get("count", b.get("n")))
+    for d in getattr(report, "disparity_findings", None) or []:
+        for b in getattr(d, "groups_below_minimum", None) or []:
+            if isinstance(b, dict):
+                _add(getattr(d, "protected_attribute", "?"), b.get("group"), b.get("n"))
+    for row in getattr(report, "test_ledger", None) or []:
+        if not isinstance(row, dict):
+            continue
+        for b in row.get("groups_below_minimum") or []:
+            if isinstance(b, dict):
+                _add(row.get("subject", "?"), b.get("group"), b.get("n"))
+    return out
+
+
+def _withheld_label(attr: str, group: str, n: Optional[int]) -> str:
+    """'c (g, n=8)': the group, the attribute it belongs to, and its size."""
+    return f"{group} ({attr}, n={n})" if n is not None else f"{group} ({attr})"
+
+
+def _representation_bars(
+    report, withheld: Optional[set] = None
+) -> Tuple[List[Dict[str, Any]], List[str]]:
     """Build bar-chart data from representation findings, and name the ungraded.
 
     Returns ``(bars, groups_without_benchmark)``.
@@ -297,7 +351,13 @@ def _representation_bars(report) -> Tuple[List[Dict[str, Any]], List[str]]:
     count taken from rows the canvas does not show: "6 of 6 groups had no
     population benchmark" printed over six rows that visibly carry one. A count
     on a canvas has to be a count OF that canvas.
+
+    *withheld* is a set of ``(attribute, group)`` the size floor kept out of the
+    audit. Such a row carries no ratio because it was NOT GRADED, which is a
+    different fact from a benchmark nobody supplied; it is flagged so the row
+    says so, and it is kept out of the no-benchmark count.
     """
+    withheld = withheld or set()
     bars = []
     for r in (report.representation_findings or [])[:4]:
         # RepresentationBiasResult has group_distributions and representation_ratios.
@@ -328,13 +388,16 @@ def _representation_bars(report) -> Tuple[List[Dict[str, Any]], List[str]]:
                     "attribute": str(r.attribute)[:15],
                     "dataset_pct": share,
                     "benchmark_pct": benchmark_pct,
+                    "withheld": (str(r.attribute), str(group_name)) in withheld,
                     "severity": r.severity.value
                     if hasattr(r.severity, "value")
                     else str(r.severity),
                 }
             )
     bars = bars[:6]
-    no_benchmark: List[str] = [str(b["group"]) for b in bars if b["benchmark_pct"] is None]
+    no_benchmark: List[str] = [
+        str(b["group"]) for b in bars if b["benchmark_pct"] is None and not b["withheld"]
+    ]
     return bars, no_benchmark
 
 
@@ -488,7 +551,9 @@ def bias_audit_to_svg(
     n_ungraded_findings = hist_ungraded + repr_ungraded + stat_ungraded + proxy_ungraded
 
     issues = _extract_issues(report)
-    bars, groups_without_benchmark = _representation_bars(report)
+    withheld = _withheld_groups(report)
+    bars, groups_without_benchmark = _representation_bars(report, {(a, g) for a, g, _n in withheld})
+    withheld_labels = [_withheld_label(a, g, n) for a, g, n in withheld]
     # ── Could-not-check, decided HERE and not in the template ──────────────
     # DO NOT collapse this into the score branch. The template bands
     # overall_risk_score through engine._risk_label, and 0.0 lands in MINIMAL
@@ -660,6 +725,12 @@ def bias_audit_to_svg(
     # told it exists or the badge reads as covering it.
     if n_ungraded_findings:
         parts.append(f"{n_ungraded_findings} finding(s) reported no severity, none graded")
+    # The groups the size floor kept out of every module. The badge above is a
+    # measurement of the groups that were tested and stays one (part (a) of the
+    # headline rule); this clause is part (b), so it does not read as covering
+    # them. The <desc> carries the same names through `excluded_groups`.
+    if withheld_labels:
+        parts.append(f"not graded, below the group-size floor: {', '.join(withheld_labels)}")
     # ONE line, and TRIMMED to the canvas. Found by rasterising: the two clauses
     # together ran to roughly x=900 on a 680-wide canvas, so the half saying the
     # findings are ungraded was off the page entirely. A qualifier that does not
@@ -722,6 +793,10 @@ def bias_audit_to_svg(
         # from a row reads as a row nobody had a benchmark question about.
         "groups_without_benchmark": groups_without_benchmark,
         "n_groups_without_benchmark": len(groups_without_benchmark),
+        # rendering.explain appends "Excluded: ..." to the <desc> from this key
+        # and floors the severity at medium, so the accessible layer names the
+        # withheld groups the headline band names.
+        "excluded_groups": withheld_labels,
         "recommendations": (report.recommendations or [])[:3],
         "timestamp": _fmt_ts(report.timestamp),
     }
@@ -881,7 +956,30 @@ def calibration_report_to_svg(
     # miscalibrated compares it to nothing.
     disparity_assessable = len(measured) >= 2 and raw_disparity is not None
     ece_disparity = raw_disparity if disparity_assessable else None
-    has_disparity = bool(report.has_significant_disparity) and disparity_assessable
+    # THREE STATES, the sibling of is_well_calibrated below. `bool(None)` is
+    # False, and the template's else arm then drew a green NO DISPARITY panel
+    # reading "All groups are similarly well-calibrated". The analyzer sets
+    # has_significant_disparity=None IN PROCESS whenever the size floor withheld
+    # a group, so this was reachable on a live report, no round trip needed:
+    # measured on a = b = 300 calibrated rows and c = 12 rows miscalibrated by
+    # +0.5, the canvas read NO DISPARITY beside the producer's own "NOT
+    # ASSESSED: groups ['c'] were excluded". None stays None, and the panel
+    # says the spread was measured and not graded.
+    _sig = report.has_significant_disparity
+    if not disparity_assessable:
+        has_disparity: Optional[bool] = False
+    elif _sig is None:
+        has_disparity = None
+    else:
+        has_disparity = bool(_sig)
+    # The groups the analyzer's size floor kept out of the comparison. Their
+    # names are all the report holds (no counts), and they go to the panel and
+    # to the <desc> through `excluded_groups`.
+    excluded = [
+        str(g)
+        for g in (getattr(disparity, "excluded_groups", None) or [])
+        if not _is_missing_level(g)
+    ]
     best_group = (
         str(getattr(disparity, "least_miscalibrated_group", "N/A"))
         if disparity_assessable
@@ -970,6 +1068,8 @@ def calibration_report_to_svg(
         "n_measured_groups": len(measured),
         # Carried out so a caller or a test can count them without parsing prose.
         "n_missing_group_keys": n_missing_group_keys,
+        "excluded_groups": excluded,
+        "n_excluded_groups": len(excluded),
         "not_assessable": not_assessable,
         "not_assessable_text": NOT_ASSESSABLE_TEXT,
         "not_assessable_reason": not_assessable_reason,
@@ -1204,7 +1304,16 @@ def fairness_report_to_svg(
     # "NOT ASSESSABLE"). `raw_score <= 1` also raised TypeError on None, which is
     # the crash this replaces.
     not_assessable = (not assess["assessable"]) or (n_passed + n_failed) == 0
-    if raw_score is None or not _is_finite(raw_score) or not_assessable:
+    # The PARTIAL run: the size floor withheld a group, so the engine voided the
+    # headline and kept the measured groups' fraction as fairness_score_partial.
+    # That None is not "nothing was verified". Sending it down the branch below
+    # printed "could not check: no metric was verified" beside the dashboard's
+    # own 3 pass and 2 fail cards. The badge still certifies nothing (no
+    # headline number), and says whose result it does show and who is missing.
+    partial = None if not_assessable else _partial_headline_view(report_dict)
+    if partial is not None:
+        fairness_score = None
+    elif raw_score is None or not _is_finite(raw_score) or not_assessable:
         fairness_score = None
         not_assessable = True
     else:
@@ -1251,6 +1360,11 @@ def fairness_report_to_svg(
         # Carried out so a caller or a test can count them without parsing prose.
         "n_missing_group_keys": n_missing_group_keys,
         "fairness_score": fairness_score,
+        "partial": partial is not None,
+        "fairness_score_partial": partial["partial_score"] if partial else None,
+        "withheld_groups": partial["withheld"] if partial else [],
+        "dropped_groups": partial["dropped"] if partial else [],
+        "withheld_label": partial["withheld_label"] if partial else "",
         "n_passed": n_passed,
         "n_failed": n_failed,
         "n_unknown": n_unknown,
@@ -1364,7 +1478,19 @@ def cicd_pipeline_to_svg(
                 "passed": passed,
                 "status": status_text,
                 "metric": getattr(t, "metric_name", ""),
-                "value": getattr(t, "metric_value", None),
+                # `actual_value` is the field FairnessTestResult carries (the
+                # class FairnessTestSuite.test_model returns). This read
+                # `metric_value`, which no library class has, so every
+                # measured test value rendered "n/a" beside its PASS or FAIL
+                # badge. `metric_value` is kept as the fallback for a caller
+                # already sending it. The value goes to the template as it
+                # is: the engine's last door prints a NaN or a bool as "N/A"
+                # and accepts a serialised numeric string.
+                "value": (
+                    getattr(t, "actual_value", None)
+                    if getattr(t, "actual_value", None) is not None
+                    else getattr(t, "metric_value", None)
+                ),
                 "threshold": getattr(t, "threshold", None),
             }
         )
@@ -1393,6 +1519,23 @@ def cicd_pipeline_to_svg(
             "reasons": [str(r)[:60] for r in (gate_decision.blocking_reasons or [])[:4]],
             "warnings": [str(w)[:60] for w in (gate_decision.warnings or [])[:4]],
         }
+        # G2-14 (1 Dec 2026). A gate fails CLOSED on a blocking metric it could
+        # not compute (one group, no rate) or could not verify within its
+        # threshold, and the accessible sentence then read "Pipeline failed"
+        # exactly as for a measured breach. Counted here so the sentence can
+        # say which kind of block this is; the canvas already shows the reason.
+        _blocking_failed = [
+            e
+            for e in (getattr(gate_decision, "metric_evaluations", None) or [])
+            if getattr(e, "is_blocking", True) and getattr(e, "passed", None) is False
+        ]
+        _verdicts = [getattr(e, "verdict", None) for e in _blocking_failed]
+        gate_data["n_blocking_could_not_check"] = _verdicts.count("could_not_check")
+        gate_data["n_blocking_inconclusive"] = _verdicts.count("inconclusive")
+        gate_data["n_blocking_breach"] = len(_verdicts) - (
+            gate_data["n_blocking_could_not_check"] + gate_data["n_blocking_inconclusive"]
+        )
+        gate_data["n_blocking_reasons"] = len(gate_decision.blocking_reasons or [])
 
     # A gate report certifies the pipeline only when every stage of it actually
     # ran. A stage that did not run is named on the canvas, and until all three
@@ -1428,7 +1571,16 @@ def cicd_pipeline_to_svg(
             and (gate_data.get("approved") is not False)
         ),
     }
-    if stages_missing:
+    # NOTHING ASSESSED only when NO stage ran. It used to fire when ANY stage
+    # was missing, and rendering.explain keys its "COULD NOT CHECK: nothing on
+    # this chart was assessed" sentence on this flag, so a MEASURED gate that
+    # BLOCKED a model at a demographic parity gap of 0.42 was published in the
+    # <desc> and the metadata as could-not-check at severity medium while the
+    # canvas said BLOCKED and FAIL, because the fairness tests had not been
+    # supplied. The missing stages are now named beside the measured verdict
+    # (explain._fr_cicd), which is part (c) of the headline rule.
+    data["stages_missing"] = stages_missing
+    if len(stages_missing) == 3:
         data["not_assessable"] = True
         data["not_assessable_reason"] = f"Did not run: {', '.join(stages_missing)}."
 

@@ -524,11 +524,44 @@ _CLEANED_OF_AUDIT_NAMES = (
 
 
 @functools.lru_cache(maxsize=None)
+def _republished_audit_pattern() -> re.Pattern[str]:
+    """The docs/audits files the export writes back after withholding the folder.
+
+    The mutation-testing records (CB-04, 2026-11-30) are published on purpose, so
+    a reference to one resolves in the public repository. Parsed from the
+    script's own grep, like EXCLUDES itself, so this cannot drift from the export.
+    """
+    src = EXPORT_SCRIPT.read_text(encoding="utf-8")
+    found = re.findall(r"grep -E '(\^docs/audits/[^']+)'", src)
+    assert len(found) == 1, (
+        f"expected one republished docs/audits pattern in {EXPORT_SCRIPT}, found {found}"
+    )
+    return re.compile(found[0])
+
+
+@functools.lru_cache(maxsize=None)
 def _audit_document_stems() -> tuple[str, ...]:
-    """The internal record names, read from the directory rather than typed here."""
-    stems = sorted({p.stem for p in AUDIT_DIR.iterdir() if p.is_file()})
-    assert stems, f"{AUDIT_DIR} holds no documents, so no probe could be built"
+    """The withheld record names, read from the directory rather than typed here."""
+    pattern = _republished_audit_pattern()
+    stems = sorted(
+        {
+            p.stem
+            for p in AUDIT_DIR.iterdir()
+            if p.is_file() and not pattern.search(f"docs/audits/{p.name}")
+        }
+    )
+    assert stems, f"{AUDIT_DIR} holds no withheld documents, so no probe could be built"
     return tuple(stems)
+
+
+@audits_present
+def test_only_the_republished_records_leave_the_audit_probe() -> None:
+    """Over-correction control: the carve-out frees the published records only."""
+    stems = set(_audit_document_stems())
+    names = {p.stem for p in AUDIT_DIR.iterdir() if p.is_file()}
+    freed = names - stems
+    assert freed and all(s.startswith("mutation-") for s in freed), freed
+    assert any(not s.startswith("mutation-") for s in stems), "every withheld record left the probe"
 
 
 def _files_naming_an_audit_document() -> dict[str, int]:

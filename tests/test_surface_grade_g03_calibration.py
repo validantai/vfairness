@@ -418,8 +418,8 @@ class TestTheMetricResultUsesTheCanonicalMeasuredTest:
         )
         payload = result.to_dict()  # must not raise on any door
         assert payload["n_groups_compared"] == 1, door
-        assert not math.isfinite(payload["max_group_disparity"]), door
-        assert not math.isfinite(payload["measured_subset_disparity"]), door
+        assert payload["max_group_disparity"] is None, door
+        assert payload["measured_subset_disparity"] is None, door
         assert result.metric_name == "expected_calibration_error"
 
     def test_control_two_real_values_still_give_the_real_gap(self):
@@ -460,7 +460,7 @@ class TestTheMetricResultUsesTheCanonicalMeasuredTest:
             "expected_calibration_error", 0.4, {"a": 0.1, "b": 0.9, "c": float("nan")}, 300, 10
         )
         payload = result.to_dict()
-        assert not math.isfinite(payload["max_group_disparity"]), "the whole is unknown"
+        assert payload["max_group_disparity"] is None, "the whole is unknown"
         assert payload["measured_subset_disparity"] == pytest.approx(0.8), "the part is not"
         assert payload["n_groups_compared"] == 2
 
@@ -975,7 +975,8 @@ class TestTheContainersDoNotMintAValue:
         )
         payload = empty.to_dict()
         assert payload["prob_true"] == [] and payload["bin_counts"] == []
-        assert not math.isfinite(payload["overall_ece"]), "0.0 would be perfect calibration"
+        # P2-10: an unmeasured number is JSON null in the payload, never 0.0.
+        assert payload["overall_ece"] is None, "0.0 would be perfect calibration"
 
         real = CalibrationCurveResult(
             np.array([0.1, 0.9]),
@@ -991,7 +992,7 @@ class TestTheContainersDoNotMintAValue:
         """0.0 is a REAL attainable score ("exactly as skilful as climatology"),
         so it cannot double as the refusal."""
         single_class = BrierDecomposition(0.2774, 0.0, 0.0, 0.0, 200, 10)
-        assert not math.isfinite(single_class.to_dict()["skill_score"])
+        assert single_class.to_dict()["skill_score"] is None
         healthy = BrierDecomposition(0.2, 0.01, 0.05, 0.24, 100, 10)
         assert healthy.to_dict()["skill_score"] == pytest.approx(1 - 0.2 / 0.24)
 
@@ -1019,7 +1020,7 @@ class TestTheContainersDoNotMintAValue:
         )
         payload = result.to_dict()
         assert payload["unmeasurable_groups"] == {"b": "non_finite_output"}
-        assert not math.isfinite(payload["overall_improvement"])
+        assert payload["overall_improvement"] is None  # P2-10: null, never 0.0
         clean = GroupCalibrationResult(
             "isotonic",
             2,
@@ -1045,7 +1046,7 @@ class TestTheContainersDoNotMintAValue:
         )
         payload = unmeasured.to_dict()
         assert payload["tradeoff_severity"] == "not assessed"
-        assert not math.isfinite(payload["base_rate_disparity"])
+        assert payload["base_rate_disparity"] is None
         assert payload["rate_label_counts"] == {} and payload["groups_without_measured_rate"] == []
         measured = TradeoffAnalysisResult([], ParetoPoint(0.04, 0.02), {}, [], 0.2)
         assert measured.to_dict()["tradeoff_severity"] == "severe"

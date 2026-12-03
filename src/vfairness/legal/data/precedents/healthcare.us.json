@@ -1,0 +1,140 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "healthcare",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "library-healthcare-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "healthcare",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Obermeyer, Powers, Vogeli & Mullainathan (2019), 'Dissecting racial bias in an algorithm used to manage the health of populations', Science",
+        "short": null,
+        "url": null,
+        "year": 2019,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Obermeyer, Powers, Vogeli & Mullainathan (2019), 'Dissecting racial bias in an algorithm used to manage the health of populations', Science",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2019
+    },
+    {
+      "id": "library-healthcare-regulatory-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "healthcare",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US Section 1557 ACA non-discrimination",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US Section 1557 ACA non-discrimination",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-healthcare-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "healthcare",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Obermeyer et al. 2019 (Science): healthcare cost-proxy bias",
+        "short": null,
+        "url": null,
+        "year": 2019,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Obermeyer et al. 2019 (Science): healthcare cost-proxy bias",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2019
+    },
+    {
+      "id": "pulse-healthcare-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "healthcare",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Sjoding et al. 2020 (NEJM): racial bias in pulse oximetry measurement",
+        "short": null,
+        "url": null,
+        "year": 2020,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Sjoding et al. 2020 (NEJM): racial bias in pulse oximetry measurement",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2020
+    },
+    {
+      "id": "pulse-healthcare-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "healthcare",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Vyas, Eisenstein and Jones 2020 (NEJM): hidden in plain sight, race correction in clinical algorithms",
+        "short": null,
+        "url": null,
+        "year": 2020,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Vyas, Eisenstein and Jones 2020 (NEJM): hidden in plain sight, race correction in clinical algorithms",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2020
+    }
+  ]
+}

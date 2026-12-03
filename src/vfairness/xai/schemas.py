@@ -20,6 +20,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal
 
+from vfairness._json_boundary import _null_for_json
+
 # Naming-convention bridge
 # Top-level row columns use snake_case (matches the SQL column names).
 # Nested JSONB payloads (attributions, counterfactuals.flippedFeatures,
@@ -76,6 +78,18 @@ def _camel_dict(obj: Any) -> Any:
     if isinstance(obj, list):
         return [_camel_dict(v) for v in obj]
     return obj
+
+
+# P2 re-audit R-05, 2026-11-30. ``to_db_row`` handed a could-not-check NaN (a
+# prediction the model could not score, an attribution shap could not compute,
+# ``params['local_accuracy_identity']`` over them) to the row as a bare float.
+# The row's transport encodes with ``allow_nan=False``, so
+# ``SupabaseWriter.write_explanations`` raised ``ValueError: Out of range float
+# values are not JSON compliant: nan`` and every measured explanation in the same
+# bulk insert was lost with the one that said it could not be measured. The rows
+# go through the library's one JSON-boundary rule, _null_for_json (FU-06): the
+# object keeps its NaN, the KEY STAYS in the row holding null, and a finite
+# number is never altered.
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -187,6 +201,8 @@ class Explanation:
         so once per call site, naming the id it guessed from, which is the
         signal that was missing while the batch rows were being mislabelled. The
         durable fix is on the producers, which must pass ``scope='global'``.
+        Since the G2 audit (2026-12-01) the explain_global of the Tree, Linear
+        and Kernel SHAP adapters and of LIME sets it on every row.
         """
         if self.scope is not None:
             return self.scope
@@ -204,7 +220,10 @@ class Explanation:
         return guessed
 
     def to_db_row(self, owner: str) -> dict[str, Any]:
-        return {
+        # Unmeasured numbers are written as null, never as NaN and never as 0.0
+        # (see _null_for_json). fidelity and stability are None when nobody
+        # measured them and stay None.
+        row = {
             "owner": owner,
             "subject_id": self.subject_id,
             "method": self.method,
@@ -223,6 +242,10 @@ class Explanation:
             "view_provenance": self.view_provenance,
             "audit_artifact_id": self.audit_artifact_id,
         }
+        # In place, so the row stays the mapping built above (the serialiser
+        # census in tests/test_serialiser_honesty.py reads that literal).
+        row.update(_null_for_json(row))
+        return row
 
 
 @dataclass
@@ -239,11 +262,27 @@ class CounterfactualExplanation(Explanation):
 
     def to_db_row(self, owner: str) -> dict[str, Any]:
         row = super().to_db_row(owner)
+        # A caller-shaped params dict that already holds 'counterfactuals' would be
+        # overwritten by the object's own list below without a trace (P2 audit,
+        # 2026-11-29: params={'counterfactuals': ['caller payload']} came back
+        # holding only the object's list). Same refusal as the camelCase collision
+        # in _camel_dict: one of two values would be dropped, so neither is written.
+        if "counterfactuals" in (row.get("params") or {}):
+            raise ValueError(
+                "CounterfactualExplanation.to_db_row cannot serialise this payload: "
+                "params already holds a 'counterfactuals' key, and the row writes the "
+                "object's own counterfactuals under that key, so one of the two values "
+                "would be dropped from the row without a trace. Rename the params key "
+                "before serialising."
+            )
         # CounterfactualInstance fields are snake_case (flipped_features,
-        # predicted_outcome). Convert to camelCase for the wire contract.
+        # predicted_outcome). Convert to camelCase for the wire contract. An
+        # unmeasured proximity or feasibility is null here too.
         row["params"] = {
             **(row.get("params") or {}),
-            "counterfactuals": [_camel_dict(asdict(c)) for c in self.counterfactuals],
+            "counterfactuals": _null_for_json(
+                [_camel_dict(asdict(c)) for c in self.counterfactuals]
+            ),
         }
         return row
 
@@ -321,7 +360,22 @@ class FairnessDecomposition:
         reason and its comment names this hole ("assert_identity() could not
         catch it either"); this method is public and is the guard the worker
         relies on last, so it closes here too.
+
+        The tolerance is the other operand of that comparison, and it had the
+        same hole (P2 audit, 2026-11-29): ``residual > nan`` and ``residual > inf``
+        are both False, so a residual of 4.7 passed with tolerance NaN or inf. It
+        must be a finite number of at least zero (zero asks for an exact identity).
         """
+        from ..evaluation.vfairness_metrics._statistics import validate_parameter
+
+        tolerance = validate_parameter(
+            tolerance,
+            "tolerance",
+            low=0.0,
+            high=None,
+            low_inclusive=True,
+            fn="FairnessDecomposition.assert_identity",
+        )
         residual = self.identity_residual
         if not math.isfinite(residual):
             unmeasured = sorted(
@@ -346,7 +400,9 @@ class FairnessDecomposition:
 
     def to_db_row(self, owner: str) -> dict[str, Any]:
         self.assert_identity()
-        return {
+        # The identity check covers total_disparity and per_feature only; an
+        # unmeasured proxy score is written as null like every other row's.
+        row = {
             "owner": owner,
             "subject_id": self.subject_id,
             "metric": self.metric,
@@ -357,6 +413,8 @@ class FairnessDecomposition:
             "flagged_proxies": self.flagged_proxies,
             "audit_artifact_id": self.audit_artifact_id,
         }
+        row.update(_null_for_json(row))
+        return row
 
 
 # TrustPosture (TS Part 5.4)

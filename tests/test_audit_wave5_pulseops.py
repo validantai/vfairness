@@ -58,20 +58,25 @@ def test_mediation_step4_accepts_real_mediator():
 
 def test_ols_coef_matches_direct_formula():
     """Pin the _ols_coef output against a direct computation, so the
-    removed dead y_hat line stays a pure no-op."""
-    from vfairness.evaluation.vfairness_metrics._statistics import _norm_cdf
+    removed dead y_hat line stays a pure no-op. The p-value is the t test's at
+    n - 2 degrees of freedom since the P2-20 fix (the normal approximation read
+    a trend at exact p 0.118 as 0.029 on five points); a weak slope keeps the
+    p-value large enough that the comparison means something."""
+    from scipy import stats
+
     from vfairness.operations.experimentation.analysis import ExperimentAnalysis
 
     rng = np.random.default_rng(3)
-    x = rng.normal(size=50)
-    y = 2 * x + rng.normal(size=50)
+    x = rng.normal(size=12)
+    y = 0.3 * x + rng.normal(size=12)
     beta, p = ExperimentAnalysis._ols_coef(x, y)
     beta0 = y.mean() - beta * x.mean()
     resid = y - (beta0 + beta * x)
     se = np.sqrt(np.sum(resid**2) / (len(x) - 2) / np.sum((x - x.mean()) ** 2))
-    p_direct = float(2 * _norm_cdf(-abs(beta / se)))
-    assert beta == pytest.approx(2.0, abs=0.3)
-    assert p == pytest.approx(p_direct, abs=1e-12)
+    p_direct = float(2 * stats.t.sf(abs(beta / se), df=len(x) - 2))
+    assert beta == pytest.approx(stats.linregress(x, y).slope, rel=1e-9)
+    assert p == pytest.approx(p_direct, rel=1e-9)
+    assert p == pytest.approx(stats.linregress(x, y).pvalue, rel=1e-9)
 
 
 # ── pulse/orchestrator: min-group docs match the code default (20) ────────
@@ -299,7 +304,7 @@ def _install_fake_dowhy(monkeypatch, crash_methods):
         def estimate_effect(self, *a, **kw):
             return _FakeEstimate()
 
-        def refute_estimate(self, estimand, base, method_name=None):
+        def refute_estimate(self, estimand, base, method_name=None, **params):
             if method_name in crash_methods:
                 raise RuntimeError("refuter unavailable")
             return _FakeRefutation(

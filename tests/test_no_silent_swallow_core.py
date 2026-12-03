@@ -69,14 +69,10 @@ _KNOWN_OPEN = {
         "returns {'error': str(e)}, which surfaces the message; owned by a "
         "concurrent workstream, not yet triaged"
     ),
-    # `np.issubdtype(s.dtype, np.number)` raising means the series has no usable
-    # numeric dtype. "Not numeric" is the correct classification and the caller
-    # routes to the nominal branch, which is the right branch.
-    (
-        "evaluation/vfairness_metrics/discovery.py",
-        "(TypeError, AttributeError)",
-        "return False",
-    ): "_num dtype probe: an exception here genuinely means 'not numeric'",
+    # REMOVED, G-24 (2026-11-21): ("evaluation/vfairness_metrics/discovery.py",
+    #   "(TypeError, AttributeError)", "return False"), the `_num` dtype probe. It
+    #   moved to `vfairness._association.is_numeric_side`, shared by
+    #   association_strength and the proxy screen's permutation test.
     ("post_processing/calibration/methods.py", "np.linalg.LinAlgError", "break"): (
         "terminates an iterative fit on a singular matrix; the caller reports "
         "the iterations actually completed, so nothing is invented"

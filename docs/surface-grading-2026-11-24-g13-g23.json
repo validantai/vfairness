@@ -1,0 +1,33 @@
+{
+ "_what_this_is": "First examination of the two public units added on 24 Nov 2026 for bias detection G-13 and G-23: label_choice_test (the training label tested against a second measure of the construct at equal score) and outcome_test (an outcome test for human decisions made with a score, guarded against infra-marginality). Neither had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "items": {
+  "vfairness.evaluation.vfairness_metrics.outcome_test.outcome_test": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-outcome-tests-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: on human decisions with a private signal and the same bar for both groups but different risk distributions, the naive success-rate comparison shows a gap in 200 of 200 planted runs at n=10,000 while a different bar is named in 0.045 (0.029 to 0.070, 400 runs); a bar 0.6 against 0.5 for B is named for B in 100 of 100 runs at n=10,000, also where A's selected succeed more often and the naive test names A; the Newcombe interval covers the planted naive difference in 0.949 of 1,600 runs; for a model's own decisions the naive difference equals predictive_parity_difference. Degenerate input: no score gives not_identified_without_score with the naive reading labelled as not evidence; text decisions without their selected value and a text selected value on numeric decisions, an absent reference group and groups below the minimum are refused or listed with the reason; a hard threshold given as threshold is never straddled by a band and raises no bar; the Simoiu and Canay caveats ride on every result, refusals included.",
+   "sabotage": "(1) the comparison at equal score inside each band removed (slope forced to 0): 2 tests failed; (2) the guard ignored so the naive reading names the bar: 6 tests failed; (3) the selection-rate sign flipped: 3 tests failed; (4) the threshold no longer a band edge: 1 test failed; (5) the caveats dropped: 2 tests failed; (6) the selection comparison left out of the joint correction: 8 tests failed; each restored byte-identical (SHA-256 prefix outcome_test 814f96d75843b6f0, _banded 63299ee07757b489), 42 of 42 pass",
+   "test_file": "tests/test_bias_stage5_outcome_test.py",
+   "wave": "grade-1"
+  },
+  "vfairness.preprocessing.bias_detection.label_choice.label_choice_test": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-outcome-tests-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: on a score calibrated for its label with groups that differ in score, a label-choice gap is reported in 0.0375 (0.023 to 0.061, 400 planted runs) and in 0.0525 at n=20,000 (400 runs), where plain decile means report one in 0.265; a second measure worse for B by 0.25 SD at equal score is found in 100 of 100 runs at n=5,000 and B is named worse off in every shown gap (537 of 537); the bootstrap interval covers the planted gap in 0.9525 of 1,200 runs; binary and bool measures, three groups corrected together and a score with few distinct values (banded by value) are read. Degenerate input: no second measure, a missing column, the score or the training label named as the second measure, a text measure and an absent reference group are refused with the reason; bands without both groups are dropped and listed; groups that never meet at equal score are could_not_check.",
+   "sabotage": "(1) the comparison at equal score inside each band removed: 2 tests failed; (2) no refusal without a second measure: 1 test failed; (3) the worse-off group inverted: 5 tests failed; (4) the training label accepted as the second measure: 1 test failed; (5) the specification prompt no longer pointing to the test: 1 test failed; each restored byte-identical (SHA-256 prefix label_choice e998661271f90149, statistical c78445cbe71610db), 42 of 42 pass",
+   "test_file": "tests/test_bias_stage5_label_choice.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-24",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

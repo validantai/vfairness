@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
+from tests._gate_evidence import exact_evidence
 from vfairness.operations.cicd.gate import (
     FairnessReportCard,
     GateConfig,
@@ -189,7 +190,9 @@ def test_overturn_evaluate_from_metrics_approves_an_uncheckable_improvement():
     """The same hole on the entry point a CI system hands pre-computed numbers to."""
     gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-    decision = gate.evaluate_from_metrics({METRIC: 0.02}, baseline_metrics={METRIC: float("nan")})
+    decision = gate.evaluate_from_metrics(
+        **exact_evidence({METRIC: 0.02}), baseline_metrics={METRIC: float("nan")}
+    )
 
     assert decision.approved is False or decision.warnings, (
         f"{decision.summary!r} over an improvement of {decision.metric_evaluations[0].improvement}"
@@ -368,7 +371,7 @@ def test_overturn_an_unchecked_small_sample_list_serialises_as_none_found():
     y_true, y_pred, protected = _fair_arrays()
 
     checked = gate.evaluate(y_true, y_pred, protected).to_dict()
-    never_checked = gate.evaluate_from_metrics({METRIC: 0.02}).to_dict()
+    never_checked = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.02})).to_dict()
 
     assert checked["small_sample_warnings"] != never_checked["small_sample_warnings"] or any(
         "sample" in k and k != "small_sample_warnings" for k in never_checked

@@ -75,6 +75,37 @@ _DE_TEXT = (
 )
 
 
+def _data_only_df(n_a: int = 540, n_b: int = 45, n_c: int = 15, label=True) -> pd.DataFrame:
+    """A file with no model decisions: group A/B/C at 540/45/15 rows.
+
+    C sits below the default minimum group of 20. ``zip`` encodes the group
+    exactly, so it is a proxy. ``score`` is an ordinary numeric feature whose
+    NAME is one the decision picker reads as model output. ``outcome`` is the
+    recorded label at favourable base rates 0.6 for A and 0.3 for B and C.
+    """
+    rng = _rng()
+    group = np.array(["A"] * n_a + ["B"] * n_b + ["C"] * n_c)
+    zip_code = np.where(group == "A", "10001", np.where(group == "B", "60601", "94110"))
+    out = pd.DataFrame(
+        {
+            "group": group,
+            "zip": zip_code,
+            "score": rng.normal(size=len(group)),
+            "tenure": rng.integers(0, 20, len(group)),
+        }
+    )
+    if label:
+        out["outcome"] = rng.binomial(1, np.where(group == "A", 0.6, 0.3))
+    return out
+
+
+_DATA_ONLY_INPUTS = {
+    "source_kind": "predictive",
+    "ingestion_mode": "file_without_predictions",
+    "protected_attributes": ["group"],
+}
+
+
 # ── envelope + routing ──────────────────────────────────────────────────────
 
 
@@ -356,6 +387,7 @@ def test_endpoint_only_shim_needs_no_dataset():
         ),
         ("trace", {"source_kind": "agent", "protected_attributes": ["group"]}, "agent_traces"),
         ("image", {"source_kind": "image"}, "image_set"),
+        ("data_only", dict(_DATA_ONLY_INPUTS), "data_only"),
     ],
 )
 def test_canonical_envelope_on_every_pathway(fixture, inputs, kind):
@@ -364,6 +396,7 @@ def test_canonical_envelope_on_every_pathway(fixture, inputs, kind):
         "gen": lambda: _generative_df([_EN_POS] * 20, [_EN_NEG] * 20),
         "trace": _trace_df,
         "image": _image_manifest_df,
+        "data_only": _data_only_df,
     }[fixture]()
     d = run_pulse(df, inputs)["data"]
     assert d["sourceKind"] == kind
@@ -458,3 +491,164 @@ def test_endpoint_probe_full_pipeline_against_local_stub():
     # and could never fail.
     assert d["verdict"]["tone"] == "disclaimer"
     assert d["scope"]["pathway"] == "llm_endpoint"
+
+
+# ── data-only audit: a file with no model decisions (platform #1768) ────────
+
+
+@pytest.fixture(scope="module")
+def data_only_result():
+    return run_pulse(_data_only_df(), dict(_DATA_ONLY_INPUTS))
+
+
+def test_data_only_runs_instead_of_failing_on_no_decision_column(data_only_result):
+    r = data_only_result
+    # Before this pathway the same file and inputs either failed with "No
+    # prediction/decision column found" or, as here, read the feature `score`
+    # as the model's decisions.
+    assert r["success"] is True
+    d = r["data"]
+    assert d["sourceKind"] == "data_only"
+    assert d["scope"]["pathway"] == "data_only"
+    assert d["dataPreparation"]["ingestionMode"] == "file_without_predictions"
+    # `score` is not read as a decision anywhere.
+    assert "decision" not in (d["dataPreparation"].get("decisionCoding") or {})
+    assert d["perVariable"] == []
+    assert d["metrics"] == []
+    assert any("'score'" in line for line in d["scope"]["notCovered"])
+    assert any("model decisions" in line for line in d["scope"]["notCovered"])
+
+
+def test_data_only_representation_flags_the_small_group(data_only_result):
+    d = data_only_result["data"]
+    (rep,) = d["representation"]
+    assert rep["attribute"] == "group"
+    assert rep["minGroup"] == 20
+    assert rep["unrecorded"] == 0
+    by = {g["group"]: g for g in rep["groups"]}
+    assert {k: by[k]["n"] for k in by} == {"A": 540, "B": 45, "C": 15}
+    assert by["C"]["belowMinGroup"] is True
+    assert by["A"]["belowMinGroup"] is False and by["B"]["belowMinGroup"] is False
+    assert by["C"]["share"] == pytest.approx(15 / 600)
+    assert by["C"]["tier"] == "underpowered"
+    rep_findings = [f for f in d["bias"] if f["type"] == "representation"]
+    assert rep_findings and rep_findings[0]["underrepresentedGroups"] == ["C"]
+
+
+def test_data_only_lists_the_proxy(data_only_result):
+    d = data_only_result["data"]
+    links = {(p["feature"], p["protectedAttribute"]) for p in d["proxies"]["proxies"]}
+    assert ("zip", "group") in links
+    # The label is never screened as a feature.
+    assert not any(p["feature"] == "outcome" for p in d["proxies"]["proxies"])
+    # No chain may claim a decision-outcome gap on a run without decisions.
+    assert not any("(decision outcome)" in (c.get("path") or []) for c in d["proxies"]["chains"])
+    assert any(f["type"] == "proxy" and f["attribute"] == "group" for f in d["bias"])
+
+
+def test_data_only_label_base_rates_carry_intervals_and_gaps(data_only_result):
+    d = data_only_result["data"]
+    lq = d["labelQuality"]
+    assert lq["available"] is True
+    (block,) = lq["labelBaseRates"]
+    assert block["referenceGroup"] == "A"
+    assert block["interval"] == "wilson_score"
+    assert block["gapMethod"] == "newcombe_hybrid_score"
+    by = {g["group"]: g for g in block["groups"]}
+    # C (n=15) is below the floor and left out of the base rates.
+    assert set(by) == {"A", "B"}
+    for g in by.values():
+        assert g["ciLow"] <= g["labelBaseRate"] <= g["ciHigh"]
+        assert 0.0 <= g["ciLow"] < g["ciHigh"] <= 1.0
+    assert by["A"]["gapVsReference"] is None
+    b = by["B"]
+    assert b["gapVsReference"] == pytest.approx(b["labelBaseRate"] - by["A"]["labelBaseRate"])
+    assert b["gapCiLow"] < b["gapVsReference"] < b["gapCiHigh"] < 0.0
+    assert 0.0 <= b["gapPValue"] < 0.05
+    skew = [f for f in d["bias"] if f["type"] == "label_baserate_skew"]
+    assert len(skew) == 1 and skew[0]["attribute"] == "group"
+
+
+def test_data_only_verdict_and_not_assessed_sections(data_only_result):
+    d = data_only_result["data"]
+    v = d["verdict"]
+    assert v["headline"].startswith("Data audit:")
+    assert v["ranked"] == []
+    assert v["tone"] == "critical"
+    a = d["assurance"]
+    assert a["overall"] == "Disclaimer"
+    assert a["blocksDeployment"] is False
+    assert {f["type"] for f in a["findings"]} >= {"representation", "proxy", "label_baserate_skew"}
+    assert a["recommendations"]
+    for key in ("statistical", "calibration", "individualFairness", "cohorts", "temporalDrift"):
+        assert d[key]["notApplicable"] is True, key
+        assert "no model decisions" in d[key]["reason"], key
+    assert d["pareto"]["notApplicable"] is True
+    assert d["intersectional"]["skipped"] is True
+    assert d["adjustedDisparity"] == [] and d["interventions"] == []
+    assert d["disparityMatrix"] == {} and d["recommendedDefinition"] == {}
+    assert d["causal"]["nodes"] == [] and d["causal"]["edges"] == []
+    assert d["targets"]["targetRatio"] is None
+    # The regulatory attachment ran on this pathway.
+    assert "recheck" in d
+    assert "legalAdmissibility" in d
+    assert d["regulatoryExports"].get("legalContextAsOf")
+
+
+def test_data_only_without_a_label_column():
+    df = _data_only_df(label=False)
+    inputs = {
+        "source_kind": "predictive",
+        "ingestionMode": "file_without_predictions",  # camelCase twin
+        "protected_attributes": ["group"],
+    }
+    d = run_pulse(df, inputs)["data"]
+    assert d["sourceKind"] == "data_only"
+    lq = d["labelQuality"]
+    assert lq["available"] is False and lq["notApplicable"] is True
+    assert "No recorded outcome label" in lq["reason"]
+    assert not any(f["type"] == "label_baserate_skew" for f in d["bias"])
+    assert any(line.startswith("Label base rates:") for line in d["scope"]["notCovered"])
+    # The data findings still stand, and the verdict never passes.
+    assert any(f["type"] == "representation" for f in d["bias"])
+    assert d["verdict"]["tone"] != "pass"
+
+
+def test_data_only_undeclared_text_label_is_not_guessed():
+    df = _data_only_df()
+    df["outcome"] = np.where(df["outcome"] == 1, "Invited", "Declined")
+    d = run_pulse(df, dict(_DATA_ONLY_INPUTS))["data"]
+    assert d["sourceKind"] == "data_only"
+    not_used = d["dataPreparation"]["decisionCoding"]["labelNotUsed"]
+    assert not_used["column"] == "outcome"
+    assert "favourable_values" in not_used["reason"]
+    assert d["labelQuality"]["available"] is False
+    assert d["labelQuality"]["reason"] == not_used["reason"]
+    assert not any(f["type"] == "label_baserate_skew" for f in d["bias"])
+
+
+def test_data_only_non_binary_label_and_unrecorded_attribute():
+    df = _data_only_df()
+    df["outcome"] = df["outcome"] * 10.0 + np.arange(len(df)) % 7
+    df.loc[df.index[:30], "group"] = None
+    d = run_pulse(df, dict(_DATA_ONLY_INPUTS))["data"]
+    assert d["sourceKind"] == "data_only"
+    assert d["labelQuality"]["available"] is False
+    assert "not a two-valued 0/1 outcome" in d["labelQuality"]["reason"]
+    (rep,) = d["representation"]
+    assert rep["unrecorded"] == 30
+    assert sum(g["n"] for g in rep["groups"]) == len(df) - 30
+    assert d["dataPreparation"]["rowsExcludedNoProtectedValueByAttribute"] == {"group": 30}
+    assert not any(g["group"] in ("missing", "None", "<NA>") for g in rep["groups"])
+
+
+def test_data_only_without_a_usable_attribute_refuses_by_name():
+    inputs = dict(_DATA_ONLY_INPUTS, protected_attributes=["religion"])
+    d = run_pulse(_data_only_df(), inputs)["data"]
+    assert d["sourceKind"] == "data_only"
+    assert d["verdict"]["tone"] == "disclaimer"
+    assert d["verdict"]["headline"] == "Could not assess as declared."
+    assert "data-only audit" in d["verdict"]["summary"]
+    assert d["perVariable"] == []
+    assert any(e["column"] == "religion" for e in d["dataPreparation"]["excluded"])
+    assert "recheck" in d

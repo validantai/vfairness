@@ -297,9 +297,22 @@ def robustness_testing_to_svg(
         n_flagged = _count_or_none(raw_flagged)
         worst_disparity = _finite_or_none(raw_disparity)
         gerrymandering = sa.get("gerrymandering_detected")
+        # The subgroups the audit DROPPED before it measured anything:
+        # subgroup_robustness_audit records them in n_subgroups_too_small (below
+        # min_subgroup_size) and n_subgroups_unmeasurable (the metric came back
+        # non-finite). This panel read neither, so an audit that withheld a
+        # never-favourable subgroup of 8 read "2 analysed · 0 flagged · worst: a
+        # (0.015)" and nothing on the canvas or in the <desc> said a subgroup
+        # had been left out. The worst subgroup is the worst of those MEASURED.
+        n_too_small = _count_or_none(sa.get("n_subgroups_too_small"))
+        n_unmeasurable = _count_or_none(sa.get("n_subgroups_unmeasurable"))
+        n_dropped = (n_too_small or 0) + (n_unmeasurable or 0)
         sg_data = {
             "n_analyzed": n_analyzed,
             "n_flagged": n_flagged,
+            "n_too_small": n_too_small,
+            "n_unmeasurable": n_unmeasurable,
+            "n_dropped": n_dropped,
             "worst_subgroup": str(raw_worst) if raw_worst is not None else None,
             "worst_disparity": worst_disparity,
             # None is a third state here and the template draws it: an audit

@@ -7,10 +7,10 @@ BEHAVIOUR on the same fixture, with the measured AFTER recorded beside the
 measured BEFORE in its docstring. The over-correction controls and the sabotage
 evidence live in ``tests/test_bgl5_post_processing_2_and_rendering.py``.
 
-ONE PART IS STILL OPEN and is pinned there as a strict xfail: the temporal
-summary card's trend CHIP is drawn by
-``src/vfairness/rendering/templates/temporal_analysis.svg``, a file outside the
-A-rendering-1 batch, so it is deferred rather than quietly dropped.
+The one part BGL5 deferred, the temporal summary card's trend CHIP drawn by
+``src/vfairness/rendering/templates/temporal_analysis.svg``, is CLOSED too (R-11):
+``test_the_temporal_card_chip_does_not_certify_an_unfitted_trend_as_stable`` in
+that file asserts it without a marker.
 
 Every fixture is built by the library's OWN producer
 (``FairnessMonitor`` / ``TemporalFairnessAnalyzer``), so none of them depends on
@@ -250,14 +250,15 @@ def test_temporal_card_paints_an_unfitted_trend_as_stable():
     ``trend_fitted`` False with the label "NOT FITTED" and the slate colour ready
     for the template.
 
-    THE CHIP ITSELF IS STILL OPEN. Its label and colour are computed inside
-    ``templates/temporal_analysis.svg``, whose ``{% else %}`` arm maps every
+    THE CHIP WAS DEFERRED, and is now CLOSED (R-11, see the module docstring).
+    When this was written its label and colour were computed inside
+    ``templates/temporal_analysis.svg``, whose ``{% else %}`` arm mapped every
     direction other than increasing/decreasing to STABLE in the pass green, and
-    that file is outside the A-rendering-1 batch. It is pinned as a strict xfail
-    in ``tests/test_bgl5_post_processing_2_and_rendering.py::
-    test_the_temporal_card_chip_still_certifies_an_unfitted_trend_as_stable``, so
-    it turns red the moment the template is fixed. What this test asserts is the
-    half that landed, plus the control below, unchanged.
+    that file was outside the A-rendering-1 batch. It was pinned as a strict
+    xfail in ``tests/test_bgl5_post_processing_2_and_rendering.py``; that test is
+    now a plain one, ``test_the_temporal_card_chip_does_not_certify_an_unfitted_
+    trend_as_stable``. What this test asserts is the half that landed in BGL5,
+    plus the control below, unchanged.
     """
     unfitted = _analyzer([0.05, 0.06, 0.07])
     with warnings.catch_warnings():

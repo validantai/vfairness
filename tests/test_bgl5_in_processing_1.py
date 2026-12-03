@@ -175,7 +175,12 @@ class TestG14TheRefusalIsReachableOnEveryInputItsDocstringNames:
             in_range_only = float(
                 calibrator.calibration_loss(logits[:30], y[:30], groups[:30]).detach()
             )
-        assert mixed == pytest.approx(2.135953664779663)
+        # 2.135953664779663 until 2026-11-29: that was the k x k BROADCAST of
+        # these (n, 1) logits against (n,) labels, not a calibration error (P2
+        # audit). The rows are now read row for row; the value is checked
+        # against an independent soft-ECE recompute in
+        # tests/test_fix_p2_12_in_processing.py.
+        assert mixed == pytest.approx(0.03044290654361248)
         assert mixed == pytest.approx(in_range_only), (
             "the warning is the whole fix: the number covers half the batch"
         )
@@ -221,7 +226,9 @@ class TestG14TheRefusalIsReachableOnEveryInputItsDocstringNames:
                 value = calibrator.calibration_loss(
                     logits, y, groups, min_group_size=min_group_size
                 )
-            assert float(value.detach()) == pytest.approx(2.160198926925659)
+            # 2.160198926925659 until 2026-11-29, the broadcast of these (n, 1)
+            # logits against (n,) labels (P2 audit); see the note above.
+            assert float(value.detach()) == pytest.approx(0.020227879285812378)
             assert not [str(w.message) for w in caught]
             assert value.requires_grad, "the loss must still carry a gradient"
 
@@ -866,17 +873,19 @@ class TestG09TheRefusalIsPinnedByATestThatCanFail:
         ]
         recommendation = analyzer.generate_recommendation(comparisons)
         assert recommendation.recommended_method == "N/A"
-        assert recommendation.priority == "low"
+        assert recommendation.priority is None
         assert "3 method(s) reported a constraint result" in recommendation.rationale
         assert recommendation.alternative_methods == []
 
-    def test_an_empty_comparison_list_is_unconstrained_and_not_a_winner(self):
-        """The other refusal branch: nothing was compared at all."""
+    def test_an_empty_comparison_list_is_no_advice_and_not_a_winner(self):
+        """The other refusal branch: nothing was compared at all. It read
+        "Unconstrained", which the renderer drew as advice; "N/A" since the G2
+        consolidation (2026-12-01)."""
         analyzer = FairnessTrainingAnalyzer(*_two_group())
         recommendation = analyzer.generate_recommendation([])
-        assert recommendation.recommended_method == "Unconstrained"
-        assert recommendation.priority == "low"
-        assert recommendation.rationale == "No fairness methods evaluated"
+        assert recommendation.recommended_method == "N/A"
+        assert recommendation.priority is None
+        assert "No fairness method was compared" in recommendation.rationale
 
     def test_control_a_graded_comparison_still_names_a_winner(self):
         """OVER-CORRECTION CONTROL, by value. A measured comparison must still

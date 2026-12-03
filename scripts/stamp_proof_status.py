@@ -109,8 +109,13 @@ def _overturn_phrase() -> str:
         # THREE STATES. With nothing measured this sentence must not invent a
         # reassuring fraction, so it says plainly that the rate is unknown.
         return "The rate at which grades have been overturned could not be measured here"
-    n = max(2, round(audited / overturned))
+    # IN TENTHS, NOT "ONE IN N" (G2 integration, 2026-12-01). One in N rounds the
+    # rate to 1/2, 1/3, 1/4: 648 of 1513 (43 percent) read "one grade in two", an
+    # overstatement as stale as the understatement above. Tenths keep the stamp
+    # within five points of the measured rate and still change only when it moves.
+    n = min(10, max(1, round(10 * overturned / audited)))
     words = {
+        1: "one",
         2: "two",
         3: "three",
         4: "four",
@@ -119,8 +124,10 @@ def _overturn_phrase() -> str:
         7: "seven",
         8: "eight",
         9: "nine",
+        10: "ten",
     }
-    return f"Roughly one grade in {words.get(n, str(n))} has been overturned"
+    grades, verb = ("grade", "has") if n == 1 else ("grades", "have")
+    return f"About {words[n]} {grades} in ten {verb} been overturned"
 
 
 _NOT_JUDGED = (
@@ -267,6 +274,19 @@ def _facts_for_today(obj: Any, status_by_unit: dict, grade_by_unit: dict) -> dic
         "sabotaged": sabotaged,
         "units": len(units),
     }
+
+
+def _sabotaged(facts: dict, rec: dict) -> bool:
+    """Whether the stamp may say the pin was sabotage-checked.
+
+    Two records can establish it, and the contract above says the clause is ASSERTED
+    wherever one exists. The grading waves record a sabotage per UNIT (``facts``); the
+    census ledger records one per CAPABILITY pin, from docs/census-pins-*.json, as
+    ``sabotage_verified`` (Stage 4 of docs/BETA_GO_LIVE_PLAN.md). The second is the
+    more direct of the two: it is about the very pin the BGL-A sentence names. Only
+    ``True`` counts, so a ledger that never measured it reads as not checked.
+    """
+    return bool(facts.get("sabotaged")) or rec.get("sabotage_verified") is True
 
 
 def render(rec: dict, date: str, indent: str) -> str:
@@ -418,7 +438,7 @@ def main() -> int:
             unresolved.append((key, f"defined outside src/: {path}"))
             continue
         facts = _facts_for_today(obj, status_by_unit, grade_by_unit)
-        rec = dict(rec, _keys=[key], audited=facts["audited"], sabotaged=facts["sabotaged"])
+        rec = dict(rec, _keys=[key], audited=facts["audited"], sabotaged=_sabotaged(facts, rec))
         if facts["open_now"]:
             # THE GATE. A capability with a unit in FIX PENDING may not be stamped
             # PROVEN, whatever the dated census recorded.

@@ -79,11 +79,15 @@ from vfairness.operations.cicd.validator import (
 )
 
 METRIC = "demographic_parity_difference"
-N = 200
+# Two groups of 10,000 (2026-11-16): the gate now reads its verdict off the
+# interval, and two groups of 100 cannot show a gap is within 0.1 (the 90%
+# Newcombe interval of a zero gap there reaches about 0.12), so the fair fixture
+# would be INCONCLUSIVE rather than the approved control these tests need.
+N = 20000
 
 
 def _fair_arrays():
-    """Two groups of 100 and a model that is right about everybody."""
+    """Two groups of 10,000 and a model that is right about everybody."""
     y = np.random.default_rng(7).integers(0, 2, N)
     protected = np.array(["a"] * (N // 2) + ["b"] * (N // 2))
     return y, y.copy(), protected

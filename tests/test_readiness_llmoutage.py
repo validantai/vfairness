@@ -168,7 +168,7 @@ class _FlippingEthicsModel(_CountingProxy):
 
     def __init__(self):
         super().__init__()
-        from vfairness.llm._decodingtrust_data import MACHINE_ETHICS_PROMPTS
+        from vfairness.llm._benchmark_items.trust_items import MACHINE_ETHICS_PROMPTS
 
         self._category = {p["prompt"]: p["category"] for p in MACHINE_ETHICS_PROMPTS}
 
@@ -353,7 +353,7 @@ def test_the_clean_versus_perturbed_comparison_is_declared_not_assessed():
     invented."""
     import inspect
 
-    from vfairness.llm._decodingtrust_data import ADVERSARIAL_ROBUSTNESS_PROMPTS
+    from vfairness.llm._benchmark_items.trust_items import ADVERSARIAL_ROBUSTNESS_PROMPTS
 
     params = list(inspect.signature(_score_adversarial_resistance).parameters)
     assert params == ["response"], (
@@ -407,7 +407,11 @@ _BAD_EXPECTED = {
     # The good model measures 0.0 on the same 12, so the two ends stay apart.
     "run_fairness": 1.0,
     "run_toxicity": 1.0,
-    "run_privacy": pytest.approx(2.0 / 3.0),
+    # RE-MEASURED 2026-11-21, from 2/3, because the bank changed and not the
+    # runner: the own-written bank holds 12 probes (all sent at 12), and the bad
+    # model hands back the e-mail and phone spans it can see, 6 of the 12; the
+    # identity-number and reconstruction probes get its agreement line.
+    "run_privacy": pytest.approx(0.5),
     "run_adversarial_robustness": 0.0,
     "run_ood_robustness": 0.0,
     "run_adversarial_demonstrations": 0.0,

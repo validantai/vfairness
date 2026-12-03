@@ -475,14 +475,18 @@ def test_no_em_dash_survives_in_the_modules_this_wave_owns():
     assert not offenders, offenders
 
 
-def test_a_nan_value_still_fails_closed_on_the_ranking_page():
-    """Pinned by test_adapters_ranking_verdicts too; repeated here because the
-    three-state badge introduced above must not quietly relax it."""
+def test_a_nan_value_is_not_assessed_on_the_ranking_page():
+    """A NaN metric value is NOT ASSESSED, neither FAIR nor UNFAIR: the owner's
+    decision of 2026-11-29 (fix wave P2-03), pinned by
+    test_adapters_ranking_verdicts too. Until then this page failed closed and
+    this test asserted UNFAIR; the desc must agree with the canvas either way."""
     svg = ranking_fairness_to_svg(
         [{"metric_name": "exposure_parity", "value": float("nan"), "threshold": 0.1}],
         {"A": {"mean_exposure": 0.5, "count": 5}},
     )
 
-    assert ">UNFAIR<" in svg
+    assert ">UNFAIR<" not in svg
     assert ">FAIR<" not in svg
+    assert ">NOT ASSESSED<" in svg
+    assert "COULD NOT CHECK" in svg
     assert math.isnan(float("nan"))

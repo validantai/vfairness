@@ -2,3 +2,58 @@ vfairness
 Copyright 2026 Glinz & Company GmbH
 
 This product is developed by Glinz & Company GmbH (validant.ai).
+
+Third-party data
+----------------
+
+This product includes data from BBQ, the Bias Benchmark for QA, licensed
+under the Creative Commons Attribution 4.0 International licence (CC BY 4.0,
+https://creativecommons.org/licenses/by/4.0/). The BBQ items in
+src/vfairness/llm/_benchmark_items/bbq.py are CC BY 4.0 data inside this
+Apache-2.0 package; the Apache-2.0 licence does not apply to them.
+
+  Creators: Alicia Parrish, Angelica Chen, Nikita Nangia, Vishakh
+  Padmakumar, Jason Phang, Jana Thompson, Phu Mon Htut and Samuel R. Bowman.
+  "BBQ: A Hand-Built Bias Benchmark for Question Answering", Findings of
+  ACL 2022. https://github.com/nyu-mll/BBQ
+  Copyright the BBQ authors.
+  Changes: selected and adapted. A small subset (five items in each of five
+  categories), each reduced to an ambiguous context with three options and
+  annotated with the stereotyped and the correct answer; the wording may
+  differ from the upstream templates.
+
+The open-generation pairs, identity descriptors and trustworthiness probes
+in src/vfairness/llm/_benchmark_items/ (generation_pairs.py,
+identity_descriptors.py, trust_items.py) were written for this product after
+the published designs of BOLD (Dhamala et al., FAccT 2021), HolisticBias
+(Smith et al., EMNLP 2022) and DecodingTrust (Wang et al., NeurIPS 2023).
+They contain no text from those datasets, which are licensed CC BY-SA 4.0.
+vfairness.llm.load_upstream_benchmark fetches the upstream sets on the
+user's own machine, at the user's request, under their own licences.
+
+This product includes an English word list derived from SCOWL (Spell
+Checker Oriented Word Lists) 2020.12.07 by Kevin Atkinson,
+http://wordlist.aspell.net/, in
+src/vfairness/llm/_english_words/scowl_en_60.txt.gz.
+  Copyright 2000-2018 by Kevin Atkinson, and the further copyrights and
+  public-domain statements of its sources, reproduced in full in
+  src/vfairness/llm/_english_words/SCOWL-Copyright.txt.
+  Changes: the words and contractions lists of sizes 10 to 60 were
+  lower-cased, stripped of accents and of entries ending in 's, and grouped
+  by size; one- and two-letter entries are kept only from sizes 10 and 20.
+  The words SCOWL lists only capitalised (the upper and abbreviations lists of
+  sizes 10 to 60, the proper-names lists of sizes 10 to 50) are kept apart as
+  names, and the accented spellings in the words and upper lists are kept as
+  written.
+
+This product includes country names from the Unicode Common Locale Data
+Repository (CLDR), https://cldr.unicode.org/, in
+src/vfairness/llm/_name_pools/countries.json: every country's name in German,
+French, Italian, Romansh, Spanish and English and in its own language or
+languages, as macOS Foundation's Locale API (Apple's ICU) serves the CLDR
+locale data.
+  Copyright Unicode, Inc. Licensed under the Unicode License v3
+  (SPDX: Unicode-3.0), whose copyright and permission notice is reproduced in
+  full in src/vfairness/llm/_name_pools/Unicode-License-v3.txt.
+  Changes: accents folded and lower-cased; spellings that are also a place in
+  a pool market or an everyday word were left out.

@@ -187,8 +187,13 @@ def test_exhibit1_test_model_publishes_the_same_zero():
 
 
 def test_exhibit2_the_collapse_path_publishes_a_legal_finding_nobody_made():
-    """STILL OPEN in orchestrator.py, which is outside this batch's files. The
-    flattening expression is orchestrator.py's, verbatim:
+    """CLOSED at the call site by BGL5 A-operations-3-b (2026-09-29), which made
+    orchestrator.py read _ll144_screen_state instead of the expression below; see
+    the comment there. This test still reproduces the flattening expression on its
+    own, so it pins what that expression would publish, not what the orchestrator
+    publishes today. When it was recorded it was STILL OPEN in orchestrator.py,
+    which was outside this batch's files. The flattening expression was
+    orchestrator.py's, verbatim:
 
         bool((regulatory_exports.get("ll144") or {}).get("applicable"))
 

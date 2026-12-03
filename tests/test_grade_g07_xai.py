@@ -230,8 +230,15 @@ def test_a_model_agnostic_adapter_still_accepts_what_it_is_for(
         warnings.simplefilter("error")
         assert adapter.supports(lin, label) is True
         assert adapter.supports(tree, label) is True
-        assert adapter.supports(tree.predict, label) is True
-        assert adapter.supports(lambda arr: np.zeros(len(arr)), label) is True
+        if name == "DiceCounterfactualExplainer":
+            # DiCE's sklearn backend scores through predict_proba, so a bare
+            # function is not something it can explain (G2 audit, 2026-12-01:
+            # it said True and explain_local died inside dice_ml).
+            with pytest.warns(UserWarning, match="no predict_proba"):
+                assert adapter.supports(tree.predict_proba, label) is False
+        else:
+            assert adapter.supports(tree.predict, label) is True
+            assert adapter.supports(lambda arr: np.zeros(len(arr)), label) is True
         # And the negative direction still works.
         assert adapter.supports("not a model", label) is False
         assert adapter.supports(None, label) is False

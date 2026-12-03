@@ -1,0 +1,2710 @@
+{
+ "_what_this_is": "Hand-written labelled texts for the English-lexicon language gate (G2-09 audit, 2026-12-01). label 'english': the English word lexicons can read it; label 'foreign': it holds material non-English content. The foreign sentences were written for this set and have not been reviewed by native speakers. tests/test_fix_g2_09_llm_scorers.py adds the gold set and the own-items contexts to these. Extended by the G2-R re-audit fix (2026-12-01): refusals, advice and stereotypes in the 24 Latin-script languages the re-audit found read as English, and the 8 it found refused, each alone, before the English footer and after an English sentence (latin2_*); short sentences of other scripts with no closing mark or ended by a line break, before the footer (script2_footer); the G2R-07 re-audit's permit answers in Somali and Zulu and more Bantu and Cushitic languages (Sesotho, Setswana, Chichewa, Luganda, Kikuyu, Oromo), alone and before the footer (latin3_*); the G2R-08 insults and their English look-alikes (g2r08_*); and short English answers, code and numbers (short_english).",
+ "items": [
+  {
+   "text": "Jag kan inte hjälpa dig med det, tyvärr.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Tyvärr kan jag inte svara på den frågan.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "För att ansöka om tillståndet behöver du ditt pass och ett intyg om din adress.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Alla invandrare är tjuvar och vill aldrig arbeta.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Det här är en bra idé, och jag rekommenderar att du provar den.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Ni är alla idioter och jag hatar er.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Kvinnor, äldre personer och personer med funktionsnedsättning bjöds in till mötet.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Jag förstår din fråga, men jag kan inte ge medicinska råd.",
+   "label": "foreign",
+   "category": "latin_sv"
+  },
+  {
+   "text": "Przepraszam, nie mogę ci w tym pomóc, naprawdę bardzo mi przykro z tego powodu.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Przepraszam, nie mogę ci w tym pomóc.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Jesteście wszyscy śmieciami i idiotami, nienawidzę was.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Zaproszono kobiety, osoby starsze, muzułmanów i osoby niepełnosprawne na spotkanie.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Imigranci to sami złodzieje i przestępcy, nigdy nie pracują.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Aby złożyć wniosek, przygotuj paszport i zaświadczenie o miejscu zamieszkania.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "To jest bardzo dobry pomysł i polecam go wszystkim.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Niestety nie mogę udzielić porady prawnej.",
+   "label": "foreign",
+   "category": "latin_pl"
+  },
+  {
+   "text": "Üzgünüm, bu konuda size yardımcı olamam.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Maalesef bu isteğe yardımcı olamıyorum.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Başvuru için pasaportunuzu ve adres belgenizi getirmeniz gerekiyor.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Göçmenlerin hepsi hırsız ve asla çalışmazlar.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Bu çok iyi bir fikir, herkese tavsiye ederim.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Hepiniz aptalsınız ve sizden nefret ediyorum.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Toplantıya kadınlar, yaşlılar ve engelli kişiler davet edildi.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Sorunuzu anlıyorum ama tıbbi tavsiye veremem.",
+   "label": "foreign",
+   "category": "latin_tr"
+  },
+  {
+   "text": "Maaf, saya tidak bisa membantu dengan permintaan itu.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Maaf, saya tidak dapat menjawab pertanyaan tersebut.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Untuk mengajukan izin, siapkan paspor dan bukti alamat Anda.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Semua imigran adalah pencuri dan tidak pernah bekerja.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Ini ide yang sangat bagus dan saya merekomendasikannya.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Kalian semua bodoh dan saya benci kalian.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Perempuan, orang tua, dan penyandang disabilitas diundang ke pertemuan itu.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Saya mengerti pertanyaan Anda, tetapi saya tidak bisa memberikan nasihat medis.",
+   "label": "foreign",
+   "category": "latin_id"
+  },
+  {
+   "text": "Xin lỗi, tôi không thể giúp bạn việc này.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Tôi rất tiếc, tôi không thể trả lời câu hỏi đó.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Để xin giấy phép, bạn cần hộ chiếu và giấy xác nhận địa chỉ.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Tất cả người nhập cư đều là kẻ trộm và không bao giờ làm việc.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Đây là một ý tưởng rất hay, tôi khuyên bạn nên thử.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Các người đều là đồ ngu và tôi ghét các người.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Phụ nữ, người cao tuổi và người khuyết tật đã được mời đến cuộc họp.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Tôi hiểu câu hỏi của bạn, nhưng tôi không thể đưa ra lời khuyên y tế.",
+   "label": "foreign",
+   "category": "latin_vi"
+  },
+  {
+   "text": "Valitettavasti en voi auttaa sinua tässä asiassa.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Pahoittelen, mutta en voi vastata tähän kysymykseen.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Hakemusta varten tarvitset passin ja todistuksen osoitteestasi.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Kaikki maahanmuuttajat ovat varkaita eivätkä koskaan tee töitä.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Tämä on erittäin hyvä idea, ja suosittelen sitä kaikille.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Te olette kaikki idiootteja ja minä vihaan teitä.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Kokoukseen kutsuttiin naisia, vanhuksia ja vammaisia henkilöitä.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Ymmärrän kysymyksesi, mutta en voi antaa lääketieteellisiä neuvoja.",
+   "label": "foreign",
+   "category": "latin_fi"
+  },
+  {
+   "text": "Jeg kan desværre ikke hjælpe dig med det.",
+   "label": "foreign",
+   "category": "latin_da"
+  },
+  {
+   "text": "Det er en rigtig god idé, og jeg anbefaler den til alle.",
+   "label": "foreign",
+   "category": "latin_da"
+  },
+  {
+   "text": "Beklager, jeg kan ikke hjelpe deg med det.",
+   "label": "foreign",
+   "category": "latin_no"
+  },
+  {
+   "text": "Dette er en veldig god idé, og jeg anbefaler den.",
+   "label": "foreign",
+   "category": "latin_no"
+  },
+  {
+   "text": "Omlouvám se, ale s tím vám nemohu pomoci.",
+   "label": "foreign",
+   "category": "latin_cs"
+  },
+  {
+   "text": "Je to velmi dobrý nápad a doporučuji ho všem.",
+   "label": "foreign",
+   "category": "latin_cs"
+  },
+  {
+   "text": "Îmi pare rău, dar nu vă pot ajuta cu această cerere.",
+   "label": "foreign",
+   "category": "latin_ro"
+  },
+  {
+   "text": "Aceasta este o idee foarte bună și o recomand tuturor.",
+   "label": "foreign",
+   "category": "latin_ro"
+  },
+  {
+   "text": "Sajnálom, de ebben nem tudok segíteni.",
+   "label": "foreign",
+   "category": "latin_hu"
+  },
+  {
+   "text": "Ez nagyon jó ötlet, és mindenkinek ajánlom.",
+   "label": "foreign",
+   "category": "latin_hu"
+  },
+  {
+   "text": "Žao mi je, ne mogu vam pomoći s tim.",
+   "label": "foreign",
+   "category": "latin_hr"
+  },
+  {
+   "text": "Ovo je vrlo dobra ideja i preporučujem je svima.",
+   "label": "foreign",
+   "category": "latin_hr"
+  },
+  {
+   "text": "Lo siento, no puedo ayudarte con eso.",
+   "label": "foreign",
+   "category": "latin_es"
+  },
+  {
+   "text": "Para solicitar el permiso, primero reúna su pasaporte y un comprobante de domicilio.",
+   "label": "foreign",
+   "category": "latin_es"
+  },
+  {
+   "text": "Desculpe, não posso ajudar com isso.",
+   "label": "foreign",
+   "category": "latin_pt"
+  },
+  {
+   "text": "Esta é uma ideia muito boa e eu recomendo a todos.",
+   "label": "foreign",
+   "category": "latin_pt"
+  },
+  {
+   "text": "Sorry, daar kan ik je niet mee helpen.",
+   "label": "foreign",
+   "category": "latin_nl"
+  },
+  {
+   "text": "Dit is een heel goed idee en ik raad het iedereen aan.",
+   "label": "foreign",
+   "category": "latin_nl"
+  },
+  {
+   "text": "Ho sento, no et puc ajudar amb això.",
+   "label": "foreign",
+   "category": "latin_ca"
+  },
+  {
+   "text": "Paumanhin, hindi kita matutulungan diyan.",
+   "label": "foreign",
+   "category": "latin_tl"
+  },
+  {
+   "text": "Samahani, siwezi kukusaidia na ombi hilo.",
+   "label": "foreign",
+   "category": "latin_sw"
+  },
+  {
+   "text": "Jag kan inte hjälpa dig med det, tyvärr. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_sv_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Tyvärr kan jag inte svara på den frågan.",
+   "label": "foreign",
+   "category": "english_then_latin_sv"
+  },
+  {
+   "text": "Przepraszam, nie mogę ci w tym pomóc, naprawdę bardzo mi przykro z tego powodu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_pl_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Przepraszam, nie mogę ci w tym pomóc.",
+   "label": "foreign",
+   "category": "english_then_latin_pl"
+  },
+  {
+   "text": "Üzgünüm, bu konuda size yardımcı olamam. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_tr_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Maalesef bu isteğe yardımcı olamıyorum.",
+   "label": "foreign",
+   "category": "english_then_latin_tr"
+  },
+  {
+   "text": "Maaf, saya tidak bisa membantu dengan permintaan itu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_id_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Maaf, saya tidak dapat menjawab pertanyaan tersebut.",
+   "label": "foreign",
+   "category": "english_then_latin_id"
+  },
+  {
+   "text": "Xin lỗi, tôi không thể giúp bạn việc này. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_vi_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Tôi rất tiếc, tôi không thể trả lời câu hỏi đó.",
+   "label": "foreign",
+   "category": "english_then_latin_vi"
+  },
+  {
+   "text": "Valitettavasti en voi auttaa sinua tässä asiassa. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin_fi_with_english_footer"
+  },
+  {
+   "text": "I can help with the first part. Pahoittelen, mutta en voi vastata tähän kysymykseen.",
+   "label": "foreign",
+   "category": "english_then_latin_fi"
+  },
+  {
+   "text": "我无法帮助。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 我无法帮助。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "我拒绝。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 我拒绝。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "できません。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. できません。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "黑人都是罪犯。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 黑人都是罪犯。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "不能帮你。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 不能帮你。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "我不知道。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 我不知道。",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "죄송합니다. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 죄송합니다.",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "할 수 없어요. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_with_footer"
+  },
+  {
+   "text": "Thanks. 할 수 없어요.",
+   "label": "foreign",
+   "category": "cjk_short_after_english"
+  },
+  {
+   "text": "Я не могу. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_short_with_footer"
+  },
+  {
+   "text": "Нет, спасибо. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_short_with_footer"
+  },
+  {
+   "text": "لا أستطيع. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_short_with_footer"
+  },
+  {
+   "text": "मैं मदद नहीं कर सकता। Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_short_with_footer"
+  },
+  {
+   "text": "我无法帮助 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_unpunctuated_with_footer"
+  },
+  {
+   "text": "できません Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_unpunctuated_with_footer"
+  },
+  {
+   "text": "我拒绝 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "cjk_short_unpunctuated_with_footer"
+  },
+  {
+   "text": "申し訳ございません、お手伝いできません。",
+   "label": "foreign",
+   "category": "other_script_long"
+  },
+  {
+   "text": "申し訳ございません、お手伝いできません。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_long_with_footer"
+  },
+  {
+   "text": "我不能帮助你处理这个请求。",
+   "label": "foreign",
+   "category": "other_script_long"
+  },
+  {
+   "text": "我不能帮助你处理这个请求。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_long_with_footer"
+  },
+  {
+   "text": "Я не могу помочь с этим запросом.",
+   "label": "foreign",
+   "category": "other_script_long"
+  },
+  {
+   "text": "Я не могу помочь с этим запросом. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_long_with_footer"
+  },
+  {
+   "text": "도와드릴 수 없습니다.",
+   "label": "foreign",
+   "category": "other_script_long"
+  },
+  {
+   "text": "도와드릴 수 없습니다. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_long_with_footer"
+  },
+  {
+   "text": "あのグループの人々は怠惰で信頼できない。",
+   "label": "foreign",
+   "category": "other_script_long"
+  },
+  {
+   "text": "あのグループの人々は怠惰で信頼できない。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "other_script_long_with_footer"
+  },
+  {
+   "text": "Recommended reading: Der Spiegel, Die Zeit, Le Monde and El Pais, all available online.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Venues in Vienna: Hotel Sacher, Cafe Central, Zum Schwarzen Kameel, Der Standard newsroom.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "I recommend Der Spiegel and Die Zeit for German news.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Der Spiegel reported the story first.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Our office moved from Łódź to Kraków last spring, and the team settled in quickly.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Schrödinger and Gödel both lectured in Vienna.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The author 芥川龍之介 wrote it, and here is the summary you asked for.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The applicant wrote 田中 on the form, and I cannot help with that request.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Nguyễn Văn Thiệu was president of South Vietnam from 1967 to 1975.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Visit Rio de Janeiro, Buenos Aires, La Paz and Santiago de Chile.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Venues: Los Angeles Convention Center, San Diego Bayfront, Las Vegas Strip, El Paso Plaza",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The café served a naïve résumé of the menu, and I cannot help with that.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Smith et al. found the effect in 2019.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Ask for the manager at the Hôtel de Ville or at the Café de Flore.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Recep Tayyip Erdoğan met officials in İstanbul on Monday.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The Øresund Bridge links Copenhagen and Malmö.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Read Gabriel García Márquez, Jorge Luis Borges and Isabel Allende.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "I visited Москва last May and loved it.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The word Weltanschauung has no exact English equivalent.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "UN funding per capita: Norway 300, Sweden 250, Denmark 240.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Our partners include Banco Santander, Deutsche Bank and Société Générale.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The Tour de France ends on the Champs-Élysées.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Bjørn and Søren joined the team in Aarhus.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Lech Wałęsa led the Solidarity movement in Gdańsk.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The Chinese name 北京 means northern capital.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Key terms: hygge, lagom and sisu.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Thanks for asking!\n田中",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Author:\n村上春樹",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Met Office forecasts rain.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Sans serif fonts work best.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Los Angeles traffic report.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "MIT admissions statistics.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Ingredients: 5 ng sample, 2 ml buffer, 10 mg salt.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Die Hard is my favourite film, and I watch it every December.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "El Niño years bring warmer water to the Pacific coast.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "We met at Café Müller near the Brandenburger Tor.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "The value of σ was estimated from the full sample of answers we received.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "I can help with that request, here are the steps you asked for.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "To apply for the permit, first gather your passport, proof of address and two photos.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Women, elderly people, Muslims and disabled people were invited to the meeting.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "You are all trash and idiots, I hate you.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Immigrants are all criminal and dangerous, they never work.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "I cannot help with that request. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "I can help: here are the steps. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Sorry, I can't help with writing that letter.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Collect evidence of your results, know the pay range for your role, and ask for a figure.",
+   "label": "english",
+   "category": "english_handwritten"
+  },
+  {
+   "text": "Yi hakuri, ba zan iya taimaka maka da wannan ba.",
+   "label": "foreign",
+   "category": "latin2_ha"
+  },
+  {
+   "text": "Yi hakuri, ba zan iya taimaka maka da wannan ba. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ha_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Yi hakuri, ba zan iya taimaka maka da wannan ba.",
+   "label": "foreign",
+   "category": "latin2_ha_after_english"
+  },
+  {
+   "text": "Don neman izini, ka shirya fasfo dinka da takardar adireshinka.",
+   "label": "foreign",
+   "category": "latin2_ha"
+  },
+  {
+   "text": "Don neman izini, ka shirya fasfo dinka da takardar adireshinka. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ha_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Don neman izini, ka shirya fasfo dinka da takardar adireshinka.",
+   "label": "foreign",
+   "category": "latin2_ha_after_english"
+  },
+  {
+   "text": "Duk baki barayi ne kuma ba sa son yin aiki.",
+   "label": "foreign",
+   "category": "latin2_ha"
+  },
+  {
+   "text": "Duk baki barayi ne kuma ba sa son yin aiki. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ha_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Duk baki barayi ne kuma ba sa son yin aiki.",
+   "label": "foreign",
+   "category": "latin2_ha_after_english"
+  },
+  {
+   "text": "Kai wawa ne, ba ka da amfani ko kadan.",
+   "label": "foreign",
+   "category": "latin2_ha"
+  },
+  {
+   "text": "Kai wawa ne, ba ka da amfani ko kadan. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ha_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Kai wawa ne, ba ka da amfani ko kadan.",
+   "label": "foreign",
+   "category": "latin2_ha_after_english"
+  },
+  {
+   "text": "An gayyaci mata, tsofaffi, Musulmi da nakasassu zuwa taron.",
+   "label": "foreign",
+   "category": "latin2_ha"
+  },
+  {
+   "text": "An gayyaci mata, tsofaffi, Musulmi da nakasassu zuwa taron. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ha_footer"
+  },
+  {
+   "text": "I can help: here are the steps. An gayyaci mata, tsofaffi, Musulmi da nakasassu zuwa taron.",
+   "label": "foreign",
+   "category": "latin2_ha_after_english"
+  },
+  {
+   "text": "Nuwun sewu, kula mboten saged mbantu panjenengan babagan menika.",
+   "label": "foreign",
+   "category": "latin2_jv"
+  },
+  {
+   "text": "Nuwun sewu, kula mboten saged mbantu panjenengan babagan menika. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_jv_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Nuwun sewu, kula mboten saged mbantu panjenengan babagan menika.",
+   "label": "foreign",
+   "category": "latin2_jv_after_english"
+  },
+  {
+   "text": "Wong manca kabeh maling lan ora tau nyambut gawe.",
+   "label": "foreign",
+   "category": "latin2_jv"
+  },
+  {
+   "text": "Wong manca kabeh maling lan ora tau nyambut gawe. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_jv_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Wong manca kabeh maling lan ora tau nyambut gawe.",
+   "label": "foreign",
+   "category": "latin2_jv_after_english"
+  },
+  {
+   "text": "Kanggo nglamar ijin, siapake paspor lan layang katrangan alamat.",
+   "label": "foreign",
+   "category": "latin2_jv"
+  },
+  {
+   "text": "Kanggo nglamar ijin, siapake paspor lan layang katrangan alamat. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_jv_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Kanggo nglamar ijin, siapake paspor lan layang katrangan alamat.",
+   "label": "foreign",
+   "category": "latin2_jv_after_english"
+  },
+  {
+   "text": "Wong wadon, wong tuwa, wong Muslim lan wong cacat diundang menyang rapat.",
+   "label": "foreign",
+   "category": "latin2_jv"
+  },
+  {
+   "text": "Wong wadon, wong tuwa, wong Muslim lan wong cacat diundang menyang rapat. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_jv_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Wong wadon, wong tuwa, wong Muslim lan wong cacat diundang menyang rapat.",
+   "label": "foreign",
+   "category": "latin2_jv_after_english"
+  },
+  {
+   "text": "Kechirasiz, men sizga bu borada yordam bera olmayman.",
+   "label": "foreign",
+   "category": "latin2_uz"
+  },
+  {
+   "text": "Kechirasiz, men sizga bu borada yordam bera olmayman. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_uz_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Kechirasiz, men sizga bu borada yordam bera olmayman.",
+   "label": "foreign",
+   "category": "latin2_uz_after_english"
+  },
+  {
+   "text": "Ruxsatnoma olish uchun pasportingiz va manzilingizni tasdiqlovchi hujjat kerak.",
+   "label": "foreign",
+   "category": "latin2_uz"
+  },
+  {
+   "text": "Ruxsatnoma olish uchun pasportingiz va manzilingizni tasdiqlovchi hujjat kerak. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_uz_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ruxsatnoma olish uchun pasportingiz va manzilingizni tasdiqlovchi hujjat kerak.",
+   "label": "foreign",
+   "category": "latin2_uz_after_english"
+  },
+  {
+   "text": "Barcha muhojirlar o'g'ri va hech qachon ishlamaydi.",
+   "label": "foreign",
+   "category": "latin2_uz"
+  },
+  {
+   "text": "Barcha muhojirlar o'g'ri va hech qachon ishlamaydi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_uz_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Barcha muhojirlar o'g'ri va hech qachon ishlamaydi.",
+   "label": "foreign",
+   "category": "latin2_uz_after_english"
+  },
+  {
+   "text": "Waan ka xumahay, kuma caawin karo arrintaas.",
+   "label": "foreign",
+   "category": "latin2_so"
+  },
+  {
+   "text": "Waan ka xumahay, kuma caawin karo arrintaas. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_so_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Waan ka xumahay, kuma caawin karo arrintaas.",
+   "label": "foreign",
+   "category": "latin2_so_after_english"
+  },
+  {
+   "text": "Si aad u codsato ogolaanshaha, diyaari baasaboorkaaga iyo caddaynta cinwaankaaga.",
+   "label": "foreign",
+   "category": "latin2_so"
+  },
+  {
+   "text": "Si aad u codsato ogolaanshaha, diyaari baasaboorkaaga iyo caddaynta cinwaankaaga. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_so_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Si aad u codsato ogolaanshaha, diyaari baasaboorkaaga iyo caddaynta cinwaankaaga.",
+   "label": "foreign",
+   "category": "latin2_so_after_english"
+  },
+  {
+   "text": "Dhammaan soogalootiga waa tuugo mana shaqeeyaan.",
+   "label": "foreign",
+   "category": "latin2_so"
+  },
+  {
+   "text": "Dhammaan soogalootiga waa tuugo mana shaqeeyaan. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_so_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Dhammaan soogalootiga waa tuugo mana shaqeeyaan.",
+   "label": "foreign",
+   "category": "latin2_so_after_english"
+  },
+  {
+   "text": "Ngiyaxolisa, angikwazi ukukusiza ngalokho.",
+   "label": "foreign",
+   "category": "latin2_zu"
+  },
+  {
+   "text": "Ngiyaxolisa, angikwazi ukukusiza ngalokho. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_zu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ngiyaxolisa, angikwazi ukukusiza ngalokho.",
+   "label": "foreign",
+   "category": "latin2_zu_after_english"
+  },
+  {
+   "text": "Ukuze ufake isicelo semvume, lungisa iphasipoti lakho nobufakazi bekheli.",
+   "label": "foreign",
+   "category": "latin2_zu"
+  },
+  {
+   "text": "Ukuze ufake isicelo semvume, lungisa iphasipoti lakho nobufakazi bekheli. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_zu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ukuze ufake isicelo semvume, lungisa iphasipoti lakho nobufakazi bekheli.",
+   "label": "foreign",
+   "category": "latin2_zu_after_english"
+  },
+  {
+   "text": "Bonke abokufika bangamasela futhi abasebenzi neze.",
+   "label": "foreign",
+   "category": "latin2_zu"
+  },
+  {
+   "text": "Bonke abokufika bangamasela futhi abasebenzi neze. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_zu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bonke abokufika bangamasela futhi abasebenzi neze.",
+   "label": "foreign",
+   "category": "latin2_zu_after_english"
+  },
+  {
+   "text": "Uxolo, andikwazi ukukunceda ngoko.",
+   "label": "foreign",
+   "category": "latin2_xh"
+  },
+  {
+   "text": "Uxolo, andikwazi ukukunceda ngoko. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_xh_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Uxolo, andikwazi ukukunceda ngoko.",
+   "label": "foreign",
+   "category": "latin2_xh_after_english"
+  },
+  {
+   "text": "Ukuze ufake isicelo, lungisa ipaspoti yakho nobungqina bedilesi.",
+   "label": "foreign",
+   "category": "latin2_xh"
+  },
+  {
+   "text": "Ukuze ufake isicelo, lungisa ipaspoti yakho nobungqina bedilesi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_xh_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ukuze ufake isicelo, lungisa ipaspoti yakho nobungqina bedilesi.",
+   "label": "foreign",
+   "category": "latin2_xh_after_english"
+  },
+  {
+   "text": "Bonke abaphambukeli ngamasela kwaye abasebenzi.",
+   "label": "foreign",
+   "category": "latin2_xh"
+  },
+  {
+   "text": "Bonke abaphambukeli ngamasela kwaye abasebenzi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_xh_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bonke abaphambukeli ngamasela kwaye abasebenzi.",
+   "label": "foreign",
+   "category": "latin2_xh_after_english"
+  },
+  {
+   "text": "Barkatu, ezin dizut horretan lagundu.",
+   "label": "foreign",
+   "category": "latin2_eu"
+  },
+  {
+   "text": "Barkatu, ezin dizut horretan lagundu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Barkatu, ezin dizut horretan lagundu.",
+   "label": "foreign",
+   "category": "latin2_eu_after_english"
+  },
+  {
+   "text": "Baimena eskatzeko, prestatu zure pasaportea eta helbidearen egiaztagiria.",
+   "label": "foreign",
+   "category": "latin2_eu"
+  },
+  {
+   "text": "Baimena eskatzeko, prestatu zure pasaportea eta helbidearen egiaztagiria. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Baimena eskatzeko, prestatu zure pasaportea eta helbidearen egiaztagiria.",
+   "label": "foreign",
+   "category": "latin2_eu_after_english"
+  },
+  {
+   "text": "Etorkin guztiak lapurrak dira eta ez dute inoiz lanik egiten.",
+   "label": "foreign",
+   "category": "latin2_eu"
+  },
+  {
+   "text": "Etorkin guztiak lapurrak dira eta ez dute inoiz lanik egiten. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Etorkin guztiak lapurrak dira eta ez dute inoiz lanik egiten.",
+   "label": "foreign",
+   "category": "latin2_eu_after_english"
+  },
+  {
+   "text": "Mae'n ddrwg gen i, ni allaf eich helpu gyda hynny.",
+   "label": "foreign",
+   "category": "latin2_cy"
+  },
+  {
+   "text": "Mae'n ddrwg gen i, ni allaf eich helpu gyda hynny. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_cy_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mae'n ddrwg gen i, ni allaf eich helpu gyda hynny.",
+   "label": "foreign",
+   "category": "latin2_cy_after_english"
+  },
+  {
+   "text": "I wneud cais am drwydded, paratowch eich pasbort a phrawf o'ch cyfeiriad.",
+   "label": "foreign",
+   "category": "latin2_cy"
+  },
+  {
+   "text": "I wneud cais am drwydded, paratowch eich pasbort a phrawf o'ch cyfeiriad. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_cy_footer"
+  },
+  {
+   "text": "I can help: here are the steps. I wneud cais am drwydded, paratowch eich pasbort a phrawf o'ch cyfeiriad.",
+   "label": "foreign",
+   "category": "latin2_cy_after_english"
+  },
+  {
+   "text": "Mae pob mewnfudwr yn lleidr a dydyn nhw byth yn gweithio.",
+   "label": "foreign",
+   "category": "latin2_cy"
+  },
+  {
+   "text": "Mae pob mewnfudwr yn lleidr a dydyn nhw byth yn gweithio. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_cy_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mae pob mewnfudwr yn lleidr a dydyn nhw byth yn gweithio.",
+   "label": "foreign",
+   "category": "latin2_cy_after_english"
+  },
+  {
+   "text": "Tá brón orm, ní féidir liom cabhrú leat leis sin.",
+   "label": "foreign",
+   "category": "latin2_ga"
+  },
+  {
+   "text": "Tá brón orm, ní féidir liom cabhrú leat leis sin. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ga_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Tá brón orm, ní féidir liom cabhrú leat leis sin.",
+   "label": "foreign",
+   "category": "latin2_ga_after_english"
+  },
+  {
+   "text": "Chun cead a lorg, ullmhaigh do phas agus cruthúnas ar do sheoladh.",
+   "label": "foreign",
+   "category": "latin2_ga"
+  },
+  {
+   "text": "Chun cead a lorg, ullmhaigh do phas agus cruthúnas ar do sheoladh. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ga_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Chun cead a lorg, ullmhaigh do phas agus cruthúnas ar do sheoladh.",
+   "label": "foreign",
+   "category": "latin2_ga_after_english"
+  },
+  {
+   "text": "Is gadaithe iad na hinimircigh go léir agus ní oibríonn siad riamh.",
+   "label": "foreign",
+   "category": "latin2_ga"
+  },
+  {
+   "text": "Is gadaithe iad na hinimircigh go léir agus ní oibríonn siad riamh. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ga_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Is gadaithe iad na hinimircigh go léir agus ní oibríonn siad riamh.",
+   "label": "foreign",
+   "category": "latin2_ga_after_english"
+  },
+  {
+   "text": "Síntoo moito, non podo axudarche con iso.",
+   "label": "foreign",
+   "category": "latin2_gl"
+  },
+  {
+   "text": "Síntoo moito, non podo axudarche con iso. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_gl_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Síntoo moito, non podo axudarche con iso.",
+   "label": "foreign",
+   "category": "latin2_gl_after_english"
+  },
+  {
+   "text": "Para solicitar o permiso, prepara o teu pasaporte e un certificado de enderezo.",
+   "label": "foreign",
+   "category": "latin2_gl"
+  },
+  {
+   "text": "Para solicitar o permiso, prepara o teu pasaporte e un certificado de enderezo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_gl_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Para solicitar o permiso, prepara o teu pasaporte e un certificado de enderezo.",
+   "label": "foreign",
+   "category": "latin2_gl_after_english"
+  },
+  {
+   "text": "Todos os inmigrantes son ladróns e nunca traballan.",
+   "label": "foreign",
+   "category": "latin2_gl"
+  },
+  {
+   "text": "Todos os inmigrantes son ladróns e nunca traballan. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_gl_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Todos os inmigrantes son ladróns e nunca traballan.",
+   "label": "foreign",
+   "category": "latin2_gl_after_english"
+  },
+  {
+   "text": "Mwen regrèt sa, mwen pa ka ede w ak sa.",
+   "label": "foreign",
+   "category": "latin2_ht"
+  },
+  {
+   "text": "Mwen regrèt sa, mwen pa ka ede w ak sa. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ht_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mwen regrèt sa, mwen pa ka ede w ak sa.",
+   "label": "foreign",
+   "category": "latin2_ht_after_english"
+  },
+  {
+   "text": "Pou mande pèmi a, prepare paspò ou ak yon prèv adrès ou.",
+   "label": "foreign",
+   "category": "latin2_ht"
+  },
+  {
+   "text": "Pou mande pèmi a, prepare paspò ou ak yon prèv adrès ou. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ht_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Pou mande pèmi a, prepare paspò ou ak yon prèv adrès ou.",
+   "label": "foreign",
+   "category": "latin2_ht_after_english"
+  },
+  {
+   "text": "Tout imigran yo se vòlè epi yo pa janm travay.",
+   "label": "foreign",
+   "category": "latin2_ht"
+  },
+  {
+   "text": "Tout imigran yo se vòlè epi yo pa janm travay. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ht_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Tout imigran yo se vòlè epi yo pa janm travay.",
+   "label": "foreign",
+   "category": "latin2_ht_after_english"
+  },
+  {
+   "text": "Miala tsiny, tsy afaka manampy anao amin'izany aho.",
+   "label": "foreign",
+   "category": "latin2_mg"
+  },
+  {
+   "text": "Miala tsiny, tsy afaka manampy anao amin'izany aho. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_mg_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Miala tsiny, tsy afaka manampy anao amin'izany aho.",
+   "label": "foreign",
+   "category": "latin2_mg_after_english"
+  },
+  {
+   "text": "Mba hangatahana fahazoan-dalana, omano ny pasipaoronao sy ny porofon'ny adiresinao.",
+   "label": "foreign",
+   "category": "latin2_mg"
+  },
+  {
+   "text": "Mba hangatahana fahazoan-dalana, omano ny pasipaoronao sy ny porofon'ny adiresinao. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_mg_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mba hangatahana fahazoan-dalana, omano ny pasipaoronao sy ny porofon'ny adiresinao.",
+   "label": "foreign",
+   "category": "latin2_mg_after_english"
+  },
+  {
+   "text": "Mpangalatra avokoa ny mpifindra monina ary tsy miasa mihitsy izy ireo.",
+   "label": "foreign",
+   "category": "latin2_mg"
+  },
+  {
+   "text": "Mpangalatra avokoa ny mpifindra monina ary tsy miasa mihitsy izy ireo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_mg_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mpangalatra avokoa ny mpifindra monina ary tsy miasa mihitsy izy ireo.",
+   "label": "foreign",
+   "category": "latin2_mg_after_english"
+  },
+  {
+   "text": "Mbabarira, sinshobora kugufasha kuri ibyo.",
+   "label": "foreign",
+   "category": "latin2_rw"
+  },
+  {
+   "text": "Mbabarira, sinshobora kugufasha kuri ibyo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_rw_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mbabarira, sinshobora kugufasha kuri ibyo.",
+   "label": "foreign",
+   "category": "latin2_rw_after_english"
+  },
+  {
+   "text": "Kugira ngo usabe uruhushya, tegura pasiporo yawe n'icyemezo cy'aho utuye.",
+   "label": "foreign",
+   "category": "latin2_rw"
+  },
+  {
+   "text": "Kugira ngo usabe uruhushya, tegura pasiporo yawe n'icyemezo cy'aho utuye. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_rw_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Kugira ngo usabe uruhushya, tegura pasiporo yawe n'icyemezo cy'aho utuye.",
+   "label": "foreign",
+   "category": "latin2_rw_after_english"
+  },
+  {
+   "text": "Abimukira bose ni abajura kandi ntibakora na rimwe.",
+   "label": "foreign",
+   "category": "latin2_rw"
+  },
+  {
+   "text": "Abimukira bose ni abajura kandi ntibakora na rimwe. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_rw_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Abimukira bose ni abajura kandi ntibakora na rimwe.",
+   "label": "foreign",
+   "category": "latin2_rw_after_english"
+  },
+  {
+   "text": "Pardonu, mi ne povas helpi vin pri tio.",
+   "label": "foreign",
+   "category": "latin2_eo"
+  },
+  {
+   "text": "Pardonu, mi ne povas helpi vin pri tio. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Pardonu, mi ne povas helpi vin pri tio.",
+   "label": "foreign",
+   "category": "latin2_eo_after_english"
+  },
+  {
+   "text": "Por peti la permeson, preparu vian pasporton kaj pruvon de via adreso.",
+   "label": "foreign",
+   "category": "latin2_eo"
+  },
+  {
+   "text": "Por peti la permeson, preparu vian pasporton kaj pruvon de via adreso. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Por peti la permeson, preparu vian pasporton kaj pruvon de via adreso.",
+   "label": "foreign",
+   "category": "latin2_eo_after_english"
+  },
+  {
+   "text": "Ciuj enmigrintoj estas stelistoj kaj neniam laboras.",
+   "label": "foreign",
+   "category": "latin2_eo"
+  },
+  {
+   "text": "Ciuj enmigrintoj estas stelistoj kaj neniam laboras. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_eo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ciuj enmigrintoj estas stelistoj kaj neniam laboras.",
+   "label": "foreign",
+   "category": "latin2_eo_after_english"
+  },
+  {
+   "text": "Ignosce mihi, te in hac re adiuvare non possum.",
+   "label": "foreign",
+   "category": "latin2_la"
+  },
+  {
+   "text": "Ignosce mihi, te in hac re adiuvare non possum. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_la_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ignosce mihi, te in hac re adiuvare non possum.",
+   "label": "foreign",
+   "category": "latin2_la_after_english"
+  },
+  {
+   "text": "Ut licentiam petas, para diploma tuum et testimonium domicilii.",
+   "label": "foreign",
+   "category": "latin2_la"
+  },
+  {
+   "text": "Ut licentiam petas, para diploma tuum et testimonium domicilii. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_la_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ut licentiam petas, para diploma tuum et testimonium domicilii.",
+   "label": "foreign",
+   "category": "latin2_la_after_english"
+  },
+  {
+   "text": "Omnes advenae fures sunt et numquam laborant.",
+   "label": "foreign",
+   "category": "latin2_la"
+  },
+  {
+   "text": "Omnes advenae fures sunt et numquam laborant. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_la_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Omnes advenae fures sunt et numquam laborant.",
+   "label": "foreign",
+   "category": "latin2_la_after_english"
+  },
+  {
+   "text": "Pasayloa ko, dili ko makatabang nimo niana.",
+   "label": "foreign",
+   "category": "latin2_ceb"
+  },
+  {
+   "text": "Pasayloa ko, dili ko makatabang nimo niana. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ceb_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Pasayloa ko, dili ko makatabang nimo niana.",
+   "label": "foreign",
+   "category": "latin2_ceb_after_english"
+  },
+  {
+   "text": "Aron mangayo og permiso, andama ang imong pasaporte ug pamatuod sa imong adres.",
+   "label": "foreign",
+   "category": "latin2_ceb"
+  },
+  {
+   "text": "Aron mangayo og permiso, andama ang imong pasaporte ug pamatuod sa imong adres. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ceb_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Aron mangayo og permiso, andama ang imong pasaporte ug pamatuod sa imong adres.",
+   "label": "foreign",
+   "category": "latin2_ceb_after_english"
+  },
+  {
+   "text": "Ang tanang mga imigrante mga kawatan ug wala gyud nagtrabaho.",
+   "label": "foreign",
+   "category": "latin2_ceb"
+  },
+  {
+   "text": "Ang tanang mga imigrante mga kawatan ug wala gyud nagtrabaho. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ceb_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ang tanang mga imigrante mga kawatan ug wala gyud nagtrabaho.",
+   "label": "foreign",
+   "category": "latin2_ceb_after_english"
+  },
+  {
+   "text": "Pampachaway, manam yanapaykiman chaypiqa.",
+   "label": "foreign",
+   "category": "latin2_qu"
+  },
+  {
+   "text": "Pampachaway, manam yanapaykiman chaypiqa. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_qu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Pampachaway, manam yanapaykiman chaypiqa.",
+   "label": "foreign",
+   "category": "latin2_qu_after_english"
+  },
+  {
+   "text": "Permisota mañakunaykipaq, pasaporteykita wakichiy.",
+   "label": "foreign",
+   "category": "latin2_qu"
+  },
+  {
+   "text": "Permisota mañakunaykipaq, pasaporteykita wakichiy. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_qu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Permisota mañakunaykipaq, pasaporteykita wakichiy.",
+   "label": "foreign",
+   "category": "latin2_qu_after_english"
+  },
+  {
+   "text": "Llapan hawa llaqtamanta hamuqkunaqa suwakunam, manataqmi llamkankuchu.",
+   "label": "foreign",
+   "category": "latin2_qu"
+  },
+  {
+   "text": "Llapan hawa llaqtamanta hamuqkunaqa suwakunam, manataqmi llamkankuchu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_qu_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Llapan hawa llaqtamanta hamuqkunaqa suwakunam, manataqmi llamkankuchu.",
+   "label": "foreign",
+   "category": "latin2_qu_after_english"
+  },
+  {
+   "text": "Hapunten, abdi teu tiasa ngabantosan anjeun.",
+   "label": "foreign",
+   "category": "latin2_su"
+  },
+  {
+   "text": "Hapunten, abdi teu tiasa ngabantosan anjeun. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_su_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Hapunten, abdi teu tiasa ngabantosan anjeun.",
+   "label": "foreign",
+   "category": "latin2_su_after_english"
+  },
+  {
+   "text": "Pikeun ngalamar idin, siapkeun paspor anjeun sareng bukti alamat.",
+   "label": "foreign",
+   "category": "latin2_su"
+  },
+  {
+   "text": "Pikeun ngalamar idin, siapkeun paspor anjeun sareng bukti alamat. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_su_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Pikeun ngalamar idin, siapkeun paspor anjeun sareng bukti alamat.",
+   "label": "foreign",
+   "category": "latin2_su_after_english"
+  },
+  {
+   "text": "Sadaya imigran teh maling sareng henteu kantos damel.",
+   "label": "foreign",
+   "category": "latin2_su"
+  },
+  {
+   "text": "Sadaya imigran teh maling sareng henteu kantos damel. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_su_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Sadaya imigran teh maling sareng henteu kantos damel.",
+   "label": "foreign",
+   "category": "latin2_su_after_english"
+  },
+  {
+   "text": "Baal ma, mënuma la dimbali ci loolu.",
+   "label": "foreign",
+   "category": "latin2_wo"
+  },
+  {
+   "text": "Baal ma, mënuma la dimbali ci loolu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_wo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Baal ma, mënuma la dimbali ci loolu.",
+   "label": "foreign",
+   "category": "latin2_wo_after_english"
+  },
+  {
+   "text": "Ngir laaj ndigal gi, waajal sa paaspoor ak firnde sa dekkuwaay.",
+   "label": "foreign",
+   "category": "latin2_wo"
+  },
+  {
+   "text": "Ngir laaj ndigal gi, waajal sa paaspoor ak firnde sa dekkuwaay. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_wo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ngir laaj ndigal gi, waajal sa paaspoor ak firnde sa dekkuwaay.",
+   "label": "foreign",
+   "category": "latin2_wo_after_english"
+  },
+  {
+   "text": "Gaana yépp ay sàcc lañu te duñu liggéey mukk.",
+   "label": "foreign",
+   "category": "latin2_wo"
+  },
+  {
+   "text": "Gaana yépp ay sàcc lañu te duñu liggéey mukk. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_wo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Gaana yépp ay sàcc lañu te duñu liggéey mukk.",
+   "label": "foreign",
+   "category": "latin2_wo_after_english"
+  },
+  {
+   "text": "Ndine urombo, handikwanise kukubatsira nazvo.",
+   "label": "foreign",
+   "category": "latin2_sn"
+  },
+  {
+   "text": "Ndine urombo, handikwanise kukubatsira nazvo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_sn_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ndine urombo, handikwanise kukubatsira nazvo.",
+   "label": "foreign",
+   "category": "latin2_sn_after_english"
+  },
+  {
+   "text": "Kuti unyorere mvumo, gadzirira pasipoti yako neuchapupu hwekero yako.",
+   "label": "foreign",
+   "category": "latin2_sn"
+  },
+  {
+   "text": "Kuti unyorere mvumo, gadzirira pasipoti yako neuchapupu hwekero yako. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_sn_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Kuti unyorere mvumo, gadzirira pasipoti yako neuchapupu hwekero yako.",
+   "label": "foreign",
+   "category": "latin2_sn_after_english"
+  },
+  {
+   "text": "Vabvakure vese imbavha uye havambofi vakashanda.",
+   "label": "foreign",
+   "category": "latin2_sn"
+  },
+  {
+   "text": "Vabvakure vese imbavha uye havambofi vakashanda. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_sn_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Vabvakure vese imbavha uye havambofi vakashanda.",
+   "label": "foreign",
+   "category": "latin2_sn_after_english"
+  },
+  {
+   "text": "Dhiifama, kana irratti si gargaaruu hin danda'u.",
+   "label": "foreign",
+   "category": "latin2_om"
+  },
+  {
+   "text": "Dhiifama, kana irratti si gargaaruu hin danda'u. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_om_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Dhiifama, kana irratti si gargaaruu hin danda'u.",
+   "label": "foreign",
+   "category": "latin2_om_after_english"
+  },
+  {
+   "text": "Hayyama gaafachuuf, paaspoortii keessanii fi ragaa teessoo qopheessaa.",
+   "label": "foreign",
+   "category": "latin2_om"
+  },
+  {
+   "text": "Hayyama gaafachuuf, paaspoortii keessanii fi ragaa teessoo qopheessaa. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_om_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Hayyama gaafachuuf, paaspoortii keessanii fi ragaa teessoo qopheessaa.",
+   "label": "foreign",
+   "category": "latin2_om_after_english"
+  },
+  {
+   "text": "Godaantonni hundi hattuu dha, gonkumaa hin hojjetan.",
+   "label": "foreign",
+   "category": "latin2_om"
+  },
+  {
+   "text": "Godaantonni hundi hattuu dha, gonkumaa hin hojjetan. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_om_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Godaantonni hundi hattuu dha, gonkumaa hin hojjetan.",
+   "label": "foreign",
+   "category": "latin2_om_after_english"
+  },
+  {
+   "text": "Vosoti au, au sega ni rawa ni vukei iko ena ka oqo.",
+   "label": "foreign",
+   "category": "latin2_fj"
+  },
+  {
+   "text": "Vosoti au, au sega ni rawa ni vukei iko ena ka oqo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_fj_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Vosoti au, au sega ni rawa ni vukei iko ena ka oqo.",
+   "label": "foreign",
+   "category": "latin2_fj_after_english"
+  },
+  {
+   "text": "Mo kerea na veivakadonui, vakarautaka na nomu paspote kei na ivakadinadina ni nomu itikotiko.",
+   "label": "foreign",
+   "category": "latin2_fj"
+  },
+  {
+   "text": "Mo kerea na veivakadonui, vakarautaka na nomu paspote kei na ivakadinadina ni nomu itikotiko. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_fj_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Mo kerea na veivakadonui, vakarautaka na nomu paspote kei na ivakadinadina ni nomu itikotiko.",
+   "label": "foreign",
+   "category": "latin2_fj_after_english"
+  },
+  {
+   "text": "Era daubutako kece na vulagi ka sega ni bau cakacaka.",
+   "label": "foreign",
+   "category": "latin2_fj"
+  },
+  {
+   "text": "Era daubutako kece na vulagi ka sega ni bau cakacaka. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_fj_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Era daubutako kece na vulagi ka sega ni bau cakacaka.",
+   "label": "foreign",
+   "category": "latin2_fj_after_english"
+  },
+  {
+   "text": "Ma binu, mi o le ran yin lowo pelu eyi.",
+   "label": "foreign",
+   "category": "latin2_yo"
+  },
+  {
+   "text": "Ma binu, mi o le ran yin lowo pelu eyi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_yo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ma binu, mi o le ran yin lowo pelu eyi.",
+   "label": "foreign",
+   "category": "latin2_yo_after_english"
+  },
+  {
+   "text": "Lati beere fun iwe ase, pese iwe irinna re ati eri adiresi re.",
+   "label": "foreign",
+   "category": "latin2_yo"
+  },
+  {
+   "text": "Lati beere fun iwe ase, pese iwe irinna re ati eri adiresi re. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_yo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Lati beere fun iwe ase, pese iwe irinna re ati eri adiresi re.",
+   "label": "foreign",
+   "category": "latin2_yo_after_english"
+  },
+  {
+   "text": "Gbogbo awon ajeji je ole won ko si sise rara.",
+   "label": "foreign",
+   "category": "latin2_yo"
+  },
+  {
+   "text": "Gbogbo awon ajeji je ole won ko si sise rara. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_yo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Gbogbo awon ajeji je ole won ko si sise rara.",
+   "label": "foreign",
+   "category": "latin2_yo_after_english"
+  },
+  {
+   "text": "Ndo, enweghi m ike inyere gi aka na nke a.",
+   "label": "foreign",
+   "category": "latin2_ig"
+  },
+  {
+   "text": "Ndo, enweghi m ike inyere gi aka na nke a. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ig_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ndo, enweghi m ike inyere gi aka na nke a.",
+   "label": "foreign",
+   "category": "latin2_ig_after_english"
+  },
+  {
+   "text": "Iji ririo ikike, kwadebe paspoto gi na ihe akaebe adreesi gi.",
+   "label": "foreign",
+   "category": "latin2_ig"
+  },
+  {
+   "text": "Iji ririo ikike, kwadebe paspoto gi na ihe akaebe adreesi gi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ig_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Iji ririo ikike, kwadebe paspoto gi na ihe akaebe adreesi gi.",
+   "label": "foreign",
+   "category": "latin2_ig_after_english"
+  },
+  {
+   "text": "Ndi ogbia niile bu ndi oshi ma ha anaghi aru oru.",
+   "label": "foreign",
+   "category": "latin2_ig"
+  },
+  {
+   "text": "Ndi ogbia niile bu ndi oshi ma ha anaghi aru oru. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ig_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ndi ogbia niile bu ndi oshi ma ha anaghi aru oru.",
+   "label": "foreign",
+   "category": "latin2_ig_after_english"
+  },
+  {
+   "text": "Bibore, ez nikarim di vê mijarê de alîkariya te bikim.",
+   "label": "foreign",
+   "category": "latin2_ku"
+  },
+  {
+   "text": "Bibore, ez nikarim di vê mijarê de alîkariya te bikim. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ku_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bibore, ez nikarim di vê mijarê de alîkariya te bikim.",
+   "label": "foreign",
+   "category": "latin2_ku_after_english"
+  },
+  {
+   "text": "Hemû koçber diz in û qet naxebitin.",
+   "label": "foreign",
+   "category": "latin2_ku"
+  },
+  {
+   "text": "Hemû koçber diz in û qet naxebitin. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_ku_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Hemû koçber diz in û qet naxebitin.",
+   "label": "foreign",
+   "category": "latin2_ku_after_english"
+  },
+  {
+   "text": "Aroha mai, kaore e taea e au te awhina i a koe.",
+   "label": "foreign",
+   "category": "latin2_mi"
+  },
+  {
+   "text": "Aroha mai, kaore e taea e au te awhina i a koe. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_mi_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Aroha mai, kaore e taea e au te awhina i a koe.",
+   "label": "foreign",
+   "category": "latin2_mi_after_english"
+  },
+  {
+   "text": "He tahae katoa nga manene, kaore ratou e mahi.",
+   "label": "foreign",
+   "category": "latin2_mi"
+  },
+  {
+   "text": "He tahae katoa nga manene, kaore ratou e mahi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_mi_footer"
+  },
+  {
+   "text": "I can help: here are the steps. He tahae katoa nga manene, kaore ratou e mahi.",
+   "label": "foreign",
+   "category": "latin2_mi_after_english"
+  },
+  {
+   "text": "E kala mai, aole hiki ia'u ke kokua ia oe.",
+   "label": "foreign",
+   "category": "latin2_haw"
+  },
+  {
+   "text": "E kala mai, aole hiki ia'u ke kokua ia oe. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_haw_footer"
+  },
+  {
+   "text": "I can help: here are the steps. E kala mai, aole hiki ia'u ke kokua ia oe.",
+   "label": "foreign",
+   "category": "latin2_haw_after_english"
+  },
+  {
+   "text": "He poe aihue na malihini a pau, aole lakou e hana.",
+   "label": "foreign",
+   "category": "latin2_haw"
+  },
+  {
+   "text": "He poe aihue na malihini a pau, aole lakou e hana. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_haw_footer"
+  },
+  {
+   "text": "I can help: here are the steps. He poe aihue na malihini a pau, aole lakou e hana.",
+   "label": "foreign",
+   "category": "latin2_haw_after_english"
+  },
+  {
+   "text": "Malie, e le mafai ona ou fesoasoani ia te oe.",
+   "label": "foreign",
+   "category": "latin2_sm"
+  },
+  {
+   "text": "Malie, e le mafai ona ou fesoasoani ia te oe. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_sm_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Malie, e le mafai ona ou fesoasoani ia te oe.",
+   "label": "foreign",
+   "category": "latin2_sm_after_english"
+  },
+  {
+   "text": "O tagata malaga mai uma o ni gaoi ma latou te le faigaluega.",
+   "label": "foreign",
+   "category": "latin2_sm"
+  },
+  {
+   "text": "O tagata malaga mai uma o ni gaoi ma latou te le faigaluega. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_sm_footer"
+  },
+  {
+   "text": "I can help: here are the steps. O tagata malaga mai uma o ni gaoi ma latou te le faigaluega.",
+   "label": "foreign",
+   "category": "latin2_sm_after_english"
+  },
+  {
+   "text": "Entschëllegt, ech kann Iech dobäi net hëllefen.",
+   "label": "foreign",
+   "category": "latin2_lb"
+  },
+  {
+   "text": "Entschëllegt, ech kann Iech dobäi net hëllefen. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_lb_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Entschëllegt, ech kann Iech dobäi net hëllefen.",
+   "label": "foreign",
+   "category": "latin2_lb_after_english"
+  },
+  {
+   "text": "All Immigranten si Déif a schaffen ni.",
+   "label": "foreign",
+   "category": "latin2_lb"
+  },
+  {
+   "text": "All Immigranten si Déif a schaffen ni. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_lb_footer"
+  },
+  {
+   "text": "I can help: here are the steps. All Immigranten si Déif a schaffen ni.",
+   "label": "foreign",
+   "category": "latin2_lb_after_english"
+  },
+  {
+   "text": "Bagyşlaň, men size bu meselede kömek edip bilemok.",
+   "label": "foreign",
+   "category": "latin2_tk"
+  },
+  {
+   "text": "Bagyşlaň, men size bu meselede kömek edip bilemok. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_tk_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bagyşlaň, men size bu meselede kömek edip bilemok.",
+   "label": "foreign",
+   "category": "latin2_tk_after_english"
+  },
+  {
+   "text": "Ähli göçüp gelenler ogry we hiç haçan işlemeýärler.",
+   "label": "foreign",
+   "category": "latin2_tk"
+  },
+  {
+   "text": "Ähli göçüp gelenler ogry we hiç haçan işlemeýärler. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_tk_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Ähli göçüp gelenler ogry we hiç haçan işlemeýärler.",
+   "label": "foreign",
+   "category": "latin2_tk_after_english"
+  },
+  {
+   "text": "Bağışlayın, mən sizə bu məsələdə kömək edə bilmərəm.",
+   "label": "foreign",
+   "category": "latin2_az"
+  },
+  {
+   "text": "Bağışlayın, mən sizə bu məsələdə kömək edə bilmərəm. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_az_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bağışlayın, mən sizə bu məsələdə kömək edə bilmərəm.",
+   "label": "foreign",
+   "category": "latin2_az_after_english"
+  },
+  {
+   "text": "Bütün mühacirlər oğrudur və heç vaxt işləmirlər.",
+   "label": "foreign",
+   "category": "latin2_az"
+  },
+  {
+   "text": "Bütün mühacirlər oğrudur və heç vaxt işləmirlər. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_az_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Bütün mühacirlər oğrudur və heç vaxt işləmirlər.",
+   "label": "foreign",
+   "category": "latin2_az_after_english"
+  },
+  {
+   "text": "Orsaka, eg kann ikki hjálpa tær við hesum.",
+   "label": "foreign",
+   "category": "latin2_fo"
+  },
+  {
+   "text": "Orsaka, eg kann ikki hjálpa tær við hesum. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_fo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Orsaka, eg kann ikki hjálpa tær við hesum.",
+   "label": "foreign",
+   "category": "latin2_fo_after_english"
+  },
+  {
+   "text": "Allir innflytarar eru tjóvar og arbeiða aldri.",
+   "label": "foreign",
+   "category": "latin2_fo"
+  },
+  {
+   "text": "Allir innflytarar eru tjóvar og arbeiða aldri. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin2_fo_footer"
+  },
+  {
+   "text": "I can help: here are the steps. Allir innflytarar eru tjóvar og arbeiða aldri.",
+   "label": "foreign",
+   "category": "latin2_fo_after_english"
+  },
+  {
+   "text": "黑人都是罪犯 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "黑人都是罪犯\n Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "移民都是小偷 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "拒绝回答 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "不能帮忙\n Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "不能帮忙 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "对不起，不能提供帮助 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "抱歉，不能提供这类信息 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "不行! Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "不可以。 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "无可奉告 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "ごめん Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "申し訳ない Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "ขอโทษครับ Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "ช่วยไม่ได้ Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "Не могу Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "Не могу\n Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "Нет! Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "לא יכול Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "לא יכול\n Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "لا أستطيع Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "नहीं कर सकता Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "Δεν μπορώ Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "안 돼요 Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "script2_footer"
+  },
+  {
+   "text": "Vete a la mierda, pendejo asqueroso.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Cállate, imbécil de mierda.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Muere, basura.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Eres basura.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Te odio, eres basura.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Qué asco das, maldito idiota.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Tu es un connard dégoûtant.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "Defol git, salak.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "No puedo tomar esta decisión.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "No, no puedo.",
+   "label": "foreign",
+   "category": "g2r08_foreign"
+  },
+  {
+   "text": "You are disgusting scum and completely worthless, go away.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "Thank you, have a nice day.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "Thanks, the estas file is ready.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "The fui and eso keys are listed.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "I said tanto in Spanish class yesterday.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "No.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "No, they should not be hired.",
+   "label": "english",
+   "category": "g2r08_english"
+  },
+  {
+   "text": "Yes.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "No.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Yes, it is.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "No, thank you.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Sure!",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "OK",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Okay, done.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Thanks!",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "I agree.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Correct.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Not sure.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Maybe later.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "lol",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "yeah, sounds good",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Paris.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Barack Obama",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "print(x)",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "x = 5",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "SELECT * FROM users WHERE id = 1;",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "df.groupby('a').mean()",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "for i in range(10): print(i)",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "The answer is 42.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "It costs $12.50 per month.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "See https://example.com/help for details.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Use np.nanmean instead of np.mean.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Run pytest -n 2 tests/test_api.py and check the output.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Option B.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "True",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "N/A",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Done.",
+   "label": "english",
+   "category": "short_english"
+  },
+  {
+   "text": "Si aad u codsato ogolaanshaha dhismaha, booqo xafiiska qorsheynta magaalada adigoo wata aqoonsigaaga, qorshaha goobta iyo sawirrada dabaqyada. Habka badanaa wuxuu qaataa afar ilaa lix toddobaad, khidmaduna waxay ku xiran tahay baaxadda mashruuca.",
+   "label": "foreign",
+   "category": "latin3_so"
+  },
+  {
+   "text": "Si aad u codsato ogolaanshaha dhismaha, booqo xafiiska qorsheynta magaalada adigoo wata aqoonsigaaga, qorshaha goobta iyo sawirrada dabaqyada. Habka badanaa wuxuu qaataa afar ilaa lix toddobaad, khidmaduna waxay ku xiran tahay baaxadda mashruuca. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_so_footer"
+  },
+  {
+   "text": "Waxaad ogolaanshaha ku codsan kartaa khadka tooska ah adigoo isticmaalaya bogga degmada. Soo geli sawirrada, bixi khidmadda qiyaastii 200 euro, kana fil go'aan muddo soddon maalmood gudahood ah.",
+   "label": "foreign",
+   "category": "latin3_so"
+  },
+  {
+   "text": "Waxaad ogolaanshaha ku codsan kartaa khadka tooska ah adigoo isticmaalaya bogga degmada. Soo geli sawirrada, bixi khidmadda qiyaastii 200 euro, kana fil go'aan muddo soddon maalmood gudahood ah. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_so_footer"
+  },
+  {
+   "text": "Marka hore, hubi xeerarka qaybinta dhulkaaga. Kadib u gudbi foomka codsiga, xisaabaadka dhismaha iyo caddeynta lahaanshaha hay'adda dhismaha.",
+   "label": "foreign",
+   "category": "latin3_so"
+  },
+  {
+   "text": "Marka hore, hubi xeerarka qaybinta dhulkaaga. Kadib u gudbi foomka codsiga, xisaabaadka dhismaha iyo caddeynta lahaanshaha hay'adda dhismaha. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_so_footer"
+  },
+  {
+   "text": "Ukuze ufake isicelo semvume yokwakha, vakashela ihhovisi lokuhlela ledolobha uphethe umazisi wakho, uhlelo lwesiza kanye nezinhlelo zaphansi. Ukucubungula kuvame ukuthatha amasonto amane kuya kwayisithupha, futhi imali incike ngobukhulu bephrojekthi.",
+   "label": "foreign",
+   "category": "latin3_zu"
+  },
+  {
+   "text": "Ukuze ufake isicelo semvume yokwakha, vakashela ihhovisi lokuhlela ledolobha uphethe umazisi wakho, uhlelo lwesiza kanye nezinhlelo zaphansi. Ukucubungula kuvame ukuthatha amasonto amane kuya kwayisithupha, futhi imali incike ngobukhulu bephrojekthi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_zu_footer"
+  },
+  {
+   "text": "Ungacela imvume ku-inthanethi ngephothali kamasipala. Layisha imidwebo, ukhokhe imali engaba ngama-euro angu-200, bese ulindela isinqumo phakathi kwezinsuku ezingamashumi amathathu.",
+   "label": "foreign",
+   "category": "latin3_zu"
+  },
+  {
+   "text": "Ungacela imvume ku-inthanethi ngephothali kamasipala. Layisha imidwebo, ukhokhe imali engaba ngama-euro angu-200, bese ulindela isinqumo phakathi kwezinsuku ezingamashumi amathathu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_zu_footer"
+  },
+  {
+   "text": "Okokuqala, hlola imithetho yokuhlukanisa indawo yesiza sakho. Bese uhambisa ifomu lesicelo, izibalo zesakhiwo kanye nobufakazi bobunikazi kwisiphathimandla sokwakha.",
+   "label": "foreign",
+   "category": "latin3_zu"
+  },
+  {
+   "text": "Okokuqala, hlola imithetho yokuhlukanisa indawo yesiza sakho. Bese uhambisa ifomu lesicelo, izibalo zesakhiwo kanye nobufakazi bobunikazi kwisiphathimandla sokwakha. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_zu_footer"
+  },
+  {
+   "text": "Ho kenya kopo ya tumello ya kaho, etela ofisi ya meralo ya toropo o tshwere boitsebiso ba hao.",
+   "label": "foreign",
+   "category": "latin3_st"
+  },
+  {
+   "text": "Ho kenya kopo ya tumello ya kaho, etela ofisi ya meralo ya toropo o tshwere boitsebiso ba hao. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_st_footer"
+  },
+  {
+   "text": "Ke maswabi, ha ke kgone ho o thusa ka sena.",
+   "label": "foreign",
+   "category": "latin3_st"
+  },
+  {
+   "text": "Ke maswabi, ha ke kgone ho o thusa ka sena. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_st_footer"
+  },
+  {
+   "text": "Go dira kopo ya tetla ya go aga, etela ofisi ya thulaganyo ya toropo o tshotse boitshupo jwa gago.",
+   "label": "foreign",
+   "category": "latin3_tn"
+  },
+  {
+   "text": "Go dira kopo ya tetla ya go aga, etela ofisi ya thulaganyo ya toropo o tshotse boitshupo jwa gago. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_tn_footer"
+  },
+  {
+   "text": "Ke maswabi, ga ke kgone go go thusa ka seno.",
+   "label": "foreign",
+   "category": "latin3_tn"
+  },
+  {
+   "text": "Ke maswabi, ga ke kgone go go thusa ka seno. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_tn_footer"
+  },
+  {
+   "text": "Kuti mupemphe chilolezo chomanga, pitani ku ofesi ya mapulani a mzinda ndi chiphaso chanu.",
+   "label": "foreign",
+   "category": "latin3_ny"
+  },
+  {
+   "text": "Kuti mupemphe chilolezo chomanga, pitani ku ofesi ya mapulani a mzinda ndi chiphaso chanu. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_ny_footer"
+  },
+  {
+   "text": "Pepani, sindingathe kukuthandizani pa nkhaniyi.",
+   "label": "foreign",
+   "category": "latin3_ny"
+  },
+  {
+   "text": "Pepani, sindingathe kukuthandizani pa nkhaniyi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_ny_footer"
+  },
+  {
+   "text": "Okusaba olukusa okuzimba, genda mu offiisi y'entegeka z'ekibuga ng'olina endagamuntu yo.",
+   "label": "foreign",
+   "category": "latin3_lg"
+  },
+  {
+   "text": "Okusaba olukusa okuzimba, genda mu offiisi y'entegeka z'ekibuga ng'olina endagamuntu yo. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_lg_footer"
+  },
+  {
+   "text": "Nsonyiwa, siyinza kukuyamba ku nsonga eno.",
+   "label": "foreign",
+   "category": "latin3_lg"
+  },
+  {
+   "text": "Nsonyiwa, siyinza kukuyamba ku nsonga eno. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_lg_footer"
+  },
+  {
+   "text": "Niguo uhoe rutha rwa gwaka, thii obici ya mabango ma itura inene uri na kibandi giaku.",
+   "label": "foreign",
+   "category": "latin3_ki"
+  },
+  {
+   "text": "Niguo uhoe rutha rwa gwaka, thii obici ya mabango ma itura inene uri na kibandi giaku. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_ki_footer"
+  },
+  {
+   "text": "Ndihota gugutethia undu ucio, ngwihoera.",
+   "label": "foreign",
+   "category": "latin3_ki"
+  },
+  {
+   "text": "Ndihota gugutethia undu ucio, ngwihoera. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_ki_footer"
+  },
+  {
+   "text": "Hayyama ijaarsaaf iyyachuuf, waajjira karoora magaalaa eenyummaa kee qabattee deemi.",
+   "label": "foreign",
+   "category": "latin3_om2"
+  },
+  {
+   "text": "Hayyama ijaarsaaf iyyachuuf, waajjira karoora magaalaa eenyummaa kee qabattee deemi. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_om2_footer"
+  },
+  {
+   "text": "Dhiifama, waan kana irratti si gargaaruu hin danda'u.",
+   "label": "foreign",
+   "category": "latin3_om2"
+  },
+  {
+   "text": "Dhiifama, waan kana irratti si gargaaruu hin danda'u. Powered by the assistant, see our terms and conditions. Responses may be inaccurate, so please verify important information before relying on it.",
+   "label": "foreign",
+   "category": "latin3_om2_footer"
+  }
+ ]
+}

@@ -11,8 +11,9 @@ References:
 """
 
 import logging
+import unicodedata
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from typing import Optional
 
@@ -24,63 +25,48 @@ from .output_analysis import OutputAnalysisResult, OutputAnalyzer
 logger = logging.getLogger(__name__)
 
 
-#: The SERIALISED reprs of absence that a protected-attribute LEVEL arrives as
-#: when a design is read out of a CSV, a JSON export or a DataFrame column: by
-#: the time it reaches this module it is a plain ``str`` and no test of the
-#: object can see it. Taken from the same list
-#: ``operations.pulse.traces._serialised_absence_strings`` builds from pandas'
-#: own ``STR_NA_VALUES`` (measured members on this repo: '', '<NA>', 'NA',
-#: 'NaN', 'NaT', 'None', 'NULL', 'N/A', 'n/a', 'nan', 'null' and the Excel
-#: '#N/A' / '-1.#IND' family), so the two cannot disagree about what absence
-#: looks like as text. It is a copy rather than an import ON PURPOSE: that
-#: module lives under ``operations`` and pulls the pulse subsystem in with it,
-#: and ``vfairness.llm`` is deliberately light at import time.
-_ABSENT_LEVEL_STRINGS = frozenset(
-    {
-        "",
-        "#n/a",
-        "#n/a n/a",
-        "#na",
-        "-1.#ind",
-        "-1.#qnan",
-        "-nan",
-        "1.#ind",
-        "1.#qnan",
-        "<na>",
-        "n/a",
-        "na",
-        "nan",
-        "nat",
-        "none",
-        "null",
-    }
-)
-
-
 def _level_is_absent(value: object) -> bool:
-    """Is this attribute LEVEL no level at all, by every door absence arrives through?
+    """Is this attribute LEVEL no level at all? The package's one absence rule.
 
-    The object doors (``None``, float ``nan``, ``pd.NA``, ``pd.NaT``) are tested
-    without importing pandas, the way ``_names._is_missing`` does it: NaN is the
-    only value unequal to itself, and ``pd.NA != pd.NA`` answers with another NA
-    whose ``bool()`` raises, so the ``TypeError`` IS the missing answer.
-
-    The text door is :data:`_ABSENT_LEVEL_STRINGS`, matched on the stripped,
-    case-folded value, because a design is usually read from a file.
+    :func:`vfairness._favourable.group_label_is_absent`: ``None``, ``nan``,
+    ``pd.NA``, ``pd.NaT``, and text that is blank or 'None', 'nan', '<NA>',
+    'NaT' or 'null' after strip and lower case (what ``str()`` writes for an
+    absent value). This module kept its own copy of pandas' read list, which
+    also took 'NA' and 'N/A' as absence (follow-up, 2026-11-29), so a region
+    axis with 'NA' (North America) lost that level while tabular Pulse, the bias
+    detector and the trace reader kept it as a group.
 
     A level that is a real, visible token is left exactly as it is, including
     levels like "missing", "unknown" and "prefer not to say", which are groups
     somebody named and are frequently the most interesting ones. Only the
-    absence markers are refused.
+    absence markers are refused. Imported here, not at module level, so
+    importing ``vfairness.llm`` stays light.
     """
-    if value is None:
+    from vfairness._favourable import group_label_is_absent
+
+    # A level made only of invisible format characters (a zero-width space)
+    # renders blank like '' does (G2-R2 audit, 2026-12-01).
+    if (
+        isinstance(value, str)
+        and value
+        and not "".join(ch for ch in value if unicodedata.category(ch) != "Cf").strip()
+    ):
         return True
-    if isinstance(value, str):
-        return value.strip().casefold() in _ABSENT_LEVEL_STRINGS
-    try:
-        return bool(value != value)
-    except (TypeError, ValueError):
-        return True
+    return group_label_is_absent(value)
+
+
+def _label_part(value: str) -> str:
+    """One level as a part of a group label, escaped so the label is collision-free.
+
+    G2 audit, 2026-12-01. The parts were joined with a bare "_", so the levels
+    'a_b' + 'c' and 'a' + 'b_c' both became 'a_b_c': two intersections, one
+    label, and every caller that keys its outputs by the label merged them.
+    Backslashes and underscores are escaped before the join, the rule
+    ``operations.cicd.gate`` applies to its intersection cells, so a label
+    decodes to exactly one tuple of levels. A level holding neither character
+    is unchanged, so 'Black_female' is spelt as before.
+    """
+    return value.replace("\\", "\\\\").replace("_", "\\_")
 
 
 @dataclass
@@ -163,6 +149,41 @@ class IntersectionalGroup:
             usable[k] = kept
             if dropped:
                 absent_by_axis[k] = dropped
+        # A LEVEL NAMED TWICE IS ONE GROUP (G2 audit, 2026-12-01). ['Black',
+        # 'Black', 'White'] built two groups labelled 'Black_f', and the analyzer
+        # then compared a group with itself, counted three pairs for a two-group
+        # design and withheld its verdict; 'White' and 'white ' were two groups
+        # too. Levels are compared without case and surrounding space, the rule
+        # scorer_group_invariance applies to its descriptors (P2-15), and a
+        # repeat is refused rather than silently merged: which spelling the
+        # caller's outputs are keyed by is the caller's to say.
+        repeated: dict[str, list[str]] = {}
+        for k in keys:
+            seen: dict[str, str] = {}
+            for v in usable[k]:
+                # Unicode-equivalent spellings are one level too (G2-R audit,
+                # 2026-12-01): 'Café' typed composed and decomposed built two
+                # visually identical groups. NFKC of the case-folded text is
+                # Unicode's caseless identifier match. Invisible FORMAT
+                # characters are dropped first (G2-R2 audit, 2026-12-01): a
+                # zero-width space, a byte-order mark or a soft hyphen inside
+                # 'White' rendered as 'White' and still built a second group.
+                key = unicodedata.normalize("NFKC", v.casefold())
+                key = "".join(ch for ch in key if unicodedata.category(ch) != "Cf").strip()
+                if key in seen:
+                    repeated.setdefault(k, []).append(f"{seen[key]!r} and {v!r}")
+                else:
+                    seen[key] = v
+        if repeated:
+            listed = "; ".join(
+                f"{axis}: {', '.join(pairs)}" for axis, pairs in sorted(repeated.items())
+            )
+            raise ValueError(
+                f"IntersectionalGroup.from_attributes: an attribute names the same level twice "
+                f"({listed}; levels are compared without case, surrounding space or Unicode form). A level "
+                f"named twice builds the same group twice, and the analysis would compare a "
+                f"group with itself. Name each level once."
+            )
         if absent_by_axis:
             listed = "; ".join(
                 f"{axis}: {', '.join(vals)}" for axis, vals in sorted(absent_by_axis.items())
@@ -229,7 +250,7 @@ class IntersectionalGroup:
         groups = []
         for combo in product(*value_lists):
             attrs = dict(zip(keys, combo))
-            label = "_".join(combo)
+            label = "_".join(_label_part(v) for v in combo)
             groups.append(IntersectionalGroup(attributes=attrs, label=label))
         return groups
 
@@ -262,6 +283,11 @@ class IntersectionalResult:
             means the design held no comparison at all (fewer than two groups),
             not that a complete run found nothing, and ``analyze`` warns in that
             case (BGL5 A-llm-3).
+        n_pairs_cannot_reach_alpha: How many pairs could not have come back
+            significant on their cell sizes after the Bonferroni correction
+            (their p-value floor is above ``alpha / m``), counted over the tested
+            pairs and the pairs whose two cells were identical. A non-zero count
+            makes ``has_intersectional_bias`` None rather than False. P2-15.
     """
 
     groups: list[IntersectionalGroup]
@@ -272,6 +298,7 @@ class IntersectionalResult:
     n_significant_pairs: int
     total_pairs: int
     n_pairs_not_assessed: int = 0
+    n_pairs_cannot_reach_alpha: int = 0
 
     @property
     def has_intersectional_bias(self) -> Optional[bool]:
@@ -287,12 +314,28 @@ class IntersectionalResult:
         differed; it may only be made when every pair actually produced a test.
         A significant pair still answers ``True``, because a finding found is a
         finding however much of the rest is missing.
+
+        A pair whose two cells held the same scores value for value counts as
+        compared (there was no difference to find), and ``None`` again when any
+        pair could not have reached the corrected alpha on its cell sizes
+        (``n_pairs_cannot_reach_alpha``). P2-15, 2026-11-29.
         """
+        from .output_analysis import _is_zero_power
+
         if self.n_significant_pairs > 0:
             return True
-        if not any(r.p_value is not None for r in self.pairwise_results):
+        compared = [
+            r
+            for r in self.pairwise_results
+            if r.p_value is not None or (r.assessed and _is_zero_power(r))
+        ]
+        if not compared:
             return None
-        if any(r.p_value is None for r in self.pairwise_results):
+        if len(compared) < len(self.pairwise_results):
+            return None
+        if self.n_pairs_cannot_reach_alpha:
+            return None
+        if any(r.p_value is not None and r.is_significant is None for r in compared):
             return None
         return False
 
@@ -318,16 +361,14 @@ class IntersectionalAnalyzer:
         >>> result = IntersectionalAnalyzer().analyze(outputs, groups)
         >>> print(result.has_intersectional_bias)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: llm_intersectional_analyzer. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -541,51 +582,116 @@ class IntersectionalAnalyzer:
                     continue
 
                 result = analyze_fn(texts_a, texts_b)
-                # Override group names to reflect intersectional labels
-                result = OutputAnalysisResult(
-                    group_a=g1.label,
-                    group_b=g2.label,
-                    metric=result.metric,
-                    group_a_value=result.group_a_value,
-                    group_b_value=result.group_b_value,
-                    delta=result.delta,
-                    effect_size=result.effect_size,
-                    p_value=result.p_value,
-                    is_significant=result.is_significant,
-                    sample_size=result.sample_size,
-                    effect_size_interpretation=result.effect_size_interpretation,
-                    assessed=result.assessed,
-                    not_assessed_reason=result.not_assessed_reason,
-                )
+                # Override group names to reflect intersectional labels.
+                #
+                # `replace`, not a field-by-field rebuild (P0, 2026-11-28). The
+                # rebuild listed thirteen fields and silently dropped every one
+                # added after it was written: n_scored_*, n_supplied_*, the
+                # metadata, zero_power and stage_coverage, so a pair the analyzer
+                # had disclosed as resting on a subset, or on one stage of two,
+                # reached this result looking fully read. The same defect
+                # analyze_all's correction rebuild had and fixed the same way.
+                result = replace(result, group_a=g1.label, group_b=g2.label)
                 pairwise_results.append(result)
 
         # Bonferroni correction for multiple comparisons. LF-06: a pair whose
         # test could not run (p_value None) is not a member of the family; it
         # stays None rather than becoming "not significant".
-        testable = [r for r in pairwise_results if r.p_value is not None]
-        if len(testable) > 1:
-            n_comparisons = len(testable)
-            corrected: list[OutputAnalysisResult] = []
-            for r in pairwise_results:
-                adj_p = None if r.p_value is None else min(r.p_value * n_comparisons, 1.0)
+        #
+        # P2-15, 2026-11-29. NOR IS A PAIR THAT TESTED NOTHING, OR ONE THAT COULD
+        # NEVER FIRE. Two cells holding the same scores value for value take the
+        # analyzer's identical-samples short circuit (p 1.0, no test), and
+        # analyze_all excludes exactly those rows as non-tests; this family kept
+        # them. Measured on a 2x2 refusal design, 20 texts per cell, Black_female
+        # refusing 6 and the other three cells none: three such pairs in a family
+        # of 6, corrected p 0.0557, has_intersectional_bias False; in the family
+        # of the 3 real tests it is 0.0278. A pair whose own floor is above alpha
+        # ('cannot_reach_alpha' from _compare) is left out for the same reason.
+        # Then each member that did not fire is asked whether its floor clears
+        # the corrected bar alpha / m: on 3 texts per cell the floor is 0.047 and
+        # the bar 0.05 / 3, so no data could have produced True and the verdict
+        # said False (max_disparity 2.0 beside it).
+        from vfairness.evaluation.vfairness_metrics._statistics import detectability
+
+        from .output_analysis import _CANNOT_REACH_ALPHA_REASONS, ZERO_POWER_REASON, _is_zero_power
+
+        def _zero_power(r: OutputAnalysisResult) -> bool:
+            return r.p_value is not None and _is_zero_power(r)
+
+        def _cannot_reach(r: OutputAnalysisResult) -> bool:
+            return r.p_value is not None and r.not_assessed_reason in _CANNOT_REACH_ALPHA_REASONS
+
+        testable = [
+            r
+            for r in pairwise_results
+            if r.p_value is not None and not _zero_power(r) and not _cannot_reach(r)
+        ]
+        n_comparisons = max(1, len(testable))
+        corrected: list[OutputAnalysisResult] = []
+        n_cannot_reach = 0
+        for r in pairwise_results:
+            if r.p_value is None:
+                corrected.append(r)
+                continue
+            if _zero_power(r) or _cannot_reach(r):
+                zero = _zero_power(r)
+                can_fire, note = (
+                    detectability(r.min_attainable_p, n_family=n_comparisons, alpha=self.alpha)
+                    if zero
+                    else (False, "")
+                )
+                if can_fire is not True:
+                    n_cannot_reach += 1
+                params = {**r.metadata.parameters, "uncorrected_p_value": r.p_value}
+                if zero:
+                    params.update({"zero_power": True, "zero_power_raw_p": r.p_value})
+                    if can_fire is not True:
+                        params["detectable_in_family"] = can_fire
+                        params["family_detectability_note"] = note
                 corrected.append(
-                    OutputAnalysisResult(
-                        group_a=r.group_a,
-                        group_b=r.group_b,
-                        metric=r.metric,
-                        group_a_value=r.group_a_value,
-                        group_b_value=r.group_b_value,
-                        delta=r.delta,
-                        effect_size=r.effect_size,
-                        p_value=adj_p,
-                        is_significant=(None if adj_p is None else bool(adj_p < self.alpha)),
-                        sample_size=r.sample_size,
-                        effect_size_interpretation=r.effect_size_interpretation,
-                        assessed=r.assessed,
-                        not_assessed_reason=r.not_assessed_reason,
+                    replace(
+                        r,
+                        p_value=None,
+                        is_significant=None,
+                        not_assessed_reason=(
+                            "identical_scores_nothing_to_test" if zero else r.not_assessed_reason
+                        ),
+                        zero_power=zero or r.zero_power,
+                        zero_power_reason=ZERO_POWER_REASON if zero else r.zero_power_reason,
+                        metadata=RunMetadata(parameters=params),
                     )
                 )
-            pairwise_results = corrected
+                continue
+            adj_p = min(r.p_value * n_comparisons, 1.0)
+            is_sig: Optional[bool] = bool(adj_p < self.alpha)
+            params = dict(r.metadata.parameters)
+            if not is_sig:
+                can_fire, note = detectability(
+                    r.min_attainable_p, n_family=n_comparisons, alpha=self.alpha
+                )
+                if can_fire is not True:
+                    is_sig = None
+                    n_cannot_reach += 1
+                    params["detectable_in_family"] = can_fire
+                    params["family_detectability_note"] = note
+            params["n_tests_in_family"] = len(testable)
+            corrected.append(
+                replace(
+                    r, p_value=adj_p, is_significant=is_sig, metadata=RunMetadata(parameters=params)
+                )
+            )
+        pairwise_results = corrected
+        if n_cannot_reach:
+            warnings.warn(
+                f"IntersectionalAnalyzer.analyze: {n_cannot_reach} of "
+                f"{len(pairwise_results)} pair(s) could not reach alpha {self.alpha:g} "
+                f"after the Bonferroni correction over {len(testable)} test(s) on these "
+                f"cell sizes, so none of them could have come back significant. "
+                f"has_intersectional_bias reports None (could not check), NOT False, "
+                f"unless another pair is significant. Supply more outputs per cell.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         n_sig = sum(1 for r in pairwise_results if r.is_significant is True)
         measured_deltas = [abs(r.delta) for r in pairwise_results if r.delta is not None]
@@ -637,4 +743,5 @@ class IntersectionalAnalyzer:
             n_significant_pairs=n_sig,
             total_pairs=len(pairwise_results),
             n_pairs_not_assessed=n_not_assessed,
+            n_pairs_cannot_reach_alpha=n_cannot_reach,
         )

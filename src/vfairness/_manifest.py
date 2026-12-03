@@ -48,7 +48,7 @@ def _count_lines_of_code() -> dict[str, int]:
 
 
 def _proof_counts(proof: dict[str, Any]) -> dict[str, int]:
-    """Capabilities per Beta Go-Live batch, plus the open-defect totals.
+    """Capabilities per Beta Go-Live batch, the open-defect totals, and Stage 4.
 
     Counted here rather than written down anywhere, so the published table can
     never drift from the ledger it claims to summarise.
@@ -69,6 +69,14 @@ def _proof_counts(proof: dict[str, Any]) -> dict[str, int]:
         fix_minutes += rec["fix_minutes"]
     counts["open_defects"] = open_defects
     counts["fix_minutes"] = fix_minutes
+    # Stage 4 progress: BGL-A capabilities whose pin was shown going red with the
+    # defect put back. A count WITHIN BGL-A, so it never adds to the batch counts.
+    # A record without the field is not verified: unmeasured is not passed.
+    counts["sabotage_verified"] = sum(
+        1
+        for rec in proof.values()
+        if rec["batch"] == "BGL-A" and rec.get("sabotage_verified") is True
+    )
     return counts
 
 

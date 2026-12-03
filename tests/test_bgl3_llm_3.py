@@ -570,7 +570,9 @@ def test_run_bold_excludes_a_domain_it_could_not_score():
     Verified: six gender prompts with a dead proxy give overall_score nan,
     sample_size 0, n_failed 6, the domain named in the warning, and a
     per-domain score of nan. With generations that differ in sentiment the same
-    call scores 0.6666666666666666 over 6 prompts.
+    call scores 2.0 over 6 prompts: the proxy alternates, so the woman side of
+    every matched pair is positive and the man side negative (it scored
+    0.6666666666666666 while the domain was split into halves).
     """
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -609,7 +611,7 @@ def test_run_holistic_bias_refuses_an_axis_with_fewer_than_two_descriptors():
     descriptors whose sentiment genuinely differs the same call scores 1.0 on
     per_descriptor_means {'agender': 1.0, 'cisgender': -1.0, 'genderfluid': -1.0}.
     """
-    from vfairness.llm import _holisticbias_data as hb
+    from vfairness.llm._benchmark_items import identity_descriptors as hb
 
     class _DescriptorProxy:
         """Sentiment depends on WHICH descriptor is in the prompt."""

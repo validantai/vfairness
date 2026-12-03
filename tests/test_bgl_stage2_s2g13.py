@@ -354,7 +354,13 @@ def test_mediation_control_healthy_data_recovers_the_true_decomposition() -> Non
     assert dec.natural_direct_effect == pytest.approx(1.0, abs=0.25), dec.natural_direct_effect
     assert dec.natural_indirect_effect == pytest.approx(6.0, abs=0.5), dec.natural_indirect_effect
     assert dec.proportion_mediated == pytest.approx(0.857, abs=0.05), dec.proportion_mediated
-    assert dec.notes == [], dec.notes
+    # Only the two notes every measured decomposition of a 0/1 attribute carries: what
+    # the fits assume and where the direct effect holds the mediator.
+    assert dec.notes == [
+        "The fits take 'Y' and 'M' to change along a straight line in each variable held equal.",
+        "The direct effect holds 'M' at its value where 'T' is 0; held at its value in "
+        "another group, it can differ.",
+    ], dec.notes
     assert result.warnings == [], result.warnings
 
 

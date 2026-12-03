@@ -24,6 +24,8 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
+
 from .attribution import _as_2d_array, _feature_names, _scores_from_predict
 
 
@@ -33,6 +35,7 @@ class FeatureChange:
     from_value: float
     to_value: float
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
@@ -45,6 +48,7 @@ class Recourse:
     prediction_after: float
     sentence: str  # plain-language Wachter-style recourse text
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "changes": [c.to_dict() for c in self.changes],
@@ -80,6 +84,7 @@ class RecourseResult:
     notes: List[str] = field(default_factory=list)
     n_scorable_candidates: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "found": self.found,
@@ -142,16 +147,16 @@ def generate_recourse(
     max_changes : maximum number of features any single recourse may change.
     immutable_features : feature names that may not change (frozen during search).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: recourse_generator. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

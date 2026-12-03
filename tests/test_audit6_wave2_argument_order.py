@@ -114,11 +114,18 @@ class TestControlLegitimateLabelsStillFit:
 
     def test_nan_in_labels_is_not_read_as_a_swap(self):
         """NaN is missing, not continuous. Non-finite values are skipped, so a
-        label array with a hole is not mistaken for a score column."""
+        label array with a hole is not mistaken for a score column.
+
+        Since the G2 audit (2026-12-01) the fit refuses the hole itself, as
+        ThresholdAnalyzer does (casting NaN to int invented a label); what this
+        control still holds is that the refusal names a MISSING LABEL, not a
+        swapped call."""
         y_true, y_prob, sens = _data()
         holed = y_true.astype(float)
         holed[3] = np.nan
-        GroupThresholdOptimizer().fit(y_true=holed, y_prob=y_prob, sensitive_attr=sens)
+        with pytest.raises(ValueError, match="not a finite label") as refused:
+            GroupThresholdOptimizer().fit(y_true=holed, y_prob=y_prob, sensitive_attr=sens)
+        assert "swap" not in str(refused.value).lower()
 
     def test_the_measured_answer_is_unchanged_by_the_guard(self):
         """The guard must not move a single number on the correct path."""

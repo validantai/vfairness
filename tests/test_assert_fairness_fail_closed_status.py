@@ -52,7 +52,15 @@ def test_a_metric_name_that_does_not_exist_does_not_pass():
 def test_a_measured_metric_inside_its_threshold_still_passes():
     """OVER-CORRECTION CONTROL. The fix must not turn the gate into one that
     refuses everything, which would be just as useless and much more obvious."""
-    assert_fairness(_Y_OK, _P_OK, _G, metric="demographic_parity_difference", threshold=0.5)
+    # Tiled to 40 rows a group (same rates): since fix wave R-01 the suite
+    # withholds a pass from groups below the gate's 30-row floor.
+    assert_fairness(
+        np.tile(_Y_OK, 2),
+        np.tile(_P_OK, 2),
+        np.tile(_G, 2),
+        metric="demographic_parity_difference",
+        threshold=0.5,
+    )
 
 
 def test_a_measured_metric_over_its_threshold_still_fails_as_a_breach():

@@ -98,10 +98,10 @@ for sub, names in mods.items():
   each are frozen, while the `NotRequired` keys appear only when their feature is
   requested (confidence intervals, explanations) or for a task type (regression).
 
-  `AssessmentReport` is a total `TypedDict`, so all seven of its keys are
-  required and therefore frozen: `fairness_score`, `assessable`,
-  `passed_metrics`, `failed_metrics`, `not_assessable_metrics`,
-  `insufficient_evidence_groups` and `summary`. The three that carry the
+  `AssessmentReport` is a total `TypedDict`, so all eight of its keys are
+  required and therefore frozen: `fairness_score`, `fairness_score_partial`
+  (added in 0.3.0), `assessable`, `passed_metrics`, `failed_metrics`,
+  `not_assessable_metrics`, `insufficient_evidence_groups` and `summary`. The three that carry the
   could-not-check state (`assessable`, `not_assessable_metrics`,
   `insufficient_evidence_groups`) need no separate entry on this list: they were
   covered the moment `AssessmentReport` was frozen, and a consumer may rely on
@@ -262,6 +262,25 @@ three-state fields all live inside `AssessmentReport`, which was already frozen
 and is a total `TypedDict`, so they are covered as required keys. The
 could-not-check rendering behaviour lives in `vfairness.rendering`, which the
 next section explicitly leaves uncovered.
+
+### In 0.3.0
+
+Recorded in the [CHANGELOG](../CHANGELOG.md) under `[0.3.0] - 2026-12-04`, the third
+public beta. None
+of them removes, renames or repurposes a frozen symbol; each replaces a value that
+was fabricated or not JSON.
+
+- **`assessment["fairness_score"]` is also `None` when the group-size floor
+  withheld a group** (listed in `insufficient_evidence_groups`), because a score
+  over the surviving groups is not a score for the protected attribute. The
+  fraction over the measured groups is the new required key
+  `fairness_score_partial`; on a report with no withheld group it equals
+  `fairness_score`.
+- **`MetricResult.to_dict()` writes `None` for an unmeasured number** (NaN or an
+  infinity) in `value`, `effect_size`, `threshold` and both interval bounds, and
+  keeps the key. 0.2.0 wrote the float NaN there, which `json.dumps(...,
+  allow_nan=False)` and a browser's `JSON.parse` refuse. The attribute on the
+  object keeps its NaN.
 
 ## Not covered (may change without a major bump)
 

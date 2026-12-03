@@ -43,11 +43,18 @@ method, while the published badge said NOT CHECKED (see ``_resolve``).
 
 AN UNKNOWN NAME RAISES. It does not return "not checked": those are different
 answers, and conflating them would let a typo read as a finding about the library.
+
+A CALLABLE DEFINED OUTSIDE VFAIRNESS IS NOT CHECKED, with the reason. It is a
+real question with a real answer: vfairness has never graded code it does not
+ship, whatever that code is called.
 """
 
 from __future__ import annotations
 
 import json
+import math
+import numbers
+import types
 from dataclasses import dataclass, field
 from importlib import resources
 from typing import Any, Optional
@@ -56,6 +63,8 @@ __all__ = ["CapabilityStatus", "SurfaceStatus", "status", "require_checked"]
 
 _DATA = "_capability_status.json"
 _WORST_FIRST = ("FIX PENDING", "NOT CHECKED", "CHECKED")
+#: The scope of an answer about a callable vfairness does not ship.
+_OUTSIDE_SCOPE = "outside vfairness"
 _cache: Optional[dict] = None
 
 
@@ -93,8 +102,13 @@ class CapabilityStatus:
         would lose whichever answer the caller needed. `checked` says whether
         anybody verified this call refuses honestly. `preview` says whether the
         beta stands behind it.
+
+        EXACT, NOT LOOSE (pinned 2026-11-29): only the two scopes this module
+        writes for code the beta does not stand behind count, spelled exactly as
+        written. A callable outside vfairness is one of them: the beta certifies
+        none of it.
         """
-        return self.scope == "preview"
+        return self.scope in ("preview", _OUTSIDE_SCOPE)
 
     def __str__(self) -> str:  # pragma: no cover - convenience
         tail = ", preview: not yet fully covered by the beta" if self.preview else ""
@@ -169,6 +183,12 @@ class SurfaceStatus:
         nothing, though a reader should treat it as a fraction of the stated total
         and no more. It is the ABSENT state that had to stop answering, because
         there 0.0 is a tally of units nobody counted.
+
+        AN IMPOSSIBLE SHARE IS REFUSED TOO (2026-11-29, P2-09). A count above the
+        total, a negative count, a tally above the total or a non-finite number
+        gave 2.0, -0.5 or a bare NaN, none of which is a fraction of anything.
+        Each raises ``ValueError`` now; an under-tallied object still answers for
+        a state it holds, as drawn above.
         """
 
         def _norm(text: str) -> str:
@@ -180,6 +200,17 @@ class SurfaceStatus:
                 f"{state!r} is not a published status state. The published states are "
                 f"{list(_WORST_FIRST)}. This is a could-not-answer, not a share of 0.0."
             )
+
+        def _finite(x: object) -> bool:
+            if isinstance(x, bool) or not isinstance(x, numbers.Real):
+                return False
+            return math.isfinite(x)
+
+        if not _finite(self.total) or not all(_finite(c) for c in self.counts.values()):
+            raise ValueError(
+                f"this surface's total ({self.total!r}) or counts ({self.counts!r}) are not "
+                f"all finite numbers, so share({state!r}) is a could-not-answer."
+            )
         if self.total <= 0:
             raise ValueError(
                 f"this surface holds {self.total} code units, so there is no population "
@@ -187,10 +218,17 @@ class SurfaceStatus:
                 "0.0. Zero units IN A STATE is a measurement; zero units in the SURFACE "
                 "is the absence of one."
             )
+        tallied = sum(self.counts.values())
+        if tallied > self.total or any(c < 0 for c in self.counts.values()):
+            raise ValueError(
+                f"counts {self.counts!r} cannot describe a surface of {self.total} code "
+                "units (a negative count, or more units tallied than exist), so any "
+                f"share({state!r}) would be outside 0 to 1. This is a could-not-answer: "
+                "regenerate the ledger."
+            )
         for key, count in self.counts.items():
             if _norm(key) == wanted:
                 return count / self.total
-        tallied = sum(self.counts.values())
         if tallied != self.total:
             raise ValueError(
                 f"{state!r} is declared and absent from counts, but counts accounts for "
@@ -256,6 +294,21 @@ def _resolve(data: dict, name: str) -> list:
     return sorted(set(folded))
 
 
+def _public_object(name: str) -> Any:
+    """The object ``vfairness`` exports as *name* (bare or ``vfairness.<name>``), or None."""
+    import vfairness
+
+    short = name[len("vfairness.") :] if name.startswith("vfairness.") else name
+    if "." in short or short not in getattr(vfairness, "__all__", ()):
+        return None
+    obj = getattr(vfairness, short, None)
+    # A module or a plain value is not answered this way: only something with a
+    # defining name the ledger can key on.
+    if obj is None or isinstance(obj, types.ModuleType) or not hasattr(obj, "__qualname__"):
+        return None
+    return obj
+
+
 def status(name: Any = None) -> Any:
     """Published status of *name*, or of the whole surface when called with none."""
     data = _load()
@@ -271,14 +324,60 @@ def status(name: Any = None) -> Any:
     if not isinstance(name, str):
         # A callable or class: ask for its defining name, which is the key the
         # ledger uses. Falling back to __name__ keeps a bound method answerable.
-        module = getattr(name, "__module__", "")
-        qual = getattr(name, "__qualname__", None) or getattr(name, "__name__", None)
-        if not qual:
-            raise UnknownCapabilityError(f"cannot work out a capability name from {name!r}")
-        name = f"{module}.{qual}" if module.startswith("vfairness") else qual
+        if isinstance(name, types.ModuleType):
+            module, qual = name.__name__, None
+        else:
+            module = getattr(name, "__module__", None) or ""
+            qual = getattr(name, "__qualname__", None) or getattr(name, "__name__", None)
+            if not qual:
+                raise UnknownCapabilityError(f"cannot work out a capability name from {name!r}")
+        if not (module == "vfairness" or str(module).startswith("vfairness.")):
+            # P2-09 (2026-11-29). This used to fall back to the bare `qual` for
+            # anything defined elsewhere, and _resolve then tail-matched it onto
+            # vfairness's own units: status(fairlearn's
+            # demographic_parity_difference) answered CHECKED over two vfairness
+            # units, a user's `def fit` CHECKED over 35, and require_checked
+            # passed both. The name is the same; the code is not, and vfairness
+            # never graded it.
+            label = f"{module}.{qual}" if module and qual else str(qual or module or name)
+            return CapabilityStatus(
+                name=label,
+                state="NOT CHECKED",
+                detail=(
+                    f"{label} is defined in {module or 'an unnamed module'}, outside "
+                    "vfairness, so vfairness has never graded it. A vfairness unit "
+                    "with the same short name says nothing about this code."
+                ),
+                scope=_OUTSIDE_SCOPE,
+            )
+        name = f"{module}.{qual}" if qual else module
 
     units = _resolve(data, name)
     if not units:
+        # A NAME vfairness EXPORTS UNDER ANOTHER NAME (G2-16, 2026-12-01). The ledger
+        # keys a unit by its DEFINING name, and four names in vfairness.__all__ are
+        # aliases (compute_disparity_effect_sizes is compute_effect_sizes,
+        # identify_feature_proxies is identify_proxy_variables, FeatureProxyResult is
+        # ProxyVariableResult, ExperimentParetoPoint is ParetoPoint). Asked by name
+        # they raised "not on the public surface" while the same object answered
+        # CHECKED. A public name, bare or as "vfairness.<name>", is answered through
+        # the object it names, so every spelling gets the object's answer.
+        alias = _public_object(name)
+        try:
+            answer = status(alias) if alias is not None else None
+        except UnknownCapabilityError:
+            answer = None
+        if answer is not None:
+            if answer.scope != _OUTSIDE_SCOPE:
+                return CapabilityStatus(
+                    name=name,
+                    state=answer.state,
+                    detail=answer.detail,
+                    units=answer.units,
+                    counts=answer.counts,
+                    evidence_dates=answer.evidence_dates,
+                    scope=answer.scope,
+                )
         raise UnknownCapabilityError(
             f"{name!r} is not on the public surface of vfairness "
             f"{data.get('library_version', '')}. This is not a status: a name nobody "
@@ -336,6 +435,16 @@ def require_checked(*names: str) -> None:
             "was verified. That is a could-not-check, not a pass. Pass the names "
             "your pipeline depends on, e.g. require_checked('demographic_parity_"
             "difference'); if the names come from config, check that it loaded."
+        )
+    # None IS NOT A NAME (G2-16, 2026-12-01). status(None) answers for the whole
+    # surface, so require_checked(None) reached `.checked` on a SurfaceStatus and
+    # died with AttributeError; a config value that failed to load arrives here as
+    # exactly that None. Refused by name, before anything is looked up.
+    if any(name is None for name in names):
+        raise TypeError(
+            "vfairness.require_checked: None is not a capability name, so nothing was "
+            "verified. That is a could-not-check, not a pass; if the names come from "
+            "config, check that every one of them loaded."
         )
     bad = []
     for name in names:

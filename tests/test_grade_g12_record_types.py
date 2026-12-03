@@ -330,7 +330,7 @@ def test_a_fair_classifier_result_must_be_told_whether_the_constraint_held():
     unmeasured = FairClassifierResult(
         accuracy=0.8, fairness_violation=float("nan"), constraint_satisfied=None
     )
-    assert math.isnan(unmeasured.to_dict()["fairness_violation"])
+    assert unmeasured.to_dict()["fairness_violation"] is None
     assert unmeasured.to_dict()["constraint_satisfied"] is None
 
 

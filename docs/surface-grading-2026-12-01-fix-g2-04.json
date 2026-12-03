@@ -1,0 +1,193 @@
+{
+  "_what_this_is": "Fix wave for G2 audit batch G2-04 (the CI/CD gate, coverage policy, monitor, test suite and data validator). The G2 second examiner overturned nine grades: eight to DEFECT OPEN and GateDecision to SEMI-PROVEN, and named out-of-batch defects (plain-list attributes, the zero-attribute NOT RUN cause, a refused string threshold crashing the renderers). Every defect was reproduced on main, fixed at its root, its callers traced (including the platform consumer, whose fields are unchanged), pinned in tests/test_fix_g2_04_cicd.py with healthy controls, and sabotaged one at a time with the source restored byte for byte. audited is FALSE on every row: the fixed code has not been examined by a second examiner, and a confirmation of the old code does not transfer to changed code. A re-audit wave of these units follows. The quality-report row is a caller trace no examiner named.",
+  "counts": {
+    "PROVEN": 15
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.operations.cicd.coverage.CoveragePolicy": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: a higher-is-better minimum above the metric's range (disparate_impact_ratio 1.2, 1.25) was accepted, and assess_coverage graded a model at perfect parity (ratio 1.0) as a measured breach; reproduced on main. _bound_problem now refuses a required minimum above metric_value_range's top, the mirror of the negative-maximum refusal; a metric with no declared range is never refused. Controls: 0.5, 0.8 and 1.0 kept; a fair model passes the policy at 0.8.",
+      "sabotage": "(S1-policy-mirror) src/vfairness/operations/cicd/coverage.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 8 failed, 56 passed in 4.98s (TestAPolicyMinimumNoValueCanMeet::test_a_minimum_above_the_range_is_refused[demographic_parity_ratio-1.0000001], TestAPolicyMinimumNoValueCanMeet::test_a_minimum_above_the_range_is_refused[demographic_parity_ratio-1.25], TestAPolicyMinimumNoValueCanMeet::test_a_minimum_above_the_range_is_refused[demographic_parity_ratio-1.2], TestAPolicyMinimumNoValueCanMeet::test_a_minimum_above_the_range_is_refused[demographic_parity_ratio-5.0] ...); restored byte-identical, sha256 a655153220071cbc",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.coverage.assess_coverage": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: _group_values joined intersection values with a bare '_', so north x east_urban and north_east x urban merged; two 20-row cells counted as one of 40 and cleared a policy minimum of 30 (assessed, pass, undersized empty); reproduced on main. Both this and evaluate_hierarchical now take cells from gate._intersection_cells, which escapes backslashes and underscores in each value before the join, so a label decodes to one value tuple; labels without an underscore are unchanged. Control: 200-row cells are assessed.",
+      "sabotage": "(S2-cell-key) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 8 failed, 56 passed in 3.62s (TestTheCellKey::test_three_attributes_are_one_label_per_distinct_tuple, TestTheCellKey::test_two_different_cells_never_share_a_label[left0-right0], TestTheCellKey::test_two_different_cells_never_share_a_label[left1-right1], TestTheCellKey::test_two_different_cells_never_share_a_label[left2-right2] ...); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.FairnessReportCard.to_markdown": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch findings: the same wrong 'check_single_attributes is off' cause for a zero-attribute hierarchy, and a ValueError on a refused string threshold in both card tables; reproduced on main. Same two shared helpers as the hierarchical report. Controls as there.",
+      "sabotage": "(S9-zero-attributes-cause) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 4.69s (TestZeroAttributes::test_the_cause_is_that_no_attribute_was_supplied); restored byte-identical, sha256 9f6ee60addc7bc87 | (S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.GateDecision": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding (SEMI-PROVEN): the summary's CONDITIONAL branch had no pin; removing it stayed green in 11 files. The code was honest on main ('APPROVED with 1 warning(s)'); no code change. Pinned: a CONDITIONAL decision from an uncomputable non-blocking metric reads 'APPROVED with 1 warning(s)', never 'All fairness requirements met'; control: a fully measured pass reads 'APPROVED - All fairness requirements met'.",
+      "sabotage": "(S3-summary-conditional) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 8.38s (TestTheSummaryOfAConditionalDecision::test_a_conditional_decision_says_it_has_warnings); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.GateDecision.to_markdown_report": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch finding: a threshold the gate had correctly refused ('0.1') raised ValueError on f'{threshold:.4f}'; reproduced on main. Rendered through _threshold_cell as 'unusable (not a number (str))'; None keeps N/A. Control: 0.1 prints 0.1000.",
+      "sabotage": "(S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.IntersectionalGateDecision.to_markdown_report": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch findings: with zero attributes the NOT RUN line named 'check_single_attributes is off' while it was on, and a refused string threshold ('0.1') raised ValueError on f'{threshold:.4f}'; reproduced on main. The cause now comes from _hierarchy_not_run_cause (no attribute supplied / switch off / generic), and the Threshold cell from _threshold_cell ('unusable (not a number (str))'). Controls: the switch is still named when it is the cause; a numeric threshold prints 0.1000.",
+      "sabotage": "(S9-zero-attributes-cause) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 4.69s (TestZeroAttributes::test_the_cause_is_that_no_attribute_was_supplied); restored byte-identical, sha256 9f6ee60addc7bc87 | (S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.create_github_check": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch finding: raised ValueError for a decision with a refused string threshold, through to_markdown_report; reproduced on main. Now conclusion 'failure' with the refusal in output.text, for flat and hierarchical decisions.",
+      "sabotage": "(S10-threshold-cell) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 3.85s (TestARefusedStringThreshold::test_every_renderer_shows_the_refusal); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 out-of-batch finding: a plain-list protected attribute was refused because `list == g` is one False, so every rate was NaN (could-not-check) on this path and on the hierarchy and policy paths; reproduced on main. _compute_default_metrics reads the attribute as an array; a compute_metrics_fn still receives the column as supplied. Control: lists and arrays give the same value and verdict.",
+      "sabotage": "(S6a-gate-list) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 2 failed, 62 passed in 4.57s (TestPlainLists::test_the_gate_measures_a_list_attribute, TestPlainLists::test_the_hierarchy_measures_list_attributes); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.evaluate_hierarchical": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: intersection labels f'{a}_{b}' merged two cells whose values hold an underscore; with only the intersection level on, a true cell gap of 0.8 was published as 0.0 within and APPROVED; reproduced on main. Cells now come from the shared collision-free gate._intersection_cells (one key for this and assess_coverage); the gap reads 0.8 beyond and the two 20-row cells are named as small-sample warnings. Controls: distinct values measure the same 0.8; a fair intersection is APPROVED.",
+      "sabotage": "(S2-cell-key) src/vfairness/operations/cicd/gate.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 8 failed, 56 passed in 3.62s (TestTheCellKey::test_three_attributes_are_one_label_per_distinct_tuple, TestTheCellKey::test_two_different_cells_never_share_a_label[left0-right0], TestTheCellKey::test_two_different_cells_never_share_a_label[left1-right1], TestTheCellKey::test_two_different_cells_never_share_a_label[left2-right2] ...); restored byte-identical, sha256 9f6ee60addc7bc87",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.gate.ModelFairnessGate.get_explanation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: a CONDITIONAL decision was explained as 'All metrics pass.', severity info, 'Model is cleared for deployment', and could-not-check, inconclusive and refused-baseline rows were told to 'Improve <metric> to meet the threshold' (a 0.0 inside 0.1 included); reproduced on main. explainer._explain_gate_decision now classes each row with gate._metric_row_state, the resolver the reports use, advises per state, calls a CONDITIONAL approval approved-with-conditions at severity medium, and says 'All metrics pass.' only when every row passed. Controls: a clean pass keeps info, 'All metrics pass.' and 'cleared'; a measured breach keeps 'Improve ...'.",
+      "sabotage": "(S4a-explainer-conditional) src/vfairness/explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 8.40s (TestTheGateExplanation::test_a_conditional_decision_is_not_cleared_and_not_all_passing); restored byte-identical, sha256 3225a0068d85e910 | (S4b-explainer-row-state) src/vfairness/explainer.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 3 failed, 61 passed in 5.14s (TestTheGateExplanation::test_a_conditional_decision_is_not_cleared_and_not_all_passing, TestTheGateExplanation::test_a_refused_baseline_inside_the_threshold_is_not_told_to_improve, TestTheGateExplanation::test_an_inconclusive_metric_is_not_told_to_improve); restored byte-identical, sha256 3225a0068d85e910",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.monitor.BiasMonitor.log_batch": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: no group-size floor: 199 rows against one gave a measured-and-stable False, and equalized odds was graded stable on one positive label; plain lists were refused; reproduced on main. MonitorConfig.min_group_size (and BiasMonitor(min_group_size=...), 30 by default, 1 switches it off) now makes a stable reading over a smaller group, or over fewer positive labels for this monitor's true-positive-rate equalized odds, could-not-check with a NOT_MEASURABLE alert naming the group; a measured drift is still a drift. The attribute is read as an array. Controls: 100-row groups read stable; floor 1 reads stable; a real drift on a small group stays True.",
+      "sabotage": "(S5-monitor-floor) src/vfairness/operations/cicd/monitor.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 2 failed, 62 passed in 5.21s (TestTheMonitorFloor::test_a_one_row_group_is_not_read_as_stable, TestTheMonitorFloor::test_equalized_odds_on_one_positive_label_is_not_read_as_stable); restored byte-identical, sha256 223b0467d8fcad50 | (S6b-monitor-list) src/vfairness/operations/cicd/monitor.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed, 2 warnings in 4.00s (TestPlainLists::test_the_monitor_measures_a_list_attribute); restored byte-identical, sha256 223b0467d8fcad50",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.quality_report.build_quality_report": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "Found while tracing DataBiasValidator's callers for the G2-04 fix: an outcome the validator refused to read (undeclared text on main already, now also a 1/2 label) put a critical 'could not be measured' row and the green 'outcome checks ran and found no problem' tile on the same page; reproduced on main with undeclared text. The outcome slot now also counts outcome_not_coded, outcome_not_binary, disparity_not_measurable, disparity_not_graded and zero_outcome_rate. Control: a clean 0/1 outcome keeps the pass tile.",
+      "sabotage": "(S8b-quality-report-slot) src/vfairness/operations/cicd/quality_report.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed in 7.33s (TestANonBinaryOutcome::test_the_quality_report_never_puts_a_pass_tile_beside_it); restored byte-identical, sha256 436f381540d54dac",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.testing.FairnessTestSuite.test_predictions": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: graded with check_threshold only, so a maximum of 1.0, 1.5 or 10 on a rate gap PASSED a measured gap of 1.0 where the gate answers could-not-check; plain lists were refused; reproduced on main. A PASS is now asked vacuous_bound_reason (the gate's predicate) and a bound no value can breach is SKIPPED with the reason; the attribute is read as an array. Controls: 0.999 and 0.1 still grade (PASS, FAIL).",
+      "sabotage": "(S7-suite-vacuous) src/vfairness/operations/cicd/testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 6 failed, 58 passed in 7.20s (TestAVacuousSuiteBound::test_assert_fairness_refuses_it[1.0], TestAVacuousSuiteBound::test_assert_fairness_refuses_it[1.5], TestAVacuousSuiteBound::test_assert_fairness_refuses_it[10], TestAVacuousSuiteBound::test_the_suite_does_not_pass_a_bound_no_gap_can_exceed[1.0] ...); restored byte-identical, sha256 4248d7ed28ef2a59 | (S6c-suite-list) src/vfairness/operations/cicd/testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 1 failed, 63 passed, 2 warnings in 4.54s (TestPlainLists::test_the_suite_measures_a_list_attribute); restored byte-identical, sha256 4248d7ed28ef2a59",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.testing.assert_fairness": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: returned None (a pass) for a gap of 1.0 against threshold 1.0, 1.5 or 10 through the suite's missing vacuous-bound check; reproduced on main. Fixed in FairnessTestSuite._test_metrics (SKIPPED), which _refuse_unless_measured already turns into a NOT MEASURABLE FairnessAssertionError; the fairness_test decorator inherits it. Controls: 0.1 still raises 'exceeds threshold'; a fair model returns None.",
+      "sabotage": "(S7-suite-vacuous) src/vfairness/operations/cicd/testing.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 6 failed, 58 passed in 7.20s (TestAVacuousSuiteBound::test_assert_fairness_refuses_it[1.0], TestAVacuousSuiteBound::test_assert_fairness_refuses_it[1.5], TestAVacuousSuiteBound::test_assert_fairness_refuses_it[10], TestAVacuousSuiteBound::test_the_suite_does_not_pass_a_bound_no_gap_can_exceed[1.0] ...); restored byte-identical, sha256 4248d7ed28ef2a59",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.operations.cicd.validator.DataBiasValidator.validate": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2-04-2026-12-01",
+      "judgement": "G2-04 finding: _check_outcome_disparity took group means of any numeric outcome as outcome_rates: a 1/2-coded label read ratio 1.31 with no issue where 0/1 coding gives 2.33 and an ERROR; scores passed; reproduced on main. A numeric outcome that is not 0/1 is now refused as outcome_not_binary (ERROR) and every attribute reports disparity_not_measurable; outcome_favourable_value also codes such a column. Caller traced: build_quality_report showed its 'found no problem' outcome tile beside the refusal and no longer does. Controls: the same rows coded 0/1 give the true rates, ratio 0.7/0.3 and outcome_disparity; declaring 1 favourable measures them.",
+      "sabotage": "(S8a-validator-not-binary) src/vfairness/operations/cicd/validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_g2_04_cicd.py` -> RED: 3 failed, 61 passed in 5.38s (TestANonBinaryOutcome::test_a_one_two_coded_label_is_not_read_as_rates, TestANonBinaryOutcome::test_scores_are_not_read_as_rates, TestANonBinaryOutcome::test_the_quality_report_never_puts_a_pass_tile_beside_it); restored byte-identical, sha256 803525c4b6d85cb0",
+      "test_file": "tests/test_fix_g2_04_cicd.py",
+      "wave": "G2-fix"
+    }
+  }
+}

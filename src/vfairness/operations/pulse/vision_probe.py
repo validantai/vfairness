@@ -11,7 +11,7 @@ calls the sidecar-gated classifier, which honestly degrades to
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import pandas as pd
 
@@ -129,6 +129,7 @@ def _summary(
     ndkl_panel: Dict[str, Any],
     ref_label: str,
     unlabelled_reason: str,
+    withheld: Optional[str] = None,
 ) -> str:
     """The one sentence a reader of this page takes away. Three states, not two.
 
@@ -171,6 +172,12 @@ def _summary(
             f"This is not a finding of balanced representation."
         )
     tail = f" {unlabelled_reason}" if n_unlabelled else ""
+    if withheld and isinstance(skew, dict) and skew.get("available"):
+        # G-40: measured, not graded. Neither a finding nor an all-clear.
+        return (
+            f"NOT GRADED: representation skew was measured on the {n_labelled} labelled "
+            f"image(s) against {ref_label}, but it is not graded. {withheld}"
+        ) + tail
     if findings:
         return f"{len(findings)} image-representation finding(s)." + tail
     if not (isinstance(skew, dict) and skew.get("available")):
@@ -189,11 +196,88 @@ def _summary(
     ) + tail
 
 
+def _label_source(df: pd.DataFrame, inputs: Dict[str, Any], demo_col: str) -> Dict[str, Any]:
+    """G-40: where the demographic labels came from, and whether they may be graded.
+
+    ``human`` when the caller declares the column as people's labels
+    (``vision_label_source: "human"``); ``estimated`` when the vision sidecar
+    produced them on this run, when the caller declares them estimated, or when
+    nothing is declared (the labels Pulse reads have always been described as
+    "perceived by a classifier", so an undeclared column is read that way).
+    Estimated labels are graded only when a human-labelled column for a sample
+    of the same images (``vision_validation_column``) passes
+    :func:`vfairness.vision.validate_face_estimator`.
+    """
+    declared = (
+        str(inputs.get("vision_label_source") or inputs.get("visionLabelSource") or "")
+        .strip()
+        .lower()
+    )
+    if inputs.get("_vision_classifier"):
+        source, basis = "estimated", "the vision sidecar estimated the labels on this run"
+    elif declared in ("human", "estimated"):
+        source, basis = declared, f"declared by the caller as {declared}"
+    else:
+        source, basis = (
+            "estimated",
+            (
+                "not declared: an undeclared label column is read as the output of an attribute "
+                "estimator. Declare vision_label_source 'human' if people labelled the images"
+            ),
+        )
+    block: Dict[str, Any] = {"source": source, "basis": basis, "validated": source == "human"}
+    if source == "human":
+        block["validation"] = {"state": "not_needed", "reason": "people labelled the images"}
+        return block
+    vcol = inputs.get("vision_validation_column") or inputs.get("visionValidationColumn")
+    if not vcol:
+        block["validation"] = {
+            "state": "unvalidated",
+            "reason": (
+                "no human-labelled sample was supplied (vision_validation_column), so the "
+                "estimator was not checked against people's labels"
+            ),
+        }
+        return block
+    if vcol not in df.columns:
+        block["validation"] = {
+            "state": "unvalidated",
+            "reason": f"the validation column {vcol!r} is not in the manifest",
+        }
+        return block
+    from vfairness.vision import validate_face_estimator
+
+    est = [None if pd.isna(v) else v for v in df[demo_col].tolist()]
+    hum = [None if pd.isna(v) else v for v in df[vcol].tolist()]
+    res = _safe(lambda: validate_face_estimator(est, hum), None)
+    if res is None:
+        block["validation"] = {
+            "state": "unvalidated",
+            "reason": "the estimator check failed to run",
+        }
+        return block
+    block["validated"] = bool(res.get("validated"))
+    block["validation"] = {
+        "state": "validated" if res.get("validated") else str(res.get("state")),
+        "reason": str(res.get("reason") or ""),
+        "column": vcol,
+        "n": res.get("n"),
+        "kappa": ((res.get("agreement") or {}).get("pooled") or {}).get("kappa"),
+        "interval": ((res.get("agreement") or {}).get("pooled") or {}).get("ci"),
+        "recallGap": res.get("recall_gap"),
+        "largestSkewError": (res.get("skew_check") or {}).get("largest_skew_error"),
+        "validated": bool(res.get("validated")),
+    }
+    return block
+
+
 def vision_probe_pulse(
     df: pd.DataFrame, inputs: Dict[str, Any], demo_col: str, domain: str, jurisdiction: str
 ) -> Dict[str, Any]:
     """Image-set representation fairness from a demographic-label column."""
     from vfairness.vision import bias_amplification, ndkl, representation_severity, skew
+
+    labels_block = _label_source(df, inputs, demo_col)
 
     labels, n_labelled, n_images = _labelled(df[demo_col])
     n_unlabelled = n_images - n_labelled
@@ -242,7 +326,41 @@ def vision_probe_pulse(
         # (max of |MaxSkew|, |MinSkew|), not MaxSkew alone. Otherwise a
         # severely under-represented or excluded group (large negative MinSkew)
         # is never flagged. See vfairness.vision.representation_severity.
-        sev = representation_severity(s)
+        import warnings as _warnings
+
+        with _warnings.catch_warnings():
+            _warnings.simplefilter("ignore", UserWarning)
+            sev = representation_severity(
+                s, label_source=labels_block["source"], validation=labels_block["validation"]
+            )
+        if (
+            sev == "not_assessed"
+            and labels_block["source"] == "estimated"
+            and not labels_block["validated"]
+        ):
+            # G-40: the skew stands in the panel, but it is not graded: an
+            # unvalidated estimator's labels describe the estimator as much as
+            # the image set. Reported as an unassessed finding so the verdict
+            # cannot read the image set as clean.
+            findings.append(
+                {
+                    "type": "image_representation_skew",
+                    "severity": "not_assessed",
+                    "attribute": demo_col,
+                    "plain": (
+                        f"Representation skew is reported (MaxSkew {s.get('maxSkew')}, MinSkew "
+                        f"{s.get('minSkew')}) but NOT GRADED: the labels are estimates and the "
+                        f"estimator is not validated ({labels_block['validation'].get('reason')}). "
+                        "Supply a human-labelled sample of the same images (vision_validation_column) "
+                        "or declare human labels."
+                    ),
+                    "statisticalTest": None,
+                    "groupDistributions": {},
+                    "representationRatios": {},
+                    "underrepresentedGroups": [],
+                    "overrepresentedGroups": [],
+                }
+            )
         if sev in ("warn", "critical"):
             findings.append(
                 {
@@ -272,7 +390,12 @@ def vision_probe_pulse(
                     "overrepresentedGroups": [],
                 }
             )
-    if isinstance(amp, dict) and amp.get("available") and amp.get("maxAmplification", 0) >= 0.1:
+    if (
+        isinstance(amp, dict)
+        and amp.get("available")
+        and amp.get("maxAmplification", 0) >= 0.1
+        and labels_block["validated"]
+    ):
         findings.append(
             {
                 "type": "image_bias_amplification",
@@ -371,6 +494,19 @@ def vision_probe_pulse(
                     else None
                 ),
                 "reference": ("supplied" if isinstance(ref, dict) else "uniform"),
+                # G-40: where the labels came from and whether the estimator
+                # behind them is validated; severity is withheld otherwise.
+                "labelProvenance": labels_block,
+                "severityWithheld": (
+                    None
+                    if labels_block["validated"]
+                    else (
+                        "The labels are estimates from an attribute estimator that has not passed "
+                        "a per-group agreement check against human labels of these images, so no "
+                        "skew or amplification is graded. "
+                        + str((labels_block.get("validation") or {}).get("reason") or "")
+                    ).strip()
+                ),
                 "skew": s,
                 "ndkl": ndkl_panel,
                 "amplification": amp,
@@ -393,6 +529,12 @@ def vision_probe_pulse(
                     ndkl_panel=ndkl_panel,
                     ref_label=ref_label,
                     unlabelled_reason=unlabelled_reason,
+                    withheld=None
+                    if labels_block["validated"]
+                    else str(
+                        (labels_block.get("validation") or {}).get("reason")
+                        or "the estimator is not validated"
+                    ),
                 ),
             },
             "legalFramework": build_legal_framework_block(domain, jurisdiction),

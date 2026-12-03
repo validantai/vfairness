@@ -131,24 +131,36 @@ def test_triage_dataset_without_a_target_still_returns_the_auto_discovery_answer
 def test_triage_dataset_measured_effect_sizes_are_unchanged(triage_frame):
     """OVER-CORRECTION CONTROL. The numbers are the real measured numbers.
 
-    Exact values for this deterministic frame, not membership of a broad set:
-    gender 0.391667, region 0.291667, the gender x region intersection 0.5,
+    Exact values for this deterministic frame, not membership of a broad set,
     each with its own p-value below 1e-5. The other audit modules must keep
     reporting their real counts too.
+
+    UPDATED 2026-11-21 (G-03, G-05): the 2x2 tables now take the uncorrected
+    two-proportion z-test and every V is Bergsma's bias-corrected form. The
+    values below are scipy's chi2_contingency(correction=False) on the counts
+    (gender 84/36 against 36/84, region 78/42 against 42/78, and the four cells)
+    put through that formula. They were 0.391667, 0.291667 and 0.5, with
+    p 1.29776e-09 and 6.2285e-06, under the Yates-corrected, uncorrected-V code.
     """
     out = tools.triage_dataset(triage_frame, ["gender", "region"], target_column="hired")
     by_attr = {f["protected_attribute"]: f for f in out["report"]["disparity_findings"]}
 
-    assert by_attr["gender"]["effect_size"] == pytest.approx(0.391667, abs=1e-5)
-    assert by_attr["gender"]["pvalue"] == pytest.approx(1.29776e-09, rel=1e-3)
-    assert by_attr["region"]["effect_size"] == pytest.approx(0.291667, abs=1e-5)
-    assert by_attr["region"]["pvalue"] == pytest.approx(6.2285e-06, rel=1e-3)
-    assert by_attr["Intersection(gender, region)"]["effect_size"] == pytest.approx(0.5, abs=1e-5)
+    assert by_attr["gender"]["effect_size"] == pytest.approx(0.3955636336106924, abs=1e-9)
+    assert by_attr["gender"]["pvalue"] == pytest.approx(5.763239628510762e-10, rel=1e-6)
+    assert by_attr["region"]["effect_size"] == pytest.approx(0.29355829163598035, abs=1e-9)
+    assert by_attr["region"]["pvalue"] == pytest.approx(3.3585183293285463e-06, rel=1e-6)
+    assert by_attr["Intersection(gender, region)"]["effect_size"] == pytest.approx(
+        0.4883086914557844, abs=1e-9
+    )
 
     assert out["finding_counts"]["representation_findings"] == 2
-    assert out["finding_counts"]["proxy_findings"] == 2
+    # 0, not 2: the two proxy findings were the target 'hired' screened as a
+    # proxy of gender and of region, because BiasDetector.identify_proxies did
+    # not pass outcome_column (G-24). 'tenure' is i % 12 in every cell, so no
+    # feature of this frame is associated with either attribute.
+    assert out["finding_counts"]["proxy_findings"] == 0
     assert out["finding_counts"]["historical_findings"] == 0
-    assert out["summary"].startswith("Bias audit complete: 7 finding(s)")
+    assert out["summary"].startswith("Bias audit complete: 5 finding(s)")
 
 
 # ── S-14 fixtures ───────────────────────────────────────────────────────────
@@ -191,24 +203,28 @@ def test_art10_examination_varies_with_the_declared_domain():
 
     assert hiring["domainContext"]["state"] == "catalog_match"
     assert hiring["domainContext"]["catalogDomain"] == "hiring"
-    assert credit["domainContext"]["catalogDomain"] == "lending"
-    assert health["domainContext"]["catalogDomain"] == "healthcare"
 
-    assert "Bertrand and Mullainathan" in _exam(hiring)
-    assert "Griggs v. Duke Power" in _exam(hiring)
-    assert "Bertrand and Mullainathan" not in _exam(credit)
+    # G-45: the run's jurisdiction (Germany) selects the precedent. Hiring cites the
+    # German and European evidence and EU law, not Griggs or the EEOC guidelines; lending and
+    # healthcare hold only US entries, so their drafts say the catalog covers them
+    # elsewhere and cite no other jurisdiction's precedent.
+    assert "Lippens" in _exam(hiring)
+    assert "Griggs v. Duke Power" not in _exam(hiring)
+    assert "Bertrand and Mullainathan" not in _exam(hiring)
+    assert hiring["domainContext"]["jurisdiction"] == "de"
+    assert "Germany" in _exam(hiring)
 
-    assert "Bartlett" in _exam(credit)
-    assert "redlining" in _exam(credit).lower()
-    assert "Bartlett" not in _exam(hiring)
-
-    assert "Obermeyer" in _exam(health)
-    assert "Obermeyer" not in _exam(hiring)
+    for blk, catalog in ((credit, "lending"), (health, "healthcare")):
+        assert blk["domainContext"]["state"] == "no_catalog_entry_for_jurisdiction"
+        assert blk["domainContext"]["catalogDomain"] == catalog
+        assert blk["domainContext"]["jurisdictionsCovered"] == ["us"]
+        assert blk["domainContext"]["citations"] == []
+        for token in ("Bartlett", "Obermeyer", "Griggs", "Lippens"):
+            assert token not in _exam(blk)
 
     # The citations are the catalog's, echoed on the block for a reader who
     # wants the sources without re-parsing prose.
-    assert any("Bertrand" in c for c in hiring["domainContext"]["citations"])
-    assert any("Bartlett" in c for c in credit["domainContext"]["citations"])
+    assert any("Lippens" in c for c in hiring["domainContext"]["citations"])
 
 
 def test_art10_uncatalogued_domain_is_disclosed_not_invented():

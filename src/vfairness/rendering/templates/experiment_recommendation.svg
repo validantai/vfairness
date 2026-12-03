@@ -152,7 +152,7 @@
 <rect x="500" y="{{ decision_y + 38 }}" width="160" height="14" rx="7" fill="#f1f5f9"/>
 <rect x="500" y="{{ decision_y + 38 }}" width="{{ conf_bar_w }}" height="14" rx="7" fill="{% if confidence >= 0.8 %}#059669{% elif confidence >= 0.5 %}#f59e0b{% else %}#dc2626{% endif %}"/>
 {% else %}
-<text x="420" y="{{ decision_y + 52 }}" font-size="12" font-weight="700" fill="#64748b">not reported</text>
+<text x="420" y="{{ decision_y + 52 }}" font-size="12" font-weight="700" fill="#64748b">{{ confidence_unknown_text|default("not reported") }}</text>
 <rect x="500" y="{{ decision_y + 38 }}" width="160" height="14" rx="7" fill="#f1f5f9"/>
 {% endif %}
 

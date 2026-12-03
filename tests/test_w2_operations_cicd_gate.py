@@ -81,6 +81,7 @@ import math
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.operations.cicd.gate import (
     FairnessReportCard,
     GateConfig,
@@ -141,7 +142,7 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         gate = _gate(require_improvement=True, improvement_margin=0.01)
         kwargs = {} if baseline == "omitted" else {"baseline_metrics": baseline}
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.2}, **kwargs)
+        decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2}), **kwargs)
         row = decision.metric_evaluations[0]
 
         assert decision.approved is False
@@ -189,7 +190,7 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         its own makes an absent baseline a could-not-check."""
         gate = _gate(allow_degradation_margin=0.0)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.2})
+        decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2}))
 
         assert decision.approved is False
         assert any("NO BASELINE VALUE" in r for r in decision.blocking_reasons)
@@ -210,7 +211,7 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
             )
         )
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.2})
+        decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2}))
 
         assert decision.approved is True
         assert decision.status is GateStatus.CONDITIONAL
@@ -223,7 +224,7 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         warning beside the blocking reason."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.95})
+        decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.95}))
 
         assert decision.approved is False
         assert "exceeds threshold" in decision.blocking_reasons[0]
@@ -234,9 +235,9 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         action differs, so the two sentences must not collapse into one."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        absent = gate.evaluate_from_metrics({METRIC: 0.2}).blocking_reasons[0]
+        absent = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2})).blocking_reasons[0]
         non_finite = gate.evaluate_from_metrics(
-            {METRIC: 0.2}, baseline_metrics={METRIC: NAN}
+            **exact_evidence({METRIC: 0.2}), baseline_metrics={METRIC: NAN}
         ).blocking_reasons[0]
 
         assert "NO BASELINE VALUE" in absent
@@ -270,7 +271,7 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         NOT at NaN, so the two states stay distinguishable."""
         gate = _gate()
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.2})
+        decision = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2}))
 
         assert decision.approved is True
         assert decision.status is GateStatus.APPROVED
@@ -285,7 +286,9 @@ class TestTheGateRefusesABaselineItWasNeverGiven:
         and that is still the reason given, not a could-not-check."""
         gate = _gate(require_improvement=True, improvement_margin=0.01)
 
-        decision = gate.evaluate_from_metrics({METRIC: 0.2}, baseline_metrics={METRIC: 0.205})
+        decision = gate.evaluate_from_metrics(
+            **exact_evidence({METRIC: 0.2}), baseline_metrics={METRIC: 0.205}
+        )
 
         assert decision.approved is False
         assert any("did not improve" in r for r in decision.blocking_reasons)
@@ -588,7 +591,9 @@ class TestAHierarchyWhoseGroupSizeCheckNeverRanSaysSo:
         Copying the flat wording across would be a claim stronger than the code
         establishes, which is the failure this section exists to stop."""
         hier = FairnessReportCard(_scan_off()).to_markdown()
-        flat = FairnessReportCard(_gate().evaluate_from_metrics({METRIC: 0.2})).to_markdown()
+        flat = FairnessReportCard(
+            _gate().evaluate_from_metrics(**exact_evidence({METRIC: 0.2}))
+        ).to_markdown()
 
         assert "no group sizes attached" not in hier
         assert "check_single_attributes is off" in hier
@@ -663,7 +668,7 @@ class TestAHierarchyWhoseGroupSizeCheckNeverRanSaysSo:
         y_true, y_pred, protected = _fair_arrays()
 
         checked = gate.evaluate(y_true, y_pred, protected)
-        never = gate.evaluate_from_metrics({METRIC: 0.2})
+        never = gate.evaluate_from_metrics(**exact_evidence({METRIC: 0.2}))
 
         assert checked.to_dict()["small_sample_check_ran"] is True
         assert never.to_dict()["small_sample_check_ran"] is False

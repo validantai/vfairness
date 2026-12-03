@@ -32,7 +32,15 @@ import pytest
 from vfairness.operations.cicd.validator import DataBiasValidator, _to_numeric_binary
 from vfairness.operations.pulse import orchestrator as o
 
-FIXTURE = pathlib.Path(__file__).resolve().parent / "fixtures" / "recruitment_fairness_dataset.csv"
+FIXTURE = (
+    pathlib.Path(__file__).resolve().parent.parent
+    / "docs"
+    / "site"
+    / "test-objects"
+    / "data"
+    / "predictive"
+    / "recruitment_fairness_dataset.csv"
+)
 TRUE_GENDER_RATIO = 0.3576  # 1 of 41 Non-binary vs 92 of 1,349 Male invited
 
 ATTRS = ["age", "gender", "race_ethnicity", "marital_status"]

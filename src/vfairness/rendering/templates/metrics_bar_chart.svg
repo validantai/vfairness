@@ -38,10 +38,15 @@
    pass, and neither happened. `not_assessable` is absent for every existing
    caller, so this branch is opt-in and the default render is unchanged. #}
 {% set badge_y = 140 %}
+{% set tiles = namespace(x=316) %}
 {% if not_assessable %}
 <rect x="36" y="{{ badge_y }}" width="270" height="{{ badge_h }}" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
 <text x="56" y="{{ badge_y + 14 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">ASSESSABILITY</text>
 <text x="56" y="{{ badge_y + 30 }}" font-size="13" font-weight="700" fill="#64748b">· NOT ASSESSABLE</text>
+{% elif not n_total %}
+{# Every graded metric is inconclusive: there is no fraction to show, so the
+   PASSED and FAIR RATE tiles are left out, not zeroed. #}
+{% set tiles.x = 36 %}
 {% else %}
 {% set pass_pct = n_passed / max(1, n_total) %}
 <rect x="36" y="{{ badge_y }}" width="140" height="{{ badge_h }}" rx="10" fill="#ffffff"/>
@@ -52,16 +57,25 @@
 <text x="206" y="{{ badge_y + 14 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">FAIR RATE</text>
 <text x="206" y="{{ badge_y + 30 }}" font-size="13" font-weight="700" fill="{{ '#059669' if pass_pct >= 0.7 else '#f59e0b' if pass_pct >= 0.4 else '#dc2626' }}">{{ (pass_pct * 100)|int }}%</text>
 {% endif %}
+{% if n_inconclusive %}
+<rect x="{{ tiles.x }}" y="{{ badge_y }}" width="140" height="{{ badge_h }}" rx="10" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1"/>
+<text x="{{ tiles.x + 20 }}" y="{{ badge_y + 14 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">INCONCLUSIVE</text>
+<text x="{{ tiles.x + 20 }}" y="{{ badge_y + 30 }}" font-size="13" font-weight="700" fill="#475569">{{ n_inconclusive }} metric(s)</text>
+{% set tiles.x = tiles.x + 150 %}
+{% endif %}
 {% if n_unknown %}
-<rect x="316" y="{{ badge_y }}" width="180" height="{{ badge_h }}" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
-<text x="336" y="{{ badge_y + 14 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">COULD NOT CHECK</text>
-<text x="336" y="{{ badge_y + 30 }}" font-size="13" font-weight="700" fill="#64748b">{{ n_unknown }} metric(s)</text>
+<rect x="{{ tiles.x }}" y="{{ badge_y }}" width="180" height="{{ badge_h }}" rx="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1"/>
+<text x="{{ tiles.x + 20 }}" y="{{ badge_y + 14 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">COULD NOT CHECK</text>
+<text x="{{ tiles.x + 20 }}" y="{{ badge_y + 30 }}" font-size="13" font-weight="700" fill="#64748b">{{ n_unknown }} metric(s)</text>
 {% endif %}
 
 {# ── Bar chart ── #}
 {% set chart_y = badge_y + badge_h + 16 %}
 {% set bar_x = 180 %}
-{% set bar_area_w = 360 %}
+{# The track width comes from the adapter, which scales the bars to it. A
+   caller that renders this template with its own data and no width gets the
+   old 360. #}
+{% set bar_area_w = bar_area_w if bar_area_w is number else 360 %}
 
 {# Table header row #}
 <text x="36" y="{{ chart_y + 10 }}" font-size="7.5" font-weight="600" fill="#94a3b8" letter-spacing="0.8">METRIC</text>
@@ -87,23 +101,46 @@
 {% set bw = bar.bar_w %}
 <rect x="{{ bar_x }}" y="{{ by + 4 }}" width="{{ max(4, bw) }}" height="22" rx="4" fill="{{ bar.color }}" opacity="0.8"/>
 
-{# Value text #}
-<text x="{{ bar_x + max(4, bw) + 8 }}" y="{{ by + 20 }}" font-size="13" font-weight="700" fill="{{ bar.color }}">{{ bar.display_value }}</text>
+{# Interval whisker: drawn only from an interval the engine computed. #}
+{% if bar.ci_low_x is number and bar.ci_high_x is number %}
+<line x1="{{ bar_x + bar.ci_low_x }}" y1="{{ by + 15 }}" x2="{{ bar_x + bar.ci_high_x }}" y2="{{ by + 15 }}" stroke="#0f172a" stroke-width="1.5"/>
+<line x1="{{ bar_x + bar.ci_low_x }}" y1="{{ by + 9 }}" x2="{{ bar_x + bar.ci_low_x }}" y2="{{ by + 21 }}" stroke="#0f172a" stroke-width="1.5"/>
+<line x1="{{ bar_x + bar.ci_high_x }}" y1="{{ by + 9 }}" x2="{{ bar_x + bar.ci_high_x }}" y2="{{ by + 21 }}" stroke="#0f172a" stroke-width="1.5"/>
+{% endif %}
+
+{# Value text, after the bar or the whisker, whichever ends later #}
+{% set lx = bar.label_x if bar.label_x is number else max(4, bw) + 8 %}
+<text x="{{ bar_x + lx }}" y="{{ by + 20 }}" font-size="13" font-weight="700" fill="{{ bar.color }}">{{ bar.display_value }}</text>
+
+{# Under the track: the interval at the left, the row's scale at the right #}
+{% if bar.interval_text %}
+<text x="{{ bar_x }}" y="{{ by + 36 }}" font-size="7.5" fill="#64748b">{{ bar.interval_text }}</text>
+{% endif %}
+{% if bar.scale_text %}
+<text x="{{ bar_x + bar_area_w }}" y="{{ by + 36 }}" text-anchor="end" font-size="7.5" fill="#94a3b8">{{ bar.scale_text }}</text>
+{% endif %}
 
 {# Threshold marker #}
 {% if bar.threshold_x %}
 <line x1="{{ bar_x + bar.threshold_x }}" y1="{{ by + 2 }}" x2="{{ bar_x + bar.threshold_x }}" y2="{{ by + 28 }}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3,2"/>
 {% endif %}
 
-{# Status badge #}
-<rect x="{{ bar_x + bar_area_w + 10 }}" y="{{ by + 4 }}" width="80" height="22" rx="11" fill="{{ bar.status_bg }}"/>
-<text x="{{ bar_x + bar_area_w + 50 }}" y="{{ by + 19 }}" text-anchor="middle" font-size="9" font-weight="600" fill="{{ bar.status_color }}">{{ bar.status_icon }} {{ bar.status }}</text>
+{# Status badge, wider on a chart that has to fit INCONCLUSIVE #}
+{% set status_w = 94 if n_inconclusive else 80 %}
+<rect x="{{ bar_x + bar_area_w + 10 }}" y="{{ by + 4 }}" width="{{ status_w }}" height="22" rx="11" fill="{{ bar.status_bg }}"/>
+<text x="{{ bar_x + bar_area_w + 10 + status_w // 2 }}" y="{{ by + 19 }}" text-anchor="middle" font-size="9" font-weight="600" fill="{{ bar.status_color }}">{{ bar.status_icon }} {{ bar.status }}</text>
 {% endfor %}
 
 {# Threshold legend #}
 {% set legend_y = chart_y + 22 + bars|length * row_h + 6 %}
 <line x1="{{ bar_x }}" y1="{{ legend_y }}" x2="{{ bar_x + 20 }}" y2="{{ legend_y }}" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="3,2"/>
 <text x="{{ bar_x + 26 }}" y="{{ legend_y + 4 }}" font-size="9" fill="#94a3b8">Fairness threshold</text>
+{% if has_intervals %}
+<line x1="{{ bar_x + 130 }}" y1="{{ legend_y }}" x2="{{ bar_x + 150 }}" y2="{{ legend_y }}" stroke="#0f172a" stroke-width="1.5"/>
+<line x1="{{ bar_x + 130 }}" y1="{{ legend_y - 4 }}" x2="{{ bar_x + 130 }}" y2="{{ legend_y + 4 }}" stroke="#0f172a" stroke-width="1.5"/>
+<line x1="{{ bar_x + 150 }}" y1="{{ legend_y - 4 }}" x2="{{ bar_x + 150 }}" y2="{{ legend_y + 4 }}" stroke="#0f172a" stroke-width="1.5"/>
+<text x="{{ bar_x + 156 }}" y="{{ legend_y + 4 }}" font-size="9" fill="#94a3b8">Computed interval</text>
+{% endif %}
 
 {# ── Explanation panel ── #}
 {% if explanation %}

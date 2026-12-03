@@ -43,6 +43,8 @@ Usage:
     python scripts/capability_status.py                  # write the ledger
     python scripts/capability_status.py --check          # exit 1 if stale
     python scripts/capability_status.py --matrix         # print the doc tables
+    python scripts/capability_status.py --validation     # only the detector rows
+    python scripts/capability_status.py --validation --check
 """
 
 from __future__ import annotations
@@ -862,6 +864,74 @@ def fill_markers(led: dict, path: Path = STATUS_DOC) -> bool:
     return True
 
 
+VALIDATION_JSON = ROOT / "docs" / "detector-validation.json"
+VALIDATION_MARKERS = ("<!-- VALIDATION:detectors:start -->", "<!-- VALIDATION:detectors:end -->")
+
+
+def _cell(text: object) -> str:
+    """A table cell: one line, every pipe escaped so it cannot split the row."""
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def validation_rows(data: dict | None) -> str:
+    """One row per detector from docs/detector-validation.json (G-54).
+
+    The planted-bias benchmark measures what the badge above cannot: whether a
+    detector finds a bias of known size, stays quiet where none was planted,
+    names the right group and refuses below its minimum. The rows are rendered
+    from the benchmark's JSON, never typed, for the same reason as the matrix.
+    """
+    if not data:
+        return (
+            "Not measured yet: `docs/detector-validation.json` is missing. Run "
+            "`python -m tests.planted_bias.runner --write`."
+        )
+    seeds = data.get("seeds") or {}
+    span = f"{min(seeds.values())} to {max(seeds.values())}" if seeds else "unknown"
+    out = [
+        f"Measured by the planted-bias benchmark (`tests/planted_bias/`) on library "
+        f"{data.get('library_version')}, methodology {data.get('methodology_version')}, "
+        f"generator spec `{str(data.get('generator_spec_hash', ''))[:12]}`, base seed "
+        f"{data.get('base_seed')}, {span} seeds per setting, alpha {data.get('alpha')}, on "
+        f"{data.get('generated_on')}. Every rate carries a Wilson 95% interval, which is "
+        "its Monte Carlo error. A failing check names the gap that owns its fix; the full "
+        "grid is in `docs/detector-validation.json`.",
+        "",
+        "| Detector | Checks passed | Headline measurement | Failing checks (gap that owns the fix) |",
+        "| --- | ---: | --- | --- |",
+    ]
+    for name, d in (data.get("detectors") or {}).items():
+        n_pass = int(d.get("checks_passed", 0))
+        n_all = n_pass + int(d.get("checks_failed", 0))
+        failing = ", ".join(d.get("failing") or []) or "none"
+        gaps = ", ".join(d.get("gap_ids") or [])
+        out.append(
+            f"| `{_cell(name)}` | {n_pass} of {n_all} | {_cell(d.get('headline', ''))} | "
+            f"{_cell(failing)}{' (' + _cell(gaps) + ')' if gaps else ''} |"
+        )
+    return "\n".join(out)
+
+
+def fill_validation(path: Path = STATUS_DOC) -> bool:
+    """Write the detector rows between their markers. Idempotent."""
+    start, end = VALIDATION_MARKERS
+    text = path.read_text(encoding="utf-8")
+    if start not in text or end not in text:
+        raise SystemExit(f"{path} has lost its detector validation markers")
+    data = (
+        json.loads(VALIDATION_JSON.read_text(encoding="utf-8"))
+        if VALIDATION_JSON.exists()
+        else None
+    )
+    head, _mid, tail = text.partition(start)
+    _old, _e, rest = tail.partition(end)
+    new = f"{head}{start}\n{validation_rows(data)}\n{end}{rest}"
+    if new == text:
+        return False
+    path.write_text(new, encoding="utf-8")
+    return True
+
+
 def _library_version() -> str:
     try:
         import vfairness
@@ -921,7 +991,26 @@ def main() -> int:
         action="store_true",
         help="exit 2 if this environment lacks an extra the published ledger was measured with",
     )
+    ap.add_argument(
+        "--validation",
+        action="store_true",
+        help="only render (with --check: only verify) the detector validation rows",
+    )
     args = ap.parse_args()
+
+    if args.validation:
+        # Cheap and independent of the ledger: the rows come from the planted-bias
+        # benchmark's JSON alone, so they can be refreshed without re-measuring
+        # the whole surface.
+        if args.check:
+            before = STATUS_DOC.read_text(encoding="utf-8")
+            if fill_validation():
+                STATUS_DOC.write_text(before, encoding="utf-8")
+                print(f"STALE: {STATUS_DOC.name} detector rows do not match {VALIDATION_JSON.name}")
+                return 1
+            return 0
+        print("updated" if fill_validation() else "unchanged")
+        return 0
 
     if args.env_check:
         # Cheap, and run FIRST by refresh-docs.sh --check: every reader downstream
@@ -987,7 +1076,11 @@ def main() -> int:
                     "src/vfairness/_capability_status.json disagrees with the measurement, so "
                     "vfairness.status() would answer about a state that no longer holds"
                 )
-        for doc, filler in ((STATUS_DOC, fill_markers), (QUALITY_DOC, fill_quality_summary)):
+        for doc, filler in (
+            (STATUS_DOC, fill_markers),
+            (QUALITY_DOC, fill_quality_summary),
+            (STATUS_DOC, lambda _led: fill_validation()),
+        ):
             before = doc.read_text(encoding="utf-8")
             try:
                 if filler(led):
@@ -1011,6 +1104,7 @@ def main() -> int:
     )
     fill_markers(led)
     fill_quality_summary(led)
+    fill_validation()
     c = led["counts"]
     print(
         f"{led['surface_total']} units: {c.get(CHECKED, 0)} checked, {c.get(FIX_PENDING, 0)} fix pending, {c.get(NOT_CHECKED, 0)} not checked"

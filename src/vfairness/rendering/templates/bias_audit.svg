@@ -183,7 +183,9 @@
    the benchmark EQUAL the dataset share and draws two bars of identical length
    under a "Dataset / Population benchmark" legend. That is a picture of perfect
    representation for a group nobody benchmarked. No ratio, no bar. #}
-{% if bar.benchmark_pct is not none %}
+{% if bar.withheld %}
+<text x="200" y="{{ by + 26 }}" font-size="8" fill="#64748b">below the group-size floor: not graded by any module, neither cleared nor faulted</text>
+{% elif bar.benchmark_pct is not none %}
 {% set bw = max(4, (bar.benchmark_pct * 350)|int) %}
 <rect x="200" y="{{ by + 18 }}" width="{{ bw }}" height="8" rx="3" fill="#cbd5e1" opacity="0.6"/>
 <text x="{{ 200 + bw + 6 }}" y="{{ by + 26 }}" font-size="8" fill="#94a3b8">{{ (bar.benchmark_pct * 100)|int }}% benchmark</text>

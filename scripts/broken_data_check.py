@@ -770,6 +770,14 @@ def tabular_specs() -> List[Spec]:
             lambda r: [r.lower_bound, r.upper_bound],
             consumes=("yr_hat",),
             grouped_min=0,
+            skip={
+                "constant_scores": (
+                    "every resample of a constant sample is the same number, so the "
+                    "bootstrap observes no sampling variation and estimates no interval "
+                    "(P4, 2026-11-29); the zero-width alternative claims the mean is known "
+                    "exactly. The point estimate is still returned"
+                )
+            },
         )
     )
     specs.append(

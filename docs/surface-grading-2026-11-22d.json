@@ -1,0 +1,43 @@
+{
+  "_what_this_is": "First examination of the three public units added on 22 Nov 2026 for bias detection G-46: the adverse-impact screen read under a jurisdictional rule pack (adverse_impact_screen), the resolution of a jurisdiction to its pack (resolve_rule_pack) and the severity rule Pulse grades with (adverse_impact_tone). None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 3
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.adverse_impact.adverse_impact_screen": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-adverse-impact-2026-11-22",
+      "judgement": "Run 2026-11-22. Healthy input: under us_employment a 0.6 ratio on 2,000 rows per group fails with a standard-deviation reading beyond 3 that does not gate, the same kind of ratio on 40 rows per group that is not significant is inconclusive with the small-numbers reason, and a significant gap of practical size above 0.80 is review; nyc_ll144, ch and eu_uk publish the ratio and every group's impact ratio as reported, never fail, and say whether a user target is met; under unspecified a user target of 0.95 replaces 0.80; a declared reference group is the comparator; a declared adverse outcome (favourable 0) names the right group. Degenerate input: groups below n_min, a missing outcome, a three-valued outcome and an unknown pack each give could_not_check, ran False or ValueError with the reason. The planted-bias case adverse_impact measures false fails, the significance qualification, power and interval coverage over 200 seeds.",
+      "sabotage": "(1) the significance qualification removed: 1 test failed; (2) packs without a pass mark graded against one: 4 tests failed; (3) the user target ignored: 1 test failed; each restored byte-identical (SHA-256 prefix adverse_impact a28cc82981ebd452), 26 of 26 pass",
+      "test_file": "tests/test_bias_stage3_adverse_impact.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.adverse_impact.adverse_impact_tone": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-adverse-impact-2026-11-22",
+      "judgement": "Run 2026-11-22. Healthy input: under the US employment pack a 0.70 ratio is warn without significance, under the heuristic packs the same ratio is pass without statistical support, and Pulse's _disparity_tone returns the identical word on five cases under both packs. Degenerate input: a zero worst rate beside a non-zero best rate is critical in every pack, and a zero best rate is pass, not a ratio.",
+      "sabotage": "(1) the pack's tone mode ignored: 1 test failed; restored byte-identical (SHA-256 prefix adverse_impact a28cc82981ebd452), 26 of 26 pass",
+      "test_file": "tests/test_bias_stage3_adverse_impact.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.adverse_impact.resolve_rule_pack": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-adverse-impact-2026-11-22",
+      "judgement": "Run 2026-11-22. Healthy input: US with an employment domain resolves to us_employment, NYC with employment to nyc_ll144, CH and Switzerland to ch, DE and UK to eu_uk, and Pulse's framework and legalFramework block name the same pack. Degenerate input: no jurisdiction, an empty string, an unknown jurisdiction, US outside employment and two jurisdictions resolving to different packs each resolve to unspecified with the reason; an empty jurisdiction is never read as the United States.",
+      "sabotage": "(1) an empty jurisdiction resolved to us_employment: 5 tests failed; restored byte-identical (SHA-256 prefix adverse_impact a28cc82981ebd452), 26 of 26 pass",
+      "test_file": "tests/test_bias_stage3_adverse_impact.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-22",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

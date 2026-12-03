@@ -16,10 +16,11 @@ things and a total of them is a number neither produced. See
 what is left.
 
 **Released as a beta.** `0.1.0` was published to PyPI on 2026-10-02 from the
-`v0.1.0` tag, and `0.2.0` on 2026-10-26 from `v0.2.0`. This page is one of the
-gates in front of each tag, not the gate. The machine-checked gate is
-`scripts/release_gate.py`, and before each tag it reported **BETA READY**, all
-eight beta conditions met, this census among them. The stricter 1.0 gate is not
+`v0.1.0` tag, `0.2.0` on 2026-10-26 from `v0.2.0` and `0.3.0` on 2026-12-04 from
+`v0.3.0`. This page is one of the gates in front of each tag, not the gate. The
+machine-checked gate is `scripts/release_gate.py`, and before each tag it
+reported **BETA READY**, every beta condition it had then met (eight, and nine
+from 2026-11-28), this census among them. The stricter 1.0 gate is not
 met yet.
 
 ## The one defect this plan exists to remove
@@ -47,13 +48,13 @@ directions are graded here.
 <!-- BGL:summary:start -->
 | Batch | Status | Capabilities | Share | What it means |
 | --- | --- | ---: | ---: | --- |
-| **BGL-A** | PROVEN | 158 | 73% | Refuses honestly when nothing is measurable, and a test holds it there. |
-| **BGL-B** | SEMI-PROVEN | 57 | 27% | Refuses honestly today. Nothing stops that regressing. |
+| **BGL-A** | PROVEN | 215 | 100% | Refuses honestly when nothing is measurable, and a test holds it there. |
+| **BGL-B** | SEMI-PROVEN | 0 | 0% | Refuses honestly today. Nothing stops that regressing. |
 | **BGL-C** | UNPROVEN | 0 | 0% | Never executed on degenerate input. Honesty unknown. |
 | **BGL-D** | DEFECT OPEN | 0 | 0% | Proved to report a number nobody measured. Fix pending. |
 | | **Total** | **215** | 100% | |
 
-The census of 2026-09-11 (commit `8559dda`) reproduced **157 defects** at the public API across the capabilities in the census. **As of 2026-09-17, 0 remain open** across 0 capabilities. Estimated remediation **0 engineer-hours**. Every count on this page is the state at 2026-09-17, not at the census.
+The census of 2026-09-11 (commit `8559dda`) reproduced **157 defects** at the public API across the capabilities in the census. **As of 2026-11-29, 0 remain open** across 0 capabilities. Estimated remediation **0 engineer-hours**. Every count on this page is the state at 2026-11-29, not at the census.
 
 **Stage 1 closed on 2026-09-11**: 27 critical findings fixed across 25 capabilities, every one re-checked by an independent agent told to refute it (fix real, pin able to fail, no over-correction). The audit itself found 3 further defects, which are fixed too. The counts above already reflect that.
 
@@ -68,10 +69,10 @@ render time:
 | Exported callables | Count | Graded |
 | --- | ---: | --- |
 | Carry a proof batch | 215 | yes, one of BGL-A/B/C/D above |
-| Plain functions with no batch | 90 | **no grade at all** |
-| Classes with no batch | 120 | no grade; mostly result containers, configs and exceptions |
+| Plain functions with no batch | 99 | **no grade at all** |
+| Classes with no batch | 123 | no grade; mostly result containers, configs and exceptions |
 
-Those **90 functions were never executed on degenerate input by this
+Those **99 functions were never executed on degenerate input by this
 census**. They are NOT BGL-C: BGL-C is a measured statement about a capability
 that was in scope and not reached, whereas these were never in scope. Nothing
 on this page says anything about whether they refuse honestly, and a reader
@@ -90,6 +91,7 @@ Grading them is the next census wave, not part of this one.
 - `auto_log_fairness`
 - `bayesian_difference_ci`
 - `bayesian_mean_ci`
+- `benjamini_yekutieli_correction`
 - `branding_enabled`
 - `calibration_vs_error_parity`
 - `check_fairness_config`
@@ -109,11 +111,14 @@ Grading them is the next census wave, not part of this one.
 - `create_fairness_dashboard`
 - `detect_specification_bias`
 - `detect_temporal_drift`
+- `differential_prediction`
+- `disparity_decomposition`
 - `domain_historical_context`
 - `empirical_likelihood_ci`
 - `explain_fairness_report`
 - `exposure_parity_rerank`
 - `fairness_test`
+- `feature_dif`
 - `get_available_styles`
 - `get_group_metrics_with_ci`
 - `get_group_rankings`
@@ -124,6 +129,8 @@ Grading them is the next census wave, not part of this one.
 - `identify_proxy_features`
 - `impossibility_diagnostics`
 - `interpret_effect_size`
+- `label_choice_test`
+- `legitimate_factor_gap`
 - `log_fairness_to_mlflow`
 - `log_fairness_to_wandb`
 - `mae_parity_difference_with_ci`
@@ -133,6 +140,7 @@ Grading them is the next census wave, not part of this one.
 - `mitigation_pareto`
 - `mmd_gaussian`
 - `odds_ratio`
+- `outcome_test`
 - `parametrize_fairness`
 - `permutation_test_demographic_parity`
 - `permutation_test_equal_opportunity`
@@ -170,6 +178,8 @@ Grading them is the next census wave, not part of this one.
 - `simultaneous_disparity_bounds`
 - `status`
 - `stratified_bootstrap_ci`
+- `stratified_disparity`
+- `stratified_disparity_screen`
 - `test_equalized_odds_chi_square`
 
 </details>
@@ -203,7 +213,7 @@ one bucket, which is the exact defect this whole plan is about.
 
 **A capability is in this batch when.** reached=True AND judged>=1 AND open_defects==0 AND at least one test file, present in the repository, that names the capability within twenty lines of a refusal assertion.
 
-**What you may NOT conclude.** Three things, each of which stays open at 0.1.0. (1) That the NUMBER it returns on healthy data is statistically correct: this ladder measures honesty about the ABSENCE of a measurement, not the accuracy of one. (2) That the pin covers every degenerate scenario: the pin test is a proximity match, so it proves a refusal is asserted somewhere near this capability, not that THIS scenario is the one asserted. (3) That the pin has been sabotage-checked. A guard that cannot fail looks identical to one that passed, and only a reinstated defect tells them apart. Promoting BGL-A to a sabotage-verified rung is the exit criterion of Stage 4 in docs/BETA_GO_LIVE_PLAN.md.
+**What you may NOT conclude.** Three things, each of which stays open at 0.1.0. (1) That the NUMBER it returns on healthy data is statistically correct: this ladder measures honesty about the ABSENCE of a measurement, not the accuracy of one. (2) That the pin covers every degenerate scenario: the pin test is a proximity match, so it proves a refusal is asserted somewhere near this capability, not that THIS scenario is the one asserted. (3) That the pin has been sabotage-checked, unless the record carries sabotage_verified=True. A guard that cannot fail looks identical to one that passed, and only a reinstated defect tells them apart. Sabotage-verifying every BGL-A capability is the exit criterion of Stage 4 in docs/BETA_GO_LIVE_PLAN.md.
 
 ### BGL-B — SEMI-PROVEN
 
@@ -238,7 +248,7 @@ The same grade appears in four places, and they are mechanically kept in step:
 | Surface | What it carries | Kept honest by |
 | --- | --- | --- |
 | The function's own docstring | the batch, its limits, and the ledger row | `tests/test_beta_go_live_proof_ledger.py` |
-| `vfairness._proof_status` | the full record per capability | generated from the evidence file |
+| `vfairness._proof_status` | the full record per capability | generated from the evidence files |
 | `vfairness-manifest.json` | `proof_status` + `stats.proof` | `_manifest.generate_manifest()` |
 | This page | the tables above | `scripts/beta_go_live_docs.py --check` |
 
@@ -305,18 +315,18 @@ with it, so a number cannot be improved by editing the ledger.
 <!-- BGL:packages:start -->
 | Package | A proven | B semi | C unproven | D defect | Total | Fix (h) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `agents` | 5 | 1 | 0 | 0 | 6 | 0.0 |
-| `evaluation` | 46 | 11 | 0 | 0 | 57 | 0.0 |
+| `agents` | 6 | 0 | 0 | 0 | 6 | 0.0 |
+| `evaluation` | 57 | 0 | 0 | 0 | 57 | 0.0 |
 | `explainer` | 1 | 0 | 0 | 0 | 1 | 0.0 |
-| `in_processing` | 20 | 15 | 0 | 0 | 35 | 0.0 |
+| `in_processing` | 35 | 0 | 0 | 0 | 35 | 0.0 |
 | `llm` | 11 | 0 | 0 | 0 | 11 | 0.0 |
-| `multi_agent` | 6 | 1 | 0 | 0 | 7 | 0.0 |
-| `operations` | 21 | 3 | 0 | 0 | 24 | 0.0 |
-| `post_processing` | 29 | 7 | 0 | 0 | 36 | 0.0 |
-| `preprocessing` | 11 | 13 | 0 | 0 | 24 | 0.0 |
+| `multi_agent` | 7 | 0 | 0 | 0 | 7 | 0.0 |
+| `operations` | 24 | 0 | 0 | 0 | 24 | 0.0 |
+| `post_processing` | 36 | 0 | 0 | 0 | 36 | 0.0 |
+| `preprocessing` | 24 | 0 | 0 | 0 | 24 | 0.0 |
 | `vision` | 4 | 0 | 0 | 0 | 4 | 0.0 |
-| `xai` | 4 | 6 | 0 | 0 | 10 | 0.0 |
-| **all** | **158** | **57** | **0** | **0** | **215** | **0** |
+| `xai` | 10 | 0 | 0 | 0 | 10 | 0.0 |
+| **all** | **215** | **0** | **0** | **0** | **215** | **0** |
 <!-- BGL:packages:end -->
 
 Every fix column reads 0 because every census finding is closed. When the census
@@ -441,14 +451,24 @@ before an independent audit held it; it stayed counted as open until that audit
 ran, on the rule that an unaudited fix is a claim.
 
 ### Stage 4 — promote BGL-A to sabotage-verified. **OPEN**
-**Exit:** every BGL-A pin has a recorded sabotage that went RED. Today BGL-A
-requires a pin that *exists* and *names* the capability beside a refusal
-assertion; it does not prove the pin would fail if the defect came back. A guard
-that cannot fail looks identical to one that passed, and this repository has
-shipped four of those in a single day. **Estimate: 20 h**, and it is the stage
-most likely to find new defects rather than confirm old ones. It covers all 158
-capabilities now in BGL-A, so the estimate predates that count and is the least
-certain figure on this page.
+**Exit:** every BGL-A pin has a recorded sabotage that went RED, which is when
+the generated count below reads *N of N*. BGL-A itself requires a pin that
+*exists* and *names* the capability beside a refusal assertion; it does not prove
+the pin would fail if the defect came back. A guard that cannot fail looks
+identical to one that passed, and this repository has shipped four of those in a
+single day. **Estimate: 20 h**, and it is the stage most likely to find new
+defects rather than confirm old ones. It covers every capability in BGL-A, and
+the estimate predates the count, so it is the least certain figure on this page.
+
+The evidence goes into new dated files, `docs/census-pins-<date>-<batch>.json`,
+never into the census file, which keeps the meaning of its date. A row there can
+also add a pin, which lifts a BGL-B capability to BGL-A; it never lifts a defect.
+
+<!-- BGL:stage4:start -->
+**Measured: 215 of 215 BGL-A capabilities are sabotage-verified** (100%), as of 2026-11-29. The other 0 have a pin that exists and names them beside a refusal assertion, and nobody has yet shown that pin going red with the defect put back, so whether it can fail is unknown.
+
+A capability counts only when a dated evidence file `docs/census-pins-<date>-<batch>.json` records a sabotage of one of its pins that went red, says the source was restored, and names a pin that is still a test function in the tree. `scripts/beta_go_live_ledger.py` checks each of those every run and refuses the file otherwise, so a renamed pin takes its capability back out of this count.
+<!-- BGL:stage4:end -->
 
 ### Stage 5 — close BGL-C. **Exit condition met, 2026-09-17**
 **Exit:** zero capabilities in BGL-C, each one moved by a hand-written fixture

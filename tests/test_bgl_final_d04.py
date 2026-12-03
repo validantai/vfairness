@@ -268,15 +268,18 @@ def test_equal_opportunity_wrapper_reports_the_subset_design_floor():
         n_permutations=10000,
         random_state=0,
     )
-    # 4 of 200 rows are readable; the least likely intake of them has this
-    # probability, so no p below it is reachable.
-    assert result.min_attainable_p_value == pytest.approx(0.060620360686673605)
+    # 4 of 200 rows are readable. Since P4 (2026-11-29) the labels are permuted
+    # among those 4 rows only (a shuffle over all 200 was not a valid null for a
+    # TPR gap, see tests/test_statistical_validity_error_rates.py), so the floor
+    # is that design's own enumeration: 2 relabelings of a 2/2 split over its
+    # C(4, 2) arrangements. The earlier bound, 0.0606, described the old shuffle.
+    assert result.min_attainable_p_value == pytest.approx(2 / math.comb(4, 2))
     assert result.min_attainable_p_value > 0.05
     assert result.detectable_at_05 is False
     assert np.isnan(result.p_value)
     assert result.significant_at_05 is None
-    assert result.method == "permutation (not run: effective design too small)"
-    assert any("reads only 4 of 200 rows" in m for m in msgs), msgs
+    assert result.method == "permutation (not run: too few label arrangements)"
+    assert "reads only the 4 of 200 rows with y_true == 1" in result.design_note
 
 
 def test_comprehensive_test_carries_the_effective_design_for_every_metric():
@@ -300,10 +303,11 @@ def test_comprehensive_test_carries_the_effective_design_for_every_metric():
     assert eo["min_attainable_p_value"] == pytest.approx(wrapper.min_attainable_p_value)
     assert eo["detectable_at_05"] is False
     assert eo["significant_at_05"] is None
-    assert np.isnan(eo["p_value"])
+    assert eo["p_value"] is None
 
     pp = tests["predictive_parity"]
-    assert pp["min_attainable_p_value"] == pytest.approx(0.060620360686673605)
+    # The same 2/2 enumeration over the 4 predicted-positive rows (P4).
+    assert pp["min_attainable_p_value"] == pytest.approx(2 / math.comb(4, 2))
     assert pp["detectable_at_05"] is False
     assert pp["significant_at_05"] is None
 
@@ -321,19 +325,29 @@ def test_comprehensive_test_carries_the_effective_design_for_every_metric():
 
 def test_the_thin_design_floor_is_a_lower_bound_not_an_invention():
     """The refusal above must be justified by the DESIGN, not by the formula.
-    Enumerate every distinct assignment of the 200 labels to the 4 readable rows
-    and confirm the reported floor is at or below the least likely one."""
+
+    Since P4 (2026-11-29) the labels are permuted among the 4 readable rows, so
+    the design is those rows and their labels. Brute force: every 0/1 outcome on
+    the 4 rows, each scored by the EXACT permutation p-value over every distinct
+    arrangement of their labels, and the reported floor must be at or below the
+    smallest p any outcome reaches."""
     y_true, y_pred, attr = _thin_design()
-    n, m = len(attr), int(np.sum(y_true == 1))
+    readable = attr[y_true == 1]
+    m = len(readable)
     assert m == 4
-    counts = [int(c) for c in np.unique(attr, return_counts=True)[1]]
-    # P(the 4 readable rows all come from one group) is the smallest intake
-    # probability at this shape.
-    least_likely = min(
-        math.prod(math.comb(c, a) for c, a in zip(counts, intake)) / math.comb(n, m)
-        for intake in itertools.product(range(m + 1), repeat=len(counts))
-        if sum(intake) == m
-    )
+    arrangements = sorted(set(itertools.permutations(readable.tolist())))
+
+    def spread(values, labels):
+        labels = np.asarray(labels)
+        means = [values[labels == g].mean() for g in np.unique(labels)]
+        return max(means) - min(means)
+
+    least_likely = 1.0
+    for outcome in itertools.product((0, 1), repeat=m):
+        values = np.array(outcome, dtype=float)
+        observed = spread(values, readable)
+        hits = sum(spread(values, a) >= observed - 1e-12 for a in arrangements)
+        least_likely = min(least_likely, hits / len(arrangements))
     reported = permutation_test_equal_opportunity(
         y_true, y_pred, attr, n_permutations=200, random_state=0
     ).min_attainable_p_value
@@ -466,20 +480,28 @@ def test_control_comprehensive_test_on_healthy_data_tests_every_metric():
 
 
 def test_control_a_moderately_thin_design_is_reported_but_still_run():
-    """Between the two extremes: 6 readable rows give a floor of 0.0145, which is
-    below alpha, so the test RUNS and simply carries the honest floor. The fix
-    must report the subset design, not refuse every subset statistic."""
+    """Between the two extremes: 8 readable rows, four per group, give a floor
+    of 2 / C(8, 4) = 0.0286, which is below alpha, so the test RUNS and simply
+    carries the honest floor. The fix must report the subset design, not refuse
+    every subset statistic.
+
+    P4 (2026-11-29): this used 3 readable rows per group with a floor of
+    0.0145. That floor described a shuffle of the labels over all 200 rows; with
+    the labels permuted among the readable rows (the valid null for a
+    conditional rate) a 3/3 design floors at 2 / C(6, 3) = 0.1, the same as
+    Fisher's exact test on its 2x2 table, and no data can make it fire. Four per
+    group is the smallest balanced design that can."""
     n = 200
     attr = np.array(["A"] * 100 + ["B"] * 100)
     y_pred = np.zeros(n, dtype=int)
-    y_pred[[0, 1, 2, 100, 101, 102]] = 1
+    y_pred[[0, 1, 2, 3, 100, 101, 102, 103]] = 1
     y_true = np.zeros(n, dtype=int)
-    y_true[[0, 1, 3, 100, 101, 103]] = 1
+    y_true[[0, 1, 2, 5, 100, 101, 104, 105]] = 1
     results, _ = _caught(
         comprehensive_fairness_test, y_true, y_pred, attr, n_permutations=1000, random_state=0
     )
     eo = results["metric_tests"]["equal_opportunity"]
-    assert eo["min_attainable_p_value"] == pytest.approx(0.014465141011575979)
+    assert eo["min_attainable_p_value"] == pytest.approx(2 / math.comb(8, 4))
     assert eo["min_attainable_p_value"] < 0.05
     assert eo["detectable_at_05"] is True
     assert eo["method"] == "permutation"
@@ -567,7 +589,7 @@ def test_group_advantage_to_dict_serialises_the_unmeasured_map():
     assert "unmeasured" in rows["C"], "to_dict dropped the reason the value is missing"
     assert "false_positive_rate" in rows["C"]["unmeasured"]
     assert "empty" in rows["C"]["unmeasured"]["false_positive_rate"]
-    assert np.isnan(rows["C"]["false_positive_rate"])
+    assert rows["C"]["false_positive_rate"] is None
 
     # CONTROL: a measured cell carries the key holding an EMPTY map, so a reader
     # can tell "everything here is real" from "this producer does not report".
@@ -616,9 +638,13 @@ def test_an_unmeasured_map_is_never_shared_between_cells():
         disparity_contribution=0.0,
         severity="info",
     )
+    # Built without its rates, a cell names them in its own map (P2-06 fix wave,
+    # 2026-11-29); what must never happen is one cell's reason reaching another.
+    fresh = dict(second.unmeasured)
     first.unmeasured["false_positive_rate"] = "no actual negatives"
-    assert second.unmeasured == {}
-    assert second.to_dict()["unmeasured"] == {}
+    assert second.unmeasured == fresh
+    assert "no actual negatives" not in second.unmeasured.values()
+    assert second.to_dict()["unmeasured"] == fresh
     # to_dict must copy, or a caller mutating the returned dict edits the cell
     snapshot = first.to_dict()["unmeasured"]
     snapshot["injected"] = "x"

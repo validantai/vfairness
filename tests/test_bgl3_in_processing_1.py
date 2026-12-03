@@ -144,7 +144,11 @@ class TestATrajectoryWithNoVerdictInIt:
         asserted: the loss count and the verdict, which rests on the final round.
         """
         with pytest.warns(UserWarning, match="carry no usable adversary accuracy"):
-            out = adversarial_convergence_diagnostics([0.1, 0.1, 0.1], [0.70, float("nan"), 0.70])
+            # majority_share passed explicitly: since 2026-11-29 an omitted share
+            # is not assessed rather than silently 0.5 (tests/test_fix_p2_12_*).
+            out = adversarial_convergence_diagnostics(
+                [0.1, 0.1, 0.1], [0.70, float("nan"), 0.70], majority_share=0.5
+            )
         assert out["n_rounds_unusable"] == 1
         assert out["classification"] == "diverged"
         assert out["oscillation_score"] is None
@@ -157,7 +161,7 @@ class TestATrajectoryWithNoVerdictInIt:
         for history, want in (([0.54] * 10, "converged"), ([0.70] * 10, "diverged")):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
-                out = adversarial_convergence_diagnostics(history, history)
+                out = adversarial_convergence_diagnostics(history, history, majority_share=0.5)
             assert out["classification"] == want
             assert out["n_rounds_unusable"] == 0
             assert not [str(w.message) for w in caught]
@@ -412,14 +416,14 @@ class TestPredictProbaSaysWhenItIsNotAProbability:
 
         Measured with weights [0.2, 0.2]. The result lives on a [0, total] scale,
         so it is not a probability and must not be fed to an AUC or a calibration
-        curve. The value is kept, as the sibling vote-fraction warning keeps its
-        value; the disclosure is what was missing.
+        curve. This was a warning beside the 0.4; since the G2 audit (2026-12-01)
+        it is refused, because the returned bare array cannot carry the warning to
+        whoever reads it next (5.0 came back under weights [2.5, 2.5]).
         """
-        with pytest.warns(UserWarning, match=r"weights total 0.4, not 1"):
-            out = EnsembleClassifier(
+        with pytest.raises(ValueError, match=r"weights total 0.4, not 1"):
+            EnsembleClassifier(
                 [_ProbaStub(1.0), _ProbaStub(1.0)], np.array([0.2, 0.2])
             ).predict_proba(_X6)
-        np.testing.assert_allclose(out, np.full(6, 0.4))
 
     def test_control_a_probabilistic_convex_ensemble_does_not_warn(self):
         """OVER-CORRECTION CONTROL. Real probabilities under weights that sum to

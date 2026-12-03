@@ -37,13 +37,18 @@ from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
+from vfairness.evaluation.vfairness_metrics._statistics import validate_parameter
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    read_binary,
+    validate_binary_labels,
     validate_probabilities,
 )
+from vfairness.exceptions import ConfigurationError
 
 # Fewest LABELLED observations in a group before a per-group error rate is a rate.
 #
@@ -124,6 +129,47 @@ _NEGATIVE_LABEL_WORDS = frozenset(
         "negative",
     }
 )
+
+
+def _validate_threshold(value: Any, name: str, fn: str) -> float:
+    """A decision threshold on a probability: a finite real number in [0, 1].
+
+    ``p >= nan`` is False for every row and ``p >= 2.0`` is False for every
+    probability, so a threshold outside the unit interval decides every row the
+    same way and every between-group rate gap comes out 0.0, which is perfect
+    parity, from a rule that decided nothing.
+    """
+    return validate_parameter(
+        value, name, low=0.0, high=1.0, low_inclusive=True, high_inclusive=True, fn=fn
+    )
+
+
+def _validated_base_rates(base_rates: Mapping[Any, Any]) -> Dict[Any, float]:
+    """A supplied base-rate dict, each value a rate in [0, 1] or NaN (unmeasured).
+
+    P2-10 (2026-11-29). ``impossibility_diagnostics`` used a supplied dict as it
+    came: {'A': True, 'B': False} gave a disparity of 1.0 and {'A': 1.5, 'B': 0.2}
+    one of 1.3, both reported as the theorem applying. A bool is refused rather
+    than read as 1.0, as every numeric setting in this library refuses it. NaN is
+    allowed because it is how a caller (``analyze_calibration_fairness_tradeoff``
+    among them) says a group above the size gate has no measured rate, which the
+    spread below then treats as unmeasured.
+    """
+    checked: Dict[Any, float] = {}
+    for group, rate in base_rates.items():
+        if isinstance(rate, (float, np.floating)) and math.isnan(rate):
+            checked[group] = float("nan")
+            continue
+        checked[group] = validate_parameter(
+            rate,
+            f"base_rates[{group!r}]",
+            low=0.0,
+            high=1.0,
+            low_inclusive=True,
+            high_inclusive=True,
+            fn="impossibility_diagnostics",
+        )
+    return checked
 
 
 def _measured_spread(values: Mapping[Any, float]) -> Tuple[float, List[str], List[str]]:
@@ -309,16 +355,38 @@ class TradeoffAnalysisResult:
         only as ``"minimal"``, because the fewer-than-two-groups path filled the
         disparity in with 0.0 and ``0.0 < 0.05``: an unmeasured comparison
         graded as the best possible measured one.
+
+        R-03 (2026-11-30). ``base_rate_disparity`` is the spread over the groups
+        that cleared ``min_group_size``, so with a group left out it is a LOWER
+        BOUND and the left-out group can decide the comparison. Measured on A and
+        B of 200 rows each at base rate 0.535 beside C of 20 rows all positive:
+        disparity 0.0, ``"minimal"`` and "GOOD NEWS" at the default gate, 0.465
+        and ``"severe"`` once C is let in. A clean grade over a subset is now
+        ``"not assessed"``, as ``CalibrationDisparityResult``,
+        ``IntegratedCalibrationResult`` and ``MulticalibrationResult`` withhold
+        theirs; a spread already over a band keeps its grade, which can only
+        rise, and :attr:`severity_is_lower_bound` says so.
         """
         if not math.isfinite(self.base_rate_disparity):
             return "not assessed"
         if self.base_rate_disparity < 0.05:
-            return "minimal"
+            return "not assessed" if self.uncovered_groups else "minimal"
         elif self.base_rate_disparity < 0.15:
             return "moderate"
         else:
             return "severe"
 
+    @property
+    def uncovered_groups(self) -> List[str]:
+        """Groups the size gate kept out of the base-rate comparison."""
+        return [str(g) for g in (self.impossibility_diagnosis or {}).get("excluded_groups") or []]
+
+    @property
+    def severity_is_lower_bound(self) -> bool:
+        """True when a grade below ``"severe"`` could rise if the uncovered groups were compared."""
+        return bool(self.uncovered_groups) and self.tradeoff_severity == "moderate"
+
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -333,11 +401,16 @@ class TradeoffAnalysisResult:
             "current_point": {
                 "calibration_error": self.current_point.calibration_error,
                 "fairness_violation": self.current_point.fairness_violation,
+                # The threshold the point was measured at, so a reader never has
+                # to assume it (G2-07, 2026-12-01).
+                "threshold": self.current_point.threshold,
             },
             "impossibility_diagnosis": self.impossibility_diagnosis,
             "recommendations": self.recommendations,
             "base_rate_disparity": self.base_rate_disparity,
             "tradeoff_severity": self.tradeoff_severity,
+            "uncovered_groups": self.uncovered_groups,
+            "severity_is_lower_bound": self.severity_is_lower_bound,
             # Always present, on every path. A key that appears only when
             # something went wrong forces every reader into `.get(k, <neutral>)`,
             # and a defaulted read of what could not be measured is the shape this
@@ -356,7 +429,15 @@ class CalibrationRecommendation:
         strategy: Recommended calibration approach
         priority: Priority level (high, medium, low)
         rationale: Explanation for recommendation
-        expected_improvement: Expected ECE improvement
+        expected_improvement: Always None from
+            :func:`recommend_calibration_strategy`. G2-07 (2026-12-01): it was a
+            fixed fraction (0.4 to 0.7) of the measured ECE or disparity, never
+            estimated (no calibrator is fitted), documented as "Expected ECE
+            improvement", serialised, and printed by CalibrationReport.summary as
+            "Expected Improvement: 0.1306". To measure an improvement, fit a
+            calibrator (:meth:`CalibrationAnalyzer.fit_calibrator`) and compare
+            the ECE on held-out rows. The field is kept so readers of to_dict
+            find the key (null).
         tradeoff_warning: Any fairness trade-offs to consider
     """
 
@@ -379,6 +460,7 @@ class CalibrationRecommendation:
     #: "Calibration metrics are acceptable" with priority "low".
     disparity_assessed: bool = True
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation.
 
@@ -449,6 +531,23 @@ def analyze_calibration_fairness_tradeoff(
 
     if thresholds is None:
         thresholds = np.linspace(0.1, 0.9, 17).tolist()
+    else:
+        # P2-10 (2026-11-29). A NaN in the sweep was swept as a decision rule:
+        # ``p >= nan`` rejects everyone, so every FPR was 0, fairness_violation
+        # 0.0, and that point dominated the real one and became the WHOLE Pareto
+        # frontier with no warning. An empty sweep died with a bare IndexError
+        # when the current point was looked up. Every threshold is checked as
+        # calibration_vs_error_parity checks its own.
+        thresholds = [
+            _validate_threshold(t, f"thresholds[{i}]", "analyze_calibration_fairness_tradeoff")
+            for i, t in enumerate(thresholds)
+        ]
+        if not thresholds:
+            raise ConfigurationError(
+                "analyze_calibration_fairness_tradeoff: thresholds is empty, so no "
+                "decision rule was swept and there is no trade-off point to report. "
+                "Pass at least one threshold in [0, 1], or None for the default sweep."
+            )
 
     gm = GroupManager(protected_attr, min_group_size=min_group_size)
     valid_groups = gm.get_valid_groups()
@@ -601,7 +700,7 @@ def analyze_calibration_fairness_tradeoff(
             stacklevel=2,
         )
 
-    for threshold in thresholds:
+    def _measure_at(threshold: float) -> Dict[str, Any]:
         y_pred = (y_prob >= threshold).astype(int)
 
         group_metrics = {}
@@ -620,8 +719,11 @@ def analyze_calibration_fairness_tradeoff(
                 group_metrics[group_name] = np.mean(1 - y_p_g[y_t_g == 1])
 
         valid_metrics = [v for v in group_metrics.values() if not np.isnan(v)]
-        if len(valid_metrics) >= 2:
-            fairness_violation = max(valid_metrics) - min(valid_metrics)
+        subset_violation = (
+            max(valid_metrics) - min(valid_metrics) if len(valid_metrics) >= 2 else float("nan")
+        )
+        if len(valid_metrics) >= 2 and len(valid_metrics) == len(group_metrics):
+            fairness_violation = subset_violation
         else:
             # A disparity needs two rates, the same rule `calibration_vs_error_parity`
             # already applies a few hundred lines below. 0.0 is PERFECT PARITY, a
@@ -631,37 +733,49 @@ def analyze_calibration_fairness_tradeoff(
             # {'A': 0.458, 'B': nan}, fairness_violation 0.0 at all 17 thresholds,
             # no warning, while `calibration_vs_error_parity` answered
             # fpr_disparity=nan on the identical input.
+            #
+            # AND A GAP OVER SOME OF THE GROUPS IS NOT THE GAP (G2-07, 2026-12-01).
+            # With A and B measured and a third group C holding one negative label,
+            # the gap over A and B was published as fairness_violation, read 0.0
+            # where A and B match, and became the whole Pareto frontier while no
+            # recommendation named C. It is a lower bound, so it travels under its
+            # own name and the point is not ranked.
             fairness_violation = float("nan")
 
-        metrics_at_thresholds[threshold] = {
+        return {
             "ece": ece,
             "fairness_violation": fairness_violation,
+            "fairness_violation_over_measured_groups": subset_violation,
             "group_metrics": group_metrics,
         }
 
+    for threshold in thresholds:
+        metrics_at_thresholds[threshold] = _measure_at(threshold)
+        measured = metrics_at_thresholds[threshold]
         all_points.append(
             ParetoPoint(
                 calibration_error=ece,
-                fairness_violation=fairness_violation,
+                fairness_violation=measured["fairness_violation"],
                 threshold=threshold,
-                parameters={"group_metrics": group_metrics},
+                parameters={"group_metrics": measured["group_metrics"]},
             )
         )
 
     # Find Pareto frontier
     pareto_points = compute_pareto_frontier(all_points)
 
-    # Current point at threshold=0.5
-    current_metrics = metrics_at_thresholds.get(
-        0.5, metrics_at_thresholds.get(thresholds[len(thresholds) // 2])
-    )
-    # The middle-index threshold is always one of the keys populated above,
-    # so the fallback lookup always resolves to a dict (never None).
-    assert current_metrics is not None
+    # THE CURRENT POINT IS THE MODEL AT 0.5, MEASURED AT 0.5 (G2-07, 2026-12-01).
+    # When 0.5 was not swept this fell back to the middle swept threshold and
+    # still labelled the point 0.5: with thresholds [0.2, 0.3, 0.4] the gap
+    # measured at 0.3 (0.2168) was reported, and plotted as "Current (t=0.5)",
+    # where the model at 0.5 has 0.2325. It is measured at 0.5 whether or not
+    # the sweep holds it.
+    current_metrics = metrics_at_thresholds.get(0.5) or _measure_at(0.5)
     current_point = ParetoPoint(
         calibration_error=current_metrics["ece"],
         fairness_violation=current_metrics["fairness_violation"],
         threshold=0.5,
+        parameters={"group_metrics": current_metrics["group_metrics"]},
     )
 
     # min_group_size IS PASSED THROUGH. It was not, so the base_rates dict built
@@ -675,7 +789,12 @@ def analyze_calibration_fairness_tradeoff(
     )
 
     recommendations = _generate_tradeoff_recommendations(
-        base_rate_disparity, current_point, pareto_points, fairness_metric, impossibility_diagnosis
+        base_rate_disparity,
+        current_point,
+        pareto_points,
+        fairness_metric,
+        impossibility_diagnosis,
+        groups_without_rate=sorted(thin_rate_groups),
     )
 
     return TradeoffAnalysisResult(
@@ -809,6 +928,10 @@ def mitigation_pareto(
         n_unlabelled: Optional[int] = None
         groups_seen: Optional[List[str]] = None
         measurable: Optional[List[Any]] = None
+        # Rows of a SUPPLIED label column none of which could be read, so the run
+        # fell back to the label-unaware axis. None: labels were read, or none
+        # were supplied.
+        unreadable_label_rows: Optional[int] = None
 
         s = np.asarray(sensitive_attr).ravel().astype(str)
         p = np.asarray(y_prob, dtype=float).ravel()
@@ -824,6 +947,28 @@ def mitigation_pareto(
                 "reason": "A trade-off needs the model's continuous "
                 "score/probability, not just the yes/no "
                 "decision. None was found.",
+            }
+        # P2-10 (2026-11-29). Every strategy below cuts the score at a
+        # probability (the baseline at 0.5, the global sweep at 0.3 to 0.7), so a
+        # score on another scale is decided by a rule that means nothing on it.
+        # Measured with the same scores times 100: every row at or above 0.5 was
+        # a positive, baselineGap 0.0, and the summary called the disparity
+        # "structural". Refused, with the observed range, instead of rescaled by
+        # a guess.
+        present_scores = p[~np.isnan(p)]  # an infinite score is out of range too
+        if present_scores.size and (present_scores.min() < 0.0 or present_scores.max() > 1.0):
+            return {
+                "available": False,
+                "reason": (
+                    f"The score must be a probability in [0, 1]; it ranges from "
+                    f"{float(present_scores.min()):g} to {float(present_scores.max()):g}, so "
+                    f"a 0.5 cut would decide nothing meaningful. Rescale it to a "
+                    f"probability first."
+                ),
+                "nRowsUnscored": None,
+                "nRowsUnlabelled": None,
+                "nGroups": None,
+                "nGroupsMeasurable": None,
             }
         yt = None
         # The label-presence mask for the OBJECT/string path. None means "no object
@@ -871,10 +1016,16 @@ def mitigation_pareto(
                 # on the list would have silenced it for exactly the input that
                 # needs it most, which is this defect class biting its own fix.
                 n_unrecognised_rows = int((~recognised).sum())
-                if int(normalised[recognised].nunique()) >= 2:
+                # ONE CLASS IS STILL GROUND TRUTH (G2-07, 2026-12-01). This asked
+                # for two distinct labels, so a column that was all "yes" was
+                # dropped and the accuracy axis silently measured against the
+                # baseline decision. Accuracy against a single-class truth is
+                # defined (it is the share decided that way), so it is measured.
+                if bool(recognised.any()):
                     yt = is_positive.astype(int).to_numpy()
                     object_label_present = recognised.to_numpy()
                 elif n_unrecognised_rows:
+                    unreadable_label_rows = n_unrecognised_rows
                     # A SILENT LOSS OF LABEL-AWARENESS IS ITSELF A COULD-NOT-CHECK
                     # WEARING A NEUTRAL FACE. ``labelAware: False`` is the same value
                     # a caller who supplied NO labels gets, so without this a text
@@ -901,8 +1052,50 @@ def mitigation_pareto(
                         UserWarning,
                         stacklevel=2,
                     )
-            elif np.unique(yt0[~_isnan(yt0)]).size >= 2:
-                yt = (yt0 >= 0.5).astype(int)
+            else:
+                # P2-10 (2026-11-29). This was ``(yt0 >= 0.5)``, so labels coded
+                # 1/2 made EVERY row a positive: labelAware True and the accuracy
+                # axis measured against a truth with no negatives (current system
+                # 0.5075 where the same frame coded 0/1 gives 0.7025), with no
+                # warning. A numeric label is 0 or 1, as everywhere else in this
+                # module; anything else is refused in this function's own
+                # vocabulary rather than guessed at.
+                label_numbers, label_problem = read_binary(yt0, "y_true")
+                if label_problem is not None:
+                    return {
+                        "available": False,
+                        "reason": (
+                            f"The ground-truth labels are not 0/1, so no accuracy can be "
+                            f"measured against them: {label_problem}. Nothing here is a "
+                            f"finding about the trade-off."
+                        ),
+                        "nRowsUnscored": n_unscored,
+                        "nRowsUnlabelled": n_unlabelled,
+                        "nGroups": None,
+                        "nGroupsMeasurable": None,
+                    }
+                # G2-07 (2026-12-01). This was ``np.unique(...).size >= 2``, so a
+                # numeric column that was all 1, or all NaN, was dropped with no
+                # warning: labelAware False and nRowsUnlabelled 0 for 400 of 400
+                # unlabelled rows, the output identical to y_true=None, while the
+                # text path warns for the same case. One class is ground truth and
+                # is used; a column with no finite label at all falls back to the
+                # label-unaware axis and says so, with its count.
+                finite_labels = ~np.isnan(label_numbers)
+                if bool(finite_labels.any()):
+                    yt = (label_numbers == 1.0).astype(int)
+                else:
+                    unreadable_label_rows = int(label_numbers.size)
+                    warnings.warn(
+                        f"mitigation_pareto: a ground-truth column was supplied and none of "
+                        f"its {unreadable_label_rows} row(s) carries a finite label, so NO "
+                        f"label was read and the accuracy axis is measured against the "
+                        f"BASELINE DECISION rather than against ground truth "
+                        f"(labelAware=False). This is NOT a finding that no ground truth "
+                        f"was supplied.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
         # An UNSCORED row is not a rejected applicant. Every rate below comes
         # from `(p >= thr).astype(int)`, and `nan >= thr` is False, so a row
         # nothing scored was decided as a hard 0 and counted in the group's
@@ -959,11 +1152,15 @@ def mitigation_pareto(
             else:
                 labelled = ~_isnan(np.asarray(y_true).ravel()[:n])
             n_unlabelled = int(n - int(labelled.sum()))
+        elif unreadable_label_rows:
+            # Counted, not excluded: the run is label-unaware, so no row is
+            # dropped for its label, and a count of 0 would say every row had one.
+            n_unlabelled = unreadable_label_rows
         # Kept from BEFORE the filter, so a group every one of whose rows is
         # unscored is still counted in the refusal ("1 of 2 group(s)") rather
         # than vanishing from the denominator with it.
         groups_seen = [str(g) for g in np.unique(s)]
-        if n_unscored or n_unlabelled:
+        if n_unscored or (n_unlabelled and yt is not None):
             keep = scored & labelled
             s, p = s[keep], p[keep]
             yt = yt[keep] if yt is not None else None
@@ -1016,7 +1213,7 @@ def mitigation_pareto(
                     + (
                         f" {n_unlabelled} row(s) carry no finite label and are excluded, "
                         f"because an unlabelled row is not a ground-truth negative."
-                        if n_unlabelled
+                        if n_unlabelled and yt is not None
                         else ""
                     )
                     # A refusal a caller cannot act on is only half a disclosure. If
@@ -1177,17 +1374,33 @@ def mitigation_pareto(
         baseline_dp = points[0]["fairnessGap"]
         best = min(points, key=lambda x: (x["fairnessGap"], -x["accuracy"]))
         improvable = best["fairnessGap"] < baseline_dp - 0.01
-        summary = (
-            f"The selection-rate gap can be cut from "
-            f"{round(baseline_dp * 100)} to {round(best['fairnessGap'] * 100)} "
-            f'points via "{best["label"]}" at '
-            f"{round((points[0]['accuracy'] - best['accuracy']) * 100, 1)} "
-            f"points of accuracy cost."
-            if improvable
-            else "No tested post-processing mitigation materially reduces the "
-            "gap on this data: the disparity is structural, not just a "
-            "threshold artefact (consider data-level fixes)."
-        )
+        if improvable:
+            summary = (
+                f"The selection-rate gap can be cut from "
+                f"{round(baseline_dp * 100)} to {round(best['fairnessGap'] * 100)} "
+                f'points via "{best["label"]}" at '
+                f"{round((points[0]['accuracy'] - best['accuracy']) * 100, 1)} "
+                f"points of accuracy cost."
+            )
+        elif baseline_dp <= 0.01:
+            # P2-10 (2026-11-29). A gap that cannot be cut by a point because it
+            # is already under a point is not a structural disparity. Measured on
+            # two groups with identical score distributions (baselineGap 0.0,
+            # bestGap 0.0): the summary read "the disparity is structural, not
+            # just a threshold artefact (consider data-level fixes)", advice to
+            # fix a disparity the same run measured as absent.
+            summary = (
+                f"There is no material selection-rate gap to reduce: the current "
+                f"system's gap is {round(baseline_dp * 100, 1)} points at the 0.5 cut, "
+                f"so no post-processing mitigation is needed on this measure. This "
+                f"is a measured near-zero gap, not evidence of a structural disparity."
+            )
+        else:
+            summary = (
+                "No tested post-processing mitigation materially reduces the "
+                "gap on this data: the disparity is structural, not just a "
+                "threshold artefact (consider data-level fixes)."
+            )
         # 3-axis balanced pick: lowest fairness gap + context distortion,
         # tie-broken by accuracy. Surfaces the Gemini trap explicitly.
         balanced = min(
@@ -1203,17 +1416,24 @@ def mitigation_pareto(
             f"context-blind-parity trap (Gemini, Feb 2024); a low gap with "
             f"high distortion is NOT a good outcome."
         )
-        if n_unscored or n_unlabelled:
+        if unreadable_label_rows:
+            summary = (
+                f"{summary} The accuracy cost is measured against the current system's "
+                f"own decisions, not against ground truth: a label column was supplied "
+                f"but none of its {unreadable_label_rows} row(s) carries a readable label."
+            )
+        if n_unscored or (n_unlabelled and yt is not None):
             # A narrowed sample is still a measurement; a narrowed sample
             # reported as if it covered everybody is not. This sentence is the
             # only place a reader of `summary` learns the rows are gone.
             # The criterion names only what was actually applied, so the sentence
             # the earlier pin quotes survives verbatim for a score-only exclusion.
-            criterion = "both a score and a finite label" if n_unlabelled else "a score"
+            label_filtered = bool(n_unlabelled) and yt is not None
+            criterion = "both a score and a finite label" if label_filtered else "a score"
             missing = []
             if n_unscored:
                 missing.append(f"{n_unscored} row(s) had none")
-            if n_unlabelled:
+            if label_filtered:
                 missing.append(f"{n_unlabelled} row(s) had no finite label")
             summary = (
                 f"{summary} Measured over the {n} row(s) that carry {criterion}: "
@@ -1325,7 +1545,9 @@ def calibration_vs_error_parity(
         violated), ``False`` (measured, and no conflict) and ``None`` (COULD NOT
         CHECK, because the base-rate comparison or the arm that would have to be
         clean was never measured). ``not_assessed`` names the quantities in that
-        third state, ``n_groups_compared`` says how many groups had a MEASURED
+        third state (``conflict_exists`` itself when a "no conflict" over the
+        groups compared is withheld because other groups took no part),
+        ``n_groups_compared`` says how many groups had a MEASURED
         base rate to contribute, and ``excluded_groups`` names the groups below
         ``min_group_size``, which are in none of the figures.
 
@@ -1338,6 +1560,15 @@ def calibration_vs_error_parity(
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     protected_attr = coerce_to_array(protected_attr, "protected_attr")
+
+    # P2-10 (2026-11-29). The threshold was never checked. NaN, inf, 2.0 or -0.5
+    # decide every row the same way, so tpr_disparity and fpr_disparity were 0.0
+    # and conflict_exists flipped from a measured True to False with no warning
+    # (measured on two exactly calibrated groups whose gaps at 0.5 are 0.5625 and
+    # 0.6234). A decision threshold on a probability lies in [0, 1]; both ends
+    # are real rules ("accept everybody", "accept only certainty") and stay
+    # accepted.
+    threshold = _validate_threshold(threshold, "threshold", "calibration_vs_error_parity")
 
     y_pred = (y_prob >= threshold).astype(int)
 
@@ -1536,7 +1767,31 @@ def calibration_vs_error_parity(
     else:
         conflict_exists = False
 
-    if conflict_exists is None:
+    # A "NO CONFLICT" IS A FINDING ABOUT EVERY GROUP (G2-07, 2026-12-01), the
+    # rule impossibility_diagnostics already applies. Measured on A and B of 200
+    # rows at base rate 0.5 beside C of 20 rows all positive: at the default gate
+    # conflict_exists was a measured False with not_assessed [] (C excluded);
+    # at min_group_size=10 base_rate_disparity is 0.5 and it is True. A 40-row
+    # unlabelled C inside the gate gave the same False. A True over a subset
+    # stands; a False over a subset is withheld.
+    left_out = sorted(set(excluded_groups) | set(base_rates_not_measured))
+    conflict_withheld_over_subset = conflict_exists is False and bool(left_out)
+    if conflict_withheld_over_subset:
+        conflict_exists = None
+        # Named where the third state is named (G2-R re-audit, 2026-12-01): the
+        # verdict was withheld while not_assessed stayed [], so a reader of that
+        # field saw nothing in the could-not-check state.
+        not_assessed.append("conflict_exists")
+        warnings.warn(
+            f"calibration_vs_error_parity: no conflict among the {n_groups_compared} "
+            f"group(s) compared, but {', '.join(left_out)} took no part in the "
+            f"comparison (too small, or no measured base rate) and could create one, so "
+            f"conflict_exists is None (could not check), not False.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    if conflict_exists is None and not conflict_withheld_over_subset:
         unmeasured_groups = sorted(set(base_rates_not_measured) | set(gaps_not_measured))
         warnings.warn(
             f"calibration_vs_error_parity: conflict_exists is None (COULD NOT CHECK) "
@@ -1598,6 +1853,14 @@ def calibration_vs_error_parity(
     }
 
 
+#: Why ``impossibility_diagnostics`` publishes no calibration sacrifice.
+_SACRIFICE_NOT_ESTIMATED = (
+    "not estimated: how much calibration a classifier with balanced error rates gives "
+    "up depends on its scores and needs a constrained fit, which this diagnostic does "
+    "not make; it reads the base rates only"
+)
+
+
 def impossibility_diagnostics(
     y_true: ArrayLike,
     y_prob: ArrayLike,
@@ -1632,6 +1895,13 @@ def impossibility_diagnostics(
         `min_group_size` on rows and still have no measured base rate, because
         the rate needs labels; `n_groups_compared` counts the groups that were
         actually compared and `groups_without_measured_base_rate` names the rest.
+        `impossibility_applies` is also None, not False, when the comparison
+        left a group out (`excluded_groups` or
+        `groups_without_measured_base_rate`) and the compared groups alone would
+        not make the theorem bind: the left-out group could.
+        `calibration_sacrifice_estimate` is always None (key kept), with the
+        reason in `calibration_sacrifice_not_estimated_reason`: it was a fixed
+        half of the base-rate gap, never estimated.
 
     Example:
         >>> diag = impossibility_diagnostics(y_true, y_prob, race)
@@ -1644,6 +1914,14 @@ def impossibility_diagnostics(
     y_true = coerce_to_array(y_true, "y_true")
     y_prob = coerce_to_array(y_prob, "y_prob")
     protected_attr = coerce_to_array(protected_attr, "protected_attr")
+    # P2-10 (2026-11-29). The labels were never read as labels, unlike every
+    # sibling here. Coded 1/2 they gave base rates 1.53 and 1.46 and coded -1/1
+    # a base rate of -0.083, and the verdict flipped from True to False with no
+    # warning. A missing label (NaN) stays allowed: it is handled below as an
+    # unmeasured base rate.
+    validate_binary_labels(y_true, "y_true")
+    if base_rates is not None:
+        base_rates = _validated_base_rates(base_rates)
 
     gm = GroupManager(protected_attr, min_group_size=min_group_size)
 
@@ -1807,7 +2085,8 @@ def impossibility_diagnostics(
             "is_degenerate": is_degenerate,
             "overall_base_rate": overall_base_rate,
             "impossibility_applies": None,
-            "calibration_sacrifice_estimate": float("nan"),
+            "calibration_sacrifice_estimate": None,
+            "calibration_sacrifice_not_estimated_reason": _SACRIFICE_NOT_ESTIMATED,
             "excluded_groups": excluded_groups,
             "n_groups_compared": len(rates_measured),
             # Always present, on both return paths: the groups that were inside
@@ -1848,6 +2127,37 @@ def impossibility_diagnostics(
     else:
         impossibility_applies = bool(base_rates_differ and not is_degenerate)
 
+    # Leftovers wave (2026-11-30). "Does not apply" is a finding about EVERY
+    # group, and the comparison above covers only the groups with a measured
+    # base rate inside the size gate. Measured on A and B of 200 rows at base
+    # rate 0.5 beside C of 20 rows all positive: impossibility_applies False at
+    # the default gate, True at min_group_size=10. A True over a subset stands
+    # (the compared groups already differ); a False over a subset is withheld.
+    uncovered = excluded_groups + rates_not_measured
+    applies_over_subset_withheld = impossibility_applies is False and bool(uncovered)
+    if applies_over_subset_withheld:
+        impossibility_applies = None
+
+    # NOT ESTIMATED (G2 consolidation, 2026-12-01), the treatment
+    # expected_improvement had in G2-07. This was `base_rate_disparity * 0.5`, a
+    # fixed fraction of the base-rate gap published as an estimate of the
+    # calibration a fair classifier would give up. It never read y_prob: on 400
+    # rows with base rates 0.6 and 0.2 a perfect predictor (which satisfies
+    # calibration and error-rate balance at once), random scores and a constant
+    # 0.5 all got 0.165. Measuring it needs a constrained fit (Pleiss et al. 2017),
+    # which this diagnostic does not make. The key stays, null, with the reason.
+    calibration_sacrifice_estimate = None
+
+    # THE SAME RULE FOR THE TWO FIELDS BESIDE IT (G2-07, 2026-12-01). Only
+    # impossibility_applies was withheld, so the same data (C of 20 rows, all
+    # positive, left out) kept base_rates_differ a measured False and
+    # calibration_sacrifice_estimate 0.0, both of which C flips (True and 0.25
+    # once it is compared). "The base rates do not differ" over a subset is
+    # withheld like "does not apply"; "they differ" over a subset stands.
+    differ_over_subset_withheld = base_rates_differ is False and bool(uncovered)
+    if differ_over_subset_withheld:
+        base_rates_differ = None
+
     if excluded_groups:
         warnings.warn(
             f"impossibility_diagnostics: {len(excluded_groups)} group(s) had fewer than "
@@ -1858,10 +2168,6 @@ def impossibility_diagnostics(
             stacklevel=2,
         )
 
-    # Compute how much calibration would need to be sacrificed for parity
-    # This is an approximation based on base rate disparity
-    calibration_sacrifice_estimate = base_rate_disparity * 0.5
-
     return {
         "base_rates": base_rates,
         "base_rate_disparity": base_rate_disparity,
@@ -1870,11 +2176,19 @@ def impossibility_diagnostics(
         "overall_base_rate": overall_base_rate,
         "impossibility_applies": impossibility_applies,
         "calibration_sacrifice_estimate": calibration_sacrifice_estimate,
+        "calibration_sacrifice_not_estimated_reason": _SACRIFICE_NOT_ESTIMATED,
         "excluded_groups": excluded_groups,
         "n_groups_compared": len(rates_measured),
         "groups_without_measured_base_rate": rates_not_measured,
-        "explanation": _generate_impossibility_explanation(
-            bool(base_rates_differ), base_rate_disparity, is_degenerate
+        "explanation": (
+            f"NOT ASSESSED. Over the {len(rates_measured)} group(s) compared the "
+            f"theorem would not bind, but {', '.join(uncovered)} took no part in the "
+            f"comparison and could decide it. This is not a finding that the theorem "
+            f"does not bind."
+            if applies_over_subset_withheld
+            else _generate_impossibility_explanation(
+                bool(base_rates_differ), base_rate_disparity, is_degenerate
+            )
         )
         + (
             f" ({len(excluded_groups)} group(s) below {min_group_size} samples were "
@@ -1949,9 +2263,19 @@ def _generate_tradeoff_recommendations(
     pareto_points: List[ParetoPoint],
     fairness_metric: str,
     impossibility_diagnosis: Dict,
+    groups_without_rate: Optional[List[str]] = None,
 ) -> List[str]:
     """Generate recommendations based on trade-off analysis."""
     recommendations = []
+    # Groups the size gate kept out: the spread below covers only the rest, so a
+    # clean reading of it is withheld and a band reading is a floor (R-03).
+    uncovered = [str(g) for g in impossibility_diagnosis.get("excluded_groups") or []]
+    uncovered_note = (
+        f" This covers only the groups compared: {', '.join(uncovered)} fell below "
+        "the size gate and could raise it."
+        if uncovered
+        else ""
+    )
 
     # THREE STATES on the first line a reader sees. This used to be a two-way
     # band: `nan < 0.05` is False and `nan < 0.15` is False, so an unmeasured
@@ -1969,6 +2293,13 @@ def _generate_tradeoff_recommendations(
             "absent. Collect labels for the unmeasured group(s) before reading "
             "this analysis as a finding either way."
         )
+    elif base_rate_disparity < 0.05 and uncovered:
+        recommendations.append(
+            f"NOT ASSESSED: base rates are similar across the groups compared "
+            f"({base_rate_disparity:.1%}), but {', '.join(uncovered)} fell below the "
+            "size gate and stayed out of the comparison, and a small group can decide the "
+            "comparison. This is not a finding that the trade-off is minimal."
+        )
     elif base_rate_disparity < 0.05:
         recommendations.append(
             "GOOD NEWS: Base rates are similar across groups. "
@@ -1977,12 +2308,12 @@ def _generate_tradeoff_recommendations(
     elif base_rate_disparity < 0.15:
         recommendations.append(
             f"MODERATE TRADE-OFF: Base rate disparity is {base_rate_disparity:.1%}. "
-            "Some compromise between calibration and fairness may be needed."
+            "Some compromise between calibration and fairness may be needed." + uncovered_note
         )
     else:
         recommendations.append(
             f"SIGNIFICANT TRADE-OFF: Large base rate disparity ({base_rate_disparity:.1%}). "
-            "Prioritization decision required between calibration and fairness."
+            "Prioritization decision required between calibration and fairness." + uncovered_note
         )
 
     if not math.isfinite(current_point.calibration_error):
@@ -2012,10 +2343,18 @@ def _generate_tradeoff_recommendations(
         # measurable rate for this metric, so the comparison was never made.
         # `nan > 0.1` is False, which silently dropped the whole clause and left
         # a reader with the same page a genuinely fair model produces.
+        # The groups are NAMED (G2-07, 2026-12-01): with A and B measured and C
+        # holding too few labels, no line here said which group was missing.
+        missing = list(groups_without_rate or [])
         recommendations.append(
-            f"NOT ASSESSED: {fairness_metric} could not be compared across groups "
-            "(fewer than two groups have a measurable rate for it), so this "
-            "analysis says nothing about that disparity in either direction."
+            f"NOT ASSESSED: {fairness_metric} could not be compared across every group "
+            + (
+                f"({', '.join(missing)} carry too few labels for a {fairness_metric} rate, "
+                "so the gap over the other groups is only a lower bound)"
+                if missing
+                else "(fewer than two groups have a measurable rate for it)"
+            )
+            + ", so this analysis says nothing about that disparity in either direction."
         )
     elif current_point.fairness_violation > 0.1:
         recommendations.append(
@@ -2048,8 +2387,8 @@ def _generate_tradeoff_recommendations(
         )
     elif applies is None:
         recommendations.append(
-            "IMPOSSIBILITY THEOREM: COULD NOT BE CHECKED. The group base rates "
-            "could not be compared on this data, so whether calibration and error "
+            "IMPOSSIBILITY THEOREM: COULD NOT BE CHECKED. The base rates of every "
+            "group could not be compared on this data, so whether calibration and error "
             "parity are jointly achievable is unknown. This is NOT a finding that "
             "the theorem does not apply, and it is not a reason to skip the "
             "prioritization decision."
@@ -2058,11 +2397,43 @@ def _generate_tradeoff_recommendations(
     return recommendations
 
 
+#: Bands of the OVERALL expected calibration error, upper edges inclusive:
+#: acceptable up to 0.05, moderate to 0.10, poor to 0.15, severe above. The
+#: edges are the ones ``vfairness.explainer`` reads an ECE against (0.05 well
+#: calibrated, 0.10 moderate, 0.15 poor). The priority belongs to the band.
+#: Follow-up, 2026-11-29: there was one edge, 0.05, so an overall ECE of 0.900
+#: was called "moderate" with priority "low".
+_Priority = Literal["high", "medium", "low"]
+_OVERALL_ECE_BANDS: Tuple[Tuple[float, str, _Priority], ...] = (
+    (0.05, "acceptable", "low"),
+    (0.10, "moderate", "low"),
+    (0.15, "poor", "medium"),
+)
+_PRIORITY_RANK = {"low": 0, "medium": 1, "high": 2}
+
+
+def _overall_ece_band(ece: float) -> Tuple[str, _Priority]:
+    """``(band, priority)`` of an overall ECE; ``("not measured", "medium")`` for NaN."""
+    if not math.isfinite(ece):
+        return "not measured", "medium"
+    for edge, band, priority in _OVERALL_ECE_BANDS:
+        if ece <= edge:
+            return band, priority
+    return "severe", "high"
+
+
+def _at_least(priority: _Priority, floor: _Priority) -> _Priority:
+    """The higher of two priorities."""
+    return priority if _PRIORITY_RANK[priority] >= _PRIORITY_RANK[floor] else floor
+
+
 def _recommend_calibration_strategy(
     y_true: ArrayLike,
     y_prob: ArrayLike,
     protected_attr: ArrayLike,
     context: Literal["risk_assessment", "hiring", "healthcare", "lending", "general"] = "general",
+    min_group_size: int = 30,
+    n_bins: int = 10,
 ) -> CalibrationRecommendation:
     """
     Recommend a calibration strategy based on data and context.
@@ -2076,9 +2447,18 @@ def _recommend_calibration_strategy(
         y_prob: Predicted probabilities
         protected_attr: Protected attribute
         context: Application context
+        min_group_size: Minimum samples for a group to enter the per-group
+            ECE and the disparity (the size gate of ``calibration_disparity``)
+        n_bins: Bins of every ECE the recommendation reads. G2-07 (2026-12-01):
+            there was no such argument, so ``CalibrationAnalyzer(n_bins=3)``
+            reported an overall ECE of 0.0239 and "Well Calibrated: Yes" beside a
+            rationale reading "Overall ECE of 0.058 is moderate", the 10-bin ECE
+            the analyzer never measured.
 
     Returns:
-        CalibrationRecommendation with strategy and rationale
+        CalibrationRecommendation with strategy and rationale. Its
+        ``expected_improvement`` is None: nothing here fits a calibrator, so no
+        improvement is measured (see :class:`CalibrationRecommendation`).
 
     Example:
         >>> rec = recommend_calibration_strategy(
@@ -2090,11 +2470,33 @@ def _recommend_calibration_strategy(
     """
     from .metrics import calibration_disparity, expected_calibration_error
 
-    ece_result = expected_calibration_error(y_true, y_prob, protected_attr)
-    disparity_result = calibration_disparity(y_true, y_prob, protected_attr)
+    ece_result = expected_calibration_error(
+        y_true, y_prob, protected_attr, n_bins=n_bins, min_group_size=min_group_size
+    )
+    disparity_result = calibration_disparity(
+        y_true, y_prob, protected_attr, n_bins=n_bins, min_group_size=min_group_size
+    )
 
     overall_ece = ece_result.overall_value
     ece_disparity = disparity_result.ece_disparity
+    ece_band, band_priority = _overall_ece_band(float(overall_ece))
+    # What the branches below may say about the groups when the disparity did not
+    # breach. R-03 (2026-11-30): they said "group disparities are within 0.05" (or
+    # "acceptable") whenever ``ece_disparity > 0.05`` was False, which is also the
+    # answer for a NaN. Measured on 300 rows of one group with an overall ECE of
+    # 0.258: "Recalibrate ...; group disparities are within 0.05." with the
+    # wrapper's NOT ASSESSED sentence appended after it, so the rationale
+    # contradicted itself. The verdict is the disparity result's own three-state
+    # one, so a spread over a subset of the groups is not called within 0.05 either.
+    if disparity_result.has_significant_disparity is False:
+        groups_clause = "group disparities are within 0.05"
+    elif not math.isfinite(float(ece_disparity)):
+        groups_clause = "the disparity between groups was not measured"
+    else:
+        groups_clause = (
+            "the disparity between the groups compared is within 0.05, but it does "
+            "not cover every group"
+        )
 
     # H-06. `calibration_disparity` does the right thing: it excludes groups
     # below the size gate, records them in `excluded_groups`, and warns twice.
@@ -2148,18 +2550,16 @@ def _recommend_calibration_strategy(
                     f"Current ECE disparity ({ece_disparity:.3f}) indicates "
                     "group-specific calibration is needed."
                 ),
-                expected_improvement=ece_disparity * 0.7,
                 tradeoff_warning=base_rate_tradeoff_warning,
             )
         elif overall_ece > 0.05:
             return CalibrationRecommendation(
                 strategy="global_platt_scaling",
-                priority="medium",
+                priority=_at_least(band_priority, "medium"),
                 rationale=(
-                    f"Overall calibration ({overall_ece:.3f}) could be improved. "
-                    "Group disparities are acceptable."
+                    f"Overall calibration ({overall_ece:.3f}, {ece_band}) could be improved; "
+                    f"{groups_clause}."
                 ),
-                expected_improvement=overall_ece * 0.5,
             )
 
     elif context == "lending":
@@ -2172,7 +2572,6 @@ def _recommend_calibration_strategy(
                     "Lending decisions require fair probability interpretation. "
                     "Regulatory frameworks may require calibration across groups."
                 ),
-                expected_improvement=ece_disparity * 0.7,
                 tradeoff_warning=("Document any trade-offs with error rate parity for compliance."),
             )
 
@@ -2186,7 +2585,6 @@ def _recommend_calibration_strategy(
                     "Medical risk scores must be well-calibrated for treatment decisions. "
                     "Beta calibration handles clinical probability ranges well."
                 ),
-                expected_improvement=overall_ece * 0.6,
             )
 
     elif context == "hiring":
@@ -2208,22 +2606,42 @@ def _recommend_calibration_strategy(
     if ece_disparity > 0.05:
         return CalibrationRecommendation(
             strategy="group_specific_isotonic",
-            priority="medium",
+            priority=_at_least(band_priority, "medium"),
             rationale=(
                 f"ECE disparity of {ece_disparity:.3f} suggests group-specific "
                 "calibration would improve probability consistency."
+                + (
+                    f" The overall ECE of {overall_ece:.3f} is {ece_band} as well."
+                    if ece_band in ("poor", "severe")
+                    else ""
+                )
             ),
-            expected_improvement=ece_disparity * 0.6,
+        )
+    elif not math.isfinite(overall_ece):
+        # NaN > 0.05 is False, so an unmeasured overall ECE fell through to
+        # "Calibration metrics are acceptable".
+        return CalibrationRecommendation(
+            strategy="not_assessed",
+            priority="medium",
+            rationale=(
+                "NOT ASSESSED: the overall calibration error could not be measured on this "
+                "data (missing labels, or too few rows), so no calibration strategy can be "
+                "read from it, and this is not a finding that the model is calibrated."
+            ),
         )
     elif overall_ece > 0.05:
         return CalibrationRecommendation(
             strategy="global_isotonic",
-            priority="low",
+            priority=band_priority,
             rationale=(
-                f"Overall ECE of {overall_ece:.3f} is moderate. "
-                "Global calibration may help without group-specific treatment."
+                f"Overall ECE of {overall_ece:.3f} is {ece_band}. "
+                + (
+                    "Global calibration may help without group-specific treatment."
+                    if ece_band == "moderate"
+                    else "Recalibrate before these probabilities are read as probabilities; "
+                    f"{groups_clause}."
+                )
             ),
-            expected_improvement=overall_ece * 0.4,
         )
     else:
         return CalibrationRecommendation(
@@ -2240,8 +2658,9 @@ def recommend_calibration_strategy(
     y_true: ArrayLike,
     y_prob: ArrayLike,
     protected_attr: ArrayLike,
-    *args: Any,
-    **kwargs: Any,
+    context: Literal["risk_assessment", "hiring", "healthcare", "lending", "general"] = "general",
+    min_group_size: int = 30,
+    n_bins: int = 10,
 ) -> CalibrationRecommendation:
     """Recommend a calibration strategy, and say which groups it does not cover.
 
@@ -2265,14 +2684,27 @@ def recommend_calibration_strategy(
     eight edits that a future ninth branch would silently escape.
     """
     recommendation = _recommend_calibration_strategy(
-        y_true, y_prob, protected_attr, *args, **kwargs
+        y_true,
+        y_prob,
+        protected_attr,
+        context=context,
+        min_group_size=min_group_size,
+        n_bins=n_bins,
     )
 
     from .metrics import calibration_disparity
 
+    # The exclusions are recomputed at the SAME size gate the recommendation
+    # used. Recomputing them at the default of 30 while the decision ran at the
+    # caller's gate would name a different set of groups than the ones the
+    # strategy was actually decided on.
+    # (and the same bins, G2-07). The signature is explicit now: it read
+    # min_group_size out of *args/**kwargs by position.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        disparity = calibration_disparity(y_true, y_prob, protected_attr)
+        disparity = calibration_disparity(
+            y_true, y_prob, protected_attr, n_bins=n_bins, min_group_size=min_group_size
+        )
 
     # H-06 covered a group being EXCLUDED from the disparity. The disparity can
     # also fail to EXIST: with one group above the size gate, `calibration_disparity`

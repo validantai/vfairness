@@ -23,7 +23,6 @@ import pytest
 from vfairness.preprocessing.bias_detection.geographic_data import (
     HOLCGrade,
     assess_geographic_feature_risk,
-    get_available_holc_cities,
     get_holc_risk_level,
     get_svi_data_url,
     parse_holc_grade,
@@ -149,7 +148,11 @@ def test_control_a_healthy_effect_size_run_measures_and_says_nothing():
     )
     result2, messages2 = _caught(lambda: compute_effect_sizes(categorical, "approved", "g"))
     assert messages2 == [], f"the healthy categorical run warned: {messages2}"
-    assert result2["effect_sizes"]["cramers_v"]["value"] == pytest.approx(0.69, rel=1e-9, abs=0.0)
+    # Bergsma's bias-corrected V since G-05 (2026-11-21), on the uncorrected
+    # chi-square of [[85, 15], [15, 85]]; the uncorrected V was 0.69.
+    assert result2["effect_sizes"]["cramers_v"]["value"] == pytest.approx(
+        0.6981577489538037, rel=1e-9, abs=0.0
+    )
     assert result2["effect_sizes"]["cramers_v"]["interpretation"] == "large"
 
 
@@ -215,7 +218,8 @@ def test_a_group_below_min_group_size_is_disclosed_not_dropped_silently():
     )
 
     # The measured half is unchanged: the two testable groups really are alike.
-    assert result["test_name"] == "Chi-squared test"
+    # A 2x2 table takes the two-proportion z-test since G-05 (2026-11-21).
+    assert result["test_name"] == "Two-proportion z-test"
     assert result["pvalue"] == pytest.approx(1.0, rel=1e-9, abs=0.0)
     assert result["sample_sizes"] == {"a": 60, "b": 60}
 
@@ -260,9 +264,12 @@ def test_control_a_two_group_run_excludes_nothing_and_is_silent():
 
     assert messages == [], f"the healthy run warned: {messages}"
     assert result["groups_excluded"] == []
-    assert result["test_name"] == "Chi-squared test"
+    # The two-proportion z-test and Bergsma's bias-corrected V since G-05
+    # (2026-11-21); the values were 'Chi-squared test' and 0.68333 before.
+    assert result["test_name"] == "Two-proportion z-test"
     assert result["significance"] == "highly_significant"
-    assert result["effect_size"] == pytest.approx(0.6833333333333333, rel=1e-9, abs=0.0)
+    assert result["pvalue"] == pytest.approx(1.7454127050163573e-14, rel=1e-6)
+    assert result["effect_size"] == pytest.approx(0.6969059951684264, rel=1e-9, abs=0.0)
 
 
 # ===========================================================================
@@ -615,9 +622,9 @@ def test_control_a_real_resample_balances_and_stays_silent():
 @pytest.mark.parametrize(
     ("values", "kwargs", "expected_in_warning"),
     [
-        ([], {}, "no geographic values were given"),
-        (["90210"] * 50, {}, "none of the 50 value(s) resolved to a HOLC grade"),
-        (["48201"], {"feature_type": "census_tract"}, "is not supported"),
+        ([], {"grade_lookup": {"48201": "D"}}, "no geographic values were given"),
+        (["90210"] * 50, {"grade_lookup": {"48201": "D"}}, "none of the 50 value(s) resolved"),
+        (["48201"], {"feature_type": "census_tract"}, "no grade_lookup was given"),
     ],
 )
 def test_geographic_feature_risk_answers_nan_and_unknown_not_zero(
@@ -639,7 +646,9 @@ def test_geographic_feature_risk_answers_nan_and_unknown_not_zero(
 
 def test_control_geographic_feature_risk_still_grades_a_redlined_feature():
     """Over-correction control: 100 grade-D ZIP codes score 1.0 and 'critical'."""
-    assessment, messages = _caught(lambda: assess_geographic_feature_risk(["48201"] * 100))
+    assessment, messages = _caught(
+        lambda: assess_geographic_feature_risk(["48201"] * 100, grade_lookup={"48201": "D"})
+    )
 
     assert messages == [], f"the healthy run warned: {messages}"
     assert assessment.risk_score == pytest.approx(1.0, abs=1e-12)
@@ -667,18 +676,10 @@ def test_the_holc_lookup_helpers_keep_an_explicit_unknown_state():
 
 
 def test_the_city_list_and_svi_url_are_the_fixed_tables_they_claim_to_be():
-    """Verified CORRECT by execution: neither unit measures anything.
+    """Verified CORRECT by execution: ``get_svi_data_url`` formats one string.
 
-    ``get_available_holc_cities`` reads one module-level table and
-    ``get_svi_data_url`` formats one string, so neither has a quantity that
-    could go unmeasurable. What IS worth holding is that the list is not
-    empty (an empty list would read as "no city has HOLC data") and that it
-    agrees with the table the ZIP lookup uses.
-    """
-    cities = get_available_holc_cities()
-    assert len(cities) >= 39
-    assert cities == sorted(cities)
-    assert "Detroit_MI" in cities and "Chicago_IL" in cities
+    The name is kept because a grading wave cites it. The HOLC city list it also
+    pinned was removed with its table (G-44), so only the SVI half remains."""
     assert get_svi_data_url(2022).endswith("data_2022_download.html")
 
 

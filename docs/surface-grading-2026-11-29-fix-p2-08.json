@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for batch P2-08 (bias detection: redlining, label choice, label noise, linear proxy, model error, proxy use, rank intervals, remedy grouping, representation ratio, selection, temporal drift, missing-demographic bounds, subgroup records). The second examiner overturned 13 grades. Twelve DEFECT OPEN units were reproduced on the integration branch, fixed, their callers traced, pinned with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte). One cross-cutting cause was fixed once: _favourable.resolve_favourable_label no longer assumes 1 favourable for a two-value code other than 0/1 or false/true. SubgroupFinding (SEMI-PROVEN) got pins seen red under both of the auditor's sabotages. Cross-cutting cause named with the P2-08 audit (SubgroupFinding, label_noise and missing_demographic_bounds rows all read 1/2 as 'assumed: 1 is favourable'). Reproduced: resolve_favourable_label([1, 2]) -> (1, 'assumed: 1 is favourable'), the same for [-1, 1] and ['1', '2']; on a frame whose approval is coded 2, scan_subgroups turned the harm direction over. Root cause: a label in FAVOURABLE_LABELS was assumed favourable beside any other label, and '1' is in that list. Module documentation and callers checked: the docstring promised the assumption for a 0/1 outcome only, and no caller or test relies on it for another code. Fix: '1' and 'true' are assumed favourable only beside '0' or 'false'; any other two-value code returns (None, None, reason) asking for favourable_values, and a declaration still decides it. Callers traced: model_error._coded (model_error_by_group, subgroups, absent_attributes, detector, _refit, multiplicity), statistical (disparity screen, missing_demographic_bounds), detector, adverse_impact, weighting, monitoring.betting: each already turns the (None, None, reason) triple into a could-not-check with the reason. Controls: 0/1, true/false, '0'/'1', approved/denied and yes/no keep their assumed direction; scan_subgroups on the 1/2 frame with favourable_values={'y': 2} confirms exactly the cells the 0/1 frame confirms. Sabotage: (F1) resolver: the code-opposite refusal removed in _favourable.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"two_value_code or one_two_code\"` -> 6 failed, 88 deselected in 2.51s (test_a_two_value_code_other_than_zero_one_has_no_assumed_direction[labels0]; test_a_two_value_code_other_than_zero_one_has_no_assumed_direction[labels1]; test_a_two_value_code_other_than_zero_one_has_no_assumed_direction[labels2]); restored byte-identical (SHA-256 prefix e23799adf7e0328e). Out of batch, fixed with its own pin: Pulse no longer re-picks one attribute class for a native historical finding on a column that names two. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.historical.check_geographic_redlining_risk": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced on the integration branch: 6 ZIPs x 40 rows, z0 all 0, z1 all 1 -> score 0.4, 1 finding; gap_threshold=NaN -> score 0.0, 0 findings, outcome_disparity counted assessed; ZIP fully determining race -> score 0.3; alpha=NaN, association_threshold=NaN, n_permutations=0 and -5 -> score 0.0, 0 findings, association assessed. Root cause: no setting was range-checked, every comparison against NaN is False, and a missing p-value made the association look assessed and clean. Fix: gap_threshold (finite, at least 0), association_threshold ([0, 1]), alpha ((0, 1)), min_unit_size (at least 1), shrinkage_strength (at least 0) and n_permutations (at least 0) raise ConfigurationError; an association at or above the threshold with no p-value is listed in components_not_assessed as undecided; rows with a unit and no outcome are counted (n_rows_with_no_outcome) and those inside compared units declared partial; mean_by_geo_std is None for one unit (strict JSON; the BGL4 pin follows). Callers traced: none in the package beyond the public export. Controls: the planted gap is found with the shrunk gap recomputed, the association still scores 0.3, a weak association without permutations is assessed.",
+      "sabotage": "(H1) redlining: gap_threshold check removed in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"redlining_refuses and gap_threshold\"` -> 3 failed, 91 deselected in 2.68s (test_redlining_refuses_a_setting_that_turns_every_comparison_false[gap_threshold=nan]; test_redlining_refuses_a_setting_that_turns_every_comparison_false[gap_threshold=inf]; test_redlining_refuses_a_setting_that_turns_every_comparison_false[gap_threshold=-1]); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H2) redlining: association_threshold check removed in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"redlining_refuses and association_threshold\"` -> 2 failed, 92 deselected in 2.53s (test_redlining_refuses_a_setting_that_turns_every_comparison_false[association_threshold=nan]; test_redlining_refuses_a_setting_that_turns_every_comparison_false[association_threshold=1.5]); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H3) redlining: alpha check removed in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"redlining_refuses and alpha\"` -> 3 failed, 91 deselected in 2.33s (test_redlining_refuses_a_setting_that_turns_every_comparison_false[alpha=nan]; test_redlining_refuses_a_setting_that_turns_every_comparison_false[alpha=0]; test_redlining_refuses_a_setting_that_turns_every_comparison_false[alpha=2]); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H4) redlining: n_permutations check removed in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"redlining_refuses and n_permutations\"` -> 1 failed, 93 deselected in 2.08s (test_redlining_refuses_a_setting_that_turns_every_comparison_false[n_permutations=-5]); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H5) redlining: undecided association counted as assessed again in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"permutation_p_value\"` -> 1 failed, 93 deselected in 1.74s (test_redlining_without_a_permutation_p_value_leaves_a_strong_association_undecided); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H6) redlining: rows with no outcome not counted in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"no_outcome\"` -> 1 failed, 93 deselected in 2.23s (test_redlining_counts_rows_with_a_unit_and_no_outcome); restored byte-identical (SHA-256 prefix d69491bf1561e4d7). (H7) redlining: one-unit std back to NaN in historical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"strict_json\"` -> 1 failed, 93 deselected in 1.68s (test_redlining_one_unit_result_is_strict_json); restored byte-identical (SHA-256 prefix d69491bf1561e4d7)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.label_choice.label_choice_test": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: a planted gap read gap_shown at alpha 0.05 and no_gap_shown at alpha=NaN. Root cause: alpha was never validated (confidence_level was). Fix: validate_alpha (ConfigurationError for NaN, 0, -1, 1, 2, a bool or a string). Callers traced: Pulse orchestrator passes the default alpha. Controls: the planted gap is shown and a null frame shows no gap.",
+      "sabotage": "(LC) label_choice: alpha check removed in label_choice.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"label_choice\"` -> 7 failed, 1 passed, 86 deselected in 3.22s (test_label_choice_refuses_an_alpha_that_is_not_a_probability[nan]; test_label_choice_refuses_an_alpha_that_is_not_a_probability[0]; test_label_choice_refuses_an_alpha_that_is_not_a_probability[-1]); restored byte-identical (SHA-256 prefix 3ad0f67640bc614b)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.label_noise.groupwise_label_noise": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: features that cannot predict the label -> could_not_check by default, measured with min_auc=NaN. Root cause: min_auc was never range-checked, and auc < NaN is False. Fix: min_auc must be a finite number in [0, 1] (ConfigurationError). Callers traced: detector and Pulse pass the default. Controls: the floor still refuses noise features and measures informative ones.",
+      "sabotage": "(LN) label_noise: min_auc check removed in label_noise.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"label_noise\"` -> 5 failed, 1 passed, 88 deselected in 2.69s (test_label_noise_refuses_an_auroc_floor_that_is_not_one[nan]; test_label_noise_refuses_an_auroc_floor_that_is_not_one[-1]; test_label_noise_refuses_an_auroc_floor_that_is_not_one[1.5]); restored byte-identical (SHA-256 prefix 15e777dbd11b0f79)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.linear_proxy.linear_proxy_use": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: 30 complete rows -> could_not_check by default, measured 'not_used' with min_rows=NaN. Root cause: len(rows) < NaN is False. Fix: min_rows must be a finite number of at least 1 and alpha a probability (ConfigurationError; a NaN alpha failed inside np.quantile). Callers traced: detector passes the configured alpha. Controls: 30 rows refused at the default floor, measured at min_rows=20.",
+      "sabotage": "(LP) linear_proxy: min_rows check removed in linear_proxy.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"linear_proxy\"` -> 5 failed, 1 passed, 88 deselected in 1.71s (test_linear_proxy_refuses_a_row_floor_that_is_not_one[nan]; test_linear_proxy_refuses_a_row_floor_that_is_not_one[0]; test_linear_proxy_refuses_a_row_floor_that_is_not_one[-3]); restored byte-identical (SHA-256 prefix 9566394e45f13bb8)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.model_error.model_error_by_group": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: A 2000 (acc 0.9), B 2000 (acc 0.8), C 10 (acc 0.1) -> groups [A, B], n_excluded 0, no key naming C, equalized-odds gap published as the attribute's. Root cause: the metrics drop a group below min_group_size and the entry never said so. Fix: groups_below_minimum and n_in_groups_below_minimum on every entry; the equalized-odds and FPR gaps carry groups_not_compared and a scope saying the gap over every group may be larger; the worst-group reason names the groups; the favourable value is a plain Python value (json.dumps broke on np.int64). The label==prediction refusal is pinned (it had no pin). Callers traced: detector.full_audit forwards the dict. Controls: with C at 300 rows every group is compared, nothing is named, and C is the worst group; a copy of the label in another column is measured as a perfect model.",
+      "sabotage": "(ME1) model_error: groups below the floor not named in model_error.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"below_the_floor\"` -> 1 failed, 93 deselected in 2.25s (test_model_error_names_a_group_below_the_floor_instead_of_dropping_it); restored byte-identical (SHA-256 prefix d6a3137732924c21). (ME2) model_error: label==prediction refusal removed in model_error.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"own_column\"` -> 1 failed, 93 deselected in 1.53s (test_model_error_refuses_to_grade_a_model_against_its_own_column); restored byte-identical (SHA-256 prefix d6a3137732924c21)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.proxy_use.assess_proxy_use": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: group b of 3 rows cut to 1 by the seeded sample -> measured, used_by_model; 100 rows spelled 'None' -> 'None' compared as the advantaged group. Root cause: no floor on the decomposed group sizes (one row has no bootstrap spread), and only real NaN was dropped. Fix: new min_group_size (default 10, the library's do-not-interpret tier): a compared group below it makes every model input could_not_check with the reason naming the group; rows whose attribute is absent or spelled as absence are left out and counted (n_rows_no_readable_attribute). Callers traced: detector and Pulse scoring call it with defaults; Pulse camel-cases the new key. Controls: the planted proxy on normal groups is used_by_model; a frame with no spellings counts 0.",
+      "sabotage": "(PU1) proxy_use: group-size floor removed in proxy_use.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"cut_to_one_row\"` -> 1 failed, 93 deselected in 1.54s (test_proxy_use_reads_no_verdict_from_a_group_cut_to_one_row); restored byte-identical (SHA-256 prefix 6b05577d7591e0b6). (PU2) proxy_use: absence spellings read as a group in proxy_use.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"absence_spelling_as_a_group\"` -> 1 failed, 93 deselected in 1.52s (test_proxy_use_never_compares_an_absence_spelling_as_a_group); restored byte-identical (SHA-256 prefix 6b05577d7591e0b6)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.rank_intervals.rank_intervals": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: 6 rows all 0 against 6 rows all 1 -> estimate 1.0, estimate_ci [1.0, 1.0], rank [1, 1]; 6 v 6 all 1 -> [0.0, 0.0] and a certain last rank. Root cause: a group with one outcome has nothing to resample, so the bootstrap gives a zero-width interval. Fix: a finding whose group or reference group has the same outcome in every row is not_rankable with the reason. The se==0 branch is pinned: the same finding listed twice has statistic 0 and does not inflate the critical value used against a clearly different finding. Callers traced: none in the package. Controls: two findings with variation are ranked [1, 1] and [2, 2].",
+      "sabotage": "(RI1) rank_intervals: constant-group refusal removed in rank_intervals.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"constant_group\"` -> 1 failed, 93 deselected in 1.83s (test_rank_intervals_does_not_read_a_constant_group_as_certainty); restored byte-identical (SHA-256 prefix 9433c7f5483d7123). (RI2) rank_intervals: se==0 branch t=0 -> inf in rank_intervals.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"no_spread\"` -> 1 failed, 93 deselected in 1.84s (test_rank_intervals_a_pair_with_no_spread_does_not_blur_the_others); restored byte-identical (SHA-256 prefix 9433c7f5483d7123)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.remedy.group_findings": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: a BiasDetector report on data with no bias (one adequate representation result) -> cause_count 1; a report whose only result is insufficient_data -> cause_count 1. Root cause: every record's group was counted, findings or not. Fix: cause_count counts the groups of records that have a finding kind. Callers traced: Pulse computes its own causeCount from data.bias (findings only) and is unchanged. Controls: a planted shortfall with disparity children counts as one cause plus one per other finding.",
+      "sabotage": "(RE) remedy: cause_count back to every record in remedy.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"cause_count\"` -> 1 failed, 93 deselected in 1.79s (test_cause_count_counts_findings_not_results); restored byte-identical (SHA-256 prefix f38dcdb0f65ae853)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.representation.calculate_representation_ratio": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: 130 m + 110 f + 60 'None' -> ratio 0.733, is_underrepresented True, measured, zero warnings, no count; '' and 'nan' identical. Root cause: the sibling detect_representation_bias keeps such labels (a real category for some attributes) but discloses them; this entry point did not. Fix: the sibling's rule: kept and disclosed with n_unknown, n_absence_spellings, absence_spellings and a SPELLING OF ABSENCE warning. Callers traced: none in the package. Control: real missing values are dropped (ratio 0.917, not underrepresented) and no spelling is reported.",
+      "sabotage": "(RP) representation: absence spellings not disclosed in representation.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"absence_spellings_as_its_sibling\"` -> 4 failed, 90 deselected in 1.66s (test_representation_ratio_discloses_absence_spellings_as_its_sibling_does[None]; test_representation_ratio_discloses_absence_spellings_as_its_sibling_does[]; test_representation_ratio_discloses_absence_spellings_as_its_sibling_does[nan]); restored byte-identical (SHA-256 prefix ab625c02a3da08f7)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.selection.selection_diagnostics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: standardised differences 1.22 and 1.23 -> imbalanced True; smd_threshold=NaN -> False in every group; ipw_clip=2 accepted. Root cause: neither setting was range-checked. Fix: smd_threshold a positive finite number, ipw_clip in (0, 1) (ConfigurationError). Callers traced: detector and Pulse pass the defaults. Control: the planted imbalance is flagged with the SMD recomputed independently.",
+      "sabotage": "(SE1) selection: smd_threshold check removed in selection.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"selection_refuses and smd\"` -> 5 failed, 89 deselected in 1.98s (test_selection_refuses_a_threshold_or_clip_out_of_range[smd_threshold=nan]; test_selection_refuses_a_threshold_or_clip_out_of_range[smd_threshold=0]; test_selection_refuses_a_threshold_or_clip_out_of_range[smd_threshold=-0.1]); restored byte-identical (SHA-256 prefix 66887ad0b85fa619). (SE2) selection: ipw_clip check removed in selection.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"selection_refuses and ipw\"` -> 4 failed, 90 deselected in 2.01s (test_selection_refuses_a_threshold_or_clip_out_of_range[ipw_clip=nan]; test_selection_refuses_a_threshold_or_clip_out_of_range[ipw_clip=0]; test_selection_refuses_a_threshold_or_clip_out_of_range[ipw_clip=1]); restored byte-identical (SHA-256 prefix 66887ad0b85fa619)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.statistical.detect_temporal_drift": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: B 0.5 -> 0.2 coded 0/1 -> warn, B drifted; the same decisions coded 2/1 or -1/1 -> every rate 1.0, pass; material_shift=NaN -> pass; alpha=NaN already failed deep in the BH layer. Root cause: a numeric column that is not 0/1 took the score path, whose median threshold selected every row. Fix: a column of numbers with one or two distinct values other than 0/1 gives no selection rate: selectionRateStatus could_not_measure with the reason, predictionNotReadReason, and a summary saying the rate was not assessed; alpha and material_shift are validated inside the try (available False with the reason, as the screen never raises). Callers traced: Pulse orchestrator forwards the dict. Controls: 0/1 decisions show B drifted with the shift recomputed; scores are read.",
+      "sabotage": "(DR1) drift: code refusal removed (back to the score path) in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"drift_takes_no_selection_rate\"` -> 5 failed, 89 deselected in 2.35s (test_drift_takes_no_selection_rate_from_a_code_that_is_not_zero_one[2fav]; test_drift_takes_no_selection_rate_from_a_code_that_is_not_zero_one[1fav-of-1-2]; test_drift_takes_no_selection_rate_from_a_code_that_is_not_zero_one[-1/1]); restored byte-identical (SHA-256 prefix ce68855e86a617b2). (DR2) drift: alpha check removed in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"drift_reports and alpha\"` -> 2 failed, 92 deselected in 1.81s (test_drift_reports_a_setting_that_is_not_one_as_unavailable[kwargs0-alpha]; test_drift_reports_a_setting_that_is_not_one_as_unavailable[kwargs1-alpha]); restored byte-identical (SHA-256 prefix ce68855e86a617b2). (DR3) drift: material_shift check removed in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"drift_reports and material_shift\"` -> 2 failed, 92 deselected in 1.87s (test_drift_reports_a_setting_that_is_not_one_as_unavailable[kwargs2-material_shift]; test_drift_reports_a_setting_that_is_not_one_as_unavailable[kwargs3-material_shift]); restored byte-identical (SHA-256 prefix ce68855e86a617b2)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.statistical.missing_demographic_bounds": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Fix of the P2-08 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: A 0/100, B 0/100, 20 unknown rows with 10 selected -> bounds (0.0, None), four_fifths_reading_changes False; threshold=NaN on a healthy frame -> False. Root cause: a bound over a zero reference rate was None and None was read as no change. Fix: each end is read against the threshold: over a zero reference a positive numerator is unbounded above and passes (impact_ratio_upper_unbounded / impact_ratio_lower_unbounded), 0 over 0 leaves the reading None with four_fifths_reading_reason; the top level is True, else None, else False; threshold must be positive and finite. Callers traced: Pulse regulatory._ll144_bounds copied it through bool(); it now carries the three states and impactRatioUpperUnbounded per row; the detector stores the dict as is. Control: the healthy bounds recomputed (0.657, 0.913) still change the reading.",
+      "sabotage": "(MB1) bounds: unbounded best case read as unread (None) again in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"selected_nobody\"` -> 1 failed, 93 deselected in 2.12s (test_bounds_over_a_reference_that_selected_nobody_change_the_reading); restored byte-identical (SHA-256 prefix ce68855e86a617b2). (MB2) bounds: an unread end counted as unchanged in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"zero_over_zero\"` -> 1 failed, 93 deselected in 1.77s (test_bounds_that_are_zero_over_zero_are_not_read_as_unchanged); restored byte-identical (SHA-256 prefix ce68855e86a617b2). (MB3) bounds: threshold check removed in statistical.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"bounds_refuse\"` -> 5 failed, 89 deselected in 1.78s (test_bounds_refuse_a_threshold_that_is_not_one[nan]; test_bounds_refuse_a_threshold_that_is_not_one[0]; test_bounds_refuse_a_threshold_that_is_not_one[-0.8]); restored byte-identical (SHA-256 prefix ce68855e86a617b2). (PL) Pulse LL144: the unbounded flag dropped from the row in regulatory.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"ll144\"` -> 1 failed, 93 deselected in 1.68s (test_pulse_ll144_bounds_carry_the_reading_the_library_returns); restored byte-identical (SHA-256 prefix d77d6065213053e3)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.subgroups.SubgroupFinding": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-08-2026-11-29",
+      "judgement": "Holding pins for the P2-08 audit finding (OVERTURNED to SEMI-PROVEN: honest today, but no test went red when the third state was broken). No source change. A record built without a test carries pvalue and adjusted_pvalue None, and every record of scan_subgroups(confirmation='none') (the scan Pulse runs) is discovered with both None; a held-out comparison whose adjusted p-value is not a number stays not_confirmed. Control: the same scan confirms the planted cell.",
+      "sabotage": "(SG1) SubgroupFinding: pvalue/adjusted_pvalue default 0.0 in subgroups.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"carries_no_p_value\"` -> 1 failed, 93 deselected in 1.70s (test_a_subgroup_finding_built_without_a_test_carries_no_p_value); restored byte-identical (SHA-256 prefix c0264919c53d6272). (SG2) SubgroupFinding: a held-out rule with no comparison staged confirmed in subgroups.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"no_comparison_is_never_confirmed\"` -> 1 failed, 93 deselected in 1.64s (test_a_rule_with_no_comparison_is_never_confirmed); restored byte-identical (SHA-256 prefix c0264919c53d6272). (SG3) SubgroupFinding: a declared cell with no comparison staged confirmed in subgroups.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_08_bias_detection.py -k \"no_comparison_is_never_confirmed\"` -> 1 failed, 93 deselected in 1.73s (test_a_rule_with_no_comparison_is_never_confirmed); restored byte-identical (SHA-256 prefix c0264919c53d6272)",
+      "test_file": "tests/test_fix_p2_08_bias_detection.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

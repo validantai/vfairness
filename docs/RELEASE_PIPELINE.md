@@ -119,19 +119,40 @@ including where the readiness bar currently stands, is one page:
    returned NOT BETA READY while these steps said nothing about it, so a maintainer
    following the runbook exactly could cut a release without ever reading it.
 
-   **What it checks for a beta (eight conditions, all required):** every public
+   **What it checks for a beta (nine conditions, all required):** every public
    code unit executed and its result recorded (B1) and published (B1b); no open
-   defect in code that returns a fairness number (B2) or in the second-round audit
-   (B2b); every open defect ranked (B3); the capability census clear (B5); the same
-   answer as an established library wherever one computes the number (B6); and no
-   invented number on broken data from any capability that measures (B7). On
-   2026-10-01 it reports **BETA READY**, all eight met.
+   defect in code that returns a fairness number (B2), in the second-round audit
+   (B2b) or recorded as still live by the test suite (B2c, added 2026-11-28; since
+   2026-11-30 a strict xfail pinning a measured coverage shortfall is listed as a
+   disclosed limitation instead, while the function states that coverage in a warning
+   and in its result, a warning test and a healthy-control test name it, and, since
+   2026-12-01, the limitation carries an assessed severity); every
+   open defect ranked (B3); the capability census clear (B5); the same answer as an
+   established library wherever one computes the number (B6); and no invented number
+   on broken data from any capability that measures (B7). It read **BETA READY**
+   before both tags, with the eight conditions it had then; its reading today is
+   generated into the quality page from its last run, so it is not restated here.
 
    **What it checks for 1.0, and a beta does not need:** a second, independent
    examiner confirming every grade (G2). That moved out of the beta bar on
    2026-10-01 by the maintainer's decision, because B6 and B7 already re-check
    every capability that returns a number by running it. It stays open, and it is
-   stated on the quality page, until the remaining units are re-checked.
+   stated on the quality page, until the remaining units are re-checked. Since
+   2026-12-03, by the maintainer's decision, a rule that reads text through a word
+   list meets G2 by a published error rate on a sealed blind set (at most about 2%
+   of foreign or wrong-field text read as valid) instead of further re-check rounds;
+   exact code keeps the full second-examiner bar.
+
+   **What 1.0 asks beyond that:** every code unit graded (G1), no open defect
+   anywhere in the public surface (G3), every open defect with an assessed severity
+   (G4) and the capability census clear (G5). Since 2026-12-01, by the maintainer's
+   decision ("1.0 too"), G3 and G4 read a pinned coverage shortfall exactly as B2c
+   does, through the same function: it is listed as a disclosed limitation, on its
+   own line, and not counted, only while every B2c condition holds and its entry in
+   `vfairness/_coverage_limitations.py` carries an assessed severity on the defect
+   census scale (critical, high, medium, low) with a reason. Remove the severity or
+   break any B2c condition and the pin counts again: open in B2c and G3, unassessed
+   in G4.
 
    The gate is NOT the test suite, and this step is not step 1. A failing
    criterion is not a failing test: the suite passes. The gate measures how much
@@ -306,7 +327,7 @@ schedule.
 - **`tests.yml` — full suite and coverage on Python 3.11, 3.12 and 3.13**, so
   the support window the package advertises is verified rather than claimed. The
   library is installed with its optional extras, coverage is branch-inclusive
-  behind a `--cov-fail-under=55` floor, and `VFAIRNESS_REQUIRE_BACKENDS=1` turns
+  behind a `--cov-fail-under=88` floor, and `VFAIRNESS_REQUIRE_BACKENDS=1` turns
   a missing optional backend into a named failure instead of a silent skip.
   There is deliberately no `paths:` filter, so no change can skip its own gate.
 - **`quality.yml` — lint, types and new-code coverage.** `ruff check` and

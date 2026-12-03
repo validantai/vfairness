@@ -43,15 +43,26 @@ from ..schemas import (
     CounterfactualInstance,
     Explanation,
 )
-from .base import Explainer, ExplainerCapabilities, prediction_fn_available
+from .base import (
+    Explainer,
+    ExplainerCapabilities,
+    _declined,
+    _model_outputs,
+    prediction_fn_available,
+)
 
 
 class DiceCounterfactualExplainer(Explainer):
     """DiCE diverse counterfactuals. Local-only, async-eligible.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: dice_counterfactuals. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -78,24 +89,38 @@ class DiceCounterfactualExplainer(Explainer):
             ) from exc
 
     def supports(self, model: Any, model_type: str) -> bool:
-        """DiCE wraps any model exposing predict (sklearn, or a torch/tf backend).
+        """DiCE's sklearn backend wraps any fitted model exposing predict_proba.
 
         G07 2026-09-30. This was ``callable(model) or hasattr(model, "predict")``,
         and ``hasattr`` is True for an UNFITTED sklearn estimator, so it answered
         True for ``RandomForestClassifier()``. The fitted-ness half now lives in
         ``prediction_fn_available``; see the measurement there.
 
-        ``accept_predict_proba`` is False because this adapter's
-        ``explain_local`` builds ``dice_ml.Model(..., backend="sklearn")`` around
-        the object and DiCE reaches it through ``predict``: an object carrying
-        only ``predict_proba`` answered False before this change too, and that
-        part of the predicate is unchanged.
+        G2 audit, 2026-12-01: the premise this used to state ("DiCE reaches the
+        model through ``predict``", so ``accept_predict_proba`` was False) is
+        not what the sklearn backend does: it calls ``predict_proba``. So the
+        answer was wrong both ways. Measured: LinearSVC and a bare lambda
+        answered True and ``explain_local`` died inside dice_ml on the missing
+        ``predict_proba``; an object exposing ONLY ``predict_proba`` answered
+        False while ``explain_local`` returned two counterfactuals for it.
+        ``predict_proba`` is now the precondition, for the sklearn backend this
+        adapter builds by default.
         """
-        return prediction_fn_available(
+        if not prediction_fn_available(
             model,
             where="DiceCounterfactualExplainer.supports",
-            accept_predict_proba=False,
-        )
+            accept_predict_proba=True,
+        ):
+            return False
+        if not _model_outputs(model).has_proba:
+            return _declined(
+                "DiceCounterfactualExplainer.supports",
+                f"{type(model).__name__} exposes no predict_proba, and DiCE's sklearn "
+                f"backend, which explain_local builds, scores every candidate "
+                f"counterfactual through predict_proba (measured: AttributeError inside "
+                f"dice_ml for LinearSVC and for a bare callable).",
+            )
+        return True
 
     def explain_local(
         self,
@@ -133,6 +158,14 @@ class DiceCounterfactualExplainer(Explainer):
         names = feature_names or feat_cols
         cont = continuous_features if continuous_features is not None else feat_cols
         backend = params.get("backend", "sklearn")
+        if backend == "sklearn" and not _model_outputs(model).has_proba:
+            # Said here rather than as an AttributeError from inside dice_ml (G2
+            # audit, 2026-12-01; see supports).
+            raise ValueError(
+                f"DiceCounterfactualExplainer.explain_local: {type(model).__name__} exposes "
+                f"no predict_proba, and DiCE's sklearn backend scores every candidate "
+                f"counterfactual through it. Pass a classifier with predict_proba."
+            )
         total_cfs = int(params.get("total_CFs", 4))
         desired_class = params.get("desired_class", "opposite")
         seed = int(params.get("seed", 7))

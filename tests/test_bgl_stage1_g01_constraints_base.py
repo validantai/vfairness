@@ -113,7 +113,7 @@ class TestDemographicParityComputeViolationThreeStates:
         )
 
         assert d["could_not_evaluate"] is True
-        assert _is_nan(d["overall_violation"])
+        assert d["overall_violation"] is None
         assert d["details"]["insufficient_data"] is True
 
     def test_a_measured_zero_is_distinguishable_from_a_vacuous_one(self):

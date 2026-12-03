@@ -1,0 +1,32 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "eu",
+  "entries": [
+    {
+      "id": "library-hiring-regulatory-2",
+      "jurisdiction": "eu",
+      "countries": [],
+      "kind": "regulation",
+      "grounds": [],
+      "sector": "hiring",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "EU AI Act Annex III(4): employment is high-risk",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "EU AI Act Annex III(4): employment is high-risk",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    }
+  ]
+}

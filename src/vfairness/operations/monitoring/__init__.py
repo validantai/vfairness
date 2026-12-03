@@ -57,6 +57,7 @@ from .alerts import (
     AlertPayload,
     FairnessAlertPrioritizer,
 )
+from .betting import betting_fairness_audit
 from .drift import (
     DriftResult,
     FairnessDriftDetector,
@@ -94,4 +95,6 @@ __all__ = [
     "cusum_drift",
     "page_hinkley",
     "sequential_fairness_drift",
+    # Anytime-valid betting monitor with e-BH (G-07)
+    "betting_fairness_audit",
 ]

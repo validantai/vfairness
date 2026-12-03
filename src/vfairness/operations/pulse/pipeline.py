@@ -141,23 +141,50 @@ def _gap_bootstrap_ci(
     alpha: float = 0.05,
     rng: Optional[np.random.Generator] = None,
 ) -> Tuple[float, float, float]:
-    """Bootstrap the |stat(group=a) - stat(group=b)| gap."""
+    """Interval for the gap |stat(group=a) - stat(group=b)|.
+
+    Returns ``(gap, low, high)``. The SIGNED gap is bootstrapped within each group
+    (percentile interval) and that interval is then mapped through the absolute
+    value: ``[lo, hi]`` containing 0 gives ``[0, max(|lo|, |hi|)]``, otherwise
+    ``[min(|lo|, |hi|), max(|lo|, |hi|)]``. Whenever the signed gap lies in
+    ``[lo, hi]`` its absolute value lies in the image, so the folded interval
+    covers at least as often as the signed one: the image of a confidence set
+    under a function is a confidence set for the function's value.
+
+    WHY (P4, 2026-11-30). This took the percentile interval of the bootstrapped
+    |gap| itself. A folded statistic resamples strictly above 0 at parity, so no
+    quantile of it can reach the true gap of 0: measured at equal rates, 200 of
+    300 samples covered 0 for two groups of 200, and 0 of 300 for 500 against 50.
+    A group under 5 rows, or a bootstrap that observed no variation, now gives
+    NaN bounds (could not check) instead of the zero-width ``[gap, gap]``, and a
+    missing group gives a NaN gap instead of 0.0.
+    """
     rng = rng or np.random.default_rng(0)
     a_mask = group == a_label
     b_mask = group == b_label
     a = pred[a_mask]
     b = pred[b_mask]
+    nan = float("nan")
+    if not len(a) or not len(b):
+        # No comparison exists: a gap of 0.0 would read as parity.
+        return nan, nan, nan
+    point = abs(statistic(a) - statistic(b))
     if len(a) < 5 or len(b) < 5:
-        gap = abs(statistic(a) - statistic(b)) if len(a) and len(b) else 0.0
-        return gap, gap, gap
+        # Too few rows to resample: the gap is measured, its interval is not.
+        return float(point), nan, nan
     boots = np.empty(n_iter, dtype=float)
     for i in range(n_iter):
         ai = a[rng.integers(0, len(a), size=len(a))]
         bi = b[rng.integers(0, len(b), size=len(b))]
-        boots[i] = abs(statistic(ai) - statistic(bi))
-    point = abs(statistic(a) - statistic(b))
-    low, high = np.quantile(boots, [alpha / 2, 1 - alpha / 2])
-    return float(point), float(low), float(high)
+        boots[i] = statistic(ai) - statistic(bi)
+    boots = boots[np.isfinite(boots)]
+    if len(boots) < 2 or float(np.ptp(boots)) == 0.0:
+        # Every resample gave the same gap: no sampling variation was observed.
+        return float(point), nan, nan
+    lo, hi = (float(v) for v in np.quantile(boots, [alpha / 2, 1 - alpha / 2]))
+    if lo <= 0.0 <= hi:
+        return float(point), 0.0, max(-lo, hi)
+    return float(point), min(abs(lo), abs(hi)), max(abs(lo), abs(hi))
 
 
 # Column resolution

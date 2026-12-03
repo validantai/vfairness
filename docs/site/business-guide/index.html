@@ -81,6 +81,13 @@
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
                                     </span>
                                 </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
+                                    </span>
+                                </a>
                                 <a href="../quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
                                     <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
                                     <span class="nav-dropdown__text">
@@ -177,6 +184,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -220,6 +231,7 @@
                 <a href="../sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                 <a href="../sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                 <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                 <a href="../quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                 <a href="../release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
             </div></div>
@@ -1486,7 +1498,7 @@ graph LR
                     <ol>
                         <li><strong>Column scanning</strong>: Each column name in your DataFrame is checked against keyword lists for all 43 patterns</li>
                         <li><strong>Confidence scoring</strong>: Matches are scored based on keyword specificity and column content analysis</li>
-                        <li><strong>Risk classification</strong>: Matched features are assigned risk levels (critical, high, medium, low) based on their pattern category</li>
+                        <li><strong>Risk classification</strong>: The pattern category gives a prior risk level (<code>prior_risk_level</code>). A finding keeps it as <code>risk_level</code> only when the column is measurably associated with a declared protected attribute (an association with a permutation p-value, Benjamini-Hochberg across the pairs tested); otherwise it is reported at low with <code>evidence_kind</code> "name_prior": named like a known pattern, association not shown</li>
                         <li><strong>Context & recommendations</strong>: Each finding includes historical context, affected groups, and actionable mitigation steps with regulatory references</li>
                     </ol>
 
@@ -1507,7 +1519,7 @@ graph LR
                             Keyword-Based Detection
                             <span class="limitation-label">Limitation</span>
                         </div>
-                        <p>Pattern detection works by matching column names against keyword lists (e.g., <code>zip_code</code>, <code>postcode_score</code>). It does <strong>not</strong> use semantic analysis or NLP.</p>
+                        <p>Pattern detection works by matching column names against keyword lists (e.g., <code>zip_code</code>, <code>postcode_score</code>). It does <strong>not</strong> use semantic analysis or NLP. A name match alone sets no risk above low: the level of the pattern applies only when the column's association with a declared protected attribute is measured and significant.</p>
                         <div class="limitation-gap">
                             <strong>Gap:</strong> Columns with non-standard names (e.g., <code>geo_zone_v3</code> instead of <code>zip_code</code>), abbreviations, or non-English names may not be detected. The confidence scores are heuristic-based, not statistically calibrated.
                         </div>
@@ -1607,12 +1619,12 @@ graph LR
                             No Automatic Benchmark Generation
                             <span class="limitation-label">Limitation</span>
                         </div>
-                        <p>The library does <strong>not</strong> automatically generate population benchmarks. Default benchmarks are hardcoded US Census 2020 approximations covering only <code>race</code>, <code>gender</code> (binary), and <code>age_group</code>.</p>
+                        <p>The library does <strong>not</strong> generate population benchmarks. It ships cited reference tables, applied when you declare a <code>jurisdiction</code>: sex, age band and citizenship or country of birth for the EU, its member states and the EFTA countries (Eurostat, 1 January 2025), sex, age band and citizenship for Switzerland and its cantons (FSO STATPOP, 31 December 2025), and sex, age band and ethnic group for England and Wales (ONS Census 2021). The approximate US Census 2020 table (<code>race</code>, binary <code>gender</code>, <code>age_group</code>) applies only with <code>use_default_benchmarks=True</code>.</p>
                         <div class="limitation-gap">
-                            <strong>Gap:</strong> Non-US users (European, Swiss, APAC) receive no default benchmarks. Non-binary gender categories are not included. Domain-specific populations (medical cohorts, financial customer bases) differ fundamentally from census data. Without appropriate benchmarks, the analysis falls back to a crude heuristic that only flags extreme imbalance.
+                            <strong>Gap:</strong> No packaged table covers the United States (its census API needs a key, so no figure could be fetched and cited), Scotland, Northern Ireland or APAC, or ethnicity outside England and Wales. The packaged sex tables are binary. Domain-specific populations (medical cohorts, financial customer bases) differ fundamentally from census data. An attribute without a benchmark is not assessed (<code>insufficient_data</code>); it is not graded against a guess.
                         </div>
                         <div class="limitation-mitigation">
-                            <strong>Mitigation:</strong> Always provide custom benchmarks via the <code>benchmarks</code> parameter. Source population data from:<br>
+                            <strong>Mitigation:</strong> Provide custom benchmarks via the <code>benchmarks</code> parameter wherever the packaged tables do not describe the population the data should represent; a caller benchmark always wins. Source population data from:<br>
                             &bull; <strong>US</strong>: Census Bureau ACS tables<br>
                             &bull; <strong>EU</strong>: Eurostat population statistics<br>
                             &bull; <strong>Switzerland</strong>: BFS/OFS demographic data (<a href="https://www.bfs.admin.ch/" target="_blank">bfs.admin.ch</a>)<br>
@@ -1673,11 +1685,11 @@ graph LR
                     </div>
 
                     <h3>Detection Approach</h3>
-                    <p>vfairness uses multiple correlation measures to detect proxies:</p>
+                    <p>vfairness measures every feature and protected attribute pair with one association, chosen by the types of the two columns, and tests it with a permutation test of that same statistic. The p-values of all pairs in a call are corrected as one family (Benjamini-Hochberg by default):</p>
                     <ul>
-                        <li><strong>Cramér's V</strong>: For categorical-to-categorical relationships</li>
-                        <li><strong>Mutual Information</strong>: Information-theoretic measure</li>
-                        <li><strong>Pearson Correlation</strong>: For continuous variables</li>
+                        <li><strong>Cramér's V</strong> (bias-corrected): For categorical-to-categorical relationships</li>
+                        <li><strong>Correlation ratio</strong>: For a numeric feature against a categorical attribute</li>
+                        <li><strong>Absolute Pearson r</strong>: For two numeric variables</li>
                     </ul>
 
                     <h3>Proxy Risk Levels</h3>
@@ -1685,29 +1697,34 @@ graph LR
                         <table>
                             <thead>
                                 <tr>
-                                    <th>Correlation</th>
+                                    <th>Measured association (a)</th>
                                     <th>Risk Level</th>
                                     <th>Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td>r &lt; 0.3</td>
+                                    <td>a &lt; 0.1</td>
+                                    <td><span class="badge severity-info">Negligible</span></td>
+                                    <td>None</td>
+                                </tr>
+                                <tr>
+                                    <td>0.1 &le; a &lt; 0.3</td>
                                     <td><span class="badge severity-low">Low</span></td>
                                     <td>Monitor</td>
                                 </tr>
                                 <tr>
-                                    <td>0.3 &le; r &lt; 0.5</td>
+                                    <td>0.3 &le; a &lt; 0.5</td>
                                     <td><span class="badge severity-medium">Medium</span></td>
                                     <td>Investigate impact</td>
                                 </tr>
                                 <tr>
-                                    <td>0.5 &le; r &lt; 0.7</td>
+                                    <td>0.5 &le; a &lt; 0.7</td>
                                     <td><span class="badge severity-high">High</span></td>
                                     <td>Consider removal or mitigation</td>
                                 </tr>
                                 <tr>
-                                    <td>r &ge; 0.7</td>
+                                    <td>a &ge; 0.7</td>
                                     <td><span class="badge severity-critical">Critical</span></td>
                                     <td>Remove or transform feature</td>
                                 </tr>
@@ -1715,13 +1732,15 @@ graph LR
                         </table>
                     </div>
 
+                    <p>A pair is a finding only when its association reaches <code>correlation_threshold</code> (default 0.3) and its adjusted p-value is below the significance level. A column whose name matches a known proxy pattern but whose association is not shown is returned at Low with <code>evidence_kind</code> "name_prior", for review; a name never raises the level.</p>
+
                     <div class="callout callout-limitation">
                         <div class="callout-title">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
                             Correlation ≠ Causation
                             <span class="limitation-label">Limitation</span>
                         </div>
-                        <p>Proxy detection uses <strong>statistical correlations</strong> (Pearson, Cramér's V, mutual information) — not causal analysis. Despite referencing causal fairness literature, no causal graph or do-calculus is implemented.</p>
+                        <p>Proxy detection uses <strong>statistical association</strong> (bias-corrected Cramér's V, correlation ratio or absolute Pearson r, each with a permutation test), not causal analysis. Despite referencing causal fairness literature, no causal graph or do-calculus is implemented.</p>
                         <div class="limitation-gap">
                             <strong>Gap:</strong> A high correlation may be flagged as a "proxy" even when no causal mechanism exists (e.g., ice cream sales and crime both driven by temperature). Proxy chain analysis multiplies pairwise correlations, which is a statistically invalid approximation of indirect effects.
                         </div>
@@ -1785,7 +1804,7 @@ flowchart TB
                             <strong>Gap:</strong> The most marginalised intersectional groups (e.g., disabled Black women over 60) are the least likely to have sufficient sample size, so their metrics are the most likely to be missing even though the exclusion is reported. The number of subgroups grows exponentially with each added attribute.
                         </div>
                         <div class="limitation-mitigation">
-                            <strong>Mitigation:</strong> Review <code>excluded_groups</code> in every result before drawing conclusions. Lower <code>min_group_size</code> for exploratory analysis (with appropriate caveats about statistical reliability). For a small group's RATE the library has genuine credible intervals (<code>bayesian_proportion_ci</code>, <code>bayesian_difference_ci</code>, and <code>get_group_metrics_with_ci(method='bayesian')</code>), and the intersectional findings already use them. On a DISPARITY metric <code>method='bayesian'</code> is not implemented: it warns and runs the stratified bootstrap, so it does not rescue a small group. Collect larger, more representative datasets where possible.
+                            <strong>Mitigation:</strong> Review <code>excluded_groups</code> in every result before drawing conclusions. Lower <code>min_group_size</code> for exploratory analysis (with appropriate caveats about statistical reliability). For a small group's RATE the library has genuine credible intervals (<code>bayesian_proportion_ci</code>, <code>bayesian_difference_ci</code>, and <code>get_group_metrics_with_ci(method='bayesian')</code>), and the intersectional findings already use them. On a rate DISPARITY metric (a gap or ratio of selection, true-positive, false-positive, false-negative or predictive-value rates) <code>method='bayesian'</code> gives the Jeffreys posterior of each group's rate, and on any other metric it raises <code>ConfigurationError</code>; neither makes a small group large. <code>pooled_group_rates</code> sets each small cell's raw rate beside a partially pooled estimate, as context that never passes or fails a bound. Collect larger, more representative datasets where possible.
                         </div>
                     </div>
                 </section>
@@ -3571,7 +3590,7 @@ flowchart TD
                     <h3>Stage 3: Statistical Validation</h3>
                     <p>Validate findings with rigorous statistical methods:</p>
                     <ul>
-                        <li>Compute confidence intervals (stratified bootstrap for the disparity metrics; Bayesian credible intervals for group rates)</li>
+                        <li>Compute confidence intervals (Newcombe and Katz score intervals for gaps and ratios of rates, a stratified bootstrap where no closed form exists, Bayesian credible intervals for group rates)</li>
                         <li>Conduct permutation tests for significance</li>
                         <li>Calculate effect sizes for practical significance</li>
                         <li>Apply multiple testing corrections</li>
@@ -3921,7 +3940,7 @@ flowchart TD
                             <tbody>
                                 <tr>
                                     <td><strong>ModelFairnessGate</strong></td>
-                                    <td>Evaluates model predictions against configurable fairness thresholds and produces a pass/fail decision</td>
+                                    <td>Reads each metric's interval against its threshold (within, beyond or inconclusive) and decides APPROVED, CONDITIONAL or BLOCKED; an inconclusive blocking metric blocks</td>
                                     <td>Prevents discriminatory models from reaching production</td>
                                 </tr>
                                 <tr>
@@ -5093,7 +5112,8 @@ flowchart TB
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="https://pypi.org/project/vfairness/0.2.0/" target="_blank">PyPI (0.2.0)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="https://pypi.org/project/vfairness/0.3.0/" target="_blank">PyPI (0.3.0)</a></li>
                             <li><a href="../concepts/references.html">Academic References</a></li>
                             <li><a href="../concepts/changelog.html">Changelog</a></li>
                         </ul>

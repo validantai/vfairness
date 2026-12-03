@@ -1,0 +1,49 @@
+{
+ "_what_this_is": "Fix wave B2c (2026-11-30): the beta gate's criterion B2c counted eight strict xfails in tests/test_statistical_validity_coverage.py, test_statistical_validity_coverage_2.py and test_statistical_validity_error_rates.py, each a defect the suite measured as live (an interval under its stated coverage, or a test over its stated size). Each was reproduced on the pin's own simulation and seeds. Four are fixed at the root and their pins flipped to passing assertions of the nominal property, with the simulation kept, healthy controls, and a sabotage each (the defect put back, the pin red, the source restored byte for byte): ece_confidence_intervals (L1 projection around the plug-in), multicalibration_with_ci (simultaneous cell band projected onto the maximum), NonDeterminismAnalyzer.bootstrap_ci for the mean (bootstrap-t; Jeffreys for 0/1 runs), and the quarantined Pulse helper _gap_bootstrap_ci (signed gap mapped through |.|; private, closes no row; its sabotage S4, the percentile interval of |gap| put back, turned tests/test_statistical_validity_coverage_2.py::test_pulse_gap_bootstrap_interval_covers_parity red at 0.6667 and 0.0000 coverage). Four sabotages in all, each red, each file restored byte for byte, and the hash of the full git diff was unchanged after them. Four stay strict xfails, each re-examined with the alternatives measured and named in its reason: bootstrap_ci(method='basic') on small skewed samples, stratified_bootstrap_ci on a rare outcome in a 30-row stratum, the 'std' interval of 25 lognormal runs, and permutation_test with a raw mean difference under unequal variances. audited is FALSE: no second examiner has argued with these grades.",
+ "counts": {
+  "PROVEN": 3
+ },
+ "items": {
+  "vfairness.llm.nondeterminism.NonDeterminismAnalyzer.bootstrap_ci": {
+   "audited": false,
+   "fabricated": true,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-2026-11-30",
+   "judgement": "B2c pin flipped (was a strict xfail). Truth: the population mean of the simulated runs. The percentile interval of the mean of 25 lognormal runs (sigma 0.5) covered 0.9095 over 2,000 replicates, under the 0.920 floor (25 normal runs 0.9215). Root cause: the percentile interval is first-order accurate and too narrow at 25 runs, and does not carry the skew. Fix: statistic='mean' is the studentized bootstrap-t interval (Efron & Tibshirani 1993 ch. 12; Hall 1992), and for runs scored 0/1 the equal-tailed Jeffreys interval (Brown, Cai & DasGupta 2001), because resamples of a rare outcome have no spread and an infinite root; Wilson was measured and rejected (exact coverage 0.923 at 25 runs and a rate of 0.3). After: 0.9415 (Monte Carlo 95% 0.930 to 0.951) lognormal, 0.9415 normal, 0.9535 for 0/1 at 0.3, 0.973 over the 292 measured at 0.05; a constant run is still refused, and a run so nearly constant that no bound exists (23 of 25 equal) returns (nan, nan) with a RuntimeWarning. 'median' and 'std' are unchanged; the 'std' pin stays a strict xfail (no method reaches the floor for 25 lognormal runs). Caller traced: noise_floor_from_runs (its tests green).",
+   "sabotage": "(S3) NonDeterminismAnalyzer.bootstrap_ci: percentile interval of the mean put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_nondeterminism_bootstrap_ci_covers_a_skewed_mean` -> RED: coverage 0.9095 over 2000 replicates, floor 0.9201; 1 failed in 18.40s; source restored byte-identical (sha256 59d77c383b0d471e, equal to before).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "b2c"
+  },
+  "vfairness.post_processing.calibration.metrics.ece_confidence_intervals": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-2026-11-30",
+   "judgement": "B2c pin flipped (was a strict xfail). Truth: the population binned ECE of the simulation, sum over bins of P(bin)|E[y - p | bin]|, integrated on a fine grid. The percentile interval of the plug-in sat on its upward bias: coverage 0.878 (300 rows, true ECE 0.095) and 0.842 (1,000 rows, 0.049), 600 replicates, nominal 95%, and 0.000 at a true ECE of 0. Root cause: the absolute gap of a near-zero bin is biased upward by about its standard error and no resampling of the plug-in sees that bias. Fix: with bins held at the group's edges the plug-in is ||m||_1 for the per-bin gap vector m, and | ||m||_1 - ||mu||_1 | <= ||m - mu||_1, so the ci quantile q of the bootstrapped L1 error gives [max(0, ECE - q), ECE + q] (projection of a bootstrap confidence ball, consistent by Bickel & Freedman 1981). After: 0.997 (Monte Carlo 95% 0.988 to 0.999) and 1.000 (0.994 to 1.000), every replicate measured; a true ECE of 0 is reached. Healthy control: 1,000 rows at 0.095 still measured, 1.000 (it was 0.948); the price is width (mean width 0.090 against 0.047 for 1,000 rows at a true ECE of 0.095, 0.163 against 0.077 for 300 rows, 40 samples each). interval_estimand and its disclosure pin updated. Callers traced: none in the package (experiment.py cites it in a comment); its test files run green.",
+   "sabotage": "(S1) ece_confidence_intervals: percentile interval of the plug-in put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage.py::test_ece_interval_covers_the_population_ece tests/test_statistical_validity_coverage.py::test_ece_interval_covers_a_true_ece_of_zero` -> RED: coverage 0.8783 over 600 replicates, floor 0.9367; coverage 0.8417 over 600 replicates, floor 0.9367; coverage 0.0000 over 60 replicates, floor 0.8656; 3 failed in 95.26s (0:01:35); source restored byte-identical (sha256 d262b30d3054d63f, equal to before).",
+   "test_file": "tests/test_statistical_validity_coverage.py",
+   "wave": "b2c"
+  },
+  "vfairness.post_processing.calibration.metrics.multicalibration_with_ci": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-b2c-2026-11-30",
+   "judgement": "B2c pin flipped (was a strict xfail). Truth: max |delta_g| (every cell's population gap is delta_g). The percentile interval of the bootstrapped plug-in alpha covered 0.000 at a true alpha of 0 (two groups of 300, 60 replicates), its lower bound always above the truth; also 0.00 at 0.10. Root cause: alpha is a maximum over cells and no unbiased estimator of a maximum exists, so any interval built around the plug-in inherits its bias. Fix: a bootstrap max-statistic band over the evaluated cells (Romano & Wolf 2005; root max_c sqrt(n_c)|d*_c - d_c|, rows resampled within groups), projected onto the maximum: lower max_c max(0, |d_c| - q/sqrt(n_c)), upper max_c(|d_c| + q/sqrt(n_c)). After: 0.983 (Monte Carlo 95% 0.911 to 0.997) at alpha 0 and 1.000 (0.940 to 1.000) at 0.10, every replicate measured. Refusal: a resample that empties an evaluated cell is an unbounded error, so too small cells give NaN bounds with the reason; n_bootstrap < 2 raises. Healthy controls: the one-sided upper bound still holds (1.000 at 1,000 + 1,000, 100 samples); a planted 0.2 gap in 3,000 rows keeps a lower bound above 0.1; the upper bound the seal reads is wider (mean upper bound at parity 0.37 against 0.30 for 300 + 300 rows, 0.20 against 0.17 for 1,000 + 1,000, 0.11 against 0.095 for 3,000 + 3,000). Callers traced: none inside the package beyond the registry and exports; tests/test_bgl_stage2_s2g08.py and tests/test_hand_computed_oracles.py run green.",
+   "sabotage": "(S2) multicalibration_with_ci: percentile interval of the bootstrapped plug-in alpha put back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_multicalibration_interval_covers_the_population_alpha` -> RED: coverage 0.0000 over 60 replicates, floor 0.8656; coverage 0.0000 over 60 replicates, floor 0.8656; 2 failed in 11.05s; source restored byte-identical (sha256 d262b30d3054d63f, equal to before).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "b2c"
+  }
+ },
+ "measured_on": "2026-11-30",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "b2c"
+}

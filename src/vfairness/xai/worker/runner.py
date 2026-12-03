@@ -19,6 +19,7 @@ program.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import signal
 import time
@@ -73,6 +74,33 @@ class WorkerConfig:
     artifact_bucket: str = "xai-audit-artifacts"
     supabase_url: str | None = None
     supabase_service_role_key: str | None = None
+
+    def __post_init__(self) -> None:
+        # P2 audit, 2026-11-29: WORKER_POLL_INTERVAL_S=nan, -1 and inf were all
+        # accepted here and failed only later, inside run(), as time.sleep's own
+        # error ("Invalid value NaN", "sleep length must be non-negative") after the
+        # worker had already connected; inf would sleep on an empty queue forever.
+        # A setting that cannot work is refused where it is read, naming the field.
+        interval = self.poll_interval_s
+        if (
+            isinstance(interval, bool)
+            or not isinstance(interval, (int, float))
+            or not math.isfinite(interval)
+            or interval < 0
+        ):
+            raise ValueError(
+                f"WorkerConfig.poll_interval_s must be a finite number of seconds >= 0, "
+                f"got {interval!r}."
+            )
+        if isinstance(self.concurrency, bool) or not isinstance(self.concurrency, int):
+            raise ValueError(
+                f"WorkerConfig.concurrency must be a whole number, got {self.concurrency!r}."
+            )
+        if self.concurrency < 1:
+            raise ValueError(
+                f"WorkerConfig.concurrency must be at least 1, got {self.concurrency}: a "
+                f"worker allowed no concurrent job can run none."
+            )
 
     @classmethod
     def from_env(cls) -> "WorkerConfig":
@@ -170,12 +198,12 @@ class WorkerLoop:
             self.config.poll_interval_s,
         )
         while not self._stopped:
+            recorded_before = self._ticks_recorded
             try:
                 msg = self._pop_one()
                 if msg is None:
                     time.sleep(self.config.poll_interval_s)
                     continue
-                recorded_before = self._ticks_recorded
                 self._dispatch(msg)
                 if self._ticks_recorded == recorded_before:
                     # ``_dispatch`` recorded no outcome for this message. That is
@@ -184,7 +212,14 @@ class WorkerLoop:
                     # replacement dispatcher is not accused of failing.
                     self._ticks_completed += 1
             except Exception:
-                self._ticks_failed += 1
+                # One failure per tick. P2 audit, 2026-11-29: ``_dispatch`` records
+                # a failed job and THEN writes status='failed', and when that write
+                # also raised (a status update matching no row) this line counted
+                # the same tick a second time: three messages were reported as
+                # "6 dispatched job(s) raised". Count here only a tick that
+                # ``_dispatch`` did not already record.
+                if self._ticks_recorded == recorded_before:
+                    self._ticks_failed += 1
                 log.exception("worker loop tick failed; sleeping before retry")
                 time.sleep(self.config.poll_interval_s)
         # Three states at the only surface a supervisor reads, never two.
@@ -327,7 +362,14 @@ class WorkerLoop:
         """
         assert self._writer is not None
         payload = msg.get("message", {}) or {}
-        job_id = msg.get("msg_id") or payload.get("job_id")
+        # The payload's job_id, never the pgmq msg_id. P2 audit, 2026-11-29: this
+        # read ``msg.get("msg_id") or payload.get("job_id")``, so every status
+        # write went to ``xai_jobs.id = <queue message number>`` (measured: ids
+        # written ['7','7'] for a payload carrying a uuid job_id). xai_jobs.id is
+        # the uuid the enqueue call returned, and the queue's message number is a
+        # different counter, so no update could match the job the frontend
+        # watches. A message without a job_id names no job row, so it is invalid.
+        job_id = payload.get("job_id")
         owner = payload.get("owner")
         if not owner or not job_id:
             # Log only identifiers/shape, never the raw message: it carries the

@@ -581,27 +581,14 @@ class TestTheTrackerRecordsWhatWasNotMeasured:
 # asserts every entry is STILL BROKEN so a landed fix turns this file red instead
 # of leaving a stale excuse behind.
 #
-# Both entries live in evaluation/vfairness_metrics/report.py, which this lane
-# does not own (its files are integrations.py, regression.py, classification.py).
-KNOWN_UNFIXED_OUT_OF_LANE = {
-    "report_fairness_score_ignores_the_size_gate": (
-        "report.classification_fairness_report computes "
-        "fairness_score = passed / (passed + failed) over the metrics that "
-        "survived the size gate, so the denied-class run scores 1.0 with 5 "
-        "passed and 0 failed while insufficient_evidence_groups holds all 38 "
-        "excluded levels. The honest could-not-check is computed and then "
-        "flattened by the score. Fix belongs in report.py."
-    ),
-    "provenance_clause_counts_only_missing_values": (
-        "report._missing_data_clause is handed validate_inputs' info, which "
-        "counts missing-value exclusions only, so the clause reads "
-        "'2302 of 2302 rows assessed, 0 excluded' on the run where the size "
-        "gate removed 1102 rows from every metric. docs/API_REFERENCE.md tells "
-        "readers to trust that clause as the disclosure of how rows were "
-        "handled. Fix belongs in report.py, which already has the invalid "
-        "groups in data_info."
-    ),
-}
+# Both former entries are closed (2026-11-28). The score one was live until
+# report._headline_score; the provenance one had been fixed in
+# _missing_data_clause long before, but this record could not see it: it tested
+# for the substring "2302 of 2302 rows assessed, 0 excluded", which the FIXED
+# sentence ("... 0 excluded for missing values, 1102 in 38 group(s) withheld by
+# the group-size floor ...") still contains. A record check must test for the
+# defect's absence of disclosure, never for a prefix the fix keeps.
+KNOWN_UNFIXED_OUT_OF_LANE: dict = {}
 
 
 def _denied_class_report():
@@ -617,8 +604,66 @@ def test_the_report_score_does_not_ignore_an_unchecked_protected_class():
     report = _denied_class_report()
     if "report_fairness_score_ignores_the_size_gate" in KNOWN_UNFIXED_OUT_OF_LANE:
         pytest.xfail(KNOWN_UNFIXED_OUT_OF_LANE["report_fairness_score_ignores_the_size_gate"])
-    score = report["assessment"]["fairness_score"]
-    assert score is None or score < 1.0
+    assessment = report["assessment"]
+    assert assessment["fairness_score"] is None
+    # The survivors' fraction is a real measurement and is kept, under a name
+    # that cannot be mistaken for the attribute's score.
+    assert assessment["fairness_score_partial"] == pytest.approx(1.0)
+    assert len(assessment["insufficient_evidence_groups"]) == 38
+
+
+def test_a_fully_sampled_run_keeps_its_headline_score():
+    """OVER-CORRECTION CONTROL: with no group withheld the headline is measured
+    and equals the assessed-groups fraction."""
+    y_true, y_pred, sens = _fully_sampled_fair_data()
+    with _quiet():
+        warnings.simplefilter("ignore")
+        assessment = FairnessAnalyzer(y_true, y_pred, sens).get_report()["assessment"]
+    assert assessment["insufficient_evidence_groups"] == []
+    assert assessment["fairness_score"] is not None
+    assert assessment["fairness_score"] == pytest.approx(assessment["fairness_score_partial"])
+
+
+def test_the_explanation_names_the_withheld_groups_instead_of_certifying():
+    """The prose a reader sees must say what was compared and what was not: not
+    "all assessable metrics are within thresholds" (a certificate), and not "no
+    metric could be computed" (false: A and B were compared)."""
+    from vfairness.evaluation.vfairness_metrics.explainer import explain_fairness_report
+
+    with _quiet():
+        warnings.simplefilter("ignore")
+        summary = explain_fairness_report(_denied_class_report())["summary"]
+    assert "38 group(s) withheld by min_group_size were never compared" in summary
+    assert "does not certify fairness for the attribute" in summary
+    assert "minority_00" in summary
+    assert "All assessable metrics are within acceptable thresholds" not in summary
+    assert "No metric could be computed" not in summary
+
+
+def test_the_explanation_of_a_fully_sampled_run_is_unchanged():
+    """OVER-CORRECTION CONTROL for the prose: nothing withheld, a measured score."""
+    from vfairness.evaluation.vfairness_metrics.explainer import explain_fairness_report
+
+    y_true, y_pred, sens = _fully_sampled_fair_data()
+    with _quiet():
+        warnings.simplefilter("ignore")
+        report = FairnessAnalyzer(y_true, y_pred, sens).get_report()
+        summary = explain_fairness_report(report)["summary"]
+    assert "Overall Fairness Score: NOT AVAILABLE" not in summary
+    assert "withheld by min_group_size" not in summary
+
+
+def test_the_regression_report_withholds_its_headline_too():
+    """The sibling report shares the rule: a withheld group voids the headline."""
+    from vfairness.evaluation.vfairness_metrics.report import regression_fairness_report
+
+    y_true, y_pred, sens = _regression_dropped_group_data()
+    with _quiet():
+        warnings.simplefilter("ignore")
+        assessment = regression_fairness_report(y_true, y_pred, sens)["assessment"]
+    assert [g["group"] for g in assessment["insufficient_evidence_groups"]] == ["C"]
+    assert assessment["fairness_score"] is None
+    assert assessment["fairness_score_partial"] is not None
 
 
 def test_the_provenance_clause_counts_the_size_gate_too():
@@ -626,7 +671,9 @@ def test_the_provenance_clause_counts_the_size_gate_too():
     report = _denied_class_report()
     if "provenance_clause_counts_only_missing_values" in KNOWN_UNFIXED_OUT_OF_LANE:
         pytest.xfail(KNOWN_UNFIXED_OUT_OF_LANE["provenance_clause_counts_only_missing_values"])
-    assert "2302 of 2302 rows assessed, 0 excluded" not in report["assessment"]["summary"]
+    summary = report["assessment"]["summary"]
+    assert "2302 of 2302 rows assessed, 0 excluded for missing values" in summary
+    assert "1102 in 38 group(s) withheld by the group-size floor" in summary
 
 
 def test_the_out_of_lane_record_is_honest():
@@ -640,9 +687,15 @@ def test_the_out_of_lane_record_is_honest():
     report = _denied_class_report()
     assessment = report["assessment"]
     stale = []
-    if assessment["fairness_score"] != 1.0:
+    if (
+        "report_fairness_score_ignores_the_size_gate" in KNOWN_UNFIXED_OUT_OF_LANE
+        and assessment["fairness_score"] is None
+    ):
         stale.append("report_fairness_score_ignores_the_size_gate")
-    if "2302 of 2302 rows assessed, 0 excluded" not in assessment["summary"]:
+    if (
+        "provenance_clause_counts_only_missing_values" in KNOWN_UNFIXED_OUT_OF_LANE
+        and "withheld by the group-size floor" in assessment["summary"]
+    ):
         stale.append("provenance_clause_counts_only_missing_values")
     assert not stale, (
         f"These KNOWN_UNFIXED_OUT_OF_LANE entries are stale, the defect is gone: {stale}.\n"

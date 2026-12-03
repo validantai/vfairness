@@ -140,7 +140,7 @@ h2.title {
 }
 .tier[data-id="corporate"] .card { min-height: 104px; }
 a.card:hover { border-color: var(--sw-ink); }
-a.card:focus-visible, a.p-invite:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 2px; }
+a.card:focus-visible, a.p-invite:focus-visible, a.invite:focus-visible { outline: 2px solid var(--sw-accent); outline-offset: 2px; }
 .card img { max-width: 100%; max-height: 46px; object-fit: contain; }
 /* A logo with a dark-theme variant: show one or the other, never both. */
 .card .lg-dark { display: none; }
@@ -168,6 +168,8 @@ a.card:focus-visible, a.p-invite:focus-visible { outline: 2px solid var(--sw-acc
   text-align: left;
 }
 .tier[data-id="corporate"] .invite { min-height: 104px; }
+a.invite { text-decoration: none; color: inherit; }
+a.invite:hover { border-color: var(--sw-ink); }
 .invite b { font-size: 1rem; font-weight: 600; color: var(--sw-ink); }
 .invite small { font-size: .8125rem; color: var(--sw-muted); }
 
@@ -303,10 +305,11 @@ class SponsorWall extends HTMLElement {
       // longer spans two columns.
       const cells = members.map((m) => this.#member(m));
       if (open > 0) {
-        cells.push(`<div class="invite">
+        // The open place is a link to where it is taken: the sponsor page.
+        cells.push(`<a class="invite" href="${esc((data.cta && data.cta.href) || "https://github.com/sponsors/validantai")}" target="_blank" rel="noopener">
             <b>${tier.id === "corporate" ? "Your logo here" : "Your name here"}</b>
             <small>${esc(tier.from || "")}</small>
-          </div>`);
+          </a>`);
         if (open > 1) {
           cells.push(`<div class="remaining">${open - 1} more open</div>`);
         }
@@ -330,7 +333,7 @@ class SponsorWall extends HTMLElement {
 
     const cta = data.cta
       ? `<div class="foot">
-           <a class="cta" href="${esc(data.cta.href)}">${esc(data.cta.label)}
+           <a class="cta" href="${esc(data.cta.href)}" target="_blank" rel="noopener">${esc(data.cta.label)}
              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                <path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
              </svg>

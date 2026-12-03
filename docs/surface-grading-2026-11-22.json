@@ -1,0 +1,43 @@
+{
+  "_what_this_is": "First examination of the three public units added on 22 Nov 2026 for bias detection G-56: the audit plan a run is declared under (AuditPlan), its fingerprint and its JSON form. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to do may happen, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 3
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-replay-2026-11-22",
+      "test_file": "tests/test_bias_stage1_replay.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-22. Healthy input: a plan with alpha 0.02, Bonferroni, minimum group size 35, proxy threshold 0.45, no quality screen, no intersections, seed 11, two modules and a declared favourable value reaches analyze_statistical_disparities and identify_proxy_variables with exactly those values, and only the two planned modules run; an audit replayed from nothing but its manifest (the plan read back with from_dict, the call echoed in the manifest) gives the same content digest and input hash. Degenerate input: alpha 0 or 1, power 1, a minimum group size of 1, an unknown module, an unknown key in from_dict, a plan naming other protected attributes than the run, and a favourable value declared differently in the plan and the keyword each raise ConfigurationError instead of running under a choice nobody made.",
+      "sabotage": "(1) the detector stopped reading the plan's settings: 3 tests failed; (2) the alpha range check removed: 1 test failed; each restored byte-identical (SHA-256 prefix detector 40ceccbfd97fb240, audit_plan b2dc896ddbe12ed5), 23 of 23 pass"
+    },
+    "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan.fingerprint": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-replay-2026-11-22",
+      "test_file": "tests/test_bias_stage1_replay.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-22. Healthy input: every one of the eighteen plan fields, changed on its own, gives a different fingerprint (nineteen distinct digests), and equal plans give equal fingerprints across a replay. Degenerate input: a plan cannot be built from invalid values (see AuditPlan), so no fingerprint exists for a choice that would be refused.",
+      "sabotage": "(1) the fingerprint hashed alpha only: 1 test failed; restored byte-identical (SHA-256 prefix audit_plan b2dc896ddbe12ed5), 23 of 23 pass"
+    },
+    "vfairness.preprocessing.bias_detection.audit_plan.AuditPlan.to_dict": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-replay-2026-11-22",
+      "test_file": "tests/test_bias_stage1_replay.py",
+      "wave": "grade-1",
+      "judgement": "Run 2026-11-22. Healthy input: every field is present as plain JSON data, and from_dict(to_dict(plan)) equals the plan for each single-field change; an audit replayed from the manifest's plan reproduces the content digest. Degenerate input: an unset optional field is written as null, never omitted, so a reader cannot take a missing choice for a default.",
+      "sabotage": "(1) to_dict left out the seed: 2 tests failed (the round trip and the replay digest); restored byte-identical (SHA-256 prefix audit_plan b2dc896ddbe12ed5), 23 of 23 pass"
+    }
+  },
+  "measured_on": "2026-11-22",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

@@ -12,7 +12,7 @@ The units: ``statistical.detect_temporal_drift``,
 ``historical.attribute_historical_pattern``,
 ``historical.domain_historical_context``,
 ``historical.check_geographic_redlining_risk``,
-``geographic_data.fetch_holc_data``.
+``geographic_data.fetch_holc_data`` (its pins left with the function, removed in G-44).
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vfairness.preprocessing.bias_detection import geographic_data as gd
 from vfairness.preprocessing.bias_detection.historical import (
     attribute_historical_pattern,
     check_geographic_redlining_risk,
@@ -98,8 +97,16 @@ class TestTemporalDriftSelectionRateNeedsReadableOutcomes:
         # The ROW count is where a reader looks, and it is the real 100.
         assert res["nRowsWithUnreadablePrediction"] == _N
         assert {entry["nPredictionsReadFirst"], entry["nPredictionsReadLast"]} == {0, _N}
-        # The severity was NOT escalated off the fabricated half-point swing.
-        assert entry["severity"] == "pass"
+        # The severity was NOT escalated off the fabricated half-point swing, and
+        # it is not a pass either (G2 consolidation, 2026-12-01): one period was
+        # read in full and the other not at all, so the comparison was lost.
+        # This pin read "pass" before, and the top line said "No material
+        # temporal drift" over a selection rate nobody could compare.
+        assert entry["severity"] == "not_assessed"
+        assert "could not be compared between the periods" in entry["notAssessedReason"]
+        assert res["severity"] == "not_assessed"
+        assert "NOT graded" in res["summary"]
+        assert "No material temporal drift" not in res["summary"]
         # And it is visible in the prose a reader actually reads.
         assert "could NOT be measured" in entry["plain"]
         assert "points" not in entry["plain"].split("could NOT be measured")[0]
@@ -436,7 +443,9 @@ class TestHistoricalPrecedentDisclosesAnAmbiguousMatch:
         out, warns = _caught(attribute_historical_pattern, column, "lending")
         assert out["pattern_id"] == pattern
         assert out["attribute_class"] == cls
-        assert out["measurement_status"] == "measured"
+        # A table lookup, so "looked_up" since G-45 (it said "measured").
+        assert out["measurement_status"] == "looked_up"
+        assert out["lookup_status"] == "in_table"
         assert out["citations"], out
         assert warns == []
 
@@ -535,7 +544,14 @@ class TestRedliningDisclosesRowsWithNoGeography:
             ],
             ignore_index=True,
         )
-        res, warns = _caught(check_geographic_redlining_risk, df, "zip", outcome_column="approved")
+        res, warns = _caught(
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
+        )
         # The ROW axis, where a reader looks, with the real counts.
         assert res["n_rows_with_no_readable_geography"] == 60
         assert res["n_rows_with_a_readable_geography"] == 60
@@ -560,8 +576,10 @@ class TestRedliningDisclosesRowsWithNoGeography:
             pd.DataFrame({"zip": _ZIPS, "approved": _FLAT}),
             "zip",
             outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
-        assert res["assessment_coverage"] == "complete"
+        assert res["assessment_coverage"] == "partial"  # demographic not requested (G-44)
         assert res["n_rows_with_no_readable_geography"] == 0
         assert res["n_rows_with_a_readable_geography"] == 60
         assert res["redlining_risk_score"] == pytest.approx(0.0)
@@ -576,11 +594,16 @@ class TestRedliningDisclosesRowsWithNoGeography:
             pd.DataFrame({"zip": _ZIPS, "approved": approved}),
             "zip",
             outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
         )
         assert res["redlining_risk_score"] == pytest.approx(0.4)
         assert res["outcome_analysis"]["outcome_range"] == pytest.approx(1.0)
-        assert "range: 100.00%" in res["findings"][0]
-        assert res["assessment_coverage"] == "complete"
+        # Since G-44 the finding is a gap against a stated reference (the overall
+        # mean), not a max-minus-min range: half of a 0-to-1 split.
+        assert "Potential redlining pattern" in res["findings"][0]
+        assert res["outcome_analysis"]["max_abs_gap_vs_reference"] == pytest.approx(0.5)
+        assert res["assessment_coverage"] == "partial"  # demographic not requested (G-44)
         assert warns == []
 
     def test_control_a_real_disparity_survives_geography_less_rows(self):
@@ -593,111 +616,19 @@ class TestRedliningDisclosesRowsWithNoGeography:
             ],
             ignore_index=True,
         )
-        res, _ = _caught(check_geographic_redlining_risk, df, "zip", outcome_column="approved")
+        res, _ = _caught(
+            check_geographic_redlining_risk,
+            df,
+            "zip",
+            outcome_column="approved",
+            min_unit_size=1,
+            shrinkage_strength=0,
+        )
         assert res["redlining_risk_score"] == pytest.approx(0.4)
         assert res["outcome_analysis"]["outcome_range"] == pytest.approx(1.0)
-        assert "range: 100.00%" in res["findings"][0]
+        # Since G-44 the finding is a gap against a stated reference (the overall
+        # mean), not a max-minus-min range: half of a 0-to-1 split.
+        assert "Potential redlining pattern" in res["findings"][0]
+        assert res["outcome_analysis"]["max_abs_gap_vs_reference"] == pytest.approx(0.5)
         assert res["assessment_coverage"] == "partial"
         assert res["n_rows_with_no_readable_geography"] == 20
-
-
-# ── ROW 12. geographic_data.fetch_holc_data ───────────────────────────────────
-#
-# MEASURED BEFORE. The guard is `isinstance(payload.get(key), list)` plus a
-# non-empty test: TYPE AND LENGTH, with no check on the list's CONTENTS, while the
-# docstring's contract is "a body that is not a HOLC document is REFUSED". All
-# three returned the document with ZERO warnings, counted through this function's
-# OWN documented reader len(data.get('areas', [])) / len(features):
-#   {'features': ['Not Found']}                  -> returned dict, count 1
-#   {'features': [{'foo': 1}, {'bar': 2}, None]} -> returned dict, count 3
-#   {'areas': [0, 0, 0, 0, 0]}                   -> returned dict, count 5
-# So the earlier fix closed the door producing a measured ZERO from a body never
-# read and left open the door producing a measured NON-ZERO count of HOLC graded
-# areas from a body never read, in a redlining module, in silence, without even
-# the disclosure the empty case gets. parse_holc_grade(None) and
-# parse_holc_grade(1) raise AttributeError, so it crashes the next step too.
-
-
-class _FakeResp:
-    def __init__(self, payload):
-        self._p = payload
-
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return self._p
-
-
-class _FakeRequests:
-    def __init__(self, payload):
-        self.payload = payload
-        self.exceptions = gd.requests.exceptions
-
-    def get(self, url, timeout=None):
-        return _FakeResp(self.payload)
-
-
-def _holc(payload):
-    """Drive the real function against a stubbed transport. No repo file touched."""
-    original = gd.requests
-    gd.requests = _FakeRequests(payload)
-    try:
-        return _caught(gd.fetch_holc_data, "Detroit", "MI")
-    finally:
-        gd.requests = original
-
-
-class TestHolcDocumentContentsAreChecked:
-    """A list of non-records is not a HOLC document, whatever its length."""
-
-    @pytest.mark.parametrize(
-        "payload,count",
-        [
-            ({"features": ["Not Found"]}, 1),
-            ({"features": [{"foo": 1}, {"bar": 2}, None]}, 3),
-            ({"areas": [0, 0, 0, 0, 0]}, 5),
-            ({"features": [["a"], ["b"]]}, 2),
-        ],
-    )
-    def test_a_list_of_non_records_is_refused_not_counted(self, payload, count):
-        out, warns = _holc(payload)
-        assert out is None, payload
-        assert any("are not records" in w for w in warns), warns
-        assert any(f"measured count of {count} HOLC graded areas" in w for w in warns), warns
-
-    def test_a_well_shaped_document_with_no_grade_anywhere_is_disclosed(self):
-        out, warns = _holc({"features": [{"foo": 1}, {"properties": {"grade": None}}]})
-        # Returned, because the shape is right and refusing would reject a real
-        # response spelling its grade another way. But NOT silently.
-        assert out is not None
-        assert any("NOT ONE of them holds a readable HOLC grade" in w for w in warns), warns
-
-    # ── CONTROLS: the real document and the documented refusals ────────────────
-
-    def test_control_a_real_geojson_feature_collection_is_returned_silently(self):
-        payload = {
-            "type": "FeatureCollection",
-            "features": [
-                {"type": "Feature", "properties": {"grade": "D"}, "geometry": {}},
-                {"type": "Feature", "properties": {"grade": "A"}, "geometry": {}},
-            ],
-        }
-        out, warns = _holc(payload)
-        assert out is payload
-        assert len(out["features"]) == 2
-        assert warns == []
-
-    def test_control_the_documented_empty_third_state_is_still_returned(self):
-        out, warns = _holc({"features": []})
-        assert out == {"features": []}
-        assert any("carries ZERO areas" in w for w in warns), warns
-
-    @pytest.mark.parametrize(
-        "payload",
-        [{"message": "Not Found"}, {}, [1, 2, 3], "not json data", None, {"features": {}}],
-    )
-    def test_control_the_earlier_refusals_still_refuse(self, payload):
-        out, warns = _holc(payload)
-        assert out is None
-        assert warns and "fetch_holc_data" in warns[0]

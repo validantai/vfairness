@@ -89,6 +89,10 @@ def test_to_dict_json_friendly():
         # missing from the serialiser, which is the same defect one layer down.
         "groups_not_scored",
         "n_groups_supplied",
+        # Added 2026-11-29 (P2-16): per term, the texts the classifier returned no
+        # finite score for, which are left out of the means rather than turning
+        # every gap into NaN.
+        "texts_not_scored",
     }
     assert set(d) == expected
     assert all(set(g) == {"group", "n", "mean_score", "gap_vs_overall"} for g in d["groups"])

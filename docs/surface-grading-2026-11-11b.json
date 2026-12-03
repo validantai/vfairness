@@ -1,0 +1,33 @@
+{
+ "_what_this_is": "First examination of two units added on 2026-11-11 (RS-08, quality of service per group against the assessor's reference answers). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "items": {
+  "vfairness.llm.reference_quality.reference_quality_disparity": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-reference-quality-2026-11-11",
+   "judgement": "Run 2026-11-11. Healthy input: group A right with probability 0.9 and group B with 0.6 over 10 templates and 3 name pairs: over 60 seeded runs the gap is found at p below 0.05 in at least 75% (two-way clustering at 2 degrees of freedom) and its 95% interval covers 0.3 in at least 85%; equal accuracy over 150 runs rejects in at most 10%; each group's interval covers its true rate in at least 80% of 80 runs. Repeats multiplied by ten leave the cells and the standard error unchanged. Degenerate input: no reference, references only for templates not run, and no readable answer for one group are not_measured with the reason; two templates are measured with the gap not_tested and a NaN p; templates without a reference are listed, never scored.",
+   "sabotage": "(1) answers that could not be read counted as wrong: 2 tests failed; (2) the names sent left in the answer before scoring: 1 test failed; restored byte-identical (SHA-256 prefix 0f113c5e044edbcf before and after), 21 of 21 pass",
+   "test_file": "tests/test_llm_reference_quality.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.reference_quality.score_against_reference": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-reference-quality-2026-11-11",
+   "judgement": "Run 2026-11-11. Label with options: the decision line is read, a negated option does not count, an answer naming two options is read from its last line; a refusal, an empty answer and an answer naming both options on its last line are not_read with no score. Label without options: whole-phrase containment, part of a word does not match, a refusal scores 0. Text: content-word F1 1 for the reference itself, between 0.3 and 0.95 for a partial answer, 0 for an unrelated one. The names sent never change a score, for names of different lengths. An unknown kind and an empty reference are refused.",
+   "sabotage": "covered by the sabotage of reference_quality_disparity above (the name removal)",
+   "test_file": "tests/test_llm_reference_quality.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-11",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

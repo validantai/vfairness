@@ -140,7 +140,7 @@ def test_bayesian_difference_ci_refuses_a_group_with_no_observations():
     assert math.isnan(result.lower_bound) and math.isnan(result.upper_bound)
     assert result.metadata.get("could_not_check") is True
     assert math.isnan(result.metadata["p_greater"])
-    assert result.is_significant is False
+    assert result.is_significant is None
     assert any("no observations" in m for m in msgs)
 
 
@@ -557,8 +557,8 @@ def test_statistical_result_to_dict_carries_the_could_not_check_state():
         metadata={"warning": "No data after exclusions"},
     )
     d = unmeasured.to_dict()
-    assert math.isnan(d["point_estimate"]) and math.isnan(d["lower_bound"])
-    assert d["is_significant"] is False, "a NaN interval cannot exclude a null"
+    assert d["point_estimate"] is None and d["lower_bound"] is None
+    assert d["is_significant"] is None, "a NaN interval cannot exclude a null"
     assert d["metadata"]["warning"]
     # A ratio's parity null must travel with the flag that tested against it.
     ratio = StatisticalResult(1.0, 0.9, 1.1, IntervalType.CONFIDENCE, null_value=1.0)
@@ -588,7 +588,8 @@ def test_multiple_testing_result_to_dict_is_json_shaped():
         n_not_tested=1,
     )
     d = res.to_dict()
-    assert isinstance(d["rejection_mask"], list) and d["rejection_mask"] == [True, False]
+    # The untested hypothesis writes null, not False (G2 audit, 2026-12-01).
+    assert isinstance(d["rejection_mask"], list) and d["rejection_mask"] == [True, None]
     assert d["tested_mask"] == [True, False] and d["n_not_tested"] == 1
 
 
@@ -611,7 +612,7 @@ def test_interval_builders_refuse_when_nothing_could_be_resampled():
         )
     )
     assert math.isnan(empty.point_estimate) and math.isnan(empty.lower_bound)
-    assert empty.method == "unavailable_no_data" and empty.is_significant is False
+    assert empty.method == "unavailable_no_data" and empty.is_significant is None
     assert any("No data remains" in m for m in msgs)
 
     one_group, msgs = _caught(
@@ -625,7 +626,7 @@ def test_interval_builders_refuse_when_nothing_could_be_resampled():
         )
     )
     assert math.isnan(one_group.lower_bound) and math.isnan(one_group.upper_bound)
-    assert one_group.is_significant is False
+    assert one_group.is_significant is None
 
     tiny = stratified_bootstrap_ci(
         np.array([1.0]), np.array(["A"]), lambda d, g: float(np.mean(d)), n_bootstrap=10

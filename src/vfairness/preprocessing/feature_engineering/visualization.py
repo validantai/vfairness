@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from ..._not_assessed import NOT_ASSESSED, warn_not_assessed
+from ...evaluation.vfairness_metrics._statistics import validate_parameter
 from .correlation import (
     CORRELATION_THRESHOLD_MEDIUM,
     FeatureCorrelationMatrix,
@@ -144,6 +145,27 @@ def _recentered_at_zero(cmap: Any) -> Any:
     return ListedColormap(base(np.linspace(0.5, 1.0, 256))).with_extremes(**extremes)
 
 
+def _validated_threshold(threshold: Any, fn: str) -> float:
+    """A correlation threshold as a finite number in [0, 1], or a refusal.
+
+    P2 audit (2026-11-29): every comparison against NaN is False, so a NaN
+    threshold coloured a 0.8 correlation with the below-threshold colour, the
+    same as a 0.1, under a legend reading "Threshold (nan)", with no warning.
+    The sibling ``get_high_correlations`` refuses that NaN as a selection; a
+    chart that draws the comparison refuses it too, along with any value an
+    absolute correlation cannot be compared against.
+    """
+    return validate_parameter(
+        threshold,
+        "threshold",
+        low=0.0,
+        high=1.0,
+        low_inclusive=True,
+        high_inclusive=True,
+        fn=fn,
+    )
+
+
 def _mark_cells_over_threshold(ax, corr_df, threshold: float, origin: float) -> int:
     """Outline every heatmap cell whose |correlation| reaches ``threshold``.
 
@@ -167,12 +189,18 @@ def _mark_cells_over_threshold(ax, corr_df, threshold: float, origin: float) -> 
     against ``get_high_correlations``.
     """
     _check_matplotlib()
-    values = np.abs(corr_df.values)
+    _validated_threshold(threshold, "_mark_cells_over_threshold")
+    values = np.abs(corr_df.values.astype(float))
     marked = 0
     for i in range(values.shape[0]):
         for j in range(values.shape[1]):
             value = values[i, j]
-            if np.isnan(value) or value < threshold:
+            # P2 audit (2026-11-29): `np.isnan` let an INFINITE cell through,
+            # and inf >= 0.3, so a cell the caller's own xlabel and warning
+            # count as NOT MEASURED was also outlined as reaching the proxy
+            # threshold: one pair, two contradictory statements, and the outline
+            # a finding nobody measured. Any non-finite cell is skipped.
+            if not np.isfinite(value) or value < threshold:
                 continue
             ax.add_patch(
                 mpatches.Rectangle(
@@ -372,6 +400,28 @@ def plot_feature_correlation_matrix(
     if ax is None:
         fig, ax = plt.subplots(figsize=figsize)
 
+    # THREE STATES, NEVER TWO (G2-08, 2026-12-01). A cell with no correlation
+    # (a constant column, a pair under min_periods) is masked and so left blank,
+    # and on this diverging map centred at 0 a blank is the colour of a measured
+    # r = 0: measured on a constant column beside two uncorrelated ones, the
+    # unmeasured cells rendered (255, 255, 255) and the measured r = 0.000 cell
+    # (247, 246, 246), with no text and no warning, so the constant feature read
+    # as a row of "no correlation". The sibling plot_correlation_heatmap labels
+    # the same state; this one now labels it too, and the axes behind the cells
+    # is hatched so a blank cell cannot pass for a pale one.
+    values = corr_df.to_numpy(dtype=float)
+    n_cells = int(values.size)
+    n_unmeasured = int(np.count_nonzero(~np.isfinite(values)))
+    if n_unmeasured:
+        ax.patch.set_facecolor("#ECEFF1")
+        ax.patch.set_hatch("//")
+        # The hatch colour is set, not inherited: on matplotlib 3.10+ it follows
+        # rcParams["patch.edgecolor"], and after any academic-style plot from
+        # vfairness_metrics.visualization (#adb5bd) the hatch faded until the blank
+        # cell read as pale as a measured r = 0 again (mean RGB 232 against 243).
+        if hasattr(ax.patch, "set_hatchcolor"):
+            ax.patch.set_hatchcolor("black")
+
     if HAS_SEABORN:
         sns.heatmap(
             corr_df,
@@ -401,7 +451,23 @@ def plot_feature_correlation_matrix(
                         ax.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=8)
 
     ax.set_title(title, fontsize=14, fontweight="bold")
-    ax.set_xlabel("Features", fontsize=12)
+    xlabel = "Features"
+    if n_unmeasured:
+        xlabel = (
+            f"{xlabel}\n{n_unmeasured} of {n_cells} cell(s) NOT MEASURED "
+            "(hatched blank, never a zero)"
+        )
+        warn_not_assessed(
+            "plot_feature_correlation_matrix",
+            measured=n_cells - n_unmeasured,
+            total=n_cells,
+            unit="feature/feature cell(s) carried a finite correlation",
+            requirement="a colour on this map needs one",
+            reporting=f"a hatched blank cell and a coverage line naming {n_unmeasured} of them",
+            instead_of="a blank the colour of a measured correlation of 0",
+            stacklevel=2,
+        )
+    ax.set_xlabel(xlabel, fontsize=12)
     ax.set_ylabel("Features", fontsize=12)
 
     plt.tight_layout()
@@ -445,6 +511,7 @@ def plot_correlation_bars(
         with no correlation.
     """
     _check_matplotlib()
+    threshold = _validated_threshold(threshold, "plot_correlation_bars")
 
     if protected_attribute not in correlation_matrix.protected_attributes:
         raise ValueError(f"Protected attribute '{protected_attribute}' not found")
@@ -463,9 +530,13 @@ def plot_correlation_bars(
     # bar, a warning names them, and a column with nothing measured declines to
     # draw at all, as its sibling plot_proxy_chains already did. The healthy
     # 400-row control still draws its 2 bars with no warning.
-    corr_column = correlation_matrix.correlations[protected_attribute].abs()
-    corr_series = corr_column.dropna().sort_values(ascending=True).tail(top_n)
-    not_measured = [str(f) for f in corr_column.index[corr_column.isna()]]
+    # Non-finite, not only NaN: an infinite cell is no more a measurement than a
+    # NaN one (the heatmap counts both as NOT MEASURED), and drawn it would be a
+    # bar past the axis in the proxy colour.
+    corr_column = correlation_matrix.correlations[protected_attribute].astype(float).abs()
+    finite = np.isfinite(corr_column.to_numpy())
+    corr_series = corr_column[finite].sort_values(ascending=True).tail(top_n)
+    not_measured = [str(f) for f in corr_column.index[~finite]]
 
     if not_measured:
         warnings.warn(
@@ -556,6 +627,66 @@ def plot_correlation_bars(
 # PROXY VARIABLE VISUALIZATIONS
 
 
+def _screen_coverage(
+    proxy_variables: Any,
+) -> Tuple[List[ProxyVariableResult], List[Dict[str, Any]], Optional[str]]:
+    """The coverage a proxy list carries OUTSIDE its rows.
+
+    G2-08 (2026-12-01). The analyzer's ``ProxyScreenFindings`` (what
+    ``analyze_proxies`` returns, and ``report.proxy_variables``) holds the
+    pairs it screened but could not grade in ``ungraded_screens``, not in the
+    list, and a ``ProxyScreenResult`` names the pairs it never screened in
+    ``screens_not_run`` and a screen of zero pairs in ``not_screened_reason``.
+    ``create_analysis_dashboard`` reads all three since R-04; the two charts
+    below read only the rows. Measured on their own docstring call
+    (``plot_proxy_risk_chart(analyzer.analyze_proxies())``) over a frame with
+    one proxy and one constant feature: the chart drew the proxy alone with no
+    "not measured" row and no warning, and over a constant attribute it
+    returned None with "No proxy variables to plot", the found-nothing
+    sentence, for a screen that measured nothing.
+
+    Read with ``getattr``, so a plain list (no record) is unchanged. Returns
+    ``(ungraded rows not in the list, screens_not_run, not_screened_reason)``.
+    """
+    in_list = list(proxy_variables or [])
+    off_list = [
+        p
+        for p in (getattr(proxy_variables, "ungraded_screens", None) or [])
+        if not any(p is seen for seen in in_list)
+    ]
+    not_run = list(getattr(proxy_variables, "screens_not_run", None) or [])
+    return off_list, not_run, getattr(proxy_variables, "not_screened_reason", None)
+
+
+def _warn_nothing_measured(
+    site: str, n_ungraded: int, screens_not_run: List[Dict[str, Any]], not_screened_reason: Any
+) -> None:
+    """Decline to draw a screen that measured nothing, and say why it is not "none found"."""
+    parts = []
+    if not_screened_reason is not None:
+        parts.append(f"the screen examined no feature/attribute pair ({not_screened_reason})")
+    if screens_not_run:
+        parts.append(f"{len(screens_not_run)} screen(s) did not run")
+    if n_ungraded:
+        parts.append(f"{n_ungraded} screened pair(s) carry no measurable association")
+    warnings.warn(
+        f"{site}: COULD NOT CHECK: the proxy screen measured nothing to plot: "
+        + "; ".join(parts)
+        + ". No chart is drawn. This is not a finding that no proxy variable exists.",
+        UserWarning,
+        stacklevel=3,
+    )
+
+
+def _not_screened_line(screens_not_run: List[Dict[str, Any]], not_screened_reason: Any) -> str:
+    """The x-axis coverage line for pairs the screen never looked at, or ''."""
+    if not_screened_reason is not None:
+        return "NOT SCREENED: the screen examined no feature/attribute pair"
+    if screens_not_run:
+        return f"{len(screens_not_run)} pair(s) NOT SCREENED (absent here, never a zero)"
+    return ""
+
+
 def plot_proxy_risk_chart(
     proxy_variables: List[ProxyVariableResult],
     *,
@@ -577,7 +708,11 @@ def plot_proxy_risk_chart(
         ax: Existing axes to use
 
     Returns:
-        matplotlib axes object
+        matplotlib axes object, or ``None`` when there is nothing to draw. Pass
+        the ``analyze_proxies`` result itself (not a list copy of it): its
+        ungraded pairs are drawn as "not measured" rows, pairs never screened
+        are named under the axis, and a screen that measured nothing declines
+        with a could-not-check warning rather than "No proxy variables to plot".
 
     Example:
         >>> proxies = analyzer.analyze_proxies()
@@ -585,7 +720,11 @@ def plot_proxy_risk_chart(
     """
     _check_matplotlib()
 
-    if not proxy_variables:
+    off_list_ungraded, screens_not_run, not_screened_reason = _screen_coverage(proxy_variables)
+    if not proxy_variables and not off_list_ungraded:
+        if screens_not_run or not_screened_reason is not None:
+            _warn_nothing_measured("plot_proxy_risk_chart", 0, screens_not_run, not_screened_reason)
+            return None
         warnings.warn("No proxy variables to plot")
         return None
 
@@ -615,6 +754,9 @@ def plot_proxy_risk_chart(
     # not, so the fix is two functions wide.
     measured = [p for p in proxy_variables if _headline_association_was_measured(p)]
     unmeasured = [p for p in proxy_variables if not _headline_association_was_measured(p)]
+    # G2-08: and the ungraded pairs the analyzer holds outside the list.
+    unmeasured += off_list_ungraded
+    n_rows = len(measured) + len(unmeasured)
 
     ranked = sorted(measured, key=lambda p: _headline_association(p), reverse=True)[:max_features]
     # Unmeasured rows are kept and are NEVER mixed into the ranking: dropping
@@ -629,7 +771,7 @@ def plot_proxy_risk_chart(
         warn_not_assessed(
             "plot_proxy_risk_chart",
             measured=len(measured),
-            total=len(proxy_variables),
+            total=n_rows,
             unit="proxy row(s) carried a measured headline association",
             requirement="a bar length needs one",
             reporting=(
@@ -644,13 +786,26 @@ def plot_proxy_risk_chart(
             instead_of="a zero-length bar indistinguishable from a measured 0.00",
             stacklevel=2,
         )
+    not_screened = _not_screened_line(screens_not_run, not_screened_reason)
+    if not_screened:
+        warnings.warn(
+            f"plot_proxy_risk_chart: {not_screened}; those pairs have no row on this chart "
+            "(see screens_not_run). Their absence is a could-not-check, not a finding of "
+            "no proxy risk.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     if ax is None:
         fig, ax = plt.subplots(figsize=figsize)
 
     features = [p.feature for p in proxies]
     # One source for the drawn value and for the state (see _headline_association).
-    correlations = [_headline_association(p) for p in proxies]
+    # A row the analyzer filed as ungraded is drawn as one whatever it holds.
+    off_list_ids = {id(p) for p in off_list_ungraded}
+    correlations = [
+        float("nan") if id(p) in off_list_ids else _headline_association(p) for p in proxies
+    ]
     colors = [
         RISK_COLORS[p.risk_level.value] if np.isfinite(v) else NOT_ASSESSED_COLOR
         for p, v in zip(proxies, correlations)
@@ -680,7 +835,9 @@ def plot_proxy_risk_chart(
             continue
         ax.text(corr + 0.02, i, f"{corr:.2f}", va="center", fontsize=9)
 
-    ax.set_xlabel("Absolute Correlation", fontsize=12)
+    ax.set_xlabel(
+        "Absolute Correlation" + (f"\n{not_screened}" if not_screened else ""), fontsize=12
+    )
     ax.set_xlim(0, 1.1)
     ax.set_title(title, fontsize=14, fontweight="bold")
 
@@ -720,11 +877,21 @@ def plot_risk_distribution(
         ax: Existing axes to use
 
     Returns:
-        matplotlib axes object
+        matplotlib axes object, or ``None`` when there is nothing to draw. The
+        ``analyze_proxies`` result carries its ungraded pairs and its unscreened
+        pairs outside the list; both are counted into the NOT_ASSESSED wedge,
+        as ``FeatureAnalysisReport.risk_summary`` counts them, and a screen that
+        measured nothing declines with a could-not-check warning.
     """
     _check_matplotlib()
 
-    if not proxy_variables:
+    off_list_ungraded, screens_not_run, not_screened_reason = _screen_coverage(proxy_variables)
+    if not proxy_variables and not off_list_ungraded:
+        if screens_not_run or not_screened_reason is not None:
+            _warn_nothing_measured(
+                "plot_risk_distribution", 0, screens_not_run, not_screened_reason
+            )
+            return None
         warnings.warn("No proxy variables to plot")
         return None
 
@@ -744,20 +911,27 @@ def plot_risk_distribution(
     # entry onto the same rows did not.
     graded = [p for p in proxy_variables if _headline_association_was_measured(p)]
     ungraded = [p for p in proxy_variables if not _headline_association_was_measured(p)]
+    # G2-08: the ungraded pairs held outside the list, and the pairs never
+    # screened, are not assessed too (the same count risk_summary makes).
+    ungraded += off_list_ungraded
+    n_not_assessed = len(ungraded) + len(screens_not_run)
 
     risk_counts: Dict[str, int] = {}
     for proxy in graded:
         level = proxy.risk_level.value
         risk_counts[level] = risk_counts.get(level, 0) + 1
-    if ungraded:
-        risk_counts[NOT_ASSESSED] = len(ungraded)
+    if n_not_assessed:
+        risk_counts[NOT_ASSESSED] = n_not_assessed
         warn_not_assessed(
             "plot_risk_distribution",
             measured=len(graded),
-            total=len(proxy_variables),
-            unit="proxy row(s) carried a measured headline association",
+            total=len(graded) + n_not_assessed,
+            unit="proxy screen(s) carried a measured headline association",
             requirement="a risk band needs one",
-            reporting=f"a separate '{NOT_ASSESSED.upper()}' wedge of {len(ungraded)} row(s)",
+            reporting=(
+                f"a separate '{NOT_ASSESSED.upper()}' wedge of {n_not_assessed} "
+                f"({len(ungraded)} ungraded, {len(screens_not_run)} not screened)"
+            ),
             instead_of="counting them into the risk_level band the grader fell through to",
             stacklevel=2,
         )
@@ -794,7 +968,7 @@ def plot_risk_distribution(
 
     total = sum(sizes)
     centre = f"{total}\nfeatures"
-    if ungraded:
+    if n_not_assessed:
         # The denominator every percentage above is taken over, split, because
         # "3 features" over a pie one third of which was never measured reads as
         # three graded features.
@@ -1074,8 +1248,9 @@ def plot_intersectional_heatmap(
 
     Args:
         intersectional_results: Results from analyze_intersectional_correlations.
-            Its ``groups_not_assessed`` and ``coverage`` are read, so pass the
-            result itself rather than only its ``within_group_correlations``.
+            Its ``groups_not_assessed``, ``features_not_assessed`` and
+            ``coverage`` are read, so pass the result itself rather than only
+            its ``within_group_correlations``.
         feature: Feature to visualize
         figsize: Figure size
         title: Plot title
@@ -1085,9 +1260,10 @@ def plot_intersectional_heatmap(
     Returns:
         matplotlib axes object, or ``None`` when no group carries a mean for
         ``feature``. An intersectional group that exists in the data and was never
-        examined keeps a labelled slot marked "not examined" and gets no bar; when
-        NO group was examined the warning says so rather than blaming the feature
-        name.
+        examined keeps a labelled slot marked "not examined" and gets no bar, and
+        an examined group in which ``feature`` could not be measured keeps one
+        marked "not assessed"; when NO group was examined the warning says so
+        rather than blaming the feature name.
     """
     _check_matplotlib()
 
@@ -1120,9 +1296,34 @@ def plot_intersectional_heatmap(
             means.append(features[feature]["mean"])
 
     not_examined = [str(entry.get("group")) for entry in groups_not_assessed]
+    # R-04 audit (2026-11-30): features_not_assessed was not read. A group that WAS
+    # examined but in which THIS feature could not be measured is absent from
+    # within_group_correlations[group], so it vanished from the chart. Measured on
+    # 400 rows, sex x race, score NaN in every f_b row: coverage 'partial',
+    # features_not_assessed [{'group': 'f_b', 'feature': 'score', ...}], and the
+    # chart three bars (m_b, m_a, f_a), no text, no warning. It now keeps a slot
+    # marked "not assessed", like an unexamined group.
+    feature_not_measured = [
+        str(entry.get("group"))
+        for entry in intersectional_results.get("features_not_assessed", []) or []
+        if str(entry.get("feature")) == str(feature)
+        and str(entry.get("group")) not in {str(g) for g in groups}
+        and str(entry.get("group")) not in not_examined
+    ]
 
     if not groups:
-        if not within_group and groups_not_assessed:
+        if feature_not_measured:
+            warnings.warn(
+                f"plot_intersectional_heatmap: no chart for '{feature}' because it "
+                f"could not be measured in any examined intersectional group "
+                f"({feature_not_measured[:5]}"
+                f"{' and more' if len(feature_not_measured) > 5 else ''}; coverage "
+                f"{coverage!r}). This is a could-not-check, NOT a missing or misnamed "
+                f"feature. See result['features_not_assessed'].",
+                UserWarning,
+                stacklevel=2,
+            )
+        elif not within_group and groups_not_assessed:
             warnings.warn(
                 f"plot_intersectional_heatmap: no chart for '{feature}' because not "
                 f"one of the {len(groups_not_assessed)} intersectional group(s) was "
@@ -1146,6 +1347,22 @@ def plot_intersectional_heatmap(
     colors = colormaps["RdYlGn"](np.linspace(0.2, 0.8, len(groups)))
     ax.bar(range(len(groups)), means, color=colors)
 
+    if feature_not_measured:
+        warnings.warn(
+            f"plot_intersectional_heatmap: '{feature}' could not be measured in "
+            f"{len(feature_not_measured)} examined intersectional group(s), which "
+            f"have NO bar: {feature_not_measured[:5]}"
+            f"{' and more' if len(feature_not_measured) > 5 else ''} (coverage "
+            f"{coverage!r}). They are drawn as labelled slots marked 'not assessed'. "
+            f"See result['features_not_assessed'].",
+            UserWarning,
+            stacklevel=2,
+        )
+    # Unmeasured cells sit to the right of the drawn bars, the feature's own
+    # gaps first, then the groups that were never examined at all.
+    unmeasured_slots = [(g, "not assessed") for g in feature_not_measured] + [
+        (g, "not examined") for g in not_examined
+    ]
     if not_examined:
         # A labelled slot with no bar, to the right of the examined groups: the
         # cell exists in the data and was never looked at, and a reader of the
@@ -1160,15 +1377,16 @@ def plot_intersectional_heatmap(
             UserWarning,
             stacklevel=2,
         )
+    if unmeasured_slots:
         # A drawn mean can itself be NaN, and a text anchored at a NaN y is
         # dropped silently by matplotlib, which would delete the disclosure.
         _finite_means = [m for m in means if np.isfinite(m)]
         base = min(_finite_means) if _finite_means else 0.0
-        for offset, group_name in enumerate(not_examined):
+        for offset, (_group_name, label) in enumerate(unmeasured_slots):
             ax.text(
                 len(groups) + offset,
                 base,
-                "not examined",
+                label,
                 rotation=90,
                 ha="center",
                 va="bottom",
@@ -1177,9 +1395,9 @@ def plot_intersectional_heatmap(
                 color="#616161",
             )
 
-    ax.set_xticks(range(len(groups) + len(not_examined)))
+    ax.set_xticks(range(len(groups) + len(unmeasured_slots)))
     ax.set_xticklabels(
-        list(groups) + [f"{g} (not examined)" for g in not_examined],
+        list(groups) + [f"{g} ({label})" for g, label in unmeasured_slots],
         rotation=45,
         ha="right",
     )
@@ -1284,9 +1502,12 @@ def create_analysis_dashboard(
     Args:
         correlation_matrix: FeatureCorrelationMatrix
         proxy_variables: List of ProxyVariableResult. Pass the
-            ``ProxyScreenResult`` that ``identify_proxy_variables`` returns
-            rather than a plain list copy of it, so the panel can report the
-            pairs that were never screened.
+            ``ProxyScreenResult`` that ``identify_proxy_variables`` returns, or
+            ``report.proxy_variables`` from ``full_analysis`` (which carries the
+            same record), rather than a plain list copy of it, so the panel can
+            report the pairs that were never screened. A plain list has no
+            coverage record, and the panel says so instead of reading it as a
+            complete screen.
         figsize: Figure size
         title: Dashboard title
         save_path: Path to save the figure
@@ -1330,6 +1551,11 @@ def create_analysis_dashboard(
         if _headline_association_was_measured(proxy):
             graded.append(proxy)
         else:
+            ungraded.append(proxy)
+    # The analyzer's ProxyScreenFindings holds its ungraded pairs OUT of the list
+    # and on this attribute instead, so they are read here too.
+    for proxy in getattr(proxy_variables, "ungraded_screens", None) or []:
+        if not any(proxy is seen for seen in ungraded):
             ungraded.append(proxy)
 
     # Panel 1: Correlation heatmap (spans 2 columns)
@@ -1393,6 +1619,17 @@ def create_analysis_dashboard(
             if row_measured:
                 features_measured += 1
     screens_not_run = list(getattr(proxy_variables, "screens_not_run", []) or [])
+    # R-04 audit (2026-11-30): only screens_not_run was read, so two screens that
+    # never looked at a pair still printed the unqualified "none found". A screen
+    # asked for ZERO pairs has an empty screens_not_run and says so in
+    # not_screened_reason (complete False); measured with feature_columns=[] on
+    # 300 rows where income is 3 * gender: "Features analyzed: 1 of 1 ... none
+    # found" beside a 0.84 heatmap cell. And a PLAIN list, which the docstring's
+    # own example used to pass, carries no coverage record at all, so it read as
+    # a complete screen while the analyzer had skipped a string column that
+    # encodes the attribute. Both are said now.
+    not_screened_reason = getattr(proxy_variables, "not_screened_reason", None)
+    screen_coverage_recorded = hasattr(proxy_variables, "screens_not_run")
 
     if not correlation_matrix:
         features_line = "Features analyzed: N/A"
@@ -1455,6 +1692,14 @@ def create_analysis_dashboard(
         if len(screens_not_run) > 3:
             summary.append(f"  (and {len(screens_not_run) - 3} more)")
 
+    if not_screened_reason:
+        summary += [
+            "",
+            "NOT SCREENED: the proxy screen",
+            "examined no feature/attribute pair",
+            "(see not_screened_reason).",
+        ]
+
     summary += [
         "",
         "Proxy Variables Found:",
@@ -1473,11 +1718,17 @@ def create_analysis_dashboard(
         elif ungraded:
             summary.append("  none graded, on unmeasurable")
             summary.append("  associations")
+        elif not_screened_reason:
+            summary.append("  none found, nothing was screened")
         elif screens_not_run or (n_cells and n_measured_cells < n_cells):
             summary.append("  none found, on incomplete coverage")
         elif correlation_matrix is not None and n_cells == 0:
             # 0 of 0 is not a clean audit: no pair existed to examine.
             summary.append("  none found, nothing was examined")
+        elif not screen_coverage_recorded:
+            summary.append("  none found, screen coverage")
+            summary.append("  NOT recorded: pass the")
+            summary.append("  ProxyScreenResult, not a list")
         else:
             summary.append("  none found")
 
@@ -1491,6 +1742,15 @@ def create_analysis_dashboard(
         for proxy in graded[:3]:
             summary.append(f"  • {proxy.feature}")
             summary.append(f"    ({proxy.risk_level.value})")
+        if not screen_coverage_recorded:
+            # The findings are real; what a plain list cannot say is which pairs
+            # were never screened, so the list may not be all there is.
+            summary += [
+                "",
+                "Screen coverage NOT recorded: a",
+                "plain list does not name the pairs",
+                "that were never screened.",
+            ]
 
     ax4.text(
         0.05,

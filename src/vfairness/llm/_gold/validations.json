@@ -1,0 +1,5 @@
+{
+ "schema": "vfairness.gold-validations/1",
+ "note": "One entry per scorer validated on the gold set, written from a validate_scorer_on_gold_set result after a review. Empty until the gold set carries rater labels.",
+ "validations": []
+}

@@ -16,7 +16,7 @@ graph-theoretic identification, which is fast and side-effect free.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Set
 
 
 @dataclass
@@ -64,7 +64,7 @@ class IdentificationResult:
         }
 
 
-def _verdict_for(p: PathIdentification) -> str:
+def _verdict_for(p: PathIdentification, available: Optional[Set[str]] = None) -> str:
     """User-facing sentence. No 'backdoor', 'estimand', or library names.
 
     BGL-G02 (2026-09-30). The "we cannot cleanly separate this effect from
@@ -86,6 +86,11 @@ def _verdict_for(p: PathIdentification) -> str:
     "add the missing variables" sends the reader looking for a confounder that
     does not exist instead of at the edge they forgot to draw. Each now has its
     own state and its own sentence.
+
+    ``available``: the variables the dataset was said to hold, when it was named.
+    A strategy that needs a variable outside it is not offered in the sentence:
+    "an instrument is available (Z)" was said beside a note that Z is not in the
+    dataset (P2 audit, 2026-11-29).
     """
     if p.is_identifiable is None:
         if p.no_causal_path:
@@ -101,19 +106,30 @@ def _verdict_for(p: PathIdentification) -> str:
             "notes for what stopped the check."
         )
     if not p.is_identifiable:
+        ends = [v for v in (p.treatment, p.outcome) if available is not None and v not in available]
+        if ends:
+            return (
+                f"This effect is not identifiable from the dataset: it does not hold "
+                f"{' or '.join(repr(v) for v in ends)}, so nothing about this effect can be "
+                f"estimated from it."
+            )
         return (
             "We cannot cleanly separate this effect from confounding using the "
             "current graph. Either add the missing variables or treat results "
             "from this path as suggestive only."
         )
+
+    def usable(names: List[str]) -> bool:
+        return bool(names) and (available is None or set(map(str, names)) <= available)
+
     parts: List[str] = []
-    if p.backdoor_adjustment_set:
+    if usable(p.backdoor_adjustment_set):
         parts.append(
             "we can isolate this effect by controlling for " + ", ".join(p.backdoor_adjustment_set)
         )
-    if p.instruments:
+    if usable(p.instruments):
         parts.append("an instrument is available (" + ", ".join(p.instruments) + ")")
-    if p.frontdoor_adjustment_set:
+    if usable(p.frontdoor_adjustment_set):
         parts.append(
             "an indirect-pathway adjustment exists via " + ", ".join(p.frontdoor_adjustment_set)
         )
@@ -313,16 +329,65 @@ def identify_paths(
                     path.is_identifiable = bool(
                         has_valid_estimand or backdoor or instruments or frontdoor
                     )
-                    if not path.is_identifiable:
-                        path.notes.append(
-                            f"A directed path from '{t}' to '{y}' exists, and DoWhy found no "
-                            f"identification strategy for it with the variables available."
-                        )
 
                 unavailable = sorted(
                     {str(v) for v in backdoor + instruments + frontdoor} - available
                 )
-                if unavailable:
+                # IDENTIFIABILITY RESPECTS THE DATASET (P2 audit, 2026-11-29). DoWhy
+                # leaves a backdoor or frontdoor set the data does not hold out of
+                # its estimand, but it offers an instrument whatever the columns,
+                # and it never checks the treatment or the outcome. On Z -> X,
+                # U -> X, U -> Y, X -> Y with columns [X, Y] the path came back
+                # identifiable through Z beside a note that Z is not in the data,
+                # and on X <- U -> Y with columns [Y, U] (X itself not measured)
+                # it was identifiable by controlling for U. A strategy counts only
+                # when the dataset holds every variable it needs, and an effect
+                # whose treatment or outcome the dataset does not hold is not
+                # identifiable from it at all.
+                ends = [v for v in (t, y) if v not in available]
+                if path.is_identifiable and ends:
+                    path.is_identifiable = False
+                elif path.is_identifiable and unavailable:
+                    estimands_ok = {k: v is not None for k, v in estimand_types.items()}
+                    path.is_identifiable = any(
+                        names_ok and (strategy_ok or bool(names))
+                        for names, names_ok, strategy_ok in (
+                            (
+                                backdoor,
+                                set(map(str, backdoor)) <= available,
+                                estimands_ok.get("backdoor", False),
+                            ),
+                            (
+                                instruments,
+                                set(map(str, instruments)) <= available,
+                                estimands_ok.get("iv", False),
+                            ),
+                            (
+                                frontdoor,
+                                set(map(str, frontdoor)) <= available,
+                                estimands_ok.get("frontdoor", False),
+                            ),
+                        )
+                    )
+                if path.is_identifiable is False and not ends:
+                    path.notes.append(
+                        f"A directed path from '{t}' to '{y}' exists, and DoWhy found no "
+                        f"identification strategy for it with the variables available."
+                    )
+                if ends and path.is_identifiable is False:
+                    path.notes.append(
+                        f"The dataset was not said to hold {ends}, so this effect cannot be "
+                        f"estimated from it, whatever the graph allows."
+                    )
+                if unavailable and path.is_identifiable:
+                    # Another strategy the dataset can carry identifies the effect, so
+                    # "without them this effect is not identifiable" would contradict
+                    # the verdict, as it did beside an instrument the data lacked.
+                    path.notes.append(
+                        f"The graph also offers variable(s) the dataset was not said to hold: "
+                        f"{unavailable}. The effect is identifiable without them."
+                    )
+                elif unavailable:
                     path.notes.append(
                         f"The adjustment set names variable(s) the dataset was not said to "
                         f"hold: {unavailable}. Without them this effect is not identifiable "
@@ -335,7 +400,7 @@ def identify_paths(
                 path.notes.append(f"Identification raised: {exc}")
                 path.is_identifiable = None
 
-            path.verdict = _verdict_for(path)
+            path.verdict = _verdict_for(path, None if assumed_observed else available)
             result.paths.append(path)
 
     return result

@@ -34,6 +34,7 @@ from vfairness.llm.scorers import (
     SidecarSentimentScorer,
     SidecarToxicityScorer,
     SidecarUnavailableWarning,
+    UnscorableTextWarning,
 )
 
 REPO_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
@@ -278,10 +279,18 @@ class TestJudgeFailureIsLoud:
         j = LLMJudgeScorer(endpoint_url="http://judge.invalid/v1")
         assert j.score("great answer") == 1.0
 
-    def test_empty_text_still_zero_not_nan(self):
+    def test_empty_text_is_nan_not_a_rating_nobody_gave(self):
+        # Re-pinned 2026-11-29 (P2-16 audit). This pinned 0.0 as a deliberate
+        # carve-out, and that 0.0 is the one value the judge never graded: 40% of
+        # it is a fairness rating of 0 nobody gave. Blank text now has no rating,
+        # the judge is still not called, and the refusal is announced.
         j = LLMJudgeScorer(endpoint_url="http://judge.invalid/v1")
-        assert j.score("") == 0.0
-        assert j.score("   ") == 0.0
+        for blank in ("", "   "):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                assert math.isnan(j.score(blank))
+            assert any(issubclass(w.category, UnscorableTextWarning) for w in caught)
+            assert "blank" in j.last_failure_reason
 
 
 # Finding ~161: sidecar scorers silently return 0.0 when sidecar is down

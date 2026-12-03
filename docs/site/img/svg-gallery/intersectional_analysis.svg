@@ -26,7 +26,7 @@
 
 <rect width="680" height="52" fill="#ffffff"/>
 <use href="#validant-logo" x="36" y="15" width="110" height="30"/>
-<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-09-10 03:37</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
+<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-10-30 17:03</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
 
 <text x="36" y="96" font-size="18" font-weight="700" fill="#2e4057">Intersectional Analysis Heatmap</text>
 <text x="36" y="122" font-size="10" fill="#5a6a78">Feature &#39;loan_approval_rate&#39; analysed across intersecting protected attributes.</text>
@@ -99,7 +99,7 @@
 <text x="380" y="356" text-anchor="middle" font-size="11" font-weight="700" fill="#8f4327">0.62</text>
 <text x="380" y="369" text-anchor="middle" font-size="7" fill="#8f4327">n=22</text>
 
-<text x="170" y="405" text-anchor="end" font-size="9" fill="#5a6a78">Low</text>
+<text x="170" y="405" text-anchor="end" font-size="9" fill="#5a6a78">Low 0</text>
 <rect x="180" y="394" width="36" height="12" fill="#ecf8e8"/>
 <rect x="216" y="394" width="36" height="12" fill="#e4f3da"/>
 <rect x="252" y="394" width="36" height="12" fill="#d6ecca"/>
@@ -108,7 +108,7 @@
 <rect x="360" y="394" width="36" height="12" fill="#efd9d2"/>
 <rect x="396" y="394" width="36" height="12" fill="#e2bcb0"/>
 <rect x="432" y="394" width="36" height="12" fill="#efd9d2"/>
-<text x="476" y="405" font-size="9" fill="#5a6a78">High</text>
+<text x="476" y="405" font-size="9" fill="#5a6a78">High 0.72</text>
 
 <rect x="36" y="434" width="644" height="44" fill="#ffffff"/>
 <text x="56" y="452" font-size="9.5" fill="#5a6a78">Max intersectional disparity:</text>

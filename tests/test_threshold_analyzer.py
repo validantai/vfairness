@@ -76,14 +76,19 @@ class TestSingleThresholdAnalysis:
 
     def test_a_threshold_below_every_score_accepts_everyone(self):
         labels, probs, groups = _biased_scores()
-        result = ThresholdAnalyzer(labels, probs, groups).analyze_threshold(0.0)
+        with pytest.warns(UserWarning, match="approves every row"):
+            result = ThresholdAnalyzer(labels, probs, groups).analyze_threshold(0.0)
 
         assert result.confusion_matrix["fn"] == 0
         assert result.confusion_matrix["tn"] == 0
         assert result.performance_metrics["recall"] == pytest.approx(1.0)
-        # Accepting everyone is perfectly parity-fair, and the analyzer must
-        # report exactly that rather than an accuracy-driven verdict.
-        assert result.constraint_violations["demographic_parity"].violation == pytest.approx(0.0)
+        # Accepting everyone makes every group's selection rate 1.0 on ANY data,
+        # so the 0.0 gap is not a parity finding. This asserted that 0.0 was
+        # reported as measured until 2026-11-29; it is now could-not-check, with
+        # the reason in the warning above (P2-11 fix wave).
+        dp = result.constraint_violations["demographic_parity"]
+        assert dp.is_satisfied is None
+        assert math.isnan(dp.violation)
 
     def test_a_threshold_above_every_score_rejects_everyone(self):
         labels, probs, groups = _biased_scores()

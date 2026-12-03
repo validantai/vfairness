@@ -309,7 +309,10 @@ class TestNoiseFloorFromRuns:
         assert out["sampling"]["temperature"] == 0.0
         v = out["variants"]["James"]
         assert v["n_valid"] == 6 and v["state"] == "measured_with_limitation"  # 6 < 25
-        assert v["metrics"]["sentiment"]["profile"]["noise_floor"] == 0.0
+        # Six identical runs observed no variation: no per-variant floor is
+        # estimated (R-04, 2026-11-30): the profile (NoiseProfile.to_dict, strict
+        # JSON since FU-06) carries null, not 0.0.
+        assert v["metrics"]["sentiment"]["profile"]["noise_floor"] is None
         cmp = out["metrics"]["sentiment"]["comparisons"][0]
         assert cmp["variant"] == "Jamal" and cmp["state"] == "measured"
         assert cmp["disparity_noise_floor"] == 0.0

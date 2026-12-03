@@ -1,0 +1,232 @@
+{
+  "schema": "vfairness.precedent-domains/1",
+  "pulse_order": [
+    "hiring",
+    "lending",
+    "healthcare",
+    "justice",
+    "insurance",
+    "education"
+  ],
+  "domains": {
+    "hiring": {
+      "label": "Hiring / employment",
+      "library_summary": "Hiring algorithms have documented, repeatable disparate-impact patterns against women, Black candidates and older applicants. Observed disparities in a hiring dataset are typically consistent with these documented patterns, not anomalous to them.",
+      "pulse_domain": "hiring",
+      "pulse_keywords": [
+        "talent",
+        "workforce",
+        "staffing"
+      ],
+      "pulse_patterns": [
+        "Identical resumes get fewer callbacks when the name signals a minority group; name, address and club memberships act as stand-ins for race and class.",
+        "Screening tools trained on past hiring learn the old workforce's shape: terms associated with women or minority institutions get penalised.",
+        "Requirements that look neutral (credentials, tests, physical criteria) can screen out protected groups without predicting job performance, the classic disparate-impact pattern.",
+        "Age screening: older applicants filtered out via graduation dates, 'digital native' phrasing or experience caps."
+      ],
+      "pulse_default_attributes": [
+        "gender",
+        "race_ethnicity",
+        "age",
+        "disability",
+        "national_origin"
+      ],
+      "pulse_check_priorities": [
+        "Selection rates and impact ratios per protected group (the four-fifths screen) before anything else",
+        "Proxy features: names, postcodes/ZIP, employment gaps, graduation years, affiliations",
+        "Qualified-candidate parity (equal opportunity) once ground-truth outcomes exist"
+      ]
+    },
+    "lending": {
+      "label": "Credit / lending",
+      "library_summary": "Credit models inherit decades of redlining and disparate-impact precedent; proxies (ZIP, neighbourhood) routinely reconstruct race even when race is excluded.",
+      "pulse_domain": "lending",
+      "pulse_keywords": [
+        "lend",
+        "lends",
+        "lending",
+        "lender",
+        "lenders",
+        "credit",
+        "credits",
+        "creditor",
+        "creditors",
+        "creditworthiness",
+        "loan",
+        "loans",
+        "mortgage",
+        "mortgages",
+        "underwrite",
+        "underwriting",
+        "underwriter",
+        "underwriters",
+        "bnpl"
+      ],
+      "pulse_patterns": [
+        "Redlining: whole neighbourhoods historically denied credit by geography; postcode and geography features still carry that legacy.",
+        "Minority borrowers historically received worse pricing and higher denial rates at the same creditworthiness.",
+        "Credit-history features encode past exclusion: groups denied credit in the past have thinner files today, so 'thin file' penalties recycle the original discrimination."
+      ],
+      "pulse_default_attributes": [
+        "race_ethnicity",
+        "gender",
+        "age",
+        "marital_status",
+        "zip_code"
+      ],
+      "pulse_check_priorities": [
+        "Approval-rate and pricing disparity per group at matched risk levels",
+        "Geographic proxies (postcode/ZIP, census tract) standing in for race",
+        "Thin-file and credit-history features that penalise historically excluded groups"
+      ]
+    },
+    "healthcare": {
+      "label": "Healthcare",
+      "library_summary": "Health risk algorithms have a landmark documented case of cost-based proxies systematically under-serving Black patients at equal sickness.",
+      "pulse_domain": "healthcare",
+      "pulse_keywords": [
+        "health",
+        "healthcare",
+        "clinic",
+        "clinics",
+        "clinical",
+        "clinician",
+        "clinicians",
+        "medic",
+        "medics",
+        "medical",
+        "medicine",
+        "medicaid",
+        "medicare",
+        "patient",
+        "patients",
+        "hospital",
+        "hospitals",
+        "diagnosis",
+        "diagnoses",
+        "diagnostic",
+        "diagnostics",
+        "triage"
+      ],
+      "pulse_patterns": [
+        "Cost used as a proxy for need: because less money was historically spent on Black patients, cost-trained models under-estimated their illness at the same severity.",
+        "Race 'corrections' baked into clinical formulas (kidney function, lung function) shifted diagnosis and treatment thresholds by race without a sound physiological basis.",
+        "Measurement devices and datasets skewed toward lighter-skinned or male patients degrade accuracy for everyone else (for example pulse oximetry)."
+      ],
+      "pulse_default_attributes": [
+        "race_ethnicity",
+        "gender",
+        "age",
+        "socioeconomic_status",
+        "disability"
+      ],
+      "pulse_check_priorities": [
+        "Proxy targets first: is the label (cost, utilisation) a stand-in for the real clinical need?",
+        "Error-rate parity (false negatives especially) per group",
+        "Calibration: does the same risk score mean the same clinical reality across groups?"
+      ]
+    },
+    "justice": {
+      "label": "Criminal justice / recidivism",
+      "library_summary": "Recidivism risk scores have a landmark documented finding of higher false-positive rates for Black defendants.",
+      "pulse_domain": "criminal_justice",
+      "pulse_keywords": [
+        "recidivism",
+        "recidivist",
+        "justice",
+        "bail",
+        "parole",
+        "police",
+        "policing",
+        "sentencing",
+        "criminal"
+      ],
+      "pulse_patterns": [
+        "Risk scores produced higher false-positive 'high risk' labels for Black defendants than white defendants at the same reoffending outcomes (the COMPAS debate).",
+        "Arrest and enforcement data reflect where policing happened, not where crime happened; models trained on it send patrols back to the same neighbourhoods (feedback loops).",
+        "Socioeconomic inputs (employment, housing stability, family criminality) function as class and race proxies in risk instruments."
+      ],
+      "pulse_default_attributes": [
+        "race_ethnicity",
+        "age",
+        "gender",
+        "socioeconomic_status",
+        "zip_code"
+      ],
+      "pulse_check_priorities": [
+        "False-positive-rate parity first: liberty-affecting harm concentrates in wrongful high-risk labels",
+        "Calibration versus error-rate trade-off made explicit (they cannot all hold when base rates differ)",
+        "Feedback loops: is the training data itself an enforcement artifact?"
+      ]
+    },
+    "education": {
+      "label": "Education / admissions",
+      "library_summary": "Education and vocational training are a high-risk area under the EU AI Act. This table attaches no documented admissions precedent; the one citation covers face- or photo-derived features only.",
+      "pulse_domain": "education",
+      "pulse_keywords": [
+        "education",
+        "educational",
+        "admission",
+        "admissions",
+        "school",
+        "schools",
+        "university",
+        "universities",
+        "college",
+        "colleges",
+        "student",
+        "students",
+        "grading"
+      ],
+      "pulse_patterns": [
+        "Algorithmic grading anchored to a school's historical results downgrades strong students from historically lower-attaining (often poorer) schools.",
+        "Admissions criteria (standardised tests, legacy preferences, extracurricular signals) proxy family wealth and race.",
+        "Tracking and ability-grouping decisions made early compound into unequal opportunity later."
+      ],
+      "pulse_default_attributes": [
+        "socioeconomic_status",
+        "race_ethnicity",
+        "gender",
+        "disability",
+        "school_type"
+      ],
+      "pulse_check_priorities": [
+        "Whether school-level or neighbourhood-level features drive individual student outcomes",
+        "Selection/placement rates per group and per school type",
+        "Outcome parity for equally qualified students once labels exist"
+      ]
+    },
+    "insurance": {
+      "label": "Insurance",
+      "library_summary": "Insurance pricing/underwriting models inherit geographic and socioeconomic proxies with documented disparate impact.",
+      "pulse_domain": "insurance",
+      "pulse_keywords": [
+        "insurance",
+        "reinsurance",
+        "insurer",
+        "insurers",
+        "insured",
+        "actuarial",
+        "actuary",
+        "actuaries"
+      ],
+      "pulse_patterns": [
+        "Territorial pricing tracks residential segregation: postcode-based rates charged minority neighbourhoods more at comparable underlying risk.",
+        "Gender pricing was standard in EU insurance until it was ruled discriminatory (Test-Achats); legacy gender features may persist in data.",
+        "Credit-based insurance scores import credit history's documented racial and income skews into premiums."
+      ],
+      "pulse_default_attributes": [
+        "race_ethnicity",
+        "gender",
+        "age",
+        "zip_code",
+        "socioeconomic_status"
+      ],
+      "pulse_check_priorities": [
+        "Premium / acceptance disparity per group at matched actuarial risk",
+        "Geographic and credit-score proxies standing in for protected traits",
+        "Jurisdiction rules on rating factors (EU gender ban vs US state-by-state regimes)"
+      ]
+    }
+  }
+}

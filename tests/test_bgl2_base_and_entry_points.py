@@ -33,7 +33,6 @@ import dataclasses
 import json
 import logging
 
-import numpy as np
 import pytest
 
 from vfairness.in_processing.loss_functions.base import (
@@ -174,8 +173,11 @@ def test_the_causal_decomposition_serialises_every_field_including_its_caveats()
 
 def test_a_decomposition_with_no_defined_proportion_keeps_the_nan():
     """proportion_mediated is indirect/total, so a zero total effect makes it
-    undefined. NaN must survive the serialiser rather than becoming 0.0, which
-    would read as "nothing was mediated"."""
+    undefined. The undefined state must survive the serialiser rather than
+    becoming 0.0, which would read as "nothing was mediated". Since the BGL4
+    audit it survives as null rather than as float nan, because a bare NaN
+    token is not JSON (tests/test_bgl4_operations_4.py); the subject is
+    unchanged: the key is present and it is not a number."""
     payload = CausalDecomposition(
         total_effect=0.0,
         direct_effect=0.0,
@@ -184,7 +186,8 @@ def test_a_decomposition_with_no_defined_proportion_keeps_the_nan():
         proportion_mediated=float("nan"),
     ).to_dict()
 
-    assert np.isnan(payload["proportion_mediated"])
+    assert "proportion_mediated" in payload
+    assert payload["proportion_mediated"] is None
 
 
 def test_the_recommendation_serialises_every_field_including_its_caveats():

@@ -33,12 +33,14 @@ from typing import Any, Dict, Literal, Optional, Tuple, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
     validate_probabilities,
 )
+from vfairness.post_processing.calibration.metrics import _validate_binning_strategy
 
 
 class CalibrationMethod(Enum):
@@ -77,6 +79,7 @@ class CalibrationFitResult:
     fit_metrics: Dict[str, float] = field(default_factory=dict)
     warnings: list = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary representation."""
         return {
@@ -202,25 +205,7 @@ class BaseCalibrator(ABC):
         if not set(unique_labels).issubset({0, 1}):
             raise ValueError(f"y_true must contain only 0 and 1, got: {unique_labels}")
 
-        # A SINGLE-CLASS fit is unlearnable for the same reason, and it is
-        # quieter: with all-zero labels the same five classes fit without one
-        # warning and then answered 0.0192 or a flat 0.0 for every input. That
-        # is not calibration, it is the base rate wearing a calibrated label.
-        # It does not raise, because a legitimate per-group run can hit a group
-        # with one observed class and should degrade rather than die, but it
-        # must never pass in silence.
         fit_notes: list = []
-        if len(unique_labels) < 2:
-            single_class_note = (
-                f"{self.__class__.__name__}.fit() was given {len(y_true)} samples of a "
-                f"SINGLE class ({unique_labels.tolist()}). No probability-to-outcome "
-                f"mapping can be learned from one class; the calibrator will return "
-                f"essentially the base rate for every input. Treat its output as "
-                f"unvalidated, not as calibrated."
-            )
-            fit_notes.append(single_class_note)
-            warnings.warn(single_class_note, UserWarning, stacklevel=3)
-
         if sample_weight is not None:
             sample_weight = coerce_to_array(sample_weight, "sample_weight")
             check_consistent_length(y_true, sample_weight)
@@ -250,6 +235,41 @@ class BaseCalibrator(ABC):
                     f"impute those rows before calling fit()."
                 )
 
+        # A SINGLE-CLASS fit is unlearnable for the same reason, and it is
+        # quieter: with all-zero labels the same five classes fit without one
+        # warning and then answered 0.0192 or a flat 0.0 for every input. That
+        # is not calibration, it is the base rate wearing a calibrated label.
+        # It does not raise, because a legitimate per-group run can hit a group
+        # with one observed class and should degrade rather than die, but it
+        # must never pass in silence.
+        #
+        # THE CLASSES ARE COUNTED OVER THE ROWS THAT CARRY WEIGHT, which is why
+        # this test sits below the weight checks. P2-10 (2026-11-29): it read the
+        # unweighted labels, so a fit whose sample_weight zeroed every positive
+        # row passed it. HistogramBinning then mapped [0.1, 0.5, 0.9] to
+        # [0.0, 0.0, 0.0] with fit_result.warnings [] and no warning, and
+        # BetaCalibrator answered about 1e-12 with notes that never named one
+        # class. A row of weight 0 is not an observation of its class.
+        if sample_weight is None:
+            observed = unique_labels
+            weighted_clause = ""
+        else:
+            observed = np.unique(y_true[sample_weight > 0])
+            weighted_clause = (
+                f", counting the {int(np.count_nonzero(sample_weight > 0))} that carry a "
+                f"positive sample_weight"
+            )
+        if len(observed) < 2:
+            single_class_note = (
+                f"{self.__class__.__name__}.fit() was given {len(y_true)} samples of a "
+                f"SINGLE class ({observed.tolist()}{weighted_clause}). No "
+                f"probability-to-outcome mapping can be learned from one class; the "
+                f"calibrator will return essentially the base rate for every input. "
+                f"Treat its output as unvalidated, not as calibrated."
+            )
+            fit_notes.append(single_class_note)
+            warnings.warn(single_class_note, UserWarning, stacklevel=3)
+
         return y_true, y_prob, sample_weight, fit_notes
 
 
@@ -277,14 +297,14 @@ class PlattScaling(BaseCalibrator):
         Platt, J. (1999). Probabilistic Outputs for Support Vector Machines.
         Advances in Large Margin Classifiers, 61-74.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: platt_scaling. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -596,14 +616,14 @@ class IsotonicCalibrator(BaseCalibrator):
         Zadrozny, B. & Elkan, C. (2002). Transforming Classifier Scores into
         Accurate Multiclass Probability Estimates. KDD.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: isotonic_calibration. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -925,14 +945,14 @@ class BetaCalibrator(BaseCalibrator):
         A Well-Founded and Easily Implemented Improvement on Logistic Calibration.
         AISTATS.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: beta_calibration. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1254,14 +1274,14 @@ class TemperatureScaling(BaseCalibrator):
         Guo, C., et al. (2017). On Calibration of Modern Neural Networks.
         ICML.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: temperature_scaling. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1559,14 +1579,14 @@ class HistogramBinning(BaseCalibrator):
         Estimates from Decision Trees and Naive Bayesian Classifiers.
         ICML.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: histogram_binning. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1610,6 +1630,10 @@ class HistogramBinning(BaseCalibrator):
             raise TypeError(f"n_bins must be an int, got {type(n_bins).__name__}")
         if n_bins < 1:
             raise ValueError(f"n_bins must be >= 1, got {n_bins}")
+        # fit() read `if self.strategy == "uniform": ... else:` quantile, so
+        # 'Uniform' or a typo fitted quantile bins without a word. Same check
+        # as the calibration metrics.
+        _validate_binning_strategy(strategy)
         self.n_bins = n_bins
         self.strategy = strategy
         self.min_bin_count = int(min_bin_count)
@@ -1877,9 +1901,16 @@ def create_calibrator(method: Union[str, CalibrationMethod], **kwargs) -> BaseCa
         >>> calibrator = create_calibrator('isotonic')
         >>> calibrator = create_calibrator(CalibrationMethod.PLATT, regularization=0.1)
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: create_calibrator. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

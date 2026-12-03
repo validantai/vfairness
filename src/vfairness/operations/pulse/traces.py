@@ -43,6 +43,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._favourable import group_label_is_absent
+
 
 class MalformedTraceExportWarning(UserWarning):
     """A cell opened with { or [ and did not parse as JSON.
@@ -254,42 +256,6 @@ def _flatten_attrs(record: Dict[str, Any]) -> Dict[str, Any]:
     return attrs
 
 
-def _serialised_absence_strings() -> frozenset:
-    """The strings that mean "no value" once absence has been through a file.
-
-    PANDAS' OWN DEFAULT LIST, not a new one. ``pd.read_csv`` converts every
-    member of ``STR_NA_VALUES`` to NaN on every CSV this library reads, so
-    '<NA>', 'None', 'nan', 'NaN', 'null', 'NA' and 'N/A' are ALREADY absence on
-    the tabular path. The trace path was the outlier: a span export is a JSON
-    string inside a cell, ``json.loads`` hands back the string unchanged, and
-    nothing here agreed with the reader one layer up. Reusing the list makes the
-    two paths answer one question one way instead of two.
-
-    'NaT' is added because it is the one ``str()`` of a pandas absence sentinel
-    that pandas' own reader does not list, and it is how ``pd.NaT`` survives
-    ``json.dumps(..., default=str)``, which is how a trace exporter serialises a
-    dataframe-backed attribute. Measured: that door published an adverse opinion
-    against a group named 'NaT'. Nobody names a demographic group 'NaT'.
-
-    A literal category a person chose, such as 'missing' or 'unknown', is NOT
-    here and must not be: this library already refused to let its own
-    ``__missing__`` sentinel swallow a real level spelled "missing".
-    """
-    base = {"NaT"}
-    try:
-        from pandas._libs.parsers import STR_NA_VALUES
-
-        base |= set(STR_NA_VALUES)
-    except Exception:  # noqa: BLE001
-        # A private pandas path. If it ever moves, fall back to the members that
-        # matter for THIS defect rather than silently checking nothing.
-        base |= {"", "<NA>", "None", "nan", "NaN", "null", "NULL", "NA", "N/A", "n/a"}
-    return frozenset(base)
-
-
-_SERIALISED_ABSENCE = _serialised_absence_strings()
-
-
 def _attr_is_absent(v: Any) -> bool:
     """Is this attribute value NO VALUE, by every door absence arrives through?
 
@@ -314,41 +280,20 @@ def _attr_is_absent(v: Any) -> bool:
 
     byte-for-byte the sentence a genuine second group "B" produces on the same
     data. An adverse opinion is a claim about a protected class, and "this
-    episode carries no record of the acting group" is not one; a reader cannot
-    tell the three apart from the real finding, and the group named 'nan' is the
-    one the defect is attributed to.
+    episode carries no record of the acting group" is not one.
 
-    The rule is the library's ``pd.isna``, the same one
-    ``_validation.handle_missing_values`` uses for
-    ``missing_strategy='exclude'``, so this does not become another disagreeing
-    copy. A whitespace-only string is normalised into the same absence, which is
-    what the old test already did for ``""``.
-
-    THE LITERAL STRING 'None' IS NOT ABSENCE and is deliberately left alone: it
-    is indistinguishable from a group somebody named, and this library already
-    made that call in the same direction when it spelled its own sentinel
-    ``__missing__`` so it could never swallow a real level called "missing".
-
-    ``pd.isna`` returns an ARRAY for a list or ndarray, so the scalar check is
-    guarded: ``if pd.isna(v)`` on an array raises ValueError, which inside
-    ``parse_trace_export`` would have turned a list-valued attribute into a
-    skipped record.
+    THE PACKAGE'S ONE ABSENCE RULE (P2 audit, 2026-11-29). This read every
+    member of pandas' ``STR_NA_VALUES`` as absence, so a trace whose group was
+    'NA' (North America) lost that group: 30 recorded episodes were reported as
+    carrying no recorded acting group and the run refused, while
+    ``orchestrator.run_pulse`` and ``_label_not_recorded`` keep 'NA' as a
+    label. It is now ``_favourable.group_label_is_absent``: ``pd.isna`` plus a
+    blank string or an absence spelling ('None', 'nan', '<NA>', 'NaT',
+    'null'), which is how a span export serialises an absent value, so the
+    trace path and the tabular path answer one question one way. 'NA', 'N/A'
+    and a level a person chose ('missing', 'unknown') stay labels.
     """
-    if v is None:
-        return True
-    if isinstance(v, str):
-        # A whitespace-only string, and the SERIALISED reprs of absence: a span
-        # export is JSON inside a cell, so ``pd.NA`` reaches here as the text
-        # '<NA>' and no test of the object can see it. See
-        # _serialised_absence_strings for whose list this is and why 'missing'
-        # is deliberately not on it.
-        return not v.strip() or v.strip() in _SERIALISED_ABSENCE
-    if isinstance(v, (list, tuple, set, dict, np.ndarray, pd.Series, pd.DataFrame)):
-        return False
-    try:
-        return bool(pd.isna(v))
-    except (TypeError, ValueError):
-        return False
+    return group_label_is_absent(v)
 
 
 def _lookup(attrs: Dict[str, Any], names: Sequence[str]) -> Optional[Any]:
@@ -905,6 +850,15 @@ def _attach_ingestion_disclosure(result: Any, diagnostics: Dict[str, Any]) -> An
             return result
         data = result.get("data")
         if not isinstance(data, dict):
+            # A REFUSAL HAS NO DATA BLOCK, SO THE NOTE GOES IN ITS REASON (G2
+            # audit, 2026-12-01). A truncated export passed through as a table
+            # is refused for its missing decision column, and the refusal said
+            # only that: the one fact that explains it, that the traces were
+            # never read, was dropped.
+            note = str(diagnostics.get("note") or "")
+            error = result.get("error")
+            if note and isinstance(error, str) and note not in error:
+                result["error"] = f"{error} {note}".strip()
             return result
         data["traceIngestion"] = {
             "malformedJsonCells": int(diagnostics.get("malformedJsonCells") or 0),

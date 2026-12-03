@@ -37,6 +37,7 @@ from typing import List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._favourable import ABSENCE_SPELLINGS
 from vfairness._names import name_token_list
 
 # At/above this many distinct values a column is too granular to be a group
@@ -397,6 +398,21 @@ def _all_blank(s: pd.Series) -> bool:
         return False
 
 
+def _absence_spelled(s: pd.Series) -> pd.Series:
+    """True where a PRESENT value spells absence ('', '  ', 'nan', 'None', ...).
+
+    The shared rule (``_favourable.ABSENCE_SPELLINGS``, compared after strip and
+    lower case) that ``bias_detection.representation`` applies to the same
+    labels: text that ``str()`` mints for an absent value, or that a CSV export
+    writes, survives ``dropna`` as an ordinary group.
+    """
+    try:
+        text = s.astype("string").str.strip().str.lower()
+    except (TypeError, ValueError):  # a dtype with no text form holds no spelling
+        return pd.Series(False, index=s.index)
+    return (s.notna() & text.isin(ABSENCE_SPELLINGS).fillna(False)).astype(bool)
+
+
 def _quantile_bands(series: pd.Series, q: int = 5) -> Optional[pd.Series]:
     num = pd.to_numeric(series, errors="coerce")
     if num.notna().mean() < 0.5:
@@ -434,6 +450,176 @@ def _zip3(s: pd.Series) -> pd.Series:
     d = s.astype("string").str.replace(r"\D", "", regex=True).str.zfill(5)
     pref = d.str.slice(0, 3)
     return ("ZIP " + pref + "xx").where(pref.str.len() == 3).fillna(_ABSENT_LEVEL)
+
+
+# ── Postcode and hierarchical-code roll-up for the proxy screen (G-10) ──────
+#
+# A postcode with thousands of distinct values cannot enter a contingency
+# table, and the proxy screen used to skip it, although it is the canonical
+# proxy (NIST SP 1270 uses ZIP code for race). Its PREFIXES are real units: a
+# Swiss postcode's first two digits name a postal area, a German postcode's
+# first two digits its Leitregion, a US ZIP's first three its sectional
+# centre, a UK postcode's outward code its district and its leading letters its
+# area. Rolling up to the finest such unit that a contingency table can hold
+# keeps the locality signal. The level is chosen from the column alone, never
+# from the attribute it is tested against, so the permutation test on the
+# rolled-up column stays valid.
+
+#: Name tokens that mark a column as a postcode.
+_POSTCODE_NAME_TOKENS = {
+    "zip",
+    "zipcode",
+    "zcta",
+    "postal",
+    "postcode",
+    "plz",
+    "postleitzahl",
+    "npa",
+}
+_US_ZIP_NAME_TOKENS = {"zip", "zipcode", "zcta"}
+_UK_POSTCODE_FULL = re.compile(r"^([A-Z]{1,2})([0-9][A-Z0-9]?) ?([0-9][A-Z]{2})$")
+_UK_POSTCODE_OUTWARD = re.compile(r"^([A-Z]{1,2})([0-9][A-Z0-9]?)$")
+# A country prefix written before a continental postcode ("CH-8001", "D-80331").
+_COUNTRY_PREFIX = re.compile(r"^(?:CH|D|DE|US)[- ]?(?=\d)")
+#: Share of the sampled values a format must match to be read as that format.
+_FORMAT_SHARE = 0.7
+#: Share of the sampled values a bare digit code must share one length in.
+_UNIFORM_LENGTH_SHARE = 0.9
+
+#: Roll-up levels per postcode scheme, finest first: (prefix, label).
+_POSTCODE_ROLLUP_LEVELS = {
+    "ch": (
+        (2, "Swiss postcode, first 2 digits (postal area)"),
+        (1, "Swiss postcode, first digit (postal district)"),
+    ),
+    "de": (
+        (2, "German postcode, first 2 digits (Leitregion)"),
+        (1, "German postcode, first digit (Leitzone)"),
+    ),
+    "us": (
+        (3, "US ZIP code, first 3 digits (sectional centre)"),
+        (1, "US ZIP code, first digit (national area)"),
+    ),
+    "uk": (
+        ("district", "UK postcode district (outward code)"),
+        ("area", "UK postcode area (leading letters)"),
+    ),
+}
+
+
+def _clean_codes(s: pd.Series) -> pd.Series:
+    """Upper-case, trimmed strings with a country prefix removed; NA kept."""
+    out = s.astype("string").str.strip().str.upper()
+    return out.str.replace(_COUNTRY_PREFIX, "", regex=True)
+
+
+def _postcode_scheme(col: str, s: pd.Series) -> Optional[Tuple[str, str]]:
+    """Which postcode or code format a column holds, read from its values.
+
+    Returns ``(scheme, basis)`` or None. Schemes: ``"uk"``, ``"ch"``, ``"de"``,
+    ``"us"`` and ``"digits"`` (fixed-length digit codes whose prefixes are read
+    as a hierarchy, such as a postcode without a telling column name or an
+    occupation or industry code). A full UK postcode is recognised from its
+    values alone, because its format is distinctive; a bare digit code needs a
+    postcode column name to be read as a national postcode, and otherwise is
+    read as a generic hierarchical code only when its values share one length.
+    """
+    sample = _clean_codes(s.dropna()).head(500)
+    sample = sample[sample.notna() & (sample != "")]
+    if sample.empty:
+        return None
+    if sample.str.fullmatch(_UK_POSTCODE_FULL.pattern).mean() >= _FORMAT_SHARE:
+        return "uk", "values in the UK postcode format (outward and inward code)"
+    named = bool(set(_tokens(col)) & _POSTCODE_NAME_TOKENS)
+    if named and sample.str.fullmatch(_UK_POSTCODE_OUTWARD.pattern).mean() >= _FORMAT_SHARE:
+        return "uk", "a postcode column holding UK outward codes"
+    digits_only = sample.str.fullmatch(r"\d+")
+    if digits_only.mean() < _FORMAT_SHARE:
+        return None
+    lengths = sample[digits_only].str.len()
+    tokens = set(_tokens(col))
+    if named:
+        if tokens & _US_ZIP_NAME_TOKENS and lengths.between(3, 5).mean() >= _FORMAT_SHARE:
+            return "us", "a ZIP column of 3 to 5 digit codes, read as US ZIP codes"
+        if (lengths == 4).mean() >= _FORMAT_SHARE:
+            return "ch", "a postcode column of 4-digit codes, read in the Swiss format"
+        if (lengths == 5).mean() >= _FORMAT_SHARE and tokens & {"plz", "postleitzahl"}:
+            return "de", "a PLZ column of 5-digit codes, read in the German format"
+    mode = int(lengths.mode().iloc[0])
+    if 3 <= mode <= 6 and (lengths == mode).mean() >= _UNIFORM_LENGTH_SHARE:
+        return "digits", f"{mode}-digit codes of one length, whose prefixes are read as a hierarchy"
+    return None
+
+
+def _postcode_levels(scheme: str, s: pd.Series) -> List[Tuple[object, str]]:
+    """The roll-up levels of a scheme, finest first."""
+    if scheme in _POSTCODE_ROLLUP_LEVELS:
+        return list(_POSTCODE_ROLLUP_LEVELS[scheme])
+    cleaned = _clean_codes(s.dropna())
+    lengths = cleaned[cleaned.str.fullmatch(r"\d+").fillna(False)].str.len()
+    mode = int(lengths.mode().iloc[0]) if not lengths.empty else 1
+    return [(k, f"first {k} digit(s) of the code") for k in range(mode - 1, 0, -1)]
+
+
+def _postcode_prefix(s: pd.Series, scheme: str, level: object) -> pd.Series:
+    """Roll each value up to ``level`` of ``scheme``; unreadable values are NA."""
+    cleaned = _clean_codes(s)
+    if scheme == "uk":
+        parts = cleaned.str.replace(" ", "", regex=False).str.extract(
+            r"^([A-Z]{1,2})([0-9][A-Z0-9]?)(?:[0-9][A-Z]{2})?$"
+        )
+        if level == "area":
+            out = parts[0]
+        else:
+            out = parts[0] + parts[1]
+        return out.astype("string")
+    readable = cleaned.where(cleaned.str.fullmatch(r"\d+").fillna(False))
+    if scheme == "us":
+        readable = readable.str.zfill(5)
+    k = int(level)  # type: ignore[call-overload]
+    pref = readable.str.slice(0, k)
+    return pref.where(pref.str.len() == k)
+
+
+def _postcode_rollup_for_screen(col: str, s: pd.Series, max_cardinality: int) -> Optional[dict]:
+    """Roll a postcode-like column up to the finest unit a contingency table holds.
+
+    Returns None when the column is not postcode-like (see
+    :func:`_postcode_scheme`); otherwise a dict with ``series`` (the rolled-up
+    values, NA where a value could not be read), ``scheme``, ``scheme_basis``,
+    ``level`` (the label of the level used), ``levels_before`` and
+    ``levels_after`` (distinct values), ``unreadable`` (rows that held a
+    value the scheme could not read) and ``fits`` (False when even the
+    coarsest level holds more than ``max_cardinality`` values, or a distinct
+    value for more than half the rows; the caller then encodes it further).
+    """
+    found = _postcode_scheme(col, s)
+    if found is None:
+        return None
+    scheme, basis = found
+    observed = s.dropna()
+    before = int(observed.nunique())
+    chosen = None
+    for level, label in _postcode_levels(scheme, s):
+        rolled = _postcode_prefix(s, scheme, level)
+        n_levels = int(rolled.nunique(dropna=True))
+        n_rows = int(rolled.notna().sum())
+        chosen = (rolled, label, n_levels, n_rows)
+        if n_levels <= max_cardinality and (n_rows == 0 or n_levels / n_rows <= 0.5):
+            break
+    if chosen is None:
+        return None
+    rolled, label, n_levels, n_rows = chosen
+    return {
+        "series": rolled,
+        "scheme": scheme,
+        "scheme_basis": basis,
+        "level": label,
+        "levels_before": before,
+        "levels_after": n_levels,
+        "unreadable": int(len(observed) - n_rows),
+        "fits": bool(n_levels <= max_cardinality and (n_rows == 0 or n_levels / n_rows <= 0.5)),
+    }
 
 
 @dataclass
@@ -570,6 +756,37 @@ def prepare_protected_attributes(
                 usable.append(col)
                 age_axis_cols.add(col)
                 continue
+
+        # 2b. A LOW-CARDINALITY age column gets the same plausibility window
+        #     (P2 audit, 2026-11-29). Branch 2 only runs above 12 distinct
+        #     values, so {'age': [-999, 25, 35, 45, 999]} went to branch 4
+        #     as-is and the sentinels were published as the age groups '-999'
+        #     and '999' with not one note; [30]*80 + [-1]*20 made '-1' a second
+        #     group and so suppressed the single-group note. The impossible
+        #     values are blanked (the plausible levels are kept as they are, not
+        #     banded) and disclosed, and the column continues to branch 4.
+        if "age" in set(_tokens(col)) and nunique <= _MAX_GROUP_CARDINALITY:
+            years = _age_years(s)
+            if years is not None:
+                impossible = years.notna() & ~years.between(0, _MAX_PLAUSIBLE_AGE)
+                n_impossible = int(impossible.sum())
+                if n_impossible:
+                    # Nullable Int64 for an integer column, so blanking a cell
+                    # does not turn the level 25 into the label '25.0'.
+                    kept = s.astype("Int64") if pd.api.types.is_integer_dtype(s) else s
+                    out[col] = kept.mask(impossible)
+                    s = out[col]
+                    nunique = int(s.nunique(dropna=True))
+                    notes.append(
+                        (
+                            "Coverage",
+                            f'{n_impossible} of {n} rows of "{col}" hold a value '
+                            f"outside 0-{_MAX_PLAUSIBLE_AGE} years (a sentinel such as "
+                            "-999 or 999, or a typo). An impossible age is not an age, "
+                            "so those rows were treated as having no value rather than "
+                            "kept as an age group of their own.",
+                        )
+                    )
 
         # 3. Personal identifier by name -> never a fairness group.
         if _is_identifier_name(col):
@@ -842,6 +1059,30 @@ def prepare_protected_attributes(
                     )
                 )
             real = real[real.astype("string") != _ABSENT_LEVEL]
+
+        # A SPELLING OF ABSENCE IS NOT A GROUP EITHER (P2 audit, 2026-11-29).
+        # `_all_blank` closed the blank-string door only when EVERY row is blank,
+        # so 60 'F' + 40 '' came back usable with two groups, '' and 'F', and no
+        # note, while the same column with None got the single-group note: same
+        # absence, two answers. The rows are kept (the frame is not edited) and
+        # disclosed, and they do not count as a group in the check below, exactly
+        # like the minted "missing" level above.
+        spelled = _absence_spelled(real)
+        if bool(spelled.any()):
+            n_spelled = int(spelled.sum())
+            spellings = sorted({repr(str(v)) for v in real[spelled]})[:5]
+            notes.append(
+                (
+                    "Coverage",
+                    f'{n_spelled} of {n} rows ({n_spelled / n:.0%}) of "{col}" carry a '
+                    f"label that spells absence ({', '.join(spellings)}) rather than "
+                    "naming a group: str() of an absent value and a CSV export both write "
+                    "these. They are not counted as a group in the single-group check; if "
+                    "such a label is a real category in this data, recode it to a name "
+                    "that does not spell absence.",
+                )
+            )
+            real = real[~spelled]
 
         post_nunique = int(real.nunique())
         if post_nunique == 1:

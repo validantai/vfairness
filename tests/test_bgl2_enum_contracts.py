@@ -43,7 +43,13 @@ PINNED_ENUMS = [
     (
         "vfairness.evaluation.vfairness_metrics._metric_direction",
         "ThresholdOutcome",
-        [("PASS", "pass"), ("FAIL", "fail"), ("COULD_NOT_CHECK", "could_not_check")],
+        # INCONCLUSIVE since 2026-11-16: compared on an interval that cannot settle it.
+        [
+            ("PASS", "pass"),
+            ("FAIL", "fail"),
+            ("COULD_NOT_CHECK", "could_not_check"),
+            ("INCONCLUSIVE", "inconclusive"),
+        ],
     ),
     (
         "vfairness.evaluation.vfairness_metrics._statistics",

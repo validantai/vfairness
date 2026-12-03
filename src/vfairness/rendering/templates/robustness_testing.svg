@@ -240,7 +240,7 @@
 {# reporting only its subgroup COUNT certified every one of those subgroups as  #}
 {# clear. A default is not a measurement. Each clause is drawn only when the    #}
 {# audit reported it, and says so in words when it did not. #}
-<text x="56" y="{{ sg_y + 38 }}" font-size="9" fill="#64748b">{% if subgroup.n_analyzed is not none %}{{ subgroup.n_analyzed }} analysed{% else %}subgroup count not reported{% endif %} · {% if subgroup.n_flagged is not none %}{{ subgroup.n_flagged }} flagged{% else %}flagged count not reported{% endif %} · {% if subgroup.worst_disparity is not none %}worst: {{ subgroup.worst_subgroup|default('n/a', true) }} ({{ subgroup.worst_disparity|f3 }}){% else %}worst disparity not reported{% endif %}</text>
+<text x="56" y="{{ sg_y + 38 }}" font-size="9" fill="#64748b">{% if subgroup.n_analyzed is not none %}{{ subgroup.n_analyzed }} analysed{% else %}subgroup count not reported{% endif %} · {% if subgroup.n_flagged is not none %}{{ subgroup.n_flagged }} flagged{% else %}flagged count not reported{% endif %} · {% if subgroup.worst_disparity is not none %}worst: {{ subgroup.worst_subgroup|default('n/a', true) }} ({{ subgroup.worst_disparity|f3 }}){% else %}worst disparity not reported{% endif %}{% if subgroup.n_dropped %} · {{ subgroup.n_dropped }} too small or unmeasurable, not graded{% endif %}</text>
 {% if subgroup.gerrymandering %}
 <rect x="480" y="{{ sg_y + 10 }}" width="180" height="22" rx="11" fill="#fef2f2"/>
 <text x="570" y="{{ sg_y + 25 }}" text-anchor="middle" font-size="9" font-weight="600" fill="#dc2626">GERRYMANDERING RISK</text>

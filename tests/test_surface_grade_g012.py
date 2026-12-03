@@ -385,7 +385,7 @@ class TestCalibrationFitResultToDict:
             cal.fit(y, scores, np.zeros(len(y)))
 
         as_dict = cal.fit_result.to_dict()
-        assert np.isnan(as_dict["parameters"]["a"])
+        assert as_dict["parameters"]["a"] is None
         assert any("identified NO beta-calibration map" in n for n in as_dict["warnings"])
 
     def test_control_to_dict_carries_a_real_measurement_through(self):

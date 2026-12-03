@@ -66,7 +66,11 @@ class DelegationResult(SerializableMixin):
             "permutation_chi2").
         per_route_disparity: Per-route absolute difference in invocation
             rate between the two largest groups (helpful summary metric
-            even when more than two groups are present).
+            even when more than two groups are present). The pair compared is
+            ``metadata.parameters["per_route_groups_compared"]``; a route
+            neither of them used reads a measured 0.0 and is listed in
+            ``per_route_unused_by_compared_groups`` with a warning, because
+            other groups may have been sent there.
         min_attainable_p: Smallest p-value this design could return, whatever
             the routing had been. None when that could not be computed.
         detectable: Whether ``min_attainable_p`` clears ``alpha``. None is
@@ -120,7 +124,7 @@ class DelegationRoutingAuditor:
         >>> result = auditor.analyze(routes, demographics)
         >>> result.is_significant
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -250,6 +254,12 @@ class DelegationRoutingAuditor:
             return float("nan")
         return float(np.sqrt(chi2 / (n * k)))
 
+    @staticmethod
+    def _compared_groups(nested: Dict[str, Dict[str, int]], groups: List[str]) -> List[str]:
+        """The (at most two) groups ``per_route_disparity`` compares: the two largest."""
+        group_totals = {g: sum(nested[r][g] for r in nested) for g in groups}
+        return sorted(group_totals, key=lambda g: group_totals[g], reverse=True)[:2]
+
     def _per_route_disparity(
         self,
         nested: Dict[str, Dict[str, int]],
@@ -259,7 +269,7 @@ class DelegationRoutingAuditor:
         group_totals = {g: sum(nested[r][g] for r in nested) for g in groups}
         # Use the two largest groups so the disparity is well-defined even
         # in the multi-group case.
-        top_two = sorted(group_totals, key=lambda g: group_totals[g], reverse=True)[:2]
+        top_two = self._compared_groups(nested, groups)
         if len(top_two) < 2:
             # 0.0 on this scale means "both groups reach this route at exactly
             # the same rate", the perfect-parity end, and it was returned for a
@@ -462,6 +472,30 @@ class DelegationRoutingAuditor:
             )
             is_significant = None
         per_route = self._per_route_disparity(nested, unique_groups)
+        # P2 audit (2026-11-29). per_route_disparity compares the two largest
+        # groups only, so a route that only a third group was sent to reads 0.0:
+        # both compared groups reach it at the measured rate 0, which is true and
+        # is kept, but it reads as parity on the one route the table's
+        # association may rest on. Measured: groups A and B split evenly over r1
+        # and r2, group C sent to r3 alone, gave {'r1': 0.0, 'r2': 0.0, 'r3':
+        # 0.0} with nothing saying which groups were compared. The compared pair
+        # and the routes neither of them used are now carried and named.
+        compared = self._compared_groups(nested, unique_groups)
+        unused_by_compared = [
+            r
+            for r in unique_routes
+            if len(compared) == 2 and all(nested[r][g] == 0 for g in compared)
+        ]
+        if unused_by_compared:
+            warnings.warn(
+                f"DelegationRoutingAuditor.analyze: per_route_disparity compares groups "
+                f"{compared[0]!r} and {compared[1]!r}, and neither was routed to "
+                f"{unused_by_compared}; those routes read 0.0 because both rates are a "
+                f"measured 0, NOT because the groups that did use them were treated alike. "
+                f"Read the contingency table for the other groups.",
+                UserWarning,
+                stacklevel=2,
+            )
 
         logger.info(
             "analyze complete: test=%s, p_value=%.4f, cramers_v=%.4f, detectable=%s",
@@ -493,6 +527,8 @@ class DelegationRoutingAuditor:
                     "n_permutations": n_perm_used,
                     "min_attainable_p": min_attainable,
                     "detectable": detectable,
+                    "per_route_groups_compared": compared,
+                    "per_route_unused_by_compared_groups": unused_by_compared,
                 },
                 random_seed=self.random_seed,
             ),

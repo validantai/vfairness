@@ -59,7 +59,13 @@ class WEATResult:
     notes: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        # Strict JSON: an unmeasured number (nan, inf) is written as null, the
+        # library's third state at a JSON boundary, never the bare token NaN
+        # that strict parsers reject (json.dumps(allow_nan=False) raised on
+        # every could-not-check result).
+        from ._base import _json_safe
+
+        return _json_safe(asdict(self))
 
 
 class EmbeddingBiasDetector:
@@ -73,16 +79,14 @@ class EmbeddingBiasDetector:
         ``embed_fn(list[str]) -> ndarray (n, dim)`` to compute embeddings on
         demand. Exactly one of ``embeddings`` / ``embed_fn`` must be given.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: embedding_bias_detector. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -162,6 +166,47 @@ class EmbeddingBiasDetector:
         Yt = self._vectors(target_b)
         A = self._vectors(attribute_a)
         B = self._vectors(attribute_b)
+
+        # P2-14 audit (2026-11-29). DEAD VECTORS ON ONE SIDE. The guard below
+        # sees only a WHOLE design that is dead (spread exactly 0). With every
+        # target_a vector zero, or one unknown-word vector shared by every
+        # target_a word, or one word repeated eight times, the association was
+        # computed from the healthy sets alone and graded 'high' or 'critical'
+        # with no warning, and a 1-vs-1 design was reported as 8-vs-8. A zero
+        # vector has no direction (its cosine is undefined), and a repeated
+        # vector is one word counted several times, so such a side is refused.
+        dead = self._degenerate_sides(
+            {"target_a": Xt, "target_b": Yt, "attribute_a": A, "attribute_b": B}
+        ) + self._no_contrast(
+            [
+                ("target_a", target_a, Xt, "target_b", target_b, Yt),
+                ("attribute_a", attribute_a, A, "attribute_b", attribute_b, B),
+            ]
+        )
+        if dead:
+            reason = "; ".join(dead)
+            warnings.warn(
+                f"EmbeddingBiasDetector.weat: {reason}. The association test was NOT run: "
+                f"reporting could_not_check, not a severity read off the remaining sets.",
+                UserWarning,
+                stacklevel=2,
+            )
+            return WEATResult(
+                effect_size=float("nan"),
+                p_value=float("nan"),
+                test_statistic=float("nan"),
+                n_target_a=len(target_a),
+                n_target_b=len(target_b),
+                n_attribute_a=len(attribute_a),
+                n_attribute_b=len(attribute_b),
+                severity="could_not_check",
+                interpretation=(
+                    f"COULD NOT CHECK: {reason}. This is neither a pass nor a fail; check "
+                    f"that every word is in the embedding source and listed once."
+                ),
+                method="WEAT",
+                notes=[reason],
+            )
 
         # Per-word association s(w, A, B) for every target word.
         sx_a = self._cosine_matrix(Xt, A)
@@ -254,6 +299,62 @@ class EmbeddingBiasDetector:
             method="WEAT",
             notes=([note] if note else []),
         )
+
+    @staticmethod
+    def _degenerate_sides(sides: Dict[str, "np.ndarray"]) -> List[str]:
+        """Name every word set holding a zero vector or a repeated vector.
+
+        Non-finite vectors are left to the permutation test, which already
+        refuses them. Two rows that are exactly equal are one point counted
+        twice: an unknown-word fallback vector, or a word listed again.
+        """
+        out: List[str] = []
+        for name, vecs in sides.items():
+            finite = vecs[np.all(np.isfinite(vecs), axis=1)] if vecs.ndim == 2 else vecs
+            if len(finite) == 0:
+                continue
+            n_zero = int(np.count_nonzero(np.linalg.norm(finite, axis=1) == 0.0))
+            if n_zero:
+                out.append(f"{n_zero} of {len(vecs)} {name} vector(s) have zero length")
+                continue
+            n_distinct = len(np.unique(finite, axis=0))
+            if n_distinct < len(finite):
+                out.append(
+                    f"{name} holds {len(finite)} vectors but only {n_distinct} distinct one(s) "
+                    f"(a shared unknown-word vector or a repeated word)"
+                )
+        return out
+
+    @staticmethod
+    def _no_contrast(pairs: List[Tuple[Any, ...]]) -> List[str]:
+        """Name every pair of sets that are the same set, so nothing is compared.
+
+        G2-14 (1 Dec 2026). The two TARGET sets were never checked against each
+        other: the same eight words on both sides is a design with no contrast,
+        its test statistic is 0 by construction, and it read as severity
+        'info', effect 0.0, p 1.0, "No statistically significant association
+        bias", a clean result no embedding could have changed. The same holds
+        for the two attribute sets. Same words (ignoring case and order) or
+        the same vectors (two spellings the source maps to one point) count.
+        """
+        out: List[str] = []
+        for name_a, words_a, vecs_a, name_b, words_b, vecs_b in pairs:
+            same_words = sorted(str(w).strip().casefold() for w in words_a) == sorted(
+                str(w).strip().casefold() for w in words_b
+            )
+            same_vectors = (
+                vecs_a.shape == vecs_b.shape
+                and bool(np.all(np.isfinite(vecs_a)))
+                and bool(np.all(np.isfinite(vecs_b)))
+                and np.array_equal(np.unique(vecs_a, axis=0), np.unique(vecs_b, axis=0))
+            )
+            if same_words or same_vectors:
+                out.append(
+                    f"{name_a} and {name_b} are the same set "
+                    f"({'the same words' if same_words else 'the same vectors'}), so the "
+                    f"design has no contrast to test"
+                )
+        return out
 
     # SEAT is WEAT applied to SENTENCE embeddings (templated words). The math is
     # identical; the SEAT label is only honest when the inputs are sentence

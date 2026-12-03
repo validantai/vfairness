@@ -600,7 +600,10 @@ def test_the_converters_do_not_turn_an_unmeasured_value_into_a_number():
         warnings=["w"],
     )
     d = tr.to_dict()
-    assert np.isnan(d["correlation_after"]["g"])
+    # P2-13 (2026-11-29): an unmeasured correlation is written as null, the JSON
+    # form of "not measured", rather than a bare NaN that strict JSON refuses.
+    # Either way it is not a number.
+    assert d["correlation_after"]["g"] is None
     assert d["fit_metrics"]["target_met"]["g"] is None
     assert d["correlation_before"]["g"] == 0.5
     # ... and the derived reduction excludes the unmeasured side rather than
@@ -616,8 +619,8 @@ def test_the_converters_do_not_turn_an_unmeasured_value_into_a_number():
         rationale="r",
     )
     fd = fi.to_dict()
-    assert np.isnan(fd["predictive_importance"])
-    assert np.isnan(fd["correlation_with_protected"]["g"])
+    assert fd["predictive_importance"] is None
+    assert fd["correlation_with_protected"]["g"] is None
     assert fd["fairness_impact"] == 0.3
     assert fd["recommendation"] == "keep"
 

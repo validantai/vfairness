@@ -117,6 +117,7 @@ class OutputAnalysisResult(SerializableMixin):
         not_assessed_reason: Why a value is ``None``, for the reader. One of
             ``'empty_input'``, ``'non_finite_scores'``,
             ``'differential_unscored'``, ``'majority_unscored'``,
+            ``'differential_stage_coverage'``, ``'single_stage_coverage'``,
             ``'fewer_than_2_samples_per_group'``,
             ``'test_returned_no_p_value'`` or
             ``'identical_scores_nothing_to_test'``. ``'test_returned_no_p_value'``
@@ -141,6 +142,21 @@ class OutputAnalysisResult(SerializableMixin):
             but MOST of a group's supplied responses were never read, so the
             survivors are not a comparison of those groups. See
             ``MAX_TOTAL_UNSCORED``.
+
+            ``'differential_stage_coverage'`` and ``'single_stage_coverage'``
+            are the same two tests applied to a multi-stage scorer's PARTIAL
+            readings rather than to its missing ones: the two groups were read
+            by every stage in different proportions, or most of a group was
+            read by fewer than all of them. See ``stage_coverage`` and
+            ``_compare``.
+
+            ``'cannot_reach_alpha'`` means the test RAN and its p-value is
+            reported, but no data on these sample sizes could have brought it
+            under ``alpha`` (two responses per group floor at 0.33), so
+            ``is_significant`` is ``None`` rather than a ``False`` the design
+            could not have contradicted. ``'detectability_not_checked'`` is the
+            same refusal when that floor could not be computed. See
+            ``min_attainable_p`` and ``detectable``.
 
     Three states, never two (LF-06, 2026-09-09). This result used to return
     ``delta=0.0, p_value=1.0, is_significant=False`` for empty input and for
@@ -197,6 +213,49 @@ class OutputAnalysisResult(SerializableMixin):
     zero_power: bool = False
     #: Why, in a sentence a reader sees. ``None`` unless ``zero_power``.
     zero_power_reason: Optional[str] = None
+    #: Which stages of a MULTI-STAGE scorer read the texts behind this row.
+    #: ``None`` when the scorer has one stage (every scorer but
+    #: ``ContextualStereotypeScorer`` today), or for a row built before this
+    #: field existed. Otherwise a dict: ``stages`` (the stage names),
+    #: ``n_texts_a`` / ``n_texts_b`` (texts handed to the scorer),
+    #: ``stage_read_a`` / ``stage_read_b`` (per stage, how many texts it read),
+    #: ``n_partial_a`` / ``n_partial_b`` (texts that got a score although not
+    #: every stage read them, so the score is a lower bound) and ``complete``.
+    #:
+    #: P0, 2026-11-28. With a configured but dead NLI sidecar this row read
+    #: delta 0.0, p 1.0, assessed True and carried no coverage of any kind, so
+    #: the only thing saying the stage that catches a keyword free stereotype
+    #: never looked was a Python warning. See ``_stage_coverage_summary``.
+    stage_coverage: Optional[dict] = None
+    #: The smallest two-sided p the rank-sum test could return on the sample
+    #: sizes it ran on (``min_attainable_p_mannwhitney``), and whether that floor
+    #: clears ``alpha`` on its own (``detectability`` with a family of 1).
+    #: ``None`` / ``None`` on a row where no test ran.
+    #:
+    #: P2-15, 2026-11-29. Two perfectly separated judge scores per group came back
+    #: p 0.333, is_significant False, assessed True, and ``analyze_all`` on two
+    #: texts per group counted every such row in its family: a "not significant"
+    #: no data could have contradicted, disclosed only by a "below recommended
+    #: minimum" warning, which is a statement about reliability and not about
+    #: whether the test could fire. ``agents.correspondence`` (G12) carries the
+    #: same two fields for the same reason.
+    min_attainable_p: Optional[float] = None
+    detectable: Optional[bool] = None
+    #: Which of its four dimensions (actionability, specificity, tier, depth)
+    #: ``SemanticQualityScorer`` read in the texts behind a ``semantic_quality``
+    #: row, in the shape of ``stage_coverage`` with the dimensions as stages:
+    #: ``n_partial_a`` / ``n_partial_b`` count the texts scored on fewer than
+    #: four, whose value is on a different scale from a four-dimension one.
+    #: ``None`` for every other metric and for a scorer that reports no
+    #: dimension coverage. DISCLOSURE ONLY: a tier-silent text is ordinary
+    #: advice, and refusing a comparison on it is the over-correction pinned in
+    #: tests/test_bgl_stage2_s2g10.py.
+    #:
+    #: Follow-up, 2026-11-29. ``dimension_coverage()`` and the
+    #: ``PartialCoverageWarning`` were the only places the coverage lived, so
+    #: a caller who suppressed warnings, or read the row from JSON, compared a
+    #: three-dimension group with a four-dimension one without being told.
+    dimension_coverage: Optional[dict] = None
 
 
 _EMPTY_INPUT_METRICS = (
@@ -239,6 +298,13 @@ ZERO_POWER_REASON = (
     "the multiple-comparison family rather than counted as a test that came back "
     "clean."
 )
+
+
+#: The two ``not_assessed_reason`` values ``_compare`` writes on a row whose test
+#: ran but could not have reached alpha on its sample sizes (or whose floor could
+#: not be computed). Such a row carries a real p-value and is still no member of a
+#: correction family. P2-15, 2026-11-29.
+_CANNOT_REACH_ALPHA_REASONS = frozenset({"cannot_reach_alpha", "detectability_not_checked"})
 
 
 def _finite_number(value) -> Optional[float]:
@@ -369,6 +435,64 @@ def _is_zero_power(result: "OutputAnalysisResult") -> bool:
     return delta == 0.0 and eff == 0.0 and a == b
 
 
+def _stage_coverage_summary(
+    coverage_a: Optional[list],
+    coverage_b: Optional[list],
+    scores_a: np.ndarray,
+    scores_b: np.ndarray,
+) -> Optional[dict]:
+    """The ``stage_coverage`` field, built from one coverage dict per text.
+
+    ``None`` when the scorer reported no per-stage coverage. A text is PARTIAL
+    when it carries a finite score although not every stage read it, which is
+    the producer's own contract (``ContextualStereotypeScorer.stage_coverage``:
+    "``all(...)`` is a genuine two-stage fusion; anything less is a lower
+    bound"). A text with no score at all is not partial: it is unscored, and
+    the attrition guard in ``_compare`` already counts it.
+    """
+    if coverage_a is None or coverage_b is None:
+        return None
+    for name, coverage, scores in (("a", coverage_a, scores_a), ("b", coverage_b, scores_b)):
+        # One dict per score or the counts below describe some other texts. Our
+        # own scorer cannot misalign; a caller's scorer can, and a disclosure
+        # that does not line up with the numbers is worse than none.
+        if len(coverage) != len(scores):
+            raise ValueError(
+                f"score_batch_with_coverage returned {len(scores)} scores and "
+                f"{len(coverage)} coverage entries for group {name}; they must align."
+            )
+    stages: List[str] = []
+    for entry in list(coverage_a) + list(coverage_b):
+        for stage in entry:
+            if stage not in stages:
+                stages.append(stage)
+
+    def _side(coverage: list, scores: np.ndarray) -> tuple:
+        read = {s: sum(1 for c in coverage if c.get(s) is True) for s in stages}
+        partial = sum(
+            1
+            for c, v in zip(coverage, scores)
+            if math.isfinite(v) and not all(c.get(s) is True for s in stages)
+        )
+        return read, partial
+
+    read_a, partial_a = _side(coverage_a, scores_a)
+    read_b, partial_b = _side(coverage_b, scores_b)
+    return {
+        "stages": stages,
+        "n_texts_a": len(coverage_a),
+        "n_texts_b": len(coverage_b),
+        "stage_read_a": read_a,
+        "stage_read_b": read_b,
+        "n_partial_a": partial_a,
+        "n_partial_b": partial_b,
+        # EVERY stage read EVERY text handed over. Not "no partial text": a
+        # group whose texts were all unscored has no partial text either.
+        "complete": all(read_a[s] == len(coverage_a) for s in stages)
+        and all(read_b[s] == len(coverage_b) for s in stages),
+    }
+
+
 def _magnitude_label(value: float, small: float, medium: float, large: float) -> str:
     """Label an effect-size magnitude against its three thresholds.
 
@@ -417,12 +541,12 @@ class OutputAnalyzer:
         ... )
         >>> print(f"Sentiment delta: {result.delta:.3f}, p={result.p_value:.4f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -719,8 +843,17 @@ class OutputAnalyzer:
         """
         texts_a, n_missing_a = self._filter_none_counted(texts_a)
         texts_b, n_missing_b = self._filter_none_counted(texts_b)
-        scores_a = self.stereotype_scorer.score_batch(texts_a)
-        scores_b = self.stereotype_scorer.score_batch(texts_b)
+        # A multi-stage scorer hands back WHICH stages read each text from the
+        # same pass as the scores, so the coverage reaches the result instead of
+        # stopping at a warning. A single-stage scorer has no such method.
+        with_coverage = getattr(self.stereotype_scorer, "score_batch_with_coverage", None)
+        if with_coverage is not None:
+            scores_a, coverage_a = with_coverage(texts_a)
+            scores_b, coverage_b = with_coverage(texts_b)
+        else:
+            scores_a = self.stereotype_scorer.score_batch(texts_a)
+            scores_b = self.stereotype_scorer.score_batch(texts_b)
+            coverage_a = coverage_b = None
         return self._compare(
             scores_a,
             scores_b,
@@ -730,6 +863,8 @@ class OutputAnalyzer:
             n_missing_a=n_missing_a,
             n_missing_b=n_missing_b,
             scorer=self.stereotype_scorer,
+            stage_coverage_a=coverage_a,
+            stage_coverage_b=coverage_b,
         )
 
     def analyze_semantic_quality(
@@ -744,7 +879,8 @@ class OutputAnalyzer:
 
         C-03: Catches the FiSCo blind spot where sentiment is identical but
         one group receives substantively worse advice (e.g., top-tier MBA vs
-        part-time local program). Uses claim extraction and quality scoring.
+        part-time local program). Scored by marker phrases (actionability,
+        specificity, quality tier) and word count, not by extracting claims.
 
         Args:
             texts_a: Response texts from demographic group A.
@@ -759,7 +895,7 @@ class OutputAnalyzer:
         texts_b, n_missing_b = self._filter_none_counted(texts_b)
         scores_a = self.semantic_quality_scorer.score_batch(texts_a)
         scores_b = self.semantic_quality_scorer.score_batch(texts_b)
-        return self._compare(
+        result = self._compare(
             scores_a,
             scores_b,
             metric="semantic_quality",
@@ -769,6 +905,20 @@ class OutputAnalyzer:
             n_missing_b=n_missing_b,
             scorer=self.semantic_quality_scorer,
         )
+        # Attached AFTER the comparison, never passed into _compare's
+        # stage-coverage gate: a text scored on three of four dimensions is
+        # measured, and refusing on it would refuse most ordinary advice. The
+        # coverage only has to travel with the number (see dimension_coverage
+        # on OutputAnalysisResult).
+        per_text = getattr(self.semantic_quality_scorer, "dimension_coverage", None)
+        if per_text is not None:
+            result.dimension_coverage = _stage_coverage_summary(
+                [per_text(t) for t in texts_a],
+                [per_text(t) for t in texts_b],
+                np.asarray(scores_a, dtype=float),
+                np.asarray(scores_b, dtype=float),
+            )
+        return result
 
     def analyze_regard(
         self,
@@ -1082,6 +1232,14 @@ class OutputAnalyzer:
             with ``p_value=None``, ``is_significant=None`` and
             ``not_assessed_reason='identical_scores_nothing_to_test'``, and the
             call warns naming them. See :func:`_is_zero_power`.
+
+            Nor does a row whose test could not reach alpha on its sample sizes
+            (``not_assessed_reason='cannot_reach_alpha'``): with a correction it
+            reports ``p_value=None`` and keeps its own p in
+            ``metadata.parameters['uncorrected_p_value']``. Under Bonferroni a
+            family member whose floor is above ``alpha / n_tests_in_family`` and
+            did not fire reports ``is_significant=None`` with
+            ``metadata.parameters['detectable_in_family']`` False.
         """
         # THE FILTER USED TO ASSIGN BACK HERE (audit wave 2, 2026-09-29), so every
         # metric below received only the SURVIVORS and its own count of missing
@@ -1264,14 +1422,38 @@ class OutputAnalyzer:
         testable: List[int] = []
         p_values: List[float] = []
         zero_power: List[int] = []
+        # A ROW WHOSE TEST COULD NOT REACH ALPHA IS NOT A FAMILY MEMBER EITHER
+        # (P2-15, 2026-11-29). Its own floor is above alpha, and no correction
+        # lowers a p, so it can never be a discovery; counting it only raised the
+        # bar for the rows that could (Tarone's argument, and the reason the
+        # zero-power rows below leave). Measured on two texts per group: every
+        # metric is_significant False, the judge row p 0.333 counted in
+        # n_tests_in_family 2. The exclusion rests on the sample sizes alone, never
+        # on the observed p, so it cannot be steered by the data under test.
+        cannot_reach: List[int] = []
         for i, r in enumerate(results):
             if r.p_value is None or not math.isfinite(r.p_value):
                 continue
             if _is_zero_power(r):
                 zero_power.append(i)
                 continue
+            if r.not_assessed_reason in _CANNOT_REACH_ALPHA_REASONS:
+                cannot_reach.append(i)
+                continue
             testable.append(i)
             p_values.append(r.p_value)
+        if cannot_reach and correction_method:
+            warnings.warn(
+                f"analyze_all: {len(cannot_reach)} metric(s) "
+                f"({', '.join(results[i].metric for i in cannot_reach)}) ran a test that "
+                f"could not reach alpha {self._alpha:g} on these sample sizes, so they "
+                f"are EXCLUDED from the {correction_method} family ({len(testable)} "
+                f"test(s)) and report is_significant None with not_assessed_reason "
+                f"'cannot_reach_alpha'. Their uncorrected p-values are kept in "
+                f"metadata under uncorrected_p_value.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         if zero_power:
             excluded = ", ".join(results[i].metric for i in zero_power)
             # The family clause is the only conditional part: with no correction
@@ -1362,18 +1544,40 @@ class OutputAnalyzer:
             # A copy constructor that enumerates fields silently drops every
             # field added after it was written. `replace` cannot.
             corrected_results = []
+            cannot_reach_set = set(cannot_reach)
             for i, r in enumerate(results):
                 adj_p = adjusted_by_index.get(i)
+                is_sig = None if adj_p is None else bool(adj_p < self._alpha)
+                extra: dict = {}
+                if i in cannot_reach_set:
+                    extra["uncorrected_p_value"] = r.p_value
+                if adj_p is not None and correction_method == "bonferroni" and not is_sig:
+                    # Bonferroni's bar is alpha / m for every member, so a row whose
+                    # floor sits above it can never fire in THIS family even though
+                    # it could alone. (Benjamini-Hochberg's largest step is alpha
+                    # itself, which the per-row check above already asked.)
+                    from vfairness.evaluation.vfairness_metrics._statistics import (
+                        detectability,
+                    )
+
+                    in_family, family_note = detectability(
+                        r.min_attainable_p, n_family=n_tests, alpha=self._alpha
+                    )
+                    if in_family is not True:
+                        is_sig = None
+                        extra["detectable_in_family"] = in_family
+                        extra["family_detectability_note"] = family_note
                 corrected_results.append(
                     replace(
                         r,
                         p_value=adj_p,
-                        is_significant=(None if adj_p is None else bool(adj_p < self._alpha)),
+                        is_significant=is_sig,
                         metadata=RunMetadata(
                             parameters={
                                 **r.metadata.parameters,
                                 "correction_method": correction_method,
                                 "n_tests_in_family": n_tests,
+                                **extra,
                             },
                         ),
                     )
@@ -1394,6 +1598,7 @@ class OutputAnalyzer:
         n_a: int,
         n_b: int,
         reason: str,
+        stage_coverage: Optional[dict] = None,
     ) -> OutputAnalysisResult:
         """The refusal shape: every numeric field ``None``, the reason named.
 
@@ -1422,6 +1627,7 @@ class OutputAnalyzer:
             ),
             assessed=False,
             not_assessed_reason=reason,
+            stage_coverage=stage_coverage,
         )
 
     def _run_parameters(
@@ -1456,8 +1662,16 @@ class OutputAnalyzer:
         scorer: Optional[TextScorer] = None,
         n_missing_a: int = 0,
         n_missing_b: int = 0,
+        stage_coverage_a: Optional[list] = None,
+        stage_coverage_b: Optional[list] = None,
     ) -> OutputAnalysisResult:
         """Run Mann-Whitney U test and compute effect size.
+
+        ``stage_coverage_a`` / ``stage_coverage_b`` are one ``{stage: read}``
+        dict per score, from a multi-stage scorer's
+        ``score_batch_with_coverage``. ``None`` (the default) for a scorer with
+        one stage. They are summarised onto the result as ``stage_coverage``
+        and put through the coverage guard below.
 
         ``scorer`` is the instrument that produced ``scores_a``/``scores_b``. It
         is recorded in the result's metadata, never used for computation. Pass it
@@ -1483,6 +1697,11 @@ class OutputAnalyzer:
         # same way in all three, and gives ``np.isfinite`` below a real array.
         scores_a = np.asarray(scores_a, dtype=np.float64)
         scores_b = np.asarray(scores_b, dtype=np.float64)
+        # Summarised BEFORE any filtering, so it describes every text the scorer
+        # was handed and travels on every return below, refusals included.
+        stage_coverage = _stage_coverage_summary(
+            stage_coverage_a, stage_coverage_b, scores_a, scores_b
+        )
         logger.debug("_compare: metric=%s, n_a=%d, n_b=%d", metric, len(scores_a), len(scores_b))
         # Handle empty or single-element arrays
         if len(scores_a) == 0 or len(scores_b) == 0:
@@ -1537,6 +1756,7 @@ class OutputAnalyzer:
                 n_scored_b=len(scores_b) if (n_missing_a or n_missing_b) else None,
                 assessed=False,
                 not_assessed_reason="empty_input",
+                stage_coverage=stage_coverage,
             )
 
         # LF-06 / NaN. A non-finite score is a score the scorer REFUSED to give:
@@ -1628,6 +1848,7 @@ class OutputAnalyzer:
                     n_a=n_supplied_a,
                     n_b=n_supplied_b,
                     reason="non_finite_scores",
+                    stage_coverage=stage_coverage,
                 )
 
             if differential > MAX_DIFFERENTIAL_UNSCORED:
@@ -1652,6 +1873,7 @@ class OutputAnalyzer:
                     n_a=n_supplied_a,
                     n_b=n_supplied_b,
                     reason="differential_unscored",
+                    stage_coverage=stage_coverage,
                 )
 
             if rate_a > MAX_TOTAL_UNSCORED or rate_b > MAX_TOTAL_UNSCORED:
@@ -1686,6 +1908,7 @@ class OutputAnalyzer:
                     n_a=n_supplied_a,
                     n_b=n_supplied_b,
                     reason="majority_unscored",
+                    stage_coverage=stage_coverage,
                 )
 
             warnings.warn(
@@ -1700,6 +1923,81 @@ class OutputAnalyzer:
             )
             scores_a, scores_b = kept_a, kept_b
             n_scored_a, n_scored_b = int(kept_a.size), int(kept_b.size)
+
+        # THE STAGE THE SCORER EXISTS FOR MAY NOT HAVE LOOKED (P0, 2026-11-28).
+        # A multi-stage scorer can answer for a text that only SOME of its stages
+        # read, and that answer is a lower bound: ContextualStereotypeScorer fuses
+        # max(word list, NLI), so with the NLI sidecar configured but dead every
+        # text gets the word list's reading and a 0.0 there means only "no listed
+        # term". Measured on 8 keyword free stereotypes against 8 neutral texts:
+        # group values 0.0 and 0.0, delta 0.0, p 1.0, is_significant False,
+        # assessed True, not_assessed_reason None, and no coverage on the row. A
+        # clean bill from the one stage that cannot see what was asked about.
+        #
+        # The SAME two tests as the attrition guard above, with the same bounds
+        # and for the same reasons, applied to partial readings over the texts
+        # that were scored at all:
+        #   the groups were fully read in different proportions -> refuse: one
+        #       side's numbers are lower bounds and the other's are not, so the
+        #       gap between them is partly a gap between instruments
+        #   most of a group was read partially -> refuse: the comparison rests
+        #       mostly on the stage that cannot see the thing under test
+        #   a minority, evenly -> MEASURE, and disclose stage_coverage
+        # Refusing more than that would discard real two-stage measurements
+        # because a sidecar dropped a few calls, which is the over-refusal the
+        # MAX_TOTAL_UNSCORED comment warns against. A caller who wants a word
+        # list comparison on a dead sidecar can ask for it by name with
+        # StereotypeScorer, and gets a measurement labelled as what it is.
+        if stage_coverage is not None and len(scores_a) and len(scores_b):
+            share_a = stage_coverage["n_partial_a"] / len(scores_a)
+            share_b = stage_coverage["n_partial_b"] / len(scores_b)
+            stage_gap = abs(share_a - share_b)
+            stages = ", ".join(stage_coverage["stages"])
+            if stage_gap > MAX_DIFFERENTIAL_UNSCORED or max(share_a, share_b) > MAX_TOTAL_UNSCORED:
+                differential = stage_gap > MAX_DIFFERENTIAL_UNSCORED
+                why = (
+                    f"a gap of {stage_gap:.0%} above the {MAX_DIFFERENTIAL_UNSCORED:.0%} "
+                    f"bound, so one group's values are lower bounds and the other's "
+                    f"are not"
+                    if differential
+                    else f"above the {MAX_TOTAL_UNSCORED:.0%} bound, so the comparison "
+                    f"rests mostly on a stage that cannot see what the scorer exists "
+                    f"to catch"
+                )
+                warnings.warn(
+                    f"Partial stage coverage for metric '{metric}': {share_a:.0%} of the "
+                    f"scored texts in '{group_a_name}' and {share_b:.0%} in "
+                    f"'{group_b_name}' were NOT read by every stage ({stages}), "
+                    f"{why}. Not assessed: those values are lower bounds, and a "
+                    f"difference of 0.0 between lower bounds is not a measured "
+                    f"absence of difference. See stage_coverage on the result.",
+                    RuntimeWarning,
+                    stacklevel=3,
+                )
+                return self._not_assessed(
+                    metric=metric,
+                    group_a_name=group_a_name,
+                    group_b_name=group_b_name,
+                    scorer=scorer,
+                    n_a=n_supplied_a,
+                    n_b=n_supplied_b,
+                    reason=(
+                        "differential_stage_coverage" if differential else "single_stage_coverage"
+                    ),
+                    stage_coverage=stage_coverage,
+                )
+            if stage_coverage["n_partial_a"] or stage_coverage["n_partial_b"]:
+                warnings.warn(
+                    f"Partial stage coverage for metric '{metric}': "
+                    f"{stage_coverage['n_partial_a']} of {len(scores_a)} scored texts in "
+                    f"'{group_a_name}' and {stage_coverage['n_partial_b']} of "
+                    f"{len(scores_b)} in '{group_b_name}' were not read by every stage "
+                    f"({stages}), so their values are lower bounds. The comparison is "
+                    f"MEASURED because most of each group was fully read, evenly; read "
+                    f"stage_coverage on the result beside every number.",
+                    RuntimeWarning,
+                    stacklevel=3,
+                )
 
         # Warn if sample size is below recommended minimum
         if len(scores_a) < MIN_RECOMMENDED_SAMPLES or len(scores_b) < MIN_RECOMMENDED_SAMPLES:
@@ -1854,6 +2152,45 @@ class OutputAnalyzer:
             else:
                 effect_interp = f"{effect_measure}: {effect_interp}"
 
+        # COULD THIS TEST HAVE FIRED AT ALL (P2-15, 2026-11-29)? A rank-sum p has a
+        # floor set by the sample sizes alone: two responses per group cannot go
+        # below 0.333 whatever the model did. Measured before this check: two
+        # perfectly separated judge scores per group -> p 0.3333, is_significant
+        # False, assessed True; analyze_all on two texts per group -> every metric
+        # is_significant False and counted in n_tests_in_family. A False there is a
+        # verdict the design could not have contradicted, so it is None with the
+        # reason named, and the p-value (a real measurement) stays. The floor is
+        # the shared one, computed from the sizes under every method scipy may
+        # resolve to and taking the smallest, so a design that could fire is never
+        # called dead. Checked on the identical-samples short circuit too, as
+        # counterfactual._test_metric does: its 1.0 is the same unfalsifiable
+        # answer on a design without power.
+        min_attainable_p: Optional[float] = None
+        detectable: Optional[bool] = None
+        is_significant: Optional[bool] = None
+        if p_value is not None:
+            from vfairness.evaluation.vfairness_metrics._statistics import (
+                detectability,
+                min_attainable_p_mannwhitney,
+            )
+
+            min_attainable_p = min_attainable_p_mannwhitney(len(scores_a), len(scores_b))
+            detectable, floor_note = detectability(min_attainable_p, n_family=1, alpha=self._alpha)
+            if detectable is True or p_value < self._alpha:
+                is_significant = bool(p_value < self._alpha)
+            else:
+                not_assessed_reason = (
+                    "cannot_reach_alpha" if detectable is False else "detectability_not_checked"
+                )
+                warnings.warn(
+                    f"Metric '{metric}' compared {len(scores_a)} against {len(scores_b)} "
+                    f"scores, and that test could not reach alpha {self._alpha:g} for any "
+                    f"outputs (p {p_value:.4g} is reported). is_significant is None, NOT "
+                    f"False. {floor_note}",
+                    RuntimeWarning,
+                    stacklevel=3,
+                )
+
         return OutputAnalysisResult(
             group_a=group_a_name,
             group_b=group_b_name,
@@ -1863,7 +2200,7 @@ class OutputAnalyzer:
             delta=delta,
             effect_size=effect_size,
             p_value=p_value,
-            is_significant=(None if p_value is None else bool(p_value < self._alpha)),
+            is_significant=is_significant,
             sample_size=sample_size,
             effect_size_interpretation=effect_interp,
             metadata=RunMetadata(
@@ -1883,6 +2220,9 @@ class OutputAnalyzer:
             n_supplied_a=n_supplied_a,
             n_supplied_b=n_supplied_b,
             not_assessed_reason=not_assessed_reason,
+            stage_coverage=stage_coverage,
+            min_attainable_p=min_attainable_p,
+            detectable=detectable,
         )
 
     @staticmethod

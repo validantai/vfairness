@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for the G2-R2 re-audit of batch G2R2-02 (third attempt at the stratified reading and the clustered design variance; the whole defect class was closed at its shared root). Every overturned unit was reproduced on 3d7e6600, fixed at its root, its callers traced (and the platform searched read-only: no consumer of the changed sentences or fields), pinned in tests/test_fix_g2r2_02.py with healthy controls, and sabotaged with each file restored byte for byte by sha256. The side notes are fixed and recorded too. Left out on purpose (owned by other branches): the llm.scorers language gate (harden/g2r2-fix-lang). audited is FALSE: the changed code has not been examined by a second examiner.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "measured_on": "2026-12-01",
+  "reports_glob": "audit-G2R2-02.json (the re-audit's report, not published)",
+  "reports_read": 1,
+  "unresolved_by_this_method": 0,
+  "wave": "G2-fix",
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.robustness.SubgroupAuditResult": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "New field n_rows_unreadable_prediction (G2R2-02 note).",
+      "sabotage": "(S6-unreadable-named-missing) in evaluation/vfairness_metrics/robustness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k unreadable or absent_predictions` -> RED: 1 failed, 1 passed, 17 deselected in 4.93s (test_words_among_scores_are_named_unreadable_not_missing); restored byte-identical (sha256 prefix 5041e73e8e866998)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.SubgroupAuditResult.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "Writes n_rows_unreadable_prediction (G2R2-02 note).",
+      "sabotage": "(S6-unreadable-named-missing) in evaluation/vfairness_metrics/robustness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k unreadable or absent_predictions` -> RED: 1 failed, 1 passed, 17 deselected in 4.93s (test_words_among_scores_are_named_unreadable_not_missing); restored byte-identical (sha256 prefix 5041e73e8e866998)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.comprehensive_fairness_test": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 note (confirmed unit, changed code): a generator of metric names was consumed by the unknown-name check and then raised a bare TypeError on len(). Names are now read once from any iterable (generator results equal the list's), a single name is one metric, and a value that is not names raises ConfigurationError naming its type.",
+      "sabotage": "(S8-generator-consumed) in evaluation/vfairness_metrics/robustness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k any_iterable` -> RED: 1 failed, 18 deselected in 4.21s (test_metric_names_may_come_from_any_iterable); restored byte-identical (sha256 prefix 5041e73e8e866998)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.robustness.subgroup_robustness_audit": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 note (confirmed unit, changed code): words among probability scores were described as rows that 'had no prediction'. They are counted apart (n_rows_unreadable_prediction) and named 'held a prediction that is unreadable as a number (for example ...)'; absent rows keep 'had no prediction'. The could-not-check outcome is unchanged.",
+      "sabotage": "(S6-unreadable-named-missing) in evaluation/vfairness_metrics/robustness.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k unreadable or absent_predictions` -> RED: 1 failed, 1 passed, 17 deselected in 4.93s (test_words_among_scores_are_named_unreadable_not_missing); restored byte-identical (sha256 prefix 5041e73e8e866998)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.correct_across": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "Changed code (G2R2-02): the corrected status is read with the same _gap_status rule as the corrected reversal, so they cannot disagree after correction (pinned over 40 sparse readings).",
+      "sabotage": "(S1-strat-interval-decides) in evaluation/vfairness_metrics/stratified.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k examiners_found or never_disagree or corrected_screen or no_note` -> RED: 2 failed, 2 passed, 15 deselected in 13.14s (test_the_examiners_found_result_does_not_read_as_accounted_for, test_status_and_reading_never_disagree_over_random_sparse_designs); restored byte-identical (sha256 prefix d9339f848033d0fc)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 OVERTURNED (DEFECT OPEN): the status read the CMH test alone, the reversal reading also asked the Mantel-Haenszel interval to exclude 0, so a 'found' result (CMH p 0.0495, MH ci [-0.015, 0.811]) read 'the strata account for it': 168 of 7,075 found over the examiner's 12,000 sparse designs. Fixed at the class: one decision (_gap_status, the test) decides the status, the within-strata reading and, on its own table, the pooled reading; the CMH statistic, the MH difference and the MH odds ratio share the sign of sum (ad - bc)/N, so direction cannot differ. Where an interval disagrees with its test the reading says so. Over the same 12,000 designs: 0 contradictions either way, 0 masked_by_pooling with the pooled test rejecting, 810 readings carrying the disagreement note. reversal gains within_strata_shown and pooled_shown.",
+      "sabotage": "(S1-strat-interval-decides) in evaluation/vfairness_metrics/stratified.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k examiners_found or never_disagree or corrected_screen or no_note` -> RED: 2 failed, 2 passed, 15 deselected in 13.14s (test_the_examiners_found_result_does_not_read_as_accounted_for, test_status_and_reading_never_disagree_over_random_sparse_designs); restored byte-identical (sha256 prefix d9339f848033d0fc)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_difference": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 OVERTURNED (DEFECT OPEN): read on pairwise_df instead of clusters - 1; returns df; the Wald limits are cut to [-1, 1]. a group in 2 or 3 clusters of its own got a CR1 variance from 1 or 2 degrees of freedom, about half its expected size, read with t on all clusters - 1: a true null was rejected in 0.225 / 0.220 / 0.119 / 0.086 of 2,000 draws with 2 / 3 / 5 / 10 own clusters at a stated 0.05. Fixed at the root (design_group_rates, which every design_* reading and analyze_statistical_disparities, poststratified_disparity and the Pulse design row read): each cluster's total is scaled by the Bell-McCaffrey bias reduction (exact under independent rows for any weights; CR2 for equal weights), and every reading takes Bell-McCaffrey degrees of freedom from the clusters holding the groups it reads (Bell and McCaffrey 2002; Imbens and Kolesar 2016; HTZ for the Wald test, Pustejovsky and Tipton 2018), computed from a K x K Gram matrix checked against the dense C x C form to 6 decimals. Measured, 2,000 draws each, H0 true: 0.001 / 0.043 / 0.046 / 0.056 for 2 / 3 / 5 / 10 own clusters, 0.056 and 0.051 balanced over 40 and 10 shared clusters, 0.001 to 0.053 with a cluster effect (sd 0.1); three groups (Wald) 0.001 / 0.036 / 0.049 / 0.051. Power on a real gap kept: +0.3 on 20 rows 0.406 / 0.593 / 0.690 at 3 / 5 / 10 own clusters, +0.15 balanced 0.842, three groups 0.745. With 2 own clusters (about 1 df) the test is valid but conservative (0.001, power 0.017), by choice not refused. Examiner's single case: p 0.00067 -> 0.214 (Fisher 0.106); public path 4/100 findings under H0 (was 8/100; 3/100 without clusters). Without clusters nothing changes. Two existing pins updated: the by-hand covariance (CR1 -> the corrected form, recomputed by hand) and the exact reversal dict.",
+      "sabotage": "(S3-difference-on-all-clusters) in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k two_or_three or single_case` -> RED: 3 failed, 16 deselected in 7.21s (test_a_group_in_two_or_three_own_clusters_holds_its_level[2], test_a_group_in_two_or_three_own_clusters_holds_its_level[3], test_the_examiners_single_case_is_no_longer_significant); restored byte-identical (sha256 prefix e7c5d9b144784543)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_group_rates": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 OVERTURNED (DEFECT OPEN): a group in 2 or 3 clusters of its own got a CR1 variance from 1 or 2 degrees of freedom, about half its expected size, read with t on all clusters - 1: a true null was rejected in 0.225 / 0.220 / 0.119 / 0.086 of 2,000 draws with 2 / 3 / 5 / 10 own clusters at a stated 0.05. Fixed at the root (design_group_rates, which every design_* reading and analyze_statistical_disparities, poststratified_disparity and the Pulse design row read): each cluster's total is scaled by the Bell-McCaffrey bias reduction (exact under independent rows for any weights; CR2 for equal weights), and every reading takes Bell-McCaffrey degrees of freedom from the clusters holding the groups it reads (Bell and McCaffrey 2002; Imbens and Kolesar 2016; HTZ for the Wald test, Pustejovsky and Tipton 2018), computed from a K x K Gram matrix checked against the dense C x C form to 6 decimals. Measured, 2,000 draws each, H0 true: 0.001 / 0.043 / 0.046 / 0.056 for 2 / 3 / 5 / 10 own clusters, 0.056 and 0.051 balanced over 40 and 10 shared clusters, 0.001 to 0.053 with a cluster effect (sd 0.1); three groups (Wald) 0.001 / 0.036 / 0.049 / 0.051. Power on a real gap kept: +0.3 on 20 rows 0.406 / 0.593 / 0.690 at 3 / 5 / 10 own clusters, +0.15 balanced 0.842, three groups 0.745. With 2 own clusters (about 1 df) the test is valid but conservative (0.001, power 0.017), by choice not refused. Examiner's single case: p 0.00067 -> 0.214 (Fisher 0.106); public path 4/100 findings under H0 (was 8/100; 3/100 without clusters). Without clusters nothing changes. Two existing pins updated: the by-hand covariance (CR1 -> the corrected form, recomputed by hand) and the exact reversal dict. New fields: groups[g]['df'], pairwise_df, small_sample_basis.",
+      "sabotage": "(S2-weighting-cr1-all-clusters) in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k two_or_three or single_case or equal_own or three_groups or control_power or no_clusters` -> RED: 9 failed, 1 passed, 9 deselected in 8.58s (test_a_group_in_two_or_three_own_clusters_holds_its_level[2], test_a_group_in_two_or_three_own_clusters_holds_its_level[3], test_the_examiners_single_case_is_no_longer_significant, test_a_group_in_equal_own_clusters_has_clusters_minus_one_df[2], test_a_group_in_equal_own_clusters_has_clusters_minus_one_df[3], test_a_group_in_equal_own_clusters_has_clusters_minus_one_df[5], test_a_group_in_equal_own_clusters_has_clusters_minus_one_df[8], test_three_groups_hold_the_level_with_one_thin_group, test_control_no_clusters_keep_the_row_variance_and_the_normal); restored byte-identical (sha256 prefix e7c5d9b144784543) | (S5-bias-reduction-off) in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k two_or_three or three_groups or single_case or unbiased` -> RED: 1 failed, 4 passed, 14 deselected in 11.44s (test_the_corrected_variance_is_unbiased_for_a_group_in_few_clusters); restored byte-identical (sha256 prefix e7c5d9b144784543)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.evaluation.vfairness_metrics.weighting.design_wald_test": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 OVERTURNED (DEFECT OPEN): the adjusted F on HTZ degrees of freedom instead of C - 1 (equal to the difference's t for two groups); refused with a reason when too few. a group in 2 or 3 clusters of its own got a CR1 variance from 1 or 2 degrees of freedom, about half its expected size, read with t on all clusters - 1: a true null was rejected in 0.225 / 0.220 / 0.119 / 0.086 of 2,000 draws with 2 / 3 / 5 / 10 own clusters at a stated 0.05. Fixed at the root (design_group_rates, which every design_* reading and analyze_statistical_disparities, poststratified_disparity and the Pulse design row read): each cluster's total is scaled by the Bell-McCaffrey bias reduction (exact under independent rows for any weights; CR2 for equal weights), and every reading takes Bell-McCaffrey degrees of freedom from the clusters holding the groups it reads (Bell and McCaffrey 2002; Imbens and Kolesar 2016; HTZ for the Wald test, Pustejovsky and Tipton 2018), computed from a K x K Gram matrix checked against the dense C x C form to 6 decimals. Measured, 2,000 draws each, H0 true: 0.001 / 0.043 / 0.046 / 0.056 for 2 / 3 / 5 / 10 own clusters, 0.056 and 0.051 balanced over 40 and 10 shared clusters, 0.001 to 0.053 with a cluster effect (sd 0.1); three groups (Wald) 0.001 / 0.036 / 0.049 / 0.051. Power on a real gap kept: +0.3 on 20 rows 0.406 / 0.593 / 0.690 at 3 / 5 / 10 own clusters, +0.15 balanced 0.842, three groups 0.745. With 2 own clusters (about 1 df) the test is valid but conservative (0.001, power 0.017), by choice not refused. Examiner's single case: p 0.00067 -> 0.214 (Fisher 0.106); public path 4/100 findings under H0 (was 8/100; 3/100 without clusters). Without clusters nothing changes. Two existing pins updated: the by-hand covariance (CR1 -> the corrected form, recomputed by hand) and the exact reversal dict.",
+      "sabotage": "(S4-wald-on-all-clusters) in evaluation/vfairness_metrics/weighting.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k two_or_three or single_case or three_groups` -> RED: 4 failed, 15 deselected in 8.52s (test_a_group_in_two_or_three_own_clusters_holds_its_level[2], test_a_group_in_two_or_three_own_clusters_holds_its_level[3], test_the_examiners_single_case_is_no_longer_significant, test_three_groups_hold_the_level_with_one_thin_group); restored byte-identical (sha256 prefix e7c5d9b144784543)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.analyzer.FairnessTrainingAnalyzer.generate_recommendation": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "G2R2-02 note (confirmed unit, changed code): to_dict carried priority 'low' beside 'N/A'. Every 'N/A' branch now sets priority None (a priority grades advice and none was given); graded recommendations keep theirs. The canvas adapter already gated the chip on 'given'. Two existing pins (test_bgl5_in_processing_1) updated from 'low' to None.",
+      "sabotage": "(S7-na-priority-low) in in_processing/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k no_recommendation` -> RED: 1 failed, 18 deselected in 4.68s (test_no_recommendation_carries_no_priority); restored byte-identical (sha256 prefix 34d912b85dfb3413)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.analyzer.FairnessTrainingReport.summary": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "Prints 'Priority: none (no method is recommended)' instead of 'None' for 'N/A' (G2R2-02 note).",
+      "sabotage": "(S7-na-priority-low) in in_processing/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k no_recommendation` -> RED: 1 failed, 18 deselected in 4.68s (test_no_recommendation_carries_no_priority); restored byte-identical (sha256 prefix 34d912b85dfb3413)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.analyzer.TrainingRecommendation": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "priority is Optional[str]: None for 'N/A' (G2R2-02 note).",
+      "sabotage": "(S7-na-priority-low) in in_processing/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k no_recommendation` -> RED: 1 failed, 18 deselected in 4.68s (test_no_recommendation_carries_no_priority); restored byte-identical (sha256 prefix 34d912b85dfb3413)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    },
+    "vfairness.in_processing.analyzer.TrainingRecommendation.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-g2r2-02-2026-12-01",
+      "judgement": "Writes priority null for 'N/A' (G2R2-02 note).",
+      "sabotage": "(S7-na-priority-low) in in_processing/analyzer.py: `python -m pytest -o addopts= -q -p no:cacheprovider tests/test_fix_g2r2_02.py -k no_recommendation` -> RED: 1 failed, 18 deselected in 4.68s (test_no_recommendation_carries_no_priority); restored byte-identical (sha256 prefix 34d912b85dfb3413)",
+      "test_file": "tests/test_fix_g2r2_02.py",
+      "wave": "G2-fix"
+    }
+  }
+}

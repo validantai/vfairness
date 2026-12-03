@@ -321,25 +321,32 @@ def _radar(*, unmeasured: bool):
 
 def _effects(*, unmeasured: bool):
     return {
-        "title": "Fairness Metrics: Effect Sizes (Cohen's d)",
-        "subtitle": "Negligible: |d| < 0.2 · Small: < 0.5 · Medium: < 0.8 · Large: >= 0.8",
+        "title": "Fairness Metrics: Gaps against Thresholds",
+        "subtitle": "Each rate difference in units of its own threshold · Within threshold: ≤ 1× · Exceeds threshold: > 1×",
         "effects": [
             {
                 "label": "Demographic Parity",
                 "label_short": "DE",
                 "value": 0.05,
-                "px_offset": 6,
+                "threshold": 0.1,
+                "multiple": 0.5,
+                "px_offset": 40,
                 "color": "#059669",
                 "badge_bg": "#d1fae5",
                 "badge_color": "#059669",
-                "interpretation": "Negligible",
+                "interpretation": "Within threshold",
             }
         ],
-        "max_effect": 0.05,
+        "max_effect": 0.5,
         "max_effect_color": "#059669",
-        "max_effect_interpretation": "Negligible",
-        "avg_effect": 0.05,
+        "max_effect_interpretation": "Within threshold",
+        "avg_effect": 0.5,
         "avg_effect_color": "#059669",
+        "max_gap": 0.05,
+        "max_gap_metric": "Demographic Parity",
+        "max_gap_threshold": 0.1,
+        "n_graded": 1,
+        "n_exceeding": 0,
         "n_unmeasured": 2 if unmeasured else 0,
     }
 

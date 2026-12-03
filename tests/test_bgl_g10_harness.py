@@ -416,4 +416,4 @@ def test_trace_carries_a_real_run_metadata_and_serialises_strictly():
     assert parsed["component_outputs"]["a"] == [0.5, None, None, None]
     assert parsed["metadata"]["library_version"]
     # to_dict keeps the NaN for in-process consumers that use np.isfinite.
-    assert not np.isfinite(trace.to_dict()["component_outputs"]["a"][1])
+    assert trace.to_dict()["component_outputs"]["a"][1] is None

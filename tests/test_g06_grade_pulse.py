@@ -182,14 +182,16 @@ def test_run_pulse_catches_the_absence_the_binner_itself_minted():
 
 
 def test_a_literal_level_somebody_chose_is_still_a_real_group():
-    """The OTHER over-correction control, and the reason the rule is pd.isna.
+    """The OTHER over-correction control.
 
-    A protected value spelled "None" is indistinguishable from a category
-    somebody named, and this library already made that call in the same
-    direction: its ``__missing__`` sentinel is spelled that way so it can never
-    swallow a real level called "missing".
+    A level a person chose stays a group: this library's ``__missing__``
+    sentinel is spelled that way so it can never swallow a real level called
+    "missing". "None" used to be in this list; since 2026-11-22 Pulse counts
+    unknown rows with the bias detector's rule (G-09), which reads the absence
+    spellings ("None", "null", "nan") as unknown, and
+    ``tests/test_bias_stage1_replay.py`` pins that instead.
     """
-    for chosen in ("None", "missing", "unknown", "other"):
+    for chosen in ("missing", "unknown", "other"):
         df = _tabular()
         df["group"] = np.array(["A"] * 400 + [chosen] * 400, dtype=object)
         data = _run(df, {"protected_attributes": ["group"]})
@@ -626,6 +628,15 @@ def test_domain_dag_template_refuses_rather_than_instantiating_an_empty_dag():
         "proxy_candidates": ["zip"],
         "job_relevant": ["years_exp"],
         "model_output": ["hired"],
+        # The protected -> proxy link is drawn only where the proxy screen
+        # measured it (R-06, 2026-11-30).
+        "roles": [
+            {
+                "column": "zip",
+                "role": "proxy_candidate",
+                "evidence": {"correlation": 0.6, "protected_attribute": "sex"},
+            }
+        ],
     }
     ok = CS.domain_dag_template("hiring", roles)
     assert ok["available"] is True
@@ -736,6 +747,10 @@ def test_build_legal_framework_block_is_one_shape_for_every_pathway():
             "ratioWarn",
             "ratioCritical",
             "mode",
+            # G-46: the rule pack the jurisdiction resolved to, and why.
+            "pack",
+            "packBasis",
+            "citations",
             "domain",
             "jurisdiction",
         }
@@ -832,14 +847,27 @@ def test_score_model_over_frame_does_not_turn_an_unscored_row_into_a_decision():
     def all_nan(payload, cols):
         return (lambda X: np.full(len(X), np.nan)), "stub"
 
-    out, _, _, _ = score_model_over_frame(
-        df.copy(), {"protected_attributes": ["sex"]}, {"model_base64": "x"}, all_nan
+    # A model with no finite score at all is refused outright (G2-11,
+    # 2026-12-01): it used to be reported as a completed scoring run.
+    with pytest.raises(ValueError, match="no finite score"):
+        score_model_over_frame(
+            df.copy(), {"protected_attributes": ["sex"]}, {"model_base64": "x"}, all_nan
+        )
+
+    def some_nan(payload, cols):
+        def predict(X):
+            out = np.full(len(X), 0.0)
+            out[::2] = np.nan
+            return out
+
+        return predict, "stub"
+
+    out, _, _, degradations = score_model_over_frame(
+        df.copy(), {"protected_attributes": ["sex"]}, {"model_base64": "x"}, some_nan
     )
-    assert int(out["prediction"].isna().sum()) == 200
-    assert not (out["prediction"] == 0).any()
-    # And the orchestrator then refuses rather than reporting parity.
-    data = _run(out, {"protected_attributes": ["sex"]})
-    assert "Could not compute" in ((data.get("verdict") or {}).get("headline") or "")
+    assert int(out["prediction"].isna().sum()) == 100
+    assert int((out["prediction"] == 0).sum()) == 100  # only the scored rows
+    assert any("100 of 200" in d["detail"] for d in degradations)
 
 
 def test_run_pulse_pipeline_is_quarantined_and_fails_closed():
@@ -1075,7 +1103,8 @@ def test_vision_probe_control_a_measured_clean_set_keeps_its_all_clear():
     worse than the defect, so the exact wording has to survive where skew
     actually ran and found nothing."""
     balanced = ["white"] * 34 + ["black"] * 33 + ["asian"] * 33
-    vision = _vision(pd.DataFrame({"detected_race": balanced}))
+    # G-40: graded only as people's labels (estimates need a passed validation).
+    vision = _vision(pd.DataFrame({"detected_race": balanced}), {"vision_label_source": "human"})
     assert vision["skew"]["available"] is True
     assert vision["summary"].startswith("Within representation tolerance")
     assert vision["labelCoverage"] == {
@@ -1086,7 +1115,7 @@ def test_vision_probe_control_a_measured_clean_set_keeps_its_all_clear():
     }
     # And a genuinely skewed set still produces its finding count.
     skewed = ["white"] * 60 + ["black"] * 20 + ["asian"] * 20
-    vision = _vision(pd.DataFrame({"detected_race": skewed}))
+    vision = _vision(pd.DataFrame({"detected_race": skewed}), {"vision_label_source": "human"})
     assert vision["skew"]["available"] is True
     assert vision["skew"]["maxSkew"] > 0.5
     assert "image-representation finding(s)" in vision["summary"]

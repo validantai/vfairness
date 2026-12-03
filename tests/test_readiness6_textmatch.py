@@ -613,10 +613,12 @@ def test_defect7_calibration_is_not_matched_by_substring(bias_type):
     assert bias_type in keys
 
 
-@pytest.mark.parametrize("bias_type", ["intersectional", "measurement"])
+@pytest.mark.parametrize("bias_type", ["annotator_disagreement", "aggregation"])
 def test_defect7_an_unrecognised_bias_type_is_named_not_dropped(bias_type):
     """REFUSAL. These silently returned only the `disparity` fallback, with no
-    signal anywhere that nothing had matched."""
+    signal anywhere that nothing had matched. (The case was first pinned with
+    "intersectional" and "measurement"; G-52, 2026-11-23, gave both a mapped
+    family, so the refusal is pinned on two types that still have none.)"""
     rows = recommend_interventions([bias_type])
     unmatched = [r for r in rows if r["matched"] == "false"]
     assert [r["biasType"] for r in unmatched] == [bias_type]
@@ -633,6 +635,8 @@ def test_defect7_an_unrecognised_bias_type_is_named_not_dropped(bias_type):
         ("historical", "historical"),
         ("label_bias", "historical"),
         ("disparity", "disparity"),
+        ("intersectional", "intersectional"),
+        ("measurement", "measurement"),
     ],
 )
 def test_defect7_over_correction_the_real_bias_types_still_map(bias_type, expected):
@@ -859,7 +863,10 @@ def test_defect_a_over_correction_a_genuinely_clean_run_still_reads_clean():
     generative = data["generative"]
     assert generative["familyPower"]["familySize"] >= 2
     assert not generative["familyPower"]["unconfirmedLargeEffects"]
-    assert generative["summary"] == "No significant generative-output disparity detected."
+    # G-38 adds that unvalidated scorers finding nothing is no clearance; the
+    # power disclosure this control guards must still stay away.
+    assert generative["summary"].startswith("No significant generative-output disparity detected.")
+    assert "NOT a clean read" not in generative["summary"]
     assert not data["bias"]
 
 

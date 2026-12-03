@@ -27,10 +27,10 @@
 
 <rect width="680" height="52" fill="#ffffff"/>
 <use href="#validant-logo" x="36" y="15" width="110" height="30"/>
-<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-09-10 03:37</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
+<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-10-31 13:03</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
 
 <text x="36" y="96" font-size="18" font-weight="700" fill="#2e4057" letter-spacing="-0.3">Fairness Metrics: Bar Chart</text>
-<text x="36" y="122" font-size="10" fill="#5a6a78">Dashed red line = fairness threshold. Green = fair, red = unfair.</text>
+<text x="36" y="122" font-size="10" fill="#5a6a78">Badges grade the single value against the dashed threshold, not its interval.</text>
 
 <rect x="36" y="140" width="140" height="36" fill="#ffffff"/>
 <text x="56" y="154" font-size="7.5" font-weight="600" fill="#93a0ab" letter-spacing="0.8">PASSED</text>
@@ -52,11 +52,15 @@
 
 <rect x="180" y="218" width="360" height="22" fill="#fcfbfa" stroke="#c9ced4" stroke-width="0.25"/>
 
-<rect x="180" y="218" width="450" height="22" fill="#b6573a" opacity="0.8"/>
+<rect x="180" y="218" width="140" height="22" fill="#b6573a" opacity="0.8"/>
 
-<text x="638" y="234" font-size="13" font-weight="700" fill="#b6573a">0.292</text>
 
-<line x1="360" y1="216" x2="360" y2="242" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
+<text x="328" y="234" font-size="13" font-weight="700" fill="#b6573a">0.292</text>
+
+<text x="180" y="250" font-size="7.5" fill="#5a6a78">no interval computed</text>
+<text x="540" y="250" text-anchor="end" font-size="7.5" fill="#93a0ab">scale 0 to 0.75</text>
+
+<line x1="228" y1="216" x2="228" y2="242" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
 
 <rect x="550" y="218" width="80" height="22" fill="#f7ece8"/>
 <text x="590" y="233" text-anchor="middle" font-size="9" font-weight="600" fill="#b6573a">✗ FAIL</text>
@@ -67,11 +71,15 @@
 
 <rect x="180" y="262" width="360" height="22" fill="#fcfbfa" stroke="#c9ced4" stroke-width="0.25"/>
 
-<rect x="180" y="262" width="315" height="22" fill="#b6573a" opacity="0.8"/>
+<rect x="180" y="262" width="252" height="22" fill="#b6573a" opacity="0.8"/>
 
-<text x="503" y="278" font-size="13" font-weight="700" fill="#b6573a">0.70</text>
 
-<line x1="540" y1="260" x2="540" y2="286" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
+<text x="474" y="278" font-size="13" font-weight="700" fill="#b6573a">0.70</text>
+
+<text x="180" y="294" font-size="7.5" fill="#5a6a78">no interval computed</text>
+<text x="540" y="294" text-anchor="end" font-size="7.5" fill="#93a0ab">scale 0 to 1</text>
+
+<line x1="468" y1="260" x2="468" y2="286" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
 
 <rect x="550" y="262" width="80" height="22" fill="#f7ece8"/>
 <text x="590" y="277" text-anchor="middle" font-size="9" font-weight="600" fill="#b6573a">✗ FAIL</text>
@@ -82,11 +90,15 @@
 
 <rect x="180" y="306" width="360" height="22" fill="#fcfbfa" stroke="#c9ced4" stroke-width="0.25"/>
 
-<rect x="180" y="306" width="450" height="22" fill="#b6573a" opacity="0.8"/>
+<rect x="180" y="306" width="302" height="22" fill="#b6573a" opacity="0.8"/>
 
-<text x="638" y="322" font-size="13" font-weight="700" fill="#b6573a">0.631</text>
 
-<line x1="360" y1="304" x2="360" y2="330" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
+<text x="490" y="322" font-size="13" font-weight="700" fill="#b6573a">0.631</text>
+
+<text x="180" y="338" font-size="7.5" fill="#5a6a78">no interval computed</text>
+<text x="540" y="338" text-anchor="end" font-size="7.5" fill="#93a0ab">scale 0 to 0.75</text>
+
+<line x1="228" y1="304" x2="228" y2="330" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
 
 <rect x="550" y="306" width="80" height="22" fill="#f7ece8"/>
 <text x="590" y="321" text-anchor="middle" font-size="9" font-weight="600" fill="#b6573a">✗ FAIL</text>
@@ -97,11 +109,15 @@
 
 <rect x="180" y="350" width="360" height="22" fill="#fcfbfa" stroke="#c9ced4" stroke-width="0.25"/>
 
-<rect x="180" y="350" width="135" height="22" fill="#b6573a" opacity="0.8"/>
+<rect x="180" y="350" width="36" height="22" fill="#b6573a" opacity="0.8"/>
 
-<text x="323" y="366" font-size="13" font-weight="700" fill="#b6573a">0.075</text>
 
-<line x1="270" y1="348" x2="270" y2="374" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
+<text x="224" y="366" font-size="13" font-weight="700" fill="#b6573a">0.075</text>
+
+<text x="180" y="382" font-size="7.5" fill="#5a6a78">no interval computed</text>
+<text x="540" y="382" text-anchor="end" font-size="7.5" fill="#93a0ab">scale 0 to 0.75</text>
+
+<line x1="204" y1="348" x2="204" y2="374" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
 
 <rect x="550" y="350" width="80" height="22" fill="#f7ece8"/>
 <text x="590" y="365" text-anchor="middle" font-size="9" font-weight="600" fill="#b6573a">✗ FAIL</text>
@@ -112,11 +128,15 @@
 
 <rect x="180" y="394" width="360" height="22" fill="#fcfbfa" stroke="#c9ced4" stroke-width="0.25"/>
 
-<rect x="180" y="394" width="398" height="22" fill="#b6573a" opacity="0.8"/>
+<rect x="180" y="394" width="106" height="22" fill="#b6573a" opacity="0.8"/>
 
-<text x="586" y="410" font-size="13" font-weight="700" fill="#b6573a">0.221</text>
 
-<line x1="270" y1="392" x2="270" y2="418" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
+<text x="294" y="410" font-size="13" font-weight="700" fill="#b6573a">0.221</text>
+
+<text x="180" y="426" font-size="7.5" fill="#5a6a78">no interval computed</text>
+<text x="540" y="426" text-anchor="end" font-size="7.5" fill="#93a0ab">scale 0 to 0.75</text>
+
+<line x1="204" y1="392" x2="204" y2="418" stroke="#b6573a" stroke-width="1.5" stroke-dasharray="3,2"/>
 
 <rect x="550" y="394" width="80" height="22" fill="#f7ece8"/>
 <text x="590" y="409" text-anchor="middle" font-size="9" font-weight="600" fill="#b6573a">✗ FAIL</text>

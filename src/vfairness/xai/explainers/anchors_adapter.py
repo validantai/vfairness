@@ -32,7 +32,13 @@ from typing import Any, Callable
 import numpy as np
 
 from ..schemas import Explanation
-from .base import Explainer, ExplainerCapabilities, prediction_fn_available
+from .base import (
+    Explainer,
+    ExplainerCapabilities,
+    _declined,
+    _model_outputs,
+    prediction_fn_available,
+)
 
 #: Smallest ``train_data`` sample an anchor's precision and coverage are read
 #: from. Below it the KL-LUCB search has almost no perturbation space to sample
@@ -67,12 +73,43 @@ def _unperturbable_features(background: np.ndarray, names: list[str]) -> list[st
     return out
 
 
+def _class_label_refusal(model: Any) -> str | None:
+    """Why *model* has no integer class label for an anchor to explain, or None.
+
+    Read off the object (see ``base._model_outputs``). A regressor's output is a
+    quantity, not a class; text labels cannot be cast to the integer index the
+    search uses. A bare callable has no declared kind and is judged on its output
+    in ``_label_fn`` instead.
+    """
+    out = _model_outputs(model)
+    if out.kind == "regressor":
+        return (
+            f"{type(model).__name__} is a regressor: its output is a continuous quantity, "
+            f"not a class, and an anchor is a sufficient-condition rule FOR A CLASS. "
+            f"Casting the output to an integer would publish a class the model never "
+            f"predicted (measured: an output of 2.7 published as class '2')."
+        )
+    if out.kind == "classifier" and out.text_labels:
+        shown = ", ".join(repr(c) for c in (out.classes or ())[:3])
+        return (
+            f"{type(model).__name__} predicts text labels ({shown}) and the anchor search "
+            f"needs integer class indices. Encode the labels as integers 0..k-1 before "
+            f"fitting."
+        )
+    return None
+
+
 class AnchorsExplainer(Explainer):
     """anchor-exp tabular: high-precision sufficient-condition rules.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: anchors. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -111,12 +148,26 @@ class AnchorsExplainer(Explainer):
         ``predict_proba``: an object carrying only ``predict_proba`` answered
         False before this change too, and that part of the predicate is
         unchanged.
+
+        G2 audit, 2026-12-01: callable is not enough, because an anchor is a rule
+        for a CLASS and ``_label_fn`` casts the output to an integer class index.
+        A fitted LinearRegression answered True here and explain_local then
+        truncated its output into a class: 2.7 was published as prediction 2.0,
+        predicted_class '2', -2.7 as class '0', with precisions 0.28 and 0.20 and
+        no warning. A classifier with text labels answered True and died in
+        ``int('approved')``. Both are declined now, out loud; see
+        :func:`_class_label_refusal`.
         """
-        return prediction_fn_available(
+        if not prediction_fn_available(
             model,
             where="AnchorsExplainer.supports",
             accept_predict_proba=False,
-        )
+        ):
+            return False
+        reason = _class_label_refusal(model)
+        if reason is not None:
+            return _declined("AnchorsExplainer.supports", reason)
+        return True
 
     def explain_local(
         self,
@@ -138,6 +189,11 @@ class AnchorsExplainer(Explainer):
 
         if background is None or len(background) == 0:
             raise ValueError("AnchorsExplainer requires a background (train_data) sample.")
+        # Refused before the search, which would otherwise cast the output into
+        # a class (see _class_label_refusal and _label_fn).
+        reason = _class_label_refusal(model)
+        if reason is not None:
+            raise ValueError(f"AnchorsExplainer.explain_local: {reason}")
         x = np.asarray(x, dtype=float).flatten()
         n_features = x.shape[0]
         names = feature_names or [f"f{i}" for i in range(n_features)]
@@ -296,6 +352,23 @@ class AnchorsExplainer(Explainer):
                     f"{bad} of {raw.size} label(s) that are not finite numbers, so there "
                     f"is no decision to anchor. Casting them to int would invent a class "
                     f"and report a rule with perfect precision for it."
+                )
+            # A CONTINUOUS OUTPUT IS NOT A CLASS (G2 audit, 2026-12-01). A bare
+            # callable cannot be read for its kind before it runs, so the output
+            # is read here: astype(int) truncated 2.7 to class 2 and -2.7 to -2.
+            if raw.dtype.kind in "fc" and not np.all(raw == np.round(raw)):
+                raise ValueError(
+                    "AnchorsExplainer COULD NOT MEASURE an anchor: the model returned "
+                    "non-integer outputs (for example "
+                    f"{float(raw[raw != np.round(raw)][0])!r}), which are not class labels. "
+                    "An anchor is a rule for a class, and casting a continuous output to "
+                    "int would invent one. Anchors explains classifiers."
+                )
+            if raw.dtype.kind not in "biuf":
+                raise ValueError(
+                    "AnchorsExplainer COULD NOT MEASURE an anchor: the model returned "
+                    f"labels of type {raw.dtype} (for example {raw[0]!r}), and the search "
+                    "needs integer class indices. Encode the labels as integers 0..k-1."
                 )
             return raw.astype(int)
 

@@ -1,0 +1,53 @@
+{
+  "_what_this_is": "First examination of the four public units added on 23 Nov 2026 for bias detection G-20: stratified analysis of a selection gap with the Mantel-Haenszel estimates, the CMH and Breslow-Day tests and a Simpson reversal flag, and its screen over candidate stratifiers. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 4
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.stratified.correct_across": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stratified-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: three readings with a CMH p-value of 0.04 each become 0.12 under Bonferroni and lose their reversal flag. Degenerate input: an unknown correction raises; readings that were not made are left out of the family.",
+      "sabotage": "(6) the reversal not re-read against the corrected p-value: 1 test failed; restored byte-identical (SHA-256 prefix stratified e9cbb028ca4d67b3), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_stratified.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stratified-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on the Berkeley admissions table it reproduces the published Mantel-Haenszel odds ratio (women over men 1.105, men over women 0.9047), the uncorrected CMH statistic 1.5246 and the Breslow-Day statistic 18.83 on 5 df, and reads the pooled gap against women as not shown within departments, with no reversal; on one stratum the Mantel-Haenszel difference and ratio and their intervals equal the crude Wald ones; planted frames give sign_reversal for a pooled gap against B over a gap for B in every department, masked_by_pooling for a gap within departments that cancels in the pool, no flag for a gap the departments explain, and a heterogeneous Breslow-Day reading without a flag for opposite gaps. Degenerate input: strata without both groups are dropped and listed; no stratum with both groups, or a missing group, gives could_not_check; rows without a stratum are counted; focal equal to reference raises; without statsmodels the reason names the stats extra. The planted-bias case simpson measures false CMH, reversal and homogeneity rates, power for each kind and interval coverage of the difference and the shortfall over 100 seeds per setting.",
+      "sabotage": "(1) Sato's variance without its difference term: 1 test failed; (2) Greenland and Robins' variance without its a c N term: 1 test failed; (3) a sign reversal read on equal signs: 3 tests failed; (4) the masked case never flagged: 1 test failed; (5) the CMH test with a continuity correction: 1 test failed; each restored byte-identical (SHA-256 prefix stratified e9cbb028ca4d67b3), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_stratified.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratified_disparity_screen": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stratified-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: over a department and an unrelated numeric column, only the department carries the reversal, the numeric one is cut into quantile bins, and both tests carry a family of two. Degenerate input: a column that is not in the frame and an unknown correction raise; without statsmodels the reason names the stats extra.",
+      "sabotage": "(6) the reversal not re-read against the corrected p-value (through correct_across): 1 test failed; (7) a numeric stratifier taken value by value (through stratum_labels): 2 tests failed; each restored byte-identical (SHA-256 prefix stratified e9cbb028ca4d67b3), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_stratified.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.stratified.stratum_labels": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-stratified-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a numeric column with 100 values becomes five quantile strata, a text column is taken by value. Degenerate input: a missing value stays missing in both.",
+      "sabotage": "(7) a numeric column taken value by value: 2 tests failed; restored byte-identical (SHA-256 prefix stratified e9cbb028ca4d67b3), 20 of 20 pass",
+      "test_file": "tests/test_bias_stage5_stratified.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

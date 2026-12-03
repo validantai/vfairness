@@ -223,13 +223,14 @@ def test_control_three_measurable_groups_still_get_their_real_number():
     computed = suite._compute_default_metrics(_Y_TRUE, _Y_PRED_ALL_MEASURABLE, _THREE_GROUPS)
     assert computed["demographic_parity_difference"] == pytest.approx(0.0)
 
-    results = suite.test_predictions(
-        _Y_TRUE, _Y_PRED_ALL_MEASURABLE, _THREE_GROUPS, "g", raise_on_failure=False
-    )
+    # Tiled to 30 rows a group, same rates: since fix wave R-01 the suite withholds
+    # a pass from a group below the gate's 30-row floor.
+    big = [np.tile(a, 3) for a in (_Y_TRUE, _Y_PRED_ALL_MEASURABLE, _THREE_GROUPS)]
+    results = suite.test_predictions(*big, "g", raise_on_failure=False)
     assert [r.status for r in results] == [_TestStatus.PASSED]
     assert results[0].actual_value == pytest.approx(0.0)
     assert suite.get_summary()["status"] == "passed"
-    assert assert_fairness(_Y_TRUE, _Y_PRED_ALL_MEASURABLE, _THREE_GROUPS) is None
+    assert assert_fairness(*big) is None
 
 
 def test_control_a_measured_breach_is_still_a_failure_not_a_refusal():

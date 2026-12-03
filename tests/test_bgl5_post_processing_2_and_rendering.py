@@ -44,6 +44,8 @@ import warnings
 import numpy as np
 import pytest
 
+from tests.test_statistical_validity_coverage import ece_l1_interval
+
 # matplotlib is the optional [viz] extra, so the module must still import
 # without it (the lowest-versions CI job installs no extras). Only the tests
 # that draw are marked needs_matplotlib and skip; the rest still run.
@@ -367,25 +369,29 @@ def test_the_resample_floor_is_the_order_statistic_count_not_a_round_number():
 
     assert thirty_eight["unstable"] is None and np.isnan(thirty_eight["ci_lower"])
     assert thirty_nine["unstable"] is True
-    assert thirty_nine["ci_lower"] == pytest.approx(0.12652, abs=1e-4)
+    mask = np.asarray(groups) == "A"
+    _, lower, _ = ece_l1_interval(y[mask], prob[mask], 39, 0)
+    assert thirty_nine["ci_lower"] == pytest.approx(lower, abs=1e-12)
     assert thirty_nine["not_assessed"] is None
 
 
 def test_control_fifty_resamples_still_measure_the_real_interval():
     """CONTROL for A-6. A refusal that also fired here would destroy the
-    function. Measured, unchanged by the fix: 50 resamples on group A give
-    ci_lower 0.1284045572347945, ci_upper 0.22509658050493972, width
-    0.09669202327014523, se 0.028670584958780408, unstable True, not_assessed
-    None and not one warning.
+    function. Measured, unchanged by the fix: 50 resamples on group A give se
+    0.028670584958780408, unstable True, not_assessed None and not one warning.
+    The bounds were the percentile interval [0.1284, 0.2251] until 2026-11-30;
+    they are now the L1 projection around the ECE, recomputed independently.
     """
     y, prob, groups = _two_groups_for_intervals()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         fifty = ece_confidence_intervals(y, prob, groups, n_bootstrap=50, random_state=0)["A"]
 
-    assert fifty["ci_lower"] == pytest.approx(0.1284045572347945)
-    assert fifty["ci_upper"] == pytest.approx(0.22509658050493972)
-    assert fifty["ci_width"] == pytest.approx(0.09669202327014523)
+    mask = np.asarray(groups) == "A"
+    _, lower, upper = ece_l1_interval(y[mask], prob[mask], 50, 0)
+    assert fifty["ci_lower"] == pytest.approx(lower, abs=1e-12)
+    assert fifty["ci_upper"] == pytest.approx(upper, abs=1e-12)
+    assert fifty["ci_width"] == pytest.approx(upper - lower, abs=1e-12)
     assert fifty["se"] == pytest.approx(0.028670584958780408)
     assert fifty["unstable"] is True
     assert fifty["not_assessed"] is None

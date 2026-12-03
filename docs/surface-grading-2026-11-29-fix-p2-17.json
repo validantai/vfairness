@@ -1,0 +1,133 @@
+{
+  "_what_this_is": "Fix wave for batch P2-17 (agents and multi-agent: correspondence, RAG, tool, action and pipeline analyzers, the delegation auditor, the run harness and the EWMA chart). The second examiner overturned 4 grades to DEFECT OPEN (CorrespondenceTester.analyze_factorial, RAGBiasAnalyzer.position_permutation and source_exposure, ToolBiasAuditor.equivalent_tool_selection) and named six more defects outside the batch. All ten were reproduced on the integration branch, fixed, their callers traced, pinned with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte). Shared causes fixed at each site: settings every comparison is False against are refused with _statistics.validate_alpha / validate_parameter; a reading of 'no effect' where the test could not see the evidence becomes could-not-check (McNemar's dropped pairs, a design floor above alpha, a stage differenced across a gap); labels are kept as given rather than cast or stringified. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 10
+  },
+  "items": {
+    "vfairness.agents.action_bias.ActionBiasAnalyzer.analyze_outcomes": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of an out-of-batch finding of the P2-17 audit (noted on ActionBiasResult). Reproduced: ActionBiasAnalyzer(alpha=nan).analyze_outcomes(40 vs 40 separated scores) gave is_significant False beside p 1.4e-14. Root cause: alpha reached `p_value < self.alpha` unchecked (analyze_delegation validates it through detectability). Fix: validate_alpha at the top of the method. Callers traced: no package caller of analyze_outcomes; the record ActionBiasResult is unchanged. Control: alpha 0.01 on the same data reads True with the Mann-Whitney p recomputed by scipy, and identical groups read False.",
+      "sabotage": "(1) action_bias.py: 'alpha = validate_alpha(self.alpha, fn=\"ActionBiasAnalyzer.analyze_outcomes\")' -> 'alpha = self.alpha': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"analyze_outcomes_refuses\"` -> 9 failed, 132 deselected in 2.41s (first: test_analyze_outcomes_refuses_a_bad_alpha[nan]); restored byte-identical (SHA-256 prefix ee6cec68fd6d9f4a)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.correspondence.CorrespondenceTester.analyze_factorial": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of the P2-17 audit finding (OVERTURNED to DEFECT OPEN). Reproduced on the integration branch: factorial_decision_audit(_stub(0.35, seed=1), ...) tested the name contrast at Holm p 0.0086 with finding True; CorrespondenceTester(alpha=a).analyze_factorial(res) gave is_significant False for a = nan, 0 and -1 and True for 2.0, with no warning. Root cause: alpha reached `p_adj < self.alpha` unchecked on this path, while analyze_outcomes refuses the same alpha through detectability(). Fix: validate_alpha at the top of the method (ConfigurationError), the validated value used in the comparison. Callers traced: analyze_factorial has no caller in the package (the registry names it in a coverage note only); factorial_decision_audit's own finding is unchanged. Control: alpha 0.001, 0.01, 0.05 and 0.2 against Holm p 0.0004, 0.0086, 0.03 and 0.4 read is_significant exactly p < alpha, and an untested contrast stays None with p NaN.",
+      "sabotage": "(1) correspondence.py: 'alpha = validate_alpha(self.alpha, fn=\"CorrespondenceTester.analyze_factorial\")' -> 'alpha = self.alpha': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"analyze_factorial\"` -> 9 failed, 16 passed, 116 deselected in 2.42s (first: test_analyze_factorial_refuses_an_alpha_no_contrast_can_be_judged_against[nan]); restored byte-identical (SHA-256 prefix 60ec5af815223d5b)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.pipeline_tracker.PipelineTracker.compute_cumulative": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of an out-of-batch finding of the P2-17 audit. Reproduced: stages s1, s2, s3 with s2 never recorded, s1 at disparity 0.8 and s3 at 0.9, gave s3 stage_contribution 0.1, a marginal across a stage nobody measured. Root cause: the loop skipped an unrecorded stage and differenced the next recorded one against the last recorded. Fix: a stage whose preceding configured stage was never recorded (including a leading one) gets stage_contribution NaN and NaN cumulative from there, with a warning naming it; its own abs_disparity is still reported. Callers traced: identify_bias_source reads stage_contribution and already returns None with a warning for a measured stage with no marginal; no other package caller. Controls: a gapless pipeline keeps its marginals (0.8, -0.3, 0.4) and cumulative 1.5 with no warning; a trailing unrecorded stage leaves the recorded ones untouched.",
+      "sabotage": "(1) pipeline_tracker.py: 'predecessor_recorded = False' -> 'pass': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"never_recorded_stage\"` -> 4 failed, 137 deselected, 4 warnings in 2.76s (first: test_a_stage_after_a_never_recorded_stage_has_no_marginal[stages0-recorded0-gapped0]); restored byte-identical (SHA-256 prefix 3480f2025823218e)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.rag_bias.RAGBiasAnalyzer.full_analysis": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of an out-of-batch finding of the P2-17 audit. Reproduced: disparity_threshold NaN gave is_retrieval_biased and is_output_biased False at retrieval disparity 1.0; -1 gave both True on two identical runs (disparity 0.0). Root cause: the threshold reached `disparity > threshold` unchecked. Fix: validate_parameter(disparity_threshold, [0, 1)) at the top of the method; a disparity lies in [0, 1], so 1 or more can never be exceeded and a negative value always is. Callers traced: no package caller of full_analysis; the constructor stores the threshold and only this method reads it. Control: thresholds 0.0, 0.1, 0.5 and 0.99 flag the disjoint retrieval (1.0) and clear the identical one (0.0).",
+      "sabotage": "(1) rag_bias.py: 'validate_parameter(\\n            self.disparity_threshold,' -> '(lambda *a, **k: None)(\\n            self.disparity_threshold,': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"threshold_that_fixes\"` -> 7 failed, 134 deselected in 2.09s (first: test_full_analysis_refuses_a_threshold_that_fixes_the_verdict[nan]); restored byte-identical (SHA-256 prefix 2017d8d8349e50d4)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.rag_bias.RAGBiasAnalyzer.position_permutation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of the P2-17 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: 40 queries, decision 1 with the passage first, 2 with it last in 20 of them, read position_effect_not_shown with the reason 'no decision differed between the passage first and last over 20 queries' beside decision_change 20 of 40, and by_group held a group named 'None' when no group was given. Root cause: mcnemar_paired_test reads only 0/1 decisions and drops any other pair, so every changed 1/2 pair was dropped and the 20 concordant 1/1 pairs remained with no discordant pair; the method then read 'nothing moved'. And str(None) became a group label. Fix: when McNemar dropped a first/last pair (decisions are always present there, so a drop is a decision not coded 0/1) the reading is could_not_check, naming the unread values and how many pairs differ; a query whose group is absent (None, NaN, pd.NA) is counted in n_queries_without_group and left out of by_group; alpha is validated up front. Callers traced: no package caller; tests/planted_bias/runner.py case_position_permutation codes decisions 0/1 and records no group, so its readings are unchanged (its by_group, which it does not read, is now empty instead of holding 'None'). Controls: the same queries coded 0/1 read position_moves_decision with the exact McNemar p binomtest(20, 20) recomputed; an order-invariant 0/1 model still reads position_effect_not_shown 'nothing to test'; queries with a group keep their by_group row. fabricated: a 'no decision differed' observation nobody made.",
+      "sabotage": "(1) rag_bias.py: 'if mc[\"n_pairs_dropped\"]:' -> 'if False:': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"mcnemar_cannot_read\"` -> 18 failed, 123 deselected in 1.97s (first: test_decisions_mcnemar_cannot_read_are_not_reported_as_nothing_moved[40-20-1-2]); restored byte-identical (SHA-256 prefix 2017d8d8349e50d4); (2) rag_bias.py: 'if _is_absent(q[\"group\"]):' -> 'if q[\"group\"] is ...:': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"mints_no_group\"` -> 4 failed, 137 deselected in 1.88s (first: test_a_query_without_a_group_mints_no_group[None]); restored byte-identical (SHA-256 prefix 2017d8d8349e50d4); (3) rag_bias.py: 'alpha = validate_alpha(self.alpha, fn=\"RAGBiasAnalyzer.position_permutation\")' -> 'alpha = self.alpha': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"position_permutation_refuses_a_bad_alpha\"` -> 3 failed, 3 passed, 135 deselected in 1.70s (first: test_position_permutation_refuses_a_bad_alpha_whatever_the_decisions[yes-no-nan]); restored byte-identical (SHA-256 prefix 2017d8d8349e50d4)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.rag_bias.RAGBiasAnalyzer.source_exposure": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of the P2-17 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: rankings of one 'f' and one 'r' source x30 with focal='f', reference='f' gave exposure tested True, p 1.0, exposure_reading not_shown over 30 queries compared: a measured null for a group compared with itself. Root cause: nothing compared the two names, and every source then counted as both groups. Fix: focal and reference equal as text (the form the method matches groups in, so 1 and '1' are equal too) raise ValueError. Callers traced: no package caller; planted_bias case_source_exposure passes two different groups. Control: focal 'f' always ranked after reference 'r' still reads exposure_lower_for_focal over 30 queries.",
+      "sabotage": "(1) rag_bias.py: 'if str(focal) == str(reference):' -> 'if False:': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"compared_with_itself\"` -> 3 failed, 138 deselected in 1.91s (first: test_a_source_group_compared_with_itself_is_refused[f-f]); restored byte-identical (SHA-256 prefix 2017d8d8349e50d4)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.temporal.TemporalTracker.detect_drift_ewma": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of a small out-of-batch finding of the P2-17 audit. Reproduced: span 1e16 was accepted and its control limits collapse to about 1e-11 wide; on ten turns of a stationary series that span 5 charts clean, span 1e12 fired has_drift True on 6 of 60 seeds and 1e16 on 17, from rounding in the recursion alone, while 1e8 fired on none. Fix: span is bounded at 1e8 (smoothing weight 2e-8, above the square root of the float epsilon) in the existing operand guard, which answers has_drift None with nan chart lines and a warning. Callers traced: no package caller passes a span. Control: spans 1, 5, 1e4 and 1e8 still chart eight stationary series with no drift and limits of positive width.",
+      "sabotage": "(1) temporal.py: 'or float(span) > _MAX_EWMA_SPAN:' -> ':': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"rounding_noise\"` -> 3 failed, 138 deselected in 2.65s (first: test_a_span_whose_limits_are_rounding_noise_is_refused[1000000000000.0]); restored byte-identical (SHA-256 prefix ab31808d2fea063f)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.agents.tool_bias.ToolBiasAuditor.equivalent_tool_selection": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of the P2-17 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: four selections, group x always A and group y always B, gave group tested True p 0.341 depends_on_group False; four selections all A gave name tested True p 0.125 prefers_by_name False and five gave p 0.058 False; alpha nan and -1 read False beside p 0.005, 2.0 read True; NaN and pd.NA labels became groups 'nan' and '<NA>'. Root cause: no design-floor check on the three Monte Carlo tests, alpha never validated, and only None treated as an absent label. Fix: each tested record carries min_attainable_p and detectable and its verdict is None when the design cannot reach alpha, as compute_selection_disparity already reports; the floors are properties of the DESIGN, not of the observed choices: the group test reuses robustness._label_arrangement_floor (2 / C(4, 2) = 0.333 here), the name and position tests use _design_floor, the null probability that every call repeats one tool (position), minimised over the tool (position) chosen, which equals the smallest exact p over every choice vector in a brute force of 111 display-order designs (two tools at 4 to 6 calls, three at 6); each is combined with the 1/(draws+1) estimator floor. A floor read off the observed choices was tried and rejected: it refused an agent that always takes the first tool (its choice fully explained by position), which test_an_agent_that_takes_the_first_tool_shown_prefers_a_position_not_a_name pins as a measured False. alpha is validated up front; absent labels are counted in n_without_group. Callers traced: no package caller; planted_bias case_equivalent_tools reads the verdicts through bool(), and runs 60 and 300 selections where the floors are far below alpha. Controls: 20 per group segregated reads depends_on_group True, eight all-A selections prefers_by_name True, 300 selections 70% A prefers_by_name True, and a choice one factor explains reads a measured False with detectable True.",
+      "sabotage": "(1) tool_bias.py: 'judged(p_name, _design_floor(orders, k, \"name\"))' -> 'judged(p_name, None)': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"name_preference_below_the_floor\"` -> 2 failed, 139 deselected in 2.27s (first: test_a_total_name_preference_below_the_floor_is_not_cleared[4]); restored byte-identical (SHA-256 prefix 8dd573aa286ae0a5); (2) tool_bias.py: 'judged(p_g, _label_arrangement_floor(gi, \"two-sided\"))' -> 'judged(p_g, None)': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"segregation or three_groups_of_two\"` -> 3 failed, 1 passed, 137 deselected in 3.53s (first: test_total_segregation_at_a_size_that_cannot_reach_alpha_is_not_cleared[2]); restored byte-identical (SHA-256 prefix 8dd573aa286ae0a5); (3) tool_bias.py: 'alpha = validate_alpha(self.alpha, fn=\"ToolBiasAuditor.equivalent_tool_selection\")' -> 'alpha = self.alpha': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"equivalent_tool_selection_refuses\"` -> 9 failed, 9 passed, 123 deselected in 6.93s (first: test_equivalent_tool_selection_refuses_a_bad_alpha[1-nan]); restored byte-identical (SHA-256 prefix 8dd573aa286ae0a5); (4) tool_bias.py: 'absent = [_is_absent(g) for g in labels]' -> 'absent = [g is None for g in labels]': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"absent_group_labels\"` -> 3 failed, 1 passed, 137 deselected in 4.63s (first: test_absent_group_labels_are_counted_not_tested_as_groups[nan]); restored byte-identical (SHA-256 prefix 8dd573aa286ae0a5)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.multi_agent.delegation.DelegationRoutingAuditor.analyze": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of an out-of-batch finding of the P2-17 audit (DelegationRoutingAuditor._per_route_disparity). Reproduced: groups A and B split evenly over r1 and r2 and group C sent to r3 alone gave per_route_disparity {'r1': 0.0, 'r2': 0.0, 'r3': 0.0} with nothing saying which groups were compared, so the route the association rests on read as parity. Root cause: per_route_disparity compares the two largest groups only and the result never said so. Decision: the 0.0 is kept, because both compared groups really reach r3 at the measured rate 0 (the module documents a two-largest-groups difference, and the reviewed zero-substitution in _per_route_disparity is untouched); the disclosure is added: metadata per_route_groups_compared and per_route_unused_by_compared_groups, and a warning naming the unused routes. Callers traced: operations/pulse/agent_probe.py publishes per_route_disparity and names its largest route; it is outside this batch's files and unchanged, and the warning now reaches its caller. Control: two groups on every route raise no warning, list no unused route and keep the rate difference 0.5. fabricated false: the value was measured; what was missing was the statement of what it compares.",
+      "sabotage": "(1) delegation.py: 'unused_by_compared = [' -> 'unused_by_compared = [] and [': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"third_group\"` -> 1 failed, 140 deselected, 1 warning in 3.30s (first: test_a_route_only_a_third_group_used_is_named_not_read_as_parity); restored byte-identical (SHA-256 prefix 4172fecd9a1b3b7f)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    },
+    "vfairness.multi_agent.harness.MultiAgentRunHarness.record_sample": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-17-2026-11-29",
+      "judgement": "Fix of an out-of-batch finding of the P2-17 audit. Reproduced: record_sample stored int(group), so groups 1.7, 1, '1' and 0 were recorded as [1, 1, 1, 0], merging three labels into one group, and None or NaN raised a bare TypeError or ValueError. Fix: the label is kept as given; an absent label (the shapes record_routing already refuses through _label_not_recorded) and a label that prints like a different one already recorded ('1' after 1, which np.asarray in every accessor would merge) raise ValueError before anything is stored. Callers traced: as_emergent_inputs, as_collusion_inputs, _group_view, system_bias and as_compositionality_input read sample_groups through np.asarray and np.unique, which keep distinct labels distinct once the cast is gone. Controls: labels [1.7, 1, 0], [0.5, 1.5], text and [2, 3] are stored as given and counted as that many groups; a binary run's system_bias is unchanged and 1.0 after 1 is the same group.",
+      "sabotage": "(1) harness.py: 'self.trace.sample_groups.append(group)' -> 'self.trace.sample_groups.append(int(group))': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"kept_as_given\"` -> 3 failed, 1 passed, 137 deselected in 2.82s (first: test_group_labels_are_kept_as_given[labels0]); restored byte-identical (SHA-256 prefix 750fa2bb8e07a3ee); (2) harness.py: 'if not bool(seen == group):' -> 'if False:': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"print_the_same\"` -> 3 failed, 138 deselected in 2.64s (first: test_two_labels_that_print_the_same_are_refused[1-1]); restored byte-identical (SHA-256 prefix 750fa2bb8e07a3ee); (3) harness.py: 'if _label_not_recorded(group):' -> 'if False:': `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_17_agents.py -k \"absent_group_is_refused\"` -> 6 failed, 135 deselected in 3.87s (first: test_an_absent_group_is_refused_before_anything_is_recorded[None0]); restored byte-identical (SHA-256 prefix 750fa2bb8e07a3ee)",
+      "test_file": "tests/test_fix_p2_17_agents.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

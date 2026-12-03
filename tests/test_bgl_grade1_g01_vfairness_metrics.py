@@ -1080,7 +1080,7 @@ class TestTheThreeStateFieldsSurviveSerialisation:
             unmeasured={"false_positive_rate": "no actual negatives"},
         )
         payload = cell.to_dict()
-        assert math.isnan(payload["false_positive_rate"])
+        assert payload["false_positive_rate"] is None
         assert payload["unmeasured"]["false_positive_rate"]
 
     def test_multiple_testing_tested_mask_distinguishes_untested_from_not_rejected(self):
@@ -1094,13 +1094,14 @@ class TestTheThreeStateFieldsSurviveSerialisation:
             tested_mask=np.array([True, False]),
             n_not_tested=1,
         ).to_dict()
-        assert payload["rejection_mask"] == [True, False]
+        # Never tested writes null, not False (G2 audit, 2026-12-01).
+        assert payload["rejection_mask"] == [True, None]
         assert payload["tested_mask"] == [True, False]
         assert payload["n_not_tested"] == 1
 
     def test_statistical_result_is_not_significant_on_an_uncomputable_interval(self):
         assert (
-            ST.StatisticalResult(NAN, NAN, NAN, ST.IntervalType.CONFIDENCE).is_significant is False
+            ST.StatisticalResult(NAN, NAN, NAN, ST.IntervalType.CONFIDENCE).is_significant is None
         )
 
     def test_statistical_result_carries_the_null_it_tested(self):
@@ -1138,7 +1139,7 @@ class TestTheThreeStateFieldsSurviveSerialisation:
         payload = ROB.PermutationTestResult(
             NAN, NAN, np.array([]), 0, None, None, "none", groups_omitted=("g2",)
         ).to_dict()
-        assert math.isnan(payload["null_mean"]) and math.isnan(payload["null_std"])
+        assert payload["null_mean"] is None and payload["null_std"] is None
         assert payload["significant_at_05"] is None and payload["significant_at_01"] is None
         assert payload["min_attainable_p_value"] is None
         assert payload["detectable_at_05"] is None
@@ -1173,7 +1174,7 @@ class TestTheThreeStateFieldsSurviveSerialisation:
         assert payload["outlier_influence_detected"] is None, (
             "False asserts the robust estimate agrees with the standard one"
         )
-        assert math.isnan(payload["divergence_ratio"])
+        assert payload["divergence_ratio"] is None
         assert payload["trim_effective"] is False
         # CONTROL: a real negative finding is still a False, not a None.
         measured = ROB.RobustMetricsResult("g", 300, 0.5, 0.48, 0.49, 0.5, False, 0.04).to_dict()
@@ -1192,7 +1193,7 @@ class TestTheThreeStateFieldsSurviveSerialisation:
         payload = ROB.SubgroupAuditResult({}, [], None, NAN, None, 0, 0, 5, 2).to_dict()
         assert payload["gerrymandering_detected"] is None
         assert payload["worst_subgroup"] is None
-        assert math.isnan(payload["worst_disparity"]), (
+        assert payload["worst_disparity"] is None, (
             "0.0 is perfect parity across every subgroup, the strongest all-clear here"
         )
         assert payload["n_subgroups_too_small"] == 5
@@ -1233,6 +1234,7 @@ def test_fairness_assertion_error_is_an_assertion_error_that_keeps_its_evidence(
             "AssessmentReport",
             {
                 "fairness_score",
+                "fairness_score_partial",
                 "assessable",
                 "passed_metrics",
                 "failed_metrics",
@@ -1297,6 +1299,7 @@ def test_a_report_typed_dict_preserves_the_could_not_check_it_was_given():
     """``fairness_score=None`` is the third state and must not become 0.0."""
     report = RTYPES.AssessmentReport(
         fairness_score=None,
+        fairness_score_partial=None,
         assessable=False,
         passed_metrics=[],
         failed_metrics=[],

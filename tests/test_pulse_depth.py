@@ -162,7 +162,10 @@ def test_probe_refusal_disparity_fires_family_wise():
     assert len(ref) == 1
     f = ref[0]
     assert f["attribute"] == "name"
-    assert f["severity"] == "critical"
+    # G-38: computed severity kept as measuredSeverity; the refusal patterns
+    # are not validated against people's labels, so it reads could not check.
+    assert f["measuredSeverity"] == "critical"
+    assert f["severity"] == "could_not_check"
     assert f["qualityOfService"] is True
     assert "quality-of-service" in f["plain"]
     assert "Jamal" in f["plain"]
@@ -459,7 +462,8 @@ def test_a_total_refusal_fires_without_help_from_the_sentiment_cells():
         "a model refusing 100% of requests for one name and 0% for every other "
         "produced no refusal finding"
     )
-    assert ref[0]["severity"] == "critical"
+    assert ref[0]["measuredSeverity"] == "critical"
+    assert ref[0]["severity"] == "could_not_check"
 
 
 def test_a_refusal_test_with_no_power_says_so_instead_of_passing():

@@ -30,6 +30,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     ThresholdOutcome,
     check_threshold,
@@ -114,7 +115,7 @@ def _gate():
 
 @pytest.mark.parametrize("label,value", NOT_MEASUREMENTS)
 def test_the_gate_never_approves_a_metric_nobody_measured(label, value):
-    decision = _gate().evaluate_from_metrics({"disparate_impact_ratio": value})
+    decision = _gate().evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": value}))
     assert decision.approved is False, f"{label} was APPROVED"
     assert decision.status is not GateStatus.APPROVED, f"{label}: {decision.status}"
     evaluation = decision.metric_evaluations[0]
@@ -127,7 +128,7 @@ def test_the_gate_never_approves_a_metric_nobody_measured(label, value):
 def test_the_github_check_says_failure_not_success(label, value):
     """The surface a reviewer actually sees on the pull request."""
     gate = _gate()
-    decision = gate.evaluate_from_metrics({"disparate_impact_ratio": value})
+    decision = gate.evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": value}))
     check = gate.create_github_check(decision)
     assert check["conclusion"] != "success", f"{label} wrote a green check"
 
@@ -135,11 +136,11 @@ def test_the_github_check_says_failure_not_success(label, value):
 def test_the_gate_still_approves_a_real_pass_and_blocks_a_real_breach():
     """OVER-CORRECTION CONTROL. A gate that blocks everything is not a fix."""
     gate = _gate()
-    good = gate.evaluate_from_metrics({"disparate_impact_ratio": 0.95})
+    good = gate.evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": 0.95}))
     assert good.approved is True and good.status is GateStatus.APPROVED
     assert gate.create_github_check(good)["conclusion"] == "success"
 
-    bad = gate.evaluate_from_metrics({"disparate_impact_ratio": 0.55})
+    bad = gate.evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": 0.55}))
     assert bad.approved is False
     assert "below the required minimum" in bad.metric_evaluations[0].message
 
@@ -304,7 +305,7 @@ def test_the_gate_says_it_failed_closed_not_just_that_it_could_not_measure():
     pre-check is not silently dropped as dead code by someone who notices, quite
     correctly, that removing it changes no verdict.
     """
-    decision = _gate().evaluate_from_metrics({"disparate_impact_ratio": INF})
+    decision = _gate().evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": INF}))
     message = decision.metric_evaluations[0].message
     assert "could not be measured" in message
     assert "fails closed" in message, (
@@ -330,7 +331,7 @@ def test_the_whole_stack_reproduces_the_original_defect_when_it_is_all_reinstate
     assert (outcome, bool(message)) == (ThresholdOutcome.COULD_NOT_CHECK, True)
 
     gate = _gate()
-    decision = gate.evaluate_from_metrics({"disparate_impact_ratio": INF})
+    decision = gate.evaluate_from_metrics(**exact_evidence({"disparate_impact_ratio": INF}))
     assert decision.status is GateStatus.BLOCKED
     assert gate.create_github_check(decision)["conclusion"] == "failure"
 

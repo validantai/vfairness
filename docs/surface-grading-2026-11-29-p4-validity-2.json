@@ -1,0 +1,145 @@
+{
+  "_what_this_is": "Fix wave P4, second part (CB-02 interval coverage, CB-03 error rates), for the intervals and tests wave one did not reach, by simulation against a known truth with fixed seeds and the binomial tolerance bands of wave one (tests/test_statistical_validity_coverage_2.py). Fixed: the type I error of sequential_fairness_test under optional stopping (Welch standard error, t mapped to the normal score), the grid bounds of empirical_likelihood_ci (a true rate of 0 or 1 never covered), the percentile interval of the folded pricing gap (0.00 at parity), the zero-width interval of a constant run in NonDeterminismAnalyzer.bootstrap_ci; disclosed: the ICI and multicalibration intervals are not intervals for the population value; worded: 'the gap's interval reaches zero' said where there was no interval. Measured with no defect: conditional_demographic_disparity_with_ci, simultaneous_disparity_bounds (after the EL fix). Reported, not fixed (operations/pulse is outside this wave): pipeline._gap_bootstrap_ci, the percentile interval of |gap|, covered 0.67 and 0.00 at parity; its only caller run_pulse_pipeline is quarantined and raises first. Each fix pinned, controlled and sabotaged: 9 sabotages, each turning its pin red, each file restored byte for byte (a first S1 that reverted only the alternative's scale stayed green, which showed the pooled SE is the part that matters; the recorded S1 reverts that). Slow tests cost about 210 CPU seconds, fast about 10. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 11
+  },
+  "measured_on": "2026-11-29",
+  "wave": "p4-validity-2",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._statistics.sequential_fairness_test": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-03, fixed. Type I error under optional stopping (a look after every batch, a rejection at ANY look counted, no stop at 'accept'), true null. Two plug-ins broke it: a pooled SD with unequal arms and spreads (3:1, small arm three times as noisy) rejected 0.23 (300 streams), and a variance from a handful of rows read as known (effect_size 0.8, looks from 2 per arm) 0.132 (1,000 streams), nominal 0.05. The difference is now standardised by its Welch standard error and the t statistic mapped to the normal score with the same tail (Welch-Satterthwaite df) before the two-sided normal LLR; standardisedDifference keeps the pooled unit effect_size is in. After: 0.003 (300) and 0.040 (400); 1,000 streams each: normal 0.038, rate 0.3 0.035, rate 0.02 0.020, exponential 0.042, 3:1 equal spread 0.032, every row from 2 at effect 0.8 0.043. Power control: the designed 0.5 SD effect still found in >= 80 of 100 streams; the LLR is recomputed independently. Callers traced: orchestrator per-attribute _seq (two largest groups, 0/1 outcomes, where equal means imply equal spreads, so only the small-n mapping moves it); the pin in tests/test_audit_wave6_statistics.py recomputed for the new standardisation. NOT changed, same formula elsewhere: FairnessPowerAnalyzer.sequential_test and monitoring.drift.run_sprt.",
+      "sabotage": "(S1) sequential: pooled standard error of the difference back (no Welch): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_sequential_test_holds_alpha_with_unequal_arms_and_spreads` -> RED: 1 failed in 2.15s (test_sequential_test_holds_alpha_with_unequal_arms_and_spreads); source restored byte-identical (sha256 714adf2f64c910d8); the full `git diff` hash was unchanged after all 9 sabotages. (S2) sequential: t read as a normal score again (no t-to-z mapping): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_sequential_test_holds_alpha_from_the_first_looks` -> RED: 1 failed in 2.45s (test_sequential_test_holds_alpha_from_the_first_looks); source restored byte-identical (sha256 714adf2f64c910d8); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.empirical_likelihood_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, fixed. Truth: the Bernoulli parameter. Coverage at a nominal 95% (2,000 samples): 0.963 (n 30, p 0.5), 0.984 (30, 0.05), 0.984 (30, 0.95), 0.968 (200, 0.02), 0.948 (1000, 0.3), 0.988 (10, 0.1), 0.939 (100, 0.5), but 0.000 at a true rate of exactly 0 or 1: the bounds were the first and last point of a grid from 1e-6 to 1 - 1e-6 inside the set, so 0 of 50 gave [1e-6, 0.0377]. The bounds are now the roots of -2 log R(p) = chi2 found by bisection (0 when s = 0, 1 when s = n); after: 1.000 at 0 and 1, interior unchanged to the old grid step. Control: bounds equal scipy brentq roots to 1e-9. Callers traced: simultaneous_disparity_bounds (and through it selection_rate_disparity_matrix and subgroups).",
+      "sabotage": "(S3) empirical_likelihood_ci: grid scan from 1e-6 back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one tests/test_statistical_validity_coverage_2.py::test_simultaneous_bounds_cover_a_group_never_selected tests/test_statistical_validity_coverage_2.py::test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots` -> RED: 10 failed in 4.00s (test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[50-0.0], test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[50-1.0], test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[10-0.0], test_simultaneous_bounds_cover_a_group_never_selected, test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[0-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[1-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[15-30], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[3-10], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[50-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[290-1000]); source restored byte-identical (sha256 714adf2f64c910d8); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics._statistics.simultaneous_disparity_bounds": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, measured. Truth: every planted group rate inside its interval at once (and the worst-case gap and ratio bounds holding against the true gap and ratio, which follows). Simultaneous coverage at 95% (2,000 samples): 0.948 (two groups of 200), 0.959 (six groups 400 to 30), 0.962 (ten groups of 30 at 0.05), 0.955 (1,000 and 30), 0.949 (rates 0.99 and 0.9). A group never selected (true rate 0) broke it through empirical_likelihood_ci (lower bound 1e-6): joint coverage 0.000; fixed there and pinned here (0.963 over 400 samples).",
+      "sabotage": "(S3) empirical_likelihood_ci: grid scan from 1e-6 back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one tests/test_statistical_validity_coverage_2.py::test_simultaneous_bounds_cover_a_group_never_selected tests/test_statistical_validity_coverage_2.py::test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots` -> RED: 10 failed in 4.00s (test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[50-0.0], test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[50-1.0], test_empirical_likelihood_ci_covers_a_rate_of_zero_or_one[10-0.0], test_simultaneous_bounds_cover_a_group_never_selected, test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[0-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[1-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[15-30], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[3-10], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[50-50], test_control_empirical_likelihood_bounds_are_the_likelihood_ratio_roots[290-1000]); source restored byte-identical (sha256 714adf2f64c910d8); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics.regression.pricing_disparity_with_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, fixed. Truth: the largest planted pairwise gap in group price effects after a control correlated with the group. The percentile interval of the max-min gap (a folded statistic) never reached 0: coverage 0.000 at equal prices (300 samples, two groups of 200, and three groups), so every model with no price effect read as significant. Each pair's signed effect difference is now bootstrapped (percentile, Bonferroni over pairs for three or more groups) and the pairwise intervals folded onto the gap, the construction of the rate disparities. After (300 samples, fast floor): 0.967 and 0.977 near parity, 0.967, 0.937 at real gaps (two groups), 0.940 at parity and 0.993 at a gap (three groups, 150 samples); the pin 0.94 over 100. An unmeasurable full sample keeps the old path (NaN refusal). New method names stratified_bootstrap_signed_pair / stratified_bootstrap_pairwise_bonferroni and metadata pair_intervals. No internal caller; public exports only. Control: a planted 0.6 gap is measured, the point equals an independent lstsq fit, the interval excludes 0.",
+      "sabotage": "(S4) pricing_disparity_with_ci: percentile interval of the folded gap back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_pricing_disparity_with_ci_reaches_zero_at_parity` -> RED: 1 failed in 3.19s (test_pricing_disparity_with_ci_reaches_zero_at_parity); source restored byte-identical (sha256 38205f4734868886); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics.classification.conditional_demographic_disparity_with_ci": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, measured, no defect. Truth: the stratum-size-weighted within-stratum max-min of the planted cell rates (default), or the size-weighted P(focal | rejected) - P(focal | accepted) of the expected counts (wachter_composition). Default tie-aware interval, 2,000 samples: 0.963, 0.968, 0.973, 0.963 (parity, a gap, uneven cells, three groups at parity; conservative at ties as documented). Wachter basic, 300 samples: 0.925, 0.975 (200 samples).",
+      "sabotage": "No change, so nothing to sabotage; the new coverage tests are the pins.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.post_processing.calibration.metrics.integrated_calibration_index_with_ci": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, documented limitation, disclosed. Truth: scores uniform on [0.1, 0.8], outcome probability score + delta_g, so each group's population ICI is |delta_g|. The plug-in ICI is biased upward by the smoother's noise (0.042 for a calibrated group of 300 rows, 0.026 of 1,000, 0.016 of 3,000), so the percentile interval of the disparity covered 0 in 0 of 60 samples at parity, and at a true 0.10 its UPPER bound fell below the truth in 26 to 31 of 60 (false PASS for the seal that reads it). Basic and fold-debiased intervals 0.57 and 0.60. No clear fix (a debiased ICI); every result now carries metadata interval_estimand and the docstring states it; strict xfail holds the record.",
+      "sabotage": "(S7) ICI and multicalibration intervals without interval_estimand: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_calibration_intervals_say_what_they_bound` -> RED: 1 failed in 1.75s (test_calibration_intervals_say_what_they_bound); source restored byte-identical (sha256 daf4ba3d7354415a); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.post_processing.calibration.metrics.multicalibration_with_ci": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, documented limitation, disclosed. Truth: max |delta_g| (every cell's population gap is delta_g). alpha is a maximum over cells, biased upward: the two-sided interval covered 0.00 at true alpha 0 and 0.10 (two groups of 300) and 0.02 (two of 1,000), the lower bound always above the truth. The upper bound the seal reads held its one-sided level in every regime (100 samples each: 1.000, 1.000, 1.000). metadata interval_estimand now says so; strict xfail for the two-sided miss.",
+      "sabotage": "(S7) ICI and multicalibration intervals without interval_estimand: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_calibration_intervals_say_what_they_bound` -> RED: 1 failed in 1.75s (test_calibration_intervals_say_what_they_bound); source restored byte-identical (sha256 daf4ba3d7354415a); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.llm.nondeterminism.NonDeterminismAnalyzer.bootstrap_ci": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 CB-02, fixed. Truth: the population mean, median or SD of the simulated runs. A constant sample returned the zero-width (c, c): refusal runs at a rate of 0.05, 25 runs: coverage 0.715 (400 samples), every miss an all-zero sample. Now (nan, nan) with a RuntimeWarning, as _statistics.bootstrap_ci since wave one. Measured (2,000 samples, 25 runs): normal mean 0.9215 (just above the 0.920 floor), rate 0.3 0.9485, median 0.945 (1,000); a lognormal mean 0.9095 is a strict xfail (skew, as wave one found for exponential draws). Documented limit, strict xfail: the SD interval under-covers at small n whatever the construction (0.88 normal, 0.77 lognormal; basic and BCa do not repair it); the docstring states it, with the mean at 10 runs (0.91). Caller traced: noise_floor_from_runs. Control: a varying run keeps a normal-width interval.",
+      "sabotage": "(S5) NonDeterminismAnalyzer.bootstrap_ci: zero-width (c, c) for a constant run back: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_nondeterminism_bootstrap_ci_refuses_a_constant_run tests/test_statistical_validity_coverage_2.py::test_control_nondeterminism_bootstrap_ci_measures_a_varying_run` -> RED: 2 failed in 3.79s (test_nondeterminism_bootstrap_ci_refuses_a_constant_run, test_control_nondeterminism_bootstrap_ci_measures_a_varying_run); source restored byte-identical (sha256 e5b249c785f34b34); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.llm.nondeterminism.noise_floor_from_runs": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4, caller of NonDeterminismAnalyzer.bootstrap_ci. A constant series now reports mean_ci None with mean_ci_reason (the function's own rule: unmeasured is None with a reason), never [nan, nan] and never the zero-width [c, c]; its mean and profile stay measured. Control: a varying series keeps its interval and no reason.",
+      "sabotage": "(S6) noise_floor_from_runs: mean_ci written as the raw pair again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_noise_floor_from_runs_says_why_a_constant_series_has_no_interval` -> RED: 1 failed in 1.71s (test_noise_floor_from_runs_says_why_a_constant_series_has_no_interval); source restored byte-identical (sha256 e5b249c785f34b34); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics.decomposition.disparity_decomposition": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 wording, fixed. When the gap had no interval the share's reason said 'the gap's interval reaches zero', false for each None cause of stratified_bootstrap_ci: every replicate identical (a gap of exactly 1.0 between an always-1 and an always-0 group), fewer than 10 replicates (n_bootstrap 5), fewer than 10 finite gaps, strata of one row. Each now names itself; a gap whose interval does reach zero keeps the sentence. Not under operations/causal (role_decomposition there already says 'was not computed').",
+      "sabotage": "(S8) disparity_decomposition: 'reaches zero' said when there is no interval: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_decomposition_names_why_the_gap_has_no_interval` -> RED: 1 failed in 1.73s (test_decomposition_names_why_the_gap_has_no_interval); source restored byte-identical (sha256 205111d6b77fbc46); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    },
+    "vfairness.evaluation.vfairness_metrics.root_cause.disparity_root_cause": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p4-validity-2-2026-11-29",
+      "judgement": "P4 wording, fixed. Same defect: with fewer than 10 finite bootstrap draws the gap has no interval, and the comparison read state no_gap_shown, plain 'The interval of that gap reaches zero' and the same share reason. Now state gap_not_estimated (documented), plain and share reason name the cause.",
+      "sabotage": "(S9) disparity_root_cause: no gap_not_estimated state, 'reaches zero' said: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_root_cause_names_why_the_gap_has_no_interval` -> RED: 1 failed in 1.87s (test_root_cause_names_why_the_gap_has_no_interval); source restored byte-identical (sha256 2049511c2eaf60d1); the full `git diff` hash was unchanged after all 9 sabotages.",
+      "test_file": "tests/test_statistical_validity_coverage_2.py",
+      "wave": "p4-validity-2"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+ "_what_this_is": "First examination of the six public units added on 24 Nov 2026 for bias detection G-43, G-44 and G-45: the cited reference-data resolver, its catalogue and deprivation-index loader, the area deprivation screen, and the shared precedent store's validator and selector. None had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 6
+ },
+ "items": {
+  "vfairness.reference_data.reference_shares": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: for eleven requests (Switzerland, a Swiss canton, Switzerland from Eurostat, Germany, France, Austria, the EU, England and Wales, Wales, London, Greece by its ISO code) the table returned is the one for that geography and source, its shares sum to 1 and its period is the latest packaged; the ethnic-group, citizenship and age schemes and the category restriction add up to the published counts and say what was changed; the BiasDetector grades a Swiss sex column against the FSO table (adequate on data drawn from it, female underrepresented at 20 percent) and names the table and its citation. Degenerate input: a period not packaged is refused with the periods held, never another year; ethnicity outside England and Wales, the United States and Scotland return no_reference_data with the reason; national_origin, two jurisdictions with different populations, an unknown place, a geography or source not packaged are refused, not guessed; an unknown category or scheme raises.",
+   "sabotage": "(1) Switzerland's default geography swapped for Germany: 2 tests failed; (2) the requested period ignored and the latest served: 1 test failed; (3) alias targets compared case-sensitively (the defect found while writing the tests, which left four of five ethnic groups unmapped): 1 test failed; each restored byte-identical (SHA-256 prefix reference_data/__init__.py 85ea0c2d610ffd43), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  },
+  "vfairness.reference_data.reference_catalogue": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: narrowed to the UK it lists only England and Wales tables and the three UK deprivation indices, every source record and the jurisdiction-ground pairs that have no table (US, Scotland, Northern Ireland, ethnicity outside England and Wales, Swiss deprivation) with the reason; narrowed to a ground it lists that ground's tables. Degenerate input: an ambiguous ground (national_origin) or an unknown jurisdiction raises with the reason.",
+   "sabotage": "(1) the UK geography filter removed, so non-UK tables are listed for the UK: 1 test failed; restored byte-identical (SHA-256 prefix 85ea0c2d610ffd43), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  },
+  "vfairness.reference_data.deprivation_index": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: each of the six packaged indices loads with as many areas as its source record states, all ten deciles present, every area code matching the published code pattern, the most-deprived end stated (1 for the UK indices, 10 for GISD), a licence that allows commercial use without share-alike, and an attribution. Degenerate input: an index the package does not hold (Swiss-SEP) raises with the list of packaged ids.",
+   "sabotage": "(1) the last row of each file dropped on reading: 1 test failed; restored byte-identical (SHA-256 prefix 85ea0c2d610ffd43), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  },
+  "vfairness.preprocessing.bias_detection.deprivation.area_deprivation_screen": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: a planted gradient over English LSOAs (rate rising 4 points per decile towards less deprived areas) is gradient_shown, lower in more deprived areas, with a negative most-minus-least gap whose interval excludes zero, and the label 'area disadvantage, not historical discrimination'; the same gradient planted over German districts with GISD's decile 10 as the most deprived, and with the district keys' leading zeros lost, reads the same direction; English and Welsh codes are read against their own indices with a Holm correction, and a trend significant at 0.039 before the correction is not shown after it; a flat outcome is no_gradient_shown with the statement that this is not evidence of no dependence. Degenerate input: Switzerland (Swiss-SEP research only), France (no index), five-digit German codes without area_level, a text outcome without a favourable value, too few rows, one decile above the minimum, codes in no published unit and a caller index without source, licence or direction each return could_not_check with the reason; a caller decile outside 1 to 10 raises.",
+   "sabotage": "(1) GISD deciles taken at face value, so decile 10 read as least deprived: 1 test failed; (2) the Holm correction removed: 1 test failed; (3) a reading allowed with one decile above the minimum: 1 test failed; each restored byte-identical (SHA-256 prefix deprivation.py 8e801217f9510827), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  },
+  "vfairness.legal.precedents.validate_precedent_entry": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: every entry of the packaged store passes, and every effect size in it carries an https URL and the table or page it was read from. Degenerate input: an entry whose source citation is emptied makes the whole store refuse to load ('unsourced precedent is refused'); an effect size without its locator is named; an entry with only an id collects several problems; a non-object is refused.",
+   "sabotage": "(1) the citation check disabled: 1 test failed; (2) the URL and locator requirement for an effect size removed: 1 test failed; each restored byte-identical (SHA-256 prefix precedents.py 295b7c64a28521ee), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  },
+  "vfairness.legal.precedents.select_precedents": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-reference-data-2026-11-24",
+   "judgement": "Run 2026-11-24. Healthy input: for hiring, Switzerland selects only Swiss, pooled European and international entries (Hangartner et al. cited, no US case law, no EU law), Germany adds EU law and the German Quillian entry, the US keeps the US studies and not the European ones, and no jurisdiction lists every entry tagged with where it applies; the library banner, the attribute lookup and Pulse's historical context all read these selections, and Pulse carries each entry's effect size and locator. Degenerate input: healthcare in Switzerland returns no_entries_for_jurisdiction (not None, and not reported as no precedent), Pulse returns available False with the jurisdictions the catalog covers, and an unknown domain stays None.",
+   "sabotage": "(1) every entry returned whatever the jurisdiction: 3 tests failed; (2) EU law applied to Switzerland and the UK: 2 tests failed; each restored byte-identical (SHA-256 prefix 295b7c64a28521ee), 26 of 26 pass",
+   "test_file": "tests/test_bias_stage5_reference_data.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-24",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

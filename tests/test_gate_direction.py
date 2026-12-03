@@ -32,6 +32,7 @@ is the one that must never be weakened.
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence, exact_intervals
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     MetricDirection,
     ThresholdOutcome,
@@ -70,7 +71,7 @@ def _ratio_gate(threshold=FOUR_FIFTHS, blocking=True):
     ],
 )
 def test_disparate_impact_ratio_direction_from_metrics(value, should_approve):
-    decision = _ratio_gate().evaluate_from_metrics({DI: value})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({DI: value}))
     assert decision.approved is should_approve, (
         f"DI={value:.2f} must {'APPROVE' if should_approve else 'BLOCK'}"
     )
@@ -92,13 +93,15 @@ def test_disparate_impact_ratio_direction_from_evaluate(value, should_approve):
     y_true = np.array([0, 1] * 50)
     y_pred = np.array([0, 1] * 50)
     prot = np.array(["A", "B"] * 50)
-    decision = gate.evaluate(y_true, y_pred, prot)
+    # The direction is the subject, so the number is stated as exact (2026-11-16):
+    # a compute_metrics_fn value has no interval the gate could compute.
+    decision = gate.evaluate(y_true, y_pred, prot, intervals=exact_intervals({DI: value}))
     assert decision.approved is should_approve
 
 
 def test_zero_ratio_is_not_reported_as_pass_in_the_audit_trail():
     """The markdown report is kept as the audit trail; it said 'Pass' for DI=0.00."""
-    decision = _ratio_gate().evaluate_from_metrics({DI: 0.0})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({DI: 0.0}))
     report = decision.to_markdown_report()
     assert "| disparate_impact_ratio | 0.0000 | 0.8000 | ✅ Pass |" not in report
     assert "Fail" in report
@@ -106,7 +109,7 @@ def test_zero_ratio_is_not_reported_as_pass_in_the_audit_trail():
 
 
 def test_zero_ratio_fails_the_github_check():
-    decision = _ratio_gate().evaluate_from_metrics({DI: 0.0})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({DI: 0.0}))
     check = ModelFairnessGate().create_github_check(decision)
     assert check["conclusion"] == "failure"
 
@@ -129,7 +132,7 @@ def test_difference_metric_direction_not_inverted(value, should_approve):
         thresholds={DPD: 0.10},
         blocking_metrics=[DPD],
     )
-    assert gate.evaluate_from_metrics({DPD: value}).approved is should_approve
+    assert gate.evaluate_from_metrics(**exact_evidence({DPD: value})).approved is should_approve
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +150,7 @@ def test_unknown_metric_direction_blocks_rather_than_approving():
         thresholds={"mystery_metric": 0.10},
         blocking_metrics=["mystery_metric"],
     )
-    decision = gate.evaluate_from_metrics({"mystery_metric": 0.05})
+    decision = gate.evaluate_from_metrics(**exact_evidence({"mystery_metric": 0.05}))
     assert decision.approved is False
     assert decision.status.value == "blocked"
     assert any("no known better-direction" in r for r in decision.blocking_reasons)
@@ -160,7 +163,7 @@ def test_unknown_metric_direction_non_blocking_is_conditional_not_clean():
         thresholds={"mystery_metric": 0.10},
         blocking_metrics=[],
     )
-    decision = gate.evaluate_from_metrics({"mystery_metric": 0.05})
+    decision = gate.evaluate_from_metrics(**exact_evidence({"mystery_metric": 0.05}))
     assert decision.approved is True
     assert decision.status.value == "conditional"
     assert any("no known better-direction" in w for w in decision.warnings)
@@ -170,14 +173,14 @@ def test_unknown_metric_direction_non_blocking_is_conditional_not_clean():
 # Blocker 2: a required metric that is simply absent
 # ---------------------------------------------------------------------------
 def test_absent_required_metric_blocks_deployment():
-    decision = _ratio_gate().evaluate_from_metrics({})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({}))
     assert decision.approved is False
     assert decision.status.value == "blocked"
     assert any("was not provided" in r for r in decision.blocking_reasons)
 
 
 def test_absent_required_metric_fails_the_github_check():
-    decision = _ratio_gate().evaluate_from_metrics({})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({}))
     assert ModelFairnessGate().create_github_check(decision)["conclusion"] == "failure"
 
 
@@ -196,7 +199,7 @@ def test_absent_metric_appears_in_the_report_and_never_as_a_pass():
     fail-closed property this file exists to protect is asserted directly below
     rather than through a word that has changed meaning.
     """
-    decision = _ratio_gate().evaluate_from_metrics({})
+    decision = _ratio_gate().evaluate_from_metrics(**exact_evidence({}))
     assert len(decision.metric_evaluations) == 1
     ev = decision.metric_evaluations[0]
     assert ev.passed is False and ev.metric_name == DI
@@ -212,7 +215,7 @@ def test_absent_metric_appears_in_the_report_and_never_as_a_pass():
 
 def test_absent_non_blocking_metric_is_conditional_not_approved_clean():
     gate = _ratio_gate(blocking=False)
-    decision = gate.evaluate_from_metrics({})
+    decision = gate.evaluate_from_metrics(**exact_evidence({}))
     assert decision.approved is True
     assert decision.status.value == "conditional"
     assert any("was not provided" in w for w in decision.warnings)
@@ -224,7 +227,7 @@ def test_absent_metric_does_not_mask_a_supplied_one():
         thresholds={DI: FOUR_FIFTHS, DPD: 0.10},
         blocking_metrics=[DI, DPD],
     )
-    decision = gate.evaluate_from_metrics({DPD: 0.01})
+    decision = gate.evaluate_from_metrics(**exact_evidence({DPD: 0.01}))
     assert decision.approved is False
     assert [e.metric_name for e in decision.metric_evaluations] == [DI, DPD]
     assert decision.metric_evaluations[1].passed is True
@@ -272,8 +275,12 @@ def test_hierarchical_intersection_threshold_relaxes_a_ratio_downward():
     assert seen == [pytest.approx(0.80 / 1.2)]
     # 0.70 clears the RELAXED intersectional floor (0.667) while breaching the
     # base 0.80 floor. Under the blind 1.2x multiplier the floor became 0.96 and
-    # the "relaxed" level was stricter than the base level.
-    assert level.approved is True
+    # the "relaxed" level was stricter than the base level. A constant from a
+    # compute_metrics_fn has no interval (2026-11-16), so clearing the floor is
+    # INCONCLUSIVE rather than a pass; under the 0.96 floor it would be a breach.
+    (row,) = level.metric_evaluations
+    assert row.verdict == "inconclusive", row.message
+    assert "point estimate alone is not evidence" in row.message
 
 
 # ---------------------------------------------------------------------------

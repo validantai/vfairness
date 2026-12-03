@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     MetricDirection,
@@ -292,6 +293,31 @@ def _unlabelled_rows(values: pd.Series) -> int:
     return int(np.count_nonzero(~np.isin(arr, (0.0, 1.0))))
 
 
+def _label_reading(values: pd.Series) -> pd.Series:
+    """The label column read the way :func:`_unlabelled_rows` reads it, for the arm cut.
+
+    P2-04 audit, 2026-11-29. The BGL8 split :func:`_selected_share` closed for
+    predictions, on the label column: the guard read labels through
+    ``pd.to_numeric`` and accepted the strings "1" and "0" as labelled, then
+    ``grp[label] == 1`` compared the raw objects, where ``"1" == 1`` is False.
+    Both arms came out empty and a text label column was refused as "no
+    positive label in this window". Measured on 50 rows per group, group A
+    selecting 45 and group B 5, labels alternating 1/0 stored as text:
+    ``compute_equal_opportunity`` and ``compute_equalized_odds`` -> nan, while
+    the same frame with integer labels measures 0.8 on both. Cutting the arms
+    from this reading makes the guard and the arithmetic see one column. For a
+    numeric or boolean column nothing changes.
+    """
+    if pd.api.types.is_bool_dtype(values):
+        return values
+    try:
+        return pd.to_numeric(values, errors="coerce")
+    except (TypeError, ValueError):
+        # _unlabelled_rows counts every row of such a column, and that guard
+        # refuses before any rate is used; the raw column cuts empty arms.
+        return values
+
+
 def _selected_share(values: pd.Series) -> float:
     """Share of rows predicted positive, or nan when any row was never scored.
 
@@ -509,6 +535,9 @@ class FairnessMonitorConfig:
 
         from ...evaluation.vfairness_metrics._metric_direction import (
             BoundRole,
+            MetricDirection,
+            metric_direction,
+            metric_value_range,
             vacuous_bound_reason,
         )
 
@@ -534,13 +563,38 @@ class FairnessMonitorConfig:
                 stacklevel=2,
             )
 
+        # A THRESHOLD THAT IS NOT A NUMBER (P2-04 audit, 2026-11-29). The check
+        # below hands the bound to vacuous_bound_reason, which answers None for
+        # NaN or an infinity BY DESIGN and leaves the refusal to its caller, and
+        # this caller added none. Measured: alert_threshold=nan and -inf were
+        # accepted with zero warnings, every comparison then answered False
+        # (nan < x and abs(gap) > nan are False; nothing exceeds 1 - (-inf)), and
+        # a window with group A selected 90% and group B 10% published every
+        # alert False and any_alert False. update_and_check now compares nothing
+        # against such a bound, so each metric is reported uncompared.
+        threshold_measured = is_measured(self.alert_threshold)
+        if not threshold_measured:
+            _warnings.warn(
+                f"FairnessMonitorConfig(alert_threshold={self.alert_threshold!r}) is not a "
+                f"finite number, so no metric can be compared against it. Every window will "
+                f"leave its metrics uncompared (no alerts entry, any_alert None), which is "
+                f"could-not-check, not a clean window.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         # The same bound in its two roles. A ratio bound of 0.0 or below and a
         # difference band of 1.0 or above are the two vacuous ends, and
         # vacuous_bound_reason answers for each in the metric's own range.
-        for metric, bound, role in (
-            ("disparate_impact", self.alert_threshold, BoundRole.THRESHOLD),
-            ("demographic_parity", 1.0 - self.alert_threshold, BoundRole.THRESHOLD),
-        ):
+        bounds = (
+            (
+                ("disparate_impact", self.alert_threshold, BoundRole.THRESHOLD),
+                ("demographic_parity", 1.0 - self.alert_threshold, BoundRole.THRESHOLD),
+            )
+            if threshold_measured
+            else ()
+        )
+        for metric, bound, role in bounds:
             if metric not in MONITORABLE_METRICS:  # pragma: no cover - defensive
                 continue
             try:
@@ -548,16 +602,40 @@ class FairnessMonitorConfig:
             except (TypeError, ValueError):
                 reason = None
             if reason:
+                # Since the G2 consolidation (2026-12-01) the shared rule also names a
+                # minimum ABOVE the range (alert_threshold 5.0 on disparate_impact),
+                # which is the opposite failure: it fires for every window. Which way
+                # a bound fails depends on its direction, not on its size: the
+                # difference band is a MAXIMUM, and a maximum above the range (2.0
+                # from alert_threshold -1.0) can never fire. Asking "bound > 1.0" of
+                # both roles told that config its alert fires for every window
+                # (G2-R2, 2026-12-01). A maximum below zero is the band that fires
+                # always; the negative-band warning below says so.
+                direction = metric_direction(metric)
+                value_range = metric_value_range(metric)
+                fires_always = value_range is not None and (
+                    (
+                        direction is MetricDirection.HIGHER_IS_BETTER
+                        and float(bound) > value_range[1]
+                    )
+                    or (direction is MetricDirection.LOWER_IS_BETTER and float(bound) < 0.0)
+                )
+                consequence = (
+                    "That alert fires for every window, including a perfectly equal one, so "
+                    "an alert is not evidence of unfairness."
+                    if fires_always
+                    else "That guardrail can never fire, so a clean window is not evidence of "
+                    "fairness."
+                )
                 _warnings.warn(
                     f"FairnessMonitorConfig(alert_threshold={self.alert_threshold!r}) gives "
-                    f"{metric} {reason}. That guardrail can never fire, so a clean window is "
-                    f"not evidence of fairness. The monitor compares disparate_impact against "
-                    f"alert_threshold as a minimum and every difference metric against "
+                    f"{metric} {reason}. {consequence} The monitor compares disparate_impact "
+                    f"against alert_threshold as a minimum and every difference metric against "
                     f"1 - alert_threshold as a maximum.",
                     UserWarning,
                     stacklevel=2,
                 )
-        if self.alert_threshold > 1.0:
+        if threshold_measured and self.alert_threshold > 1.0:
             _warnings.warn(
                 f"FairnessMonitorConfig(alert_threshold={self.alert_threshold!r}) makes the "
                 f"difference band 1 - alert_threshold = {1.0 - self.alert_threshold:.4f}, which "
@@ -589,6 +667,28 @@ class FairnessMonitorConfig:
                 UserWarning,
                 stacklevel=2,
             )
+
+
+def _alert_recorded(value: Any) -> bool:
+    """True when an ``alerts`` entry holds the result of a comparison that ran.
+
+    P2-04 audit, 2026-11-29. ``WindowMetrics._comparisons`` tested ``is not
+    None``, and None is not how pandas spells a missing value: after any
+    DataFrame, CSV or parquet round trip a None alert comes back as NaN, and
+    ``bool(nan)`` is True. Measured: ``WindowMetrics(..., metrics={"a": nan},
+    alerts={"a": nan})`` gave any_alert True, n_compared 1 and
+    uncompared_metrics [], and a clean window read back from
+    ``get_metric_history().to_csv()`` turned breached, its custom metric
+    counted as compared. Every missing-value spelling (None, NaN, pd.NA, NaT)
+    is now an absent comparison.
+    """
+    if value is None:
+        return False
+    try:
+        return not bool(pd.isna(value))
+    except (TypeError, ValueError):
+        # Not a scalar pandas can test, so not a missing-value marker either.
+        return True
 
 
 @dataclass
@@ -642,6 +742,7 @@ class WindowMetrics:
     excluded_groups: Dict[str, Dict[str, int]] = field(default_factory=dict)
     suppressed_alerts: List[str] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Serialise to a plain dictionary.
 
@@ -760,7 +861,7 @@ class WindowMetrics:
         That is the shape the renderers were already written against.
         """
         raw = self.alerts if isinstance(self.alerts, dict) else {}
-        return {k: v for k, v in raw.items() if v is not None}
+        return {k: v for k, v in raw.items() if _alert_recorded(v)}
 
     @property
     def any_alert(self) -> Optional[bool]:
@@ -847,16 +948,14 @@ class FairnessMonitor:
     >>> result.metrics
     {'disparate_impact_group_gender': ..., ...}
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: fairness_monitor. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -994,6 +1093,22 @@ class FairnessMonitor:
                 stacklevel=2,
             )
 
+        # A bound that is not a finite number grades nothing: every comparison
+        # against NaN is False and nothing exceeds 1 - (-inf), so recording those
+        # results would publish a clean window nobody compared. The metrics are
+        # still computed and reported, with no alerts entry, so each one is
+        # uncompared. See FairnessMonitorConfig.__post_init__. P2-04, 2026-11-29.
+        can_compare = is_measured(self.config.alert_threshold)
+        if not can_compare and protected_cols:
+            warnings.warn(
+                f"FairnessMonitor.update_and_check: alert_threshold="
+                f"{self.config.alert_threshold!r} is not a finite number, so no metric in "
+                f"this window was compared to a threshold. Every metric is reported "
+                f"uncompared (any_alert None), which is could-not-check, not a clean window.",
+                UserWarning,
+                stacklevel=2,
+            )
+
         for col in protected_cols:
             g_rates = self._group_positive_rates(window_df, col, pred_col)
             group_rates[col] = g_rates
@@ -1011,7 +1126,7 @@ class FairnessMonitor:
                 # and passed. WindowMetrics documents an ABSENT entry as the
                 # could-not-check state, so an unmeasurable metric now leaves
                 # ``alerts`` entirely. R-3, 2026-09-09.
-                if not np.isnan(val):
+                if can_compare and not np.isnan(val):
                     breached = val < self.config.alert_threshold
                     self._record(alerts, suppressed_alerts, key, breached)
 
@@ -1020,7 +1135,7 @@ class FairnessMonitor:
                 val = self.compute_demographic_parity(window_df, col, pred_col)
                 metrics[key] = val
                 # Same tri-state guard as disparate_impact above.
-                if not np.isnan(val):
+                if can_compare and not np.isnan(val):
                     breached = abs(val) > (1 - self.config.alert_threshold)
                     self._record(alerts, suppressed_alerts, key, breached)
 
@@ -1030,7 +1145,7 @@ class FairnessMonitor:
                     val = self.compute_equalized_odds(window_df, col, pred_col, label_col)
                     metrics[key] = val
                     # Same tri-state guard as disparate_impact above.
-                    if not np.isnan(val):
+                    if can_compare and not np.isnan(val):
                         breached = abs(val) > (1 - self.config.alert_threshold)
                         self._record(alerts, suppressed_alerts, key, breached)
 
@@ -1039,7 +1154,7 @@ class FairnessMonitor:
                     val = self.compute_equal_opportunity(window_df, col, pred_col, label_col)
                     metrics[key] = val
                     # Same tri-state guard as disparate_impact above.
-                    if not np.isnan(val):
+                    if can_compare and not np.isnan(val):
                         breached = abs(val) > (1 - self.config.alert_threshold)
                         self._record(alerts, suppressed_alerts, key, breached)
 
@@ -1285,8 +1400,10 @@ class FairnessMonitor:
             n_unlabelled = _unlabelled_rows(grp[label])
             if n_unlabelled:
                 unlabelled[str(g)] = f"{n_unlabelled} of {len(grp)} row(s)"
-            pos = grp[grp[label] == 1]
-            neg = grp[grp[label] == 0]
+            # Cut from the reading the guard above used. See _label_reading.
+            lab = _label_reading(grp[label])
+            pos = grp[lab == 1]
+            neg = grp[lab == 0]
             arm_rows.append(
                 (
                     f"group {g!s}, the true-positive rate over its positive-label rows",
@@ -1462,7 +1579,8 @@ class FairnessMonitor:
             n_unlabelled = _unlabelled_rows(grp[label])
             if n_unlabelled:
                 unlabelled[str(g)] = f"{n_unlabelled} of {len(grp)} row(s)"
-            pos = grp[grp[label] == 1]
+            # Cut from the reading the guard above used. See _label_reading.
+            pos = grp[_label_reading(grp[label]) == 1]
             # Recorded BEFORE the `continue` below, for the same reason: the
             # count is the thing this is about. A ZERO-row arm is left to the
             # len(valid) < 2 refusal, which owns that case and names it more
@@ -1791,6 +1909,17 @@ class FairnessMonitor:
             for key in snap.alerts:
                 judged[key] = judged.get(key, 0) + 1
         uncompared = sorted(k for k in appeared if judged.get(k, 0) < appeared[k])
+        # DOOR EIGHT: A KEY THAT EXISTS IN ONLY PART OF THE HISTORY (leftovers
+        # wave, 2026-11-30). Door five compares a key's comparisons with the
+        # windows it was COMPUTED in, so a protected column that first appears
+        # partway through passes it. Measured: six windows, group_gender in all
+        # six, group_race from window four on, both compared wherever present:
+        # {'disparate_impact_group_gender': 1, 'disparate_impact_group_race': 2}
+        # and no warning, so race read as monitored over a period it saw half
+        # of. Its count is over the windows it existed in, and says so now.
+        part_time = sorted(
+            k for k in appeared if k not in uncompared and appeared[k] < len(self._history)
+        )
 
         # DOOR SEVEN: THE COVERAGE WAS MEASURED OVER WHAT WAS PRODUCED, NOT OVER WHAT
         # WAS ASKED FOR (BGL8 monitor-5, 2026-09-30). Door five reads ``appeared``,
@@ -1846,6 +1975,17 @@ class FairnessMonitor:
                 f"threshold in every window they were computed in, and this mapping is "
                 f"keyed by metric, so their absence from it is could-not-check rather "
                 f"than clean: {per_metric}"
+            )
+        if part_time:
+            per_key = "; ".join(
+                f"{key} exists in {appeared[key]} of {len(self._history)} window(s)"
+                for key in part_time
+            )
+            parts.append(
+                f"{len(part_time)} metric key(s) were computed in only part of the "
+                f"history (a protected column absent from some windows, or a group "
+                f"below min_samples there), so their counts cover those windows and say "
+                f"nothing about the rest: {per_key}"
             )
         if never_computed:
             parts.append(
@@ -2456,16 +2596,14 @@ class TemporalFairnessAnalyzer:
     ...     analyzer.update_daily_metrics(date, {"demographic_parity": 0.05 + i * 0.002})
     >>> degraded, val = analyzer.detect_weekly_degradation("demographic_parity")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: temporal_fairness_analysis. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -2517,15 +2655,93 @@ class TemporalFairnessAnalyzer:
             The calendar date of the metrics.
         metrics : dict[str, float]
             Metric name → value mapping (e.g. ``{"demographic_parity": 0.04}``).
+
+        A second call for a date that already holds a row is stored as another
+        row for that date, with a warning; every reader averages same-day rows
+        into one daily value and counts calendar days, never rows. The lookback
+        window is measured back from the NEWEST stored date, so a backfilled
+        older row cannot keep rows outside it, and a row older than the window
+        is not kept, with a warning.
         """
-        row = {**metrics, "date": pd.Timestamp(date).normalize()}
+        stamp = pd.Timestamp(date)
+        # A ROW WITH NO DATE HAS NO DAY TO COUNT (G2 audit, 2026-12-01). pd.NaT
+        # (and None, which pd.Timestamp reads as NaT) escaped as AttributeError
+        # "'NaTType' object has no attribute 'normalize'", which names neither
+        # the argument nor the rule. Refused by name instead: every reader keys
+        # on calendar days.
+        if pd.isna(stamp):
+            raise ValueError(
+                f"update_daily_metrics: date={date!r} is not a date (NaT), so the row "
+                f"cannot be placed on a calendar day; every reading counts days. Pass "
+                f"the date the metrics were measured on."
+            )
+        day = stamp.normalize()
+        # SEVERAL ROWS PER DATE, COUNTED AS DAYS (P2-04 audit, 2026-11-29). This
+        # appended silently, and the readers counted ROWS as days: three rows on
+        # 03-01 and two on 03-02 cleared detect_trend's five-day floor and came
+        # back "increasing" from two calendar days, and fourteen rows over two
+        # days returned detect_weekly_degradation (True, 0.1). The readers now
+        # aggregate per calendar day (see _daily_values); this says so at ingest.
+        if (
+            not self._daily_metrics.empty
+            and pd.notna(day)
+            and bool((self._daily_metrics["date"] == day).any())
+        ):
+            warnings.warn(
+                f"update_daily_metrics: {day.date()} already holds a row, so this is stored "
+                f"as another row for the same date. Every reader averages same-day rows into "
+                f"one daily value and counts calendar days, not rows. Record one row per day "
+                f"to keep each reading's weight explicit.",
+                UserWarning,
+                stacklevel=2,
+            )
+        row = {**metrics, "date": day}
         new_row = pd.DataFrame([row])
         self._daily_metrics = pd.concat([self._daily_metrics, new_row], ignore_index=True)
-        cutoff = pd.Timestamp(date).normalize() - pd.Timedelta(days=self.lookback_days)
+        # From the NEWEST stored date, not the incoming row's. Keyed on the
+        # incoming date, a backfill (an older date recorded after a newer one)
+        # moved the cutoff back and kept rows outside lookback_days. Measured
+        # with lookback_days=5: 2025-03-10 then 2025-01-01 kept both rows.
+        newest = self._daily_metrics["date"].max()
+        if pd.isna(newest):
+            newest = day
+        cutoff = newest - pd.Timedelta(days=self.lookback_days)
+        if pd.notna(day) and pd.notna(cutoff) and day <= cutoff:
+            warnings.warn(
+                f"update_daily_metrics: {day.date()} is {self.lookback_days} or more day(s) "
+                f"older than the newest stored date {newest.date()}, outside lookback_days, so "
+                f"this row was not kept.",
+                UserWarning,
+                stacklevel=2,
+            )
         self._daily_metrics = self._daily_metrics[self._daily_metrics["date"] > cutoff].copy()
         # Reassigned, not inplace=True: pandas 3.1 deprecated the inplace keyword (PDEP-8), and
         # its warning broke the library's "says nothing on healthy data" tests (23 Oct 2026).
         self._daily_metrics = self._daily_metrics.sort_values("date").reset_index(drop=True)
+
+    def _daily_values(self, metric_name: str, caller: str) -> pd.DataFrame:
+        """One row per calendar date for *metric_name*: the mean of that date's values.
+
+        Every reader counts DAYS (five for a trend, fourteen for a weekday
+        comparison) and fits or averages per day, so a date holding several rows
+        is one day here, not several. Each date carries equal weight; a date
+        whose values are all null keeps a null row, so the day counts mean what
+        they meant before for one row per day. A NaT date is kept as its own
+        row, so the non-finite guards below still see it. Says so when it merged
+        anything, because the reader's own warnings then count days, not the
+        rows the caller supplied.
+        """
+        frame = self._daily_metrics[["date", metric_name]]
+        daily = frame.groupby("date", dropna=False, sort=True)[metric_name].mean().reset_index()
+        if len(daily) < len(frame):
+            warnings.warn(
+                f"{caller}: the {len(frame)} stored row(s) for '{metric_name}' cover "
+                f"{len(daily)} calendar day(s), so same-day rows were averaged into one "
+                f"daily value and every day count here is calendar days, not rows.",
+                UserWarning,
+                stacklevel=3,
+            )
+        return daily
 
     # Temporal pattern analysis
 
@@ -2598,9 +2814,11 @@ class TemporalFairnessAnalyzer:
                 stacklevel=2,
             )
             return None, float("nan")
-        if len(self._daily_metrics) < 14:
+        # Calendar days, not rows: see _daily_values. P2-04, 2026-11-29.
+        daily = self._daily_values(metric_name, "detect_weekly_degradation")
+        if len(daily) < 14:
             warnings.warn(
-                f"detect_weekly_degradation: {len(self._daily_metrics)} day(s) of data, "
+                f"detect_weekly_degradation: {len(daily)} calendar day(s) of data, "
                 f"below the 14 needed to compare weekdays, so degradation was not "
                 f"measured. Returning None (could not check), not False.",
                 UserWarning,
@@ -2630,7 +2848,7 @@ class TemporalFairnessAnalyzer:
                 return None, float("nan")
             higher_is_better = direction is MetricDirection.HIGHER_IS_BETTER
 
-        df = self._daily_metrics.copy()
+        df = daily
         df["weekday"] = df["date"].dt.day_of_week
         overall_mean = df[metric_name].mean()
         weekly_means = df.groupby("weekday")[metric_name].mean()
@@ -2703,21 +2921,28 @@ class TemporalFairnessAnalyzer:
         # "stable" is a VERDICT about the trend, and it was returned for a run
         # with too few days to fit a line through. Same shape as
         # detect_weekly_degradation above.
-        if metric_name not in self._daily_metrics.columns or len(self._daily_metrics) < 5:
+        # Calendar days, not rows: see _daily_values. Counted as rows, three
+        # readings on one date and two on the next cleared the five-day floor
+        # and a line through two days answered "increasing". P2-04, 2026-11-29.
+        if metric_name in self._daily_metrics.columns:
+            daily = self._daily_values(metric_name, "detect_trend")
+        else:
+            daily = pd.DataFrame()
+        if metric_name not in self._daily_metrics.columns or len(daily) < 5:
             warnings.warn(
                 f"detect_trend: '{metric_name}' has too little data to fit a trend "
-                f"({len(self._daily_metrics)} row(s), 5 needed), so none was measured. "
+                f"({len(daily)} calendar day(s), 5 needed), so none was measured. "
                 f"Returning 'not_assessed', not 'stable'.",
                 UserWarning,
                 stacklevel=2,
             )
             return "not_assessed", float("nan")
 
-        df = self._daily_metrics.dropna(subset=[metric_name]).copy()
+        df = daily.dropna(subset=[metric_name])
         if len(df) < 3:
             warnings.warn(
-                f"detect_trend: only {len(df)} non-null value(s) for '{metric_name}', "
-                f"below the 3 needed, so no trend was measured. Returning "
+                f"detect_trend: only {len(df)} day(s) with a non-null value for "
+                f"'{metric_name}', below the 3 needed, so no trend was measured. Returning "
                 f"'not_assessed', not 'stable'.",
                 UserWarning,
                 stacklevel=2,
@@ -2851,7 +3076,9 @@ class TemporalFairnessAnalyzer:
                 stacklevel=2,
             )
             return {}
-        df = self._daily_metrics.dropna(subset=[metric_name]).copy()
+        # One value per calendar day, so a date with several rows does not
+        # outweigh the other days in its slot. P2-04, 2026-11-29.
+        df = self._daily_values(metric_name, "detect_seasonal_pattern").dropna(subset=[metric_name])
         if df.empty:
             # Before the fix this fell through to an arithmetic op on an empty
             # datetime column and raised TypeError, which the rendering adapter
@@ -2911,7 +3138,11 @@ class TemporalFairnessAnalyzer:
         if not self._daily_metrics.empty:
             last_date = self._daily_metrics["date"].max()
             if metric_name in self._daily_metrics.columns:
-                observed = self._daily_metrics.dropna(subset=[metric_name])[metric_name]
+                # The last DAY's value, averaged as the trend's days are, not
+                # whichever same-day row sorted last. P2-04, 2026-11-29.
+                observed = self._daily_values(metric_name, "forecast_metric").dropna(
+                    subset=[metric_name]
+                )[metric_name]
                 if len(observed) > 0:
                     last_val = float(observed.iloc[-1])
                 else:
@@ -3203,7 +3434,11 @@ class TemporalFairnessAnalyzer:
         Returns
         -------
         dict with keys: ``mean``, ``std``, ``min``, ``max``,
-        ``trend_direction``, ``trend_slope``, ``n_days``.
+        ``trend_direction``, ``trend_slope``, ``n_days``, ``n_rows``.
+
+        ``mean``, ``std``, ``min`` and ``max`` describe every stored reading;
+        ``n_rows`` counts them and ``n_days`` counts the distinct calendar dates
+        they fall on, which differ when a date holds several rows.
 
         An EMPTY dict is could-not-check: this analyzer holds no column for
         *metric_name*, so no statistic was computed. It is not a metric whose
@@ -3238,5 +3473,8 @@ class TemporalFairnessAnalyzer:
             "max": float(vals.max()),
             "trend_direction": direction,
             "trend_slope": slope,
-            "n_days": int(len(vals)),
+            # Calendar dates, not rows: a date recorded twice is one day.
+            # P2-04, 2026-11-29.
+            "n_days": int(self._daily_metrics.loc[vals.index, "date"].nunique(dropna=False)),
+            "n_rows": int(len(vals)),
         }

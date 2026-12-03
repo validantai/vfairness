@@ -33,6 +33,8 @@ References:
 import warnings
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
+import numpy as np
+
 from .base import (
     TORCH_AVAILABLE,
     BaseLossType,
@@ -579,6 +581,20 @@ if TORCH_AVAILABLE:
                 raise ValueError(
                     f"Adversary: n_groups must be an integer, got {n_groups!r}."
                 ) from exc
+            # int() truncates, so n_groups=2.5 built a two-group adversary in
+            # silence (G2 audit, 2026-12-01). A count of groups is whole. Compared
+            # by VALUE for every number type, not for float alone: torch.tensor(2.5),
+            # Decimal('2.5') and Fraction(5, 2) still built two groups (G2-R audit,
+            # 2026-12-01). Text that int() read ("3") is a whole number already.
+            try:
+                whole = isinstance(n_groups, str) or bool(n_groups == n_groups_value)
+            except (TypeError, ValueError, RuntimeError):
+                whole = False
+            if not whole:
+                raise ValueError(
+                    f"Adversary: n_groups must be a whole number of groups, got "
+                    f"{n_groups!r}; it is not rounded or truncated."
+                )
             if n_groups_value < 2:
                 raise ValueError(
                     f"Adversary: n_groups must be at least 2, got {n_groups!r}. An "
@@ -643,7 +659,43 @@ if TORCH_AVAILABLE:
                     f"`dropout > 0` is False for NaN, so a non-finite value "
                     f"silently built a network with no dropout at all."
                 )
+            # AND THE TWO SIBLING DOORS OF THE NaN ONE (P2 audit, 2026-11-29).
+            # dropout=-0.5 failed `dropout > 0` and silently built no Dropout
+            # layer, the same silent omission NaN caused; dropout=1.0 built
+            # Dropout(1.0), which zeroes every activation in train mode, so the
+            # adversary's output was the constant sigmoid of its last bias
+            # (measured: tensor([0.4965] * 5)) while it trained. Neither network
+            # can vary with its input, and its accuracy would be read as a
+            # leakage measurement. A probability of dropping lives in [0, 1).
+            if not 0.0 <= dropout_value < 1.0:
+                raise ValueError(
+                    f"Adversary: dropout must be in [0, 1), got {dropout!r}. A negative "
+                    f"value silently built no dropout at all, and 1.0 drops every "
+                    f"activation in training, so the adversary's output cannot depend "
+                    f"on its input."
+                )
             dropout = dropout_value
+
+            # A ZERO-WIDTH LAYER CARRIES NOTHING THROUGH IT (P2 audit, 2026-11-29).
+            # hidden_dims was never read before it built the layers, so
+            # hidden_dims=[0, 16] gave nn.Linear(1, 0): every later layer sees
+            # an empty vector and the output is its bias alone, the same for
+            # every row. Through the public AdversarialDebiasingLoss(
+            # adversary_hidden_dims=[0, 16]) that adversary read accuracy 0.5,
+            # "no leakage", on a batch the default adversary scores at 0.883, and
+            # the penalty was ln 2 marked assessed, with only torch's own
+            # "zero-element tensors" warning. input_dim=0 is the same door one
+            # layer earlier.
+            for name, width in [("input_dim", input_dim)] + [
+                (f"hidden_dims[{i}]", w) for i, w in enumerate(hidden_dims)
+            ]:
+                if isinstance(width, bool) or not isinstance(width, (int, np.integer)) or width < 1:
+                    raise ValueError(
+                        f"Adversary: {name} must be a positive integer, got {width!r}. A "
+                        f"layer of width 0 passes nothing on, so the adversary's output is "
+                        f"a constant and its accuracy the share of whichever group that "
+                        f"constant picks, not a leakage measurement."
+                    )
 
             for hidden_dim in hidden_dims:
                 layers.append(nn.Linear(prev_dim, hidden_dim))
@@ -742,16 +794,14 @@ class AdversarialDebiasingLoss(_AdversarialCoverageLoss):
     References:
         - Zhang et al. (2018): Mitigating Unwanted Biases with Adversarial Learning
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: adversarial_debiasing. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1135,6 +1185,40 @@ class AdversarialDebiasingLoss(_AdversarialCoverageLoss):
                 )
                 return float("nan")
 
+            # AN OUTPUT THAT CANNOT VARY IS NOT A MEASUREMENT (P2 audit,
+            # 2026-11-29). An adversary whose output is the same number for every
+            # row answers with one group for the whole batch, so its accuracy is
+            # that group's share of the batch by construction: measured through
+            # adversary_hidden_dims=[0, 16] (now refused at construction), 0.5,
+            # "no leakage", on a batch a working adversary reads at 0.883. Keyed
+            # on the OUTPUT against a VARYING input, so a network that cannot
+            # vary for any other reason (every hidden unit dead) is caught the
+            # same way. Constant PREDICTIONS are a different case and stay
+            # measured: they carry no information, the accuracy is the honest
+            # "no leakage" reading, and tests/test_surface_grade_g019.py pins
+            # that control.
+            # Constant to float32 rounding, not bit-identical: a dead network's
+            # output still differs in the last bit between rows that took
+            # different BLAS paths (measured: two distinct values over 60 rows).
+            rows = sensitive_pred.reshape(sensitive_pred.shape[0], -1)
+            inputs = adv_input.reshape(adv_input.shape[0], -1)
+            if (
+                rows.shape[0] >= 2
+                and bool(torch.allclose(rows, rows[0].expand_as(rows), rtol=1e-6, atol=1e-7))
+                and not bool((inputs == inputs[0]).all())
+            ):
+                warnings.warn(
+                    f"{type(self).__name__}.get_adversary_accuracy: the adversary "
+                    f"gave the identical output for all {rows.shape[0]} row(s) although "
+                    f"its input varies, so the network cannot respond to the "
+                    f"predictions at all: it names one group for everybody and its "
+                    f"accuracy is that group's share of the batch by construction, not "
+                    f"a leakage measurement. Returning NaN (NOT MEASURED).",
+                    UserWarning,
+                    stacklevel=2,
+                )
+                return float("nan")
+
             if self.n_groups == 2:
                 pred_labels = (sensitive_pred.squeeze() > 0.5).long()
             else:
@@ -1183,6 +1267,27 @@ class AdversarialDebiasingLoss(_AdversarialCoverageLoss):
                 return float("nan")
 
             accuracy = (pred_flat == attr_flat).float().mean().item()
+
+            # One predicted group for every row, from an output that DID vary:
+            # the number is real, and it is also exactly the share of that
+            # group, so on an imbalanced batch a "high" accuracy here is the
+            # majority share and not leakage (measured: 0.983 on a 59/1 batch
+            # from predictions carrying no information). Disclosed, not refused,
+            # because a trained adversary that finds no signal legitimately
+            # lands here too. Silent when that share IS chance (every group
+            # equally large), where the reading needs no correction.
+            n_present = int(torch.unique(attr_flat).numel())
+            share = float((attr_flat == pred_flat[0]).float().mean().item())
+            if int(torch.unique(pred_flat).numel()) == 1 and abs(share - 1.0 / n_present) > 1e-9:
+                warnings.warn(
+                    f"{type(self).__name__}.get_adversary_accuracy: the adversary "
+                    f"predicted group {int(pred_flat[0].item())} for every row, so the "
+                    f"accuracy {accuracy:.4f} is that group's share of the batch "
+                    f"({share:.4f}) by construction. It is not evidence of leakage; "
+                    f"compare it with the majority-group share, not with 0.5.",
+                    UserWarning,
+                    stacklevel=2,
+                )
 
         return accuracy
 
@@ -1234,9 +1339,14 @@ class ProjectedAdversarialLoss(_AdversarialCoverageLoss):
           Backpropagation (gradient reversal)
         - Madras et al. (2018): Learning Adversarially Fair Representations
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: projected_adversarial. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1451,9 +1561,16 @@ class FairRepresentationLoss(_AdversarialCoverageLoss):
         - Zemel et al. (2013): Learning Fair Representations
         - Louizos et al. (2016): The Variational Fair Autoencoder
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fair_representation_loss. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1599,10 +1716,13 @@ class FairRepresentationLoss(_AdversarialCoverageLoss):
         )
 
         if return_components or self.track_metrics:
+            # _report_scalar, as BaseFairnessLoss.forward reads them (G2-R audit,
+            # 2026-12-01): .item() raised for reduction="none", whose task loss
+            # holds one value per row, so the documented option could not run here.
             components = LossComponents(
-                total_loss=total_loss.item(),
-                task_loss=task_loss.item(),
-                fairness_loss=fairness_loss.item(),
+                total_loss=self._report_scalar(total_loss),
+                task_loss=self._report_scalar(task_loss),
+                fairness_loss=self._report_scalar(fairness_loss),
                 # NOT 0.0 when no reconstruction pair was supplied: 0.0 is
                 # exactly what a PERFECT reconstruction produces, and the two
                 # cases were byte identical in every reconstruction field.
@@ -1616,6 +1736,10 @@ class FairRepresentationLoss(_AdversarialCoverageLoss):
                     ),
                     "reconstruction_assessed": reconstruction_assessed,
                     "representation_supplied": representation is not None,
+                    # As BaseFairnessLoss.forward records it (G2-R2 note): it
+                    # decides whether the floats above are the value the
+                    # optimizer saw or a mean over the rows.
+                    "reduction": self.reduction,
                 },
             )
             if not reconstruction_assessed:

@@ -1,0 +1,23 @@
+{
+ "_what_this_is": "First examination of the one public unit added on 23 Nov 2026 for bias detection G-59: build_assurance_scope, the criteria, level of assurance, inherent limitations, data provenance, access and independence block that build_assurance_verdict now carries as assuranceScope. It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to state was declared, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+ "counts": {
+  "PROVEN": 1
+ },
+ "items": {
+  "vfairness.operations.reporting.compliance.build_assurance_scope": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-assurance-scope-2026-11-23",
+   "judgement": "Run 2026-11-23. Healthy input: US with employment names the us_employment pack with 29 CFR 1607.4(D) and its 0.80 pass mark qualified by significance; NYC hiring, CH and EU name nyc_ll144, ch and eu_uk with their own readings and citations; a list of jurisdictions gives one criterion each; a declared test or synthetic set is named as a limitation with 6 RCNY 5-302 and the Gerchick et al. 16% figure, historical and pooled data are not; an independence declaration is recorded as declared with verified False and leaves the level at limited; access is recorded as given; through build_assurance_verdict and run_pulse the declarations reach the verdict's assuranceScope and the opinion is not re-graded. Degenerate input: nothing declared gives the unspecified pack and the limitations provenance_not_declared, no_ground_truth, access_not_declared, independence_not_declared and automated_screen; an unreadable provenance (unknown word, empty, number, bool, list) is not_declared, never guessed; non-mapping arguments and an object as jurisdiction return a limited scope without raising.",
+   "sabotage": "(1) level raised to reasonable by an independence declaration: 1 test failed; (2) an unknown provenance type passed through: 2 tests failed; (3) the test or synthetic limitation dropped: 6 tests failed; (4) independence reported verified once declared: 2 tests failed; (5) build_assurance_verdict not passing data_provenance: 2 tests failed; (6) Pulse dropping the declarations: 1 test failed; each restored byte-identical (SHA-256 prefix compliance b20c55b01e8e5981), 29 of 29 pass",
+   "test_file": "tests/test_bias_stage4_assurance_scope.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-23",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

@@ -347,12 +347,21 @@ def test_a_cell_compared_against_itself_is_not_a_finding_of_no_bias() -> None:
     After: the pair is recorded not assessed with reason 'duplicate_group_label',
     max_disparity is nan, has_intersectional_bias is None, and a UserWarning names
     the duplicated label.
+
+    G2-15 (2026-12-01): from_attributes now refuses a level named twice, so the
+    duplicate design is built by hand here to keep the analyzer's own guard pinned
+    for callers that construct groups themselves.
     """
+    with pytest.raises(ValueError, match="names the same level twice"):
+        IntersectionalGroup.from_attributes({"race": ["Black", "Black"], "gender": ["female"]})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        groups = IntersectionalGroup.from_attributes(
-            {"race": ["Black", "Black"], "gender": ["female"]}
-        )
+        groups = [
+            IntersectionalGroup(
+                attributes={"race": "Black", "gender": "female"}, label="Black_female"
+            )
+            for _ in range(2)
+        ]
         result = IntersectionalAnalyzer().analyze(
             {"Black_female": ["a good answer", "another good answer", "ok"]}, groups
         )

@@ -1,50 +1,58 @@
 {
   "revision": "2026-05-20",
+  "_keyword_rules": "domain_keywords name a field and match as whole words anywhere in the domain; whole_domain_keywords are words several fields share and decide only when they are the whole domain (a bare 'credit' or 'admissions' says what it is, 'carbon credit trading' does not; 'applicant', 'hire', 'health', 'diagnostics' and 'targeting' are asked of a loan, a tool, a fleet or a drug as often as of a job or a patient, so 'loan applicant scoring' is lending by 'loan' and 'tool hire' names no field); domain_exclusions and jurisdiction_exclusions are phrases whose words are taken out before that entry's keywords are matched ('New South Wales' is not Wales).",
   "use_cases": [
     {
       "id": "recruitment",
       "label": "Recruitment / hiring",
-      "domain_keywords": ["hir", "recruit", "employ", "talent", "screening", "applicant", "hr"]
+      "domain_keywords": ["hiring", "recruit", "recruiting", "recruitment", "recruiter", "employment", "employer", "employee", "talent_acquisition", "talent_management", "talent_sourcing", "candidate_screening", "cv_screening", "resume_screening", "job_application", "hr", "human_resources", "job_applicant", "job_candidate", "job_seeker", "new_hire", "applicant_tracking"],
+      "whole_domain_keywords": ["talent", "hire"]
     },
     {
       "id": "lending",
       "label": "Lending / credit",
-      "domain_keywords": ["lend", "credit", "loan", "mortgage", "underwriting", "consumer_credit"]
+      "domain_keywords": ["lending", "lender", "credit", "loan", "mortgage", "consumer_credit"],
+      "domain_exclusions": ["carbon_credit", "emission_credit", "emissions_credit", "renewable_energy_credit", "tax_credit", "course_credit", "academic_credit", "credit_hour", "film_credit", "movie_credit", "end_credit", "photo_credit", "author_credit", "credit_attribution"]
     },
     {
       "id": "insurance",
       "label": "Insurance underwriting / pricing",
-      "domain_keywords": ["insur", "underwrit", "actuar", "premium"]
+      "domain_keywords": ["insurance", "insurer", "underwriting", "underwrite", "underwriter", "actuarial"]
     },
     {
       "id": "healthcare",
       "label": "Healthcare / clinical decision support",
-      "domain_keywords": ["health", "clinic", "medic", "patient", "triage", "hospital", "diagnos"]
+      "domain_keywords": ["healthcare", "health_care", "public_health", "mental_health", "population_health", "health_outcome", "health_record", "health_service", "clinic", "clinical", "medical", "medicine", "patient", "emergency_triage", "er_triage", "ed_triage", "triage_nurse", "hospital", "emergency_admission", "medical_diagnosis", "clinical_diagnosis", "diagnostic_ai", "diagnostic_imaging", "medical_imaging"],
+      "whole_domain_keywords": ["triage", "health", "diagnosis", "diagnostic", "diagnostics"]
     },
     {
       "id": "housing",
       "label": "Housing / tenant screening",
-      "domain_keywords": ["housing", "rental", "tenant", "landlord", "real_estate"]
+      "domain_keywords": ["housing", "rental_applicant", "rental_application", "rental_housing", "rental_property", "rental_pricing", "apartment", "tenant", "tenant_screening", "landlord", "real_estate"]
     },
     {
       "id": "education",
       "label": "Education / admission",
-      "domain_keywords": ["admiss", "education", "school", "univers", "student"]
+      "domain_keywords": ["education", "school", "university", "universities", "college", "student", "university_admission", "college_admission", "school_admission", "graduate_admission", "student_admission", "admission_test"],
+      "whole_domain_keywords": ["admission"]
     },
     {
       "id": "criminal_justice",
       "label": "Criminal justice / risk assessment",
-      "domain_keywords": ["recidivism", "parole", "bail", "criminal_justice", "sentencing", "policing"]
+      "domain_keywords": ["recidivism", "parole", "bail", "criminal_justice", "sentencing", "predictive_policing"],
+      "whole_domain_keywords": ["policing"]
     },
     {
       "id": "welfare",
       "label": "Welfare / public benefits eligibility",
-      "domain_keywords": ["welfare", "benefit", "social_security", "eligibility"]
+      "domain_keywords": ["welfare", "benefit", "social_security", "eligibility"],
+      "domain_exclusions": ["cost_benefit"]
     },
     {
       "id": "advertising",
       "label": "Advertising / audience targeting",
-      "domain_keywords": ["advertis", "marketing", "audience", "targeting", "ad_delivery"]
+      "domain_keywords": ["advertising", "advertisement", "marketing", "ad_targeting", "audience_targeting", "ad_delivery"],
+      "whole_domain_keywords": ["targeting"]
     },
     {
       "id": "generic",
@@ -53,10 +61,10 @@
     }
   ],
   "jurisdiction_keywords": {
-    "us-federal": ["us", "u.s", "united states", "america", "usa"],
+    "us-federal": ["us", "u.s", "united states", "usa"],
     "us-ca": ["california", "ca-us", "us-ca"],
     "us-ny": ["new york", "ny-us", "us-ny"],
-    "eu": ["eu", "europe", "european union"],
+    "eu": ["eu", "european union"],
     "de": ["germany", "deutschland", "de"],
     "uk": ["uk", "united kingdom", "britain", "england", "scotland", "wales"],
     "ch": ["switzerland", "schweiz", "suisse", "ch"],
@@ -64,5 +72,8 @@
     "ca": ["canada"],
     "au": ["australia"],
     "sg": ["singapore"]
+  },
+  "jurisdiction_exclusions": {
+    "uk": ["new south wales", "new england", "new britain"]
   }
 }

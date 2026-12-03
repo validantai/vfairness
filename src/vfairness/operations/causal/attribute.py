@@ -12,12 +12,15 @@ change in its mean; see :func:`_divergence`.
 
 from __future__ import annotations
 
+import numbers
 import warnings as _warnings
 from dataclasses import asdict, dataclass, field
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+
+from vfairness._json_boundary import _null_for_json
 
 from ..._triage import is_measured
 
@@ -78,6 +81,13 @@ class AttributionResult:
     not_assessable: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
+        # JSON boundary: an unmeasured number is written as None, its key kept (FU-06).
+        return _null_for_json(self._raw_dict())
+
+    def _raw_dict(self) -> dict:
+        # NaN kept on purpose: the causal task handler's ``_ok`` nulls each
+        # non-finite number AND names it in ``unmeasured_fields``, which it can
+        # only do while the NaN is still there to be found.
         return {
             "outcome": self.outcome,
             "contributions": [asdict(c) for c in self.contributions],
@@ -171,6 +181,20 @@ def _divergence(x: Any, y: Any) -> float:
     return float(auto_estimate_kl_divergence(xa, ya))
 
 
+def _level(value: Any) -> Any:
+    """One level of a label column, read by VALUE: 1, 1.0, np.int64(1) and True are one level.
+
+    G2 audit (2026-12-01): the levels were ``astype(str)``, so a window whose
+    outcome was read as int and one read as float (which one empty cell in a CSV
+    column does) held the levels '1' and '1.0'. Two windows drawn from the SAME
+    process then read p = 1e-129 and their noise was apportioned as shares. A
+    text cell stays text: '1' as text is a label, not a number.
+    """
+    if isinstance(value, (bool, np.bool_, numbers.Real)):
+        return float(value)
+    return str(value)
+
+
 def _change_test(baseline: pd.Series, current: pd.Series) -> Tuple[Optional[float], str]:
     """Did the outcome's distribution change at all? ``(p_value, test_name)``.
 
@@ -190,9 +214,9 @@ def _change_test(baseline: pd.Series, current: pd.Series) -> Tuple[Optional[floa
     b = baseline.to_numpy()
     c = current.to_numpy()
     if _looks_discrete(b) or _looks_discrete(c):
-        bs = pd.Series(b).astype(str)
-        cs = pd.Series(c).astype(str)
-        levels = sorted(set(bs.unique()) | set(cs.unique()))
+        bs = pd.Series([_level(v) for v in b], dtype=object)
+        cs = pd.Series([_level(v) for v in c], dtype=object)
+        levels = list(dict.fromkeys([*bs.unique(), *cs.unique()]))
         table = np.array(
             [[int((bs == lev).sum()) for lev in levels], [int((cs == lev).sum()) for lev in levels]]
         )
@@ -265,6 +289,116 @@ def _structural_reasons(
     return reasons
 
 
+def _unmeasured_reasons(gml: str, baseline: pd.DataFrame, current: pd.DataFrame) -> List[str]:
+    """The graph's variables with no column in a window, refused before any fit.
+
+    The model fits a mechanism for every node of the graph, so a node with no
+    column (a cause nobody measured, a hidden common cause) failed inside the
+    fit as "Attribution raised: '<node>'", which names no reason. Leaving such a
+    node out of the graph instead would hide the confounding it carries. A GML
+    that does not parse gives no reason here, for the fit to report.
+    """
+    import networkx as nx
+
+    try:
+        nodes = {str(n) for n in nx.parse_gml(gml).nodes()}
+    except Exception:  # noqa: BLE001 - the fit below reports the parse failure itself
+        return []
+    missing = {
+        label: sorted(nodes - {str(c) for c in frame.columns})
+        for label, frame in (("baseline", baseline), ("current", current))
+    }
+    why = (
+        "An attribution from data needs every variable of the graph measured, and leaving "
+        "out an unmeasured cause would hide the confounding it carries, so nothing was "
+        "attributed"
+    )
+    if missing["baseline"] and missing["baseline"] == missing["current"]:
+        return [
+            f"the graph's variable(s) {missing['baseline']} have no column in either window. {why}"
+        ]
+    return [
+        f"the graph's variable(s) {names} have no column in the {label} window. {why}"
+        for label, names in missing.items()
+        if names
+    ]
+
+
+def _complete_rows(
+    gml: str,
+    baseline: pd.DataFrame,
+    current: pd.DataFrame,
+    outcome: str,
+    out: AttributionResult,
+) -> Tuple[pd.DataFrame, pd.DataFrame, List[str]]:
+    """Both windows without the rows that hold an empty cell in a graph variable.
+
+    An infinite value counts as an empty cell, and a warning names each column
+    that held one. Returns ``(baseline, current, reasons)``. The dropped rows are counted in
+    ``out.warnings``; a window that loses more than ``MAX_UNREADABLE_SHARE`` of
+    its rows, or keeps fewer than ``MIN_ROWS``, is a reason instead. A GML that
+    does not parse leaves both windows as they are, for the fit to report.
+    """
+    import networkx as nx
+
+    try:
+        nodes = {str(n) for n in nx.parse_gml(gml).nodes()}
+    except Exception:  # noqa: BLE001 - the fit below reports the parse failure itself
+        return baseline, current, []
+    kept: List[pd.DataFrame] = []
+    reasons: List[str] = []
+    for label, frame in (("baseline", baseline), ("current", current)):
+        columns = [c for c in frame.columns if str(c) in nodes]
+        # An infinite value carries no measurement and is an empty cell here, counted.
+        # G2 audit (2026-12-01): kept, one inf in a 0/1 outcome became a level 'inf'
+        # of its own, read as a change at p = 1.5e-128 and apportioned, while one
+        # inf in a quantity failed the fit and refused the whole attribution.
+        infinite: List[str] = []
+        for c in columns:
+            if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]):
+                cells = np.isinf(frame[c].to_numpy(dtype=float, na_value=np.nan))
+                if cells.any():
+                    if not infinite:
+                        frame = frame.copy()
+                    infinite.append(f"'{c}' ({int(cells.sum())} of {len(frame)} rows)")
+                    frame[c] = frame[c].astype(float).mask(cells)
+        if infinite:
+            out.warnings.append(
+                f"Cells of the {label} window holding an infinite value were read as empty "
+                f"cells, since an infinite value carries no measurement: {', '.join(infinite)}."
+            )
+        holed = frame[columns].isna().any(axis=1) if columns else pd.Series(False, frame.index)
+        n_dropped, n_rows = int(holed.sum()), len(frame)
+        kept.append(frame.loc[~holed] if n_dropped else frame)
+        if not n_dropped:
+            continue
+        holed_columns = sorted(str(c) for c in columns if bool(frame[c].isna().any()))
+        share = n_dropped / n_rows
+        if share > MAX_UNREADABLE_SHARE:
+            reasons.append(
+                f"{n_dropped} of {n_rows} row(s) of the {label} window hold an empty cell in "
+                f"{holed_columns} ({share:.1%}), above the {MAX_UNREADABLE_SHARE:.0%} ceiling "
+                f"this module family applies. The change is NOT measured on the remainder: "
+                f"whether the incomplete rows differ from the complete ones cannot be "
+                f"established from the complete ones"
+            )
+            continue
+        if n_rows - n_dropped < MIN_ROWS:
+            reasons.append(
+                f"only {n_rows - n_dropped} of {n_rows} row(s) of the {label} window are "
+                f"complete in the graph's variables, below the {MIN_ROWS} this module treats "
+                f"as a minimum, so its distribution is not established"
+            )
+            continue
+        out.warnings.append(
+            f"{n_dropped} of {n_rows} row(s) of the {label} window hold an empty cell in "
+            f"{holed_columns} and were left out, below the {MAX_UNREADABLE_SHARE:.0%} "
+            f"ceiling; the change is measured and attributed on the remaining "
+            f"{n_rows - n_dropped}."
+        )
+    return kept[0], kept[1], reasons
+
+
 def attribute_distribution_change(
     gml: str,
     baseline: pd.DataFrame,
@@ -308,6 +442,34 @@ def attribute_distribution_change(
             + "; ".join(reasons)
             + ". An empty contribution list here means nothing was attributed, not that "
             "no node contributed to the change.",
+            UserWarning,
+            stacklevel=2,
+        )
+        return out
+
+    unmeasured = _unmeasured_reasons(gml, baseline, current)
+    if unmeasured:
+        out.not_assessable = unmeasured
+        out.warnings.extend(unmeasured)
+        _warnings.warn(
+            "attribute_distribution_change could not attribute anything: " + "; ".join(unmeasured),
+            UserWarning,
+            stacklevel=2,
+        )
+        return out
+
+    # Rows with a hole in any variable of the graph are left out and counted.
+    # P2 audit, 2026-11-29: ONE missing outcome value in 150 rows refused the whole
+    # attribution with DoWhy's "Data contains NaN values!", because the fit and the
+    # Shapley step received the frame with the hole in it, while the ceiling above
+    # promises that partial absence under it is compared on the rest. The same
+    # ceiling now applies to the rows dropped for any graph variable.
+    baseline, current, row_reasons = _complete_rows(gml, baseline, current, outcome, out)
+    if row_reasons:
+        out.not_assessable = row_reasons
+        out.warnings.extend(row_reasons)
+        _warnings.warn(
+            "attribute_distribution_change could not attribute anything: " + "; ".join(row_reasons),
             UserWarning,
             stacklevel=2,
         )

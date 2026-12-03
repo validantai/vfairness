@@ -73,7 +73,12 @@ PHANTOM_GROUPS = {"m", "f", "man", "woman", "men", "women"}
 
 
 def _detect(df, attribute="gender", **kwargs):
-    """Call the API without letting an unrelated warning decide the test."""
+    """Call the API without letting an unrelated warning decide the test.
+
+    The built-in table is opt-in since G-43 (2026-11-21); these tests are about
+    that table, so they ask for it.
+    """
+    kwargs.setdefault("use_default_benchmarks", True)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         (result,) = detect_representation_bias(
@@ -228,7 +233,11 @@ def test_full_audit_reports_no_critical_issue_on_representative_data():
     """
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        report = BiasDetector(REPRESENTATIVE_GENDER, protected_attributes=["gender"]).full_audit()
+        report = BiasDetector(
+            REPRESENTATIVE_GENDER,
+            protected_attributes=["gender"],
+            config={"use_default_benchmarks": True},
+        ).full_audit()
 
     assert report.critical_issues == []
     assert report.overall_risk_score == 0.0
@@ -385,7 +394,9 @@ def test_a_column_the_built_in_table_cannot_describe_gets_no_benchmark():
     """
     numeric = pd.DataFrame({"gender": ["0"] * 5000 + ["1"] * 5000})
     with pytest.warns(UserWarning, match="UNBENCHMARKED"):
-        (result,) = detect_representation_bias(numeric, ["gender"], include_intersectional=False)
+        (result,) = detect_representation_bias(
+            numeric, ["gender"], include_intersectional=False, use_default_benchmarks=True
+        )
 
     assert result.benchmark_source is None
     assert dict(result.representation_ratios) == {}
@@ -407,6 +418,9 @@ def test_a_chi_squared_that_could_not_run_reports_none_and_names_why():
             ["gender"],
             benchmarks={"gender": {"male": 0.5, "female": 0.5}},
             include_intersectional=False,
+            # 90% of the rows map onto the benchmark; since G-43 the default
+            # floor for grading is 95%, and this test is about the chi-squared.
+            min_benchmark_coverage=0.85,
         )
 
     assert result.chi_squared_statistic is None

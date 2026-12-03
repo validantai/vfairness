@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 24 Nov 2026 for bias detection G-07: the anytime-valid betting monitor with e-BH across groups (betting_fairness_audit). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.operations.monitoring.betting.betting_fairness_audit": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-betting-monitor-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: the bettor's log wealth matches a hand-worked online Newton step over three pairs; e-BH rejects the hand-worked set; the latest-observation pairing is checked on a hand stream; on 8,000 rows with B's favourable rate 0.15 below A's, e-BH names B alone at the first alarm, below the reference, with a confidence sequence holding the planted gap and C's sequence holding 0; the gap is shown exactly when 0 leaves the sequence (8 streams); the sequence only narrows along the stream; error rates are read with 1 and 1.0 agreeing and unlabelled rows skipped; declared intersections join the same e-BH family; a declared favourable 0 turns the direction round; a time column orders the rows; a run resumed from the JSON state of the first 2,500 rows equals one run over all 6,000. Degenerate input: 60 null streams of six groups watched after every pair alarm at most 8 times; 20 null groups stay corrected by e-BH; a rate rising from 0.1 to 0.7 for both groups with B arriving a tenth as often stays quiet; a three-valued decision, an absent reference, a resume from another test and malformed arguments are refused. The planted-bias case betting_monitor publishes the whole-stream false alarm rate, the common-drift null, per-comparison crossings, the false discovery proportion at the alarm, power, sequence coverage and a repeated fixed-sample z-test for contrast, 200 streams per setting.",
+      "sabotage": "(1) the bet chosen after seeing the pair: 7 tests failed; (2) no running intersection: 2 tests failed; (3) per-group Ville in place of e-BH: 2 tests failed; (4) the oldest waiting reference kept instead of the latest: 1 test failed; (5) labels compared as text: 1 test failed; (6) the declared favourable value ignored: 1 test failed; each restored byte-identical (SHA-256 prefix betting 34f446346989aebb), 17 of 17 pass",
+      "test_file": "tests/test_bias_stage5_betting_monitor.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

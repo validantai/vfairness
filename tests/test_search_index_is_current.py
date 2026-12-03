@@ -10,9 +10,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.generated_file
 def test_the_published_search_index_matches_the_pages():
     r = subprocess.run(
         [sys.executable, "scripts/build_search_index.py", "--check"],

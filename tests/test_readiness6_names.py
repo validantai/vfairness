@@ -267,6 +267,10 @@ def test_age_token_detection_is_whole_token():
 # ---------------------------------------------------------------------------
 
 _PROXY_MODULES = [P, C]
+# The eta helper with its own ANOVA p-value lives only in the feature-engineering
+# copy now: bias_detection.proxy measures through association_strength and a
+# permutation test (G-24), so its copy was removed rather than kept unused.
+_ETA_HELPER_MODULES = [C]
 
 
 @pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
@@ -587,11 +591,11 @@ def test_mutual_information_refuses_rather_than_reporting_independence():
         C._compute_mutual_information(x, y)
 
 
-def test_the_two_mutual_information_twins_behave_the_same_way():
-    x = np.array(["a", "b", "c", "d"] * 50, dtype=object)
-    y = np.array(["A", "B", "C", "D"] * 50, dtype=object)
-    with pytest.raises(Exception):
-        P._compute_mutual_information(x, y)
+def test_the_proxy_screen_no_longer_carries_a_mutual_information_twin():
+    """G-24: bias_detection.proxy stopped publishing binned mutual information,
+    so its twin is gone. The old pin here used ``pytest.raises(Exception)``,
+    which an AttributeError would have satisfied, so it is replaced."""
+    assert not hasattr(P, "_compute_mutual_information")
 
 
 def test_mutual_information_still_measures_real_dependence():
@@ -790,7 +794,7 @@ def test_one_infinite_value_does_not_delete_a_critical_proxy(mod):
     assert spoiled[0].risk_level is mod.ProxyRiskLevel.CRITICAL
 
 
-@pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
+@pytest.mark.parametrize("mod", _ETA_HELPER_MODULES, ids=["correlation"])
 def test_a_genuinely_measured_zero_is_still_reported_as_zero(mod):
     """OVER-CORRECTION CONTROL: a real eta of 0.0 must not become NaN.
 
@@ -816,7 +820,7 @@ def test_a_genuinely_measured_zero_is_still_reported_as_zero(mod):
     assert pval == 1.0
 
 
-@pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
+@pytest.mark.parametrize("mod", _ETA_HELPER_MODULES, ids=["correlation"])
 def test_a_constant_variable_has_no_eta_to_report(mod):
     """The other half of the pair above, and the reason its fixture changed. Both
     modules must answer the same way: there are two copies of this function."""
@@ -832,14 +836,14 @@ def test_a_constant_variable_has_no_eta_to_report(mod):
     )
 
 
-@pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
+@pytest.mark.parametrize("mod", _ETA_HELPER_MODULES, ids=["correlation"])
 def test_an_uncomputable_eta_is_nan_and_never_a_confident_one_point_zero(mod):
     """Too few rows: (nan, nan), as the docstring promises."""
     eta, pval = mod._correlation_ratio_with_pvalue(pd.Series([1.0, 2.0]), pd.Series(["a", "b"]))
     assert math.isnan(eta) and math.isnan(pval)
 
 
-@pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
+@pytest.mark.parametrize("mod", _ETA_HELPER_MODULES, ids=["correlation"])
 def test_an_anova_that_cannot_be_computed_is_nan_not_a_confident_one(mod):
     """Measured before: the ANOVA's NaN p-value was rewritten to 1.0, a claim
     of "definitely not significant" about a test that never ran, and the
@@ -878,7 +882,7 @@ def test_an_anova_that_cannot_be_computed_is_nan_not_a_confident_one(mod):
     )
 
 
-@pytest.mark.parametrize("mod", _PROXY_MODULES, ids=["proxy", "correlation"])
+@pytest.mark.parametrize("mod", _ETA_HELPER_MODULES, ids=["correlation"])
 def test_the_eta_helper_drops_non_finite_values_before_summing(mod):
     """CONTROL: the surviving rows must give the SAME answer as if the inf
     had never been in the column."""
@@ -897,8 +901,11 @@ def test_python_max_really_does_swallow_nan():
     """The mechanism, pinned so nobody 'simplifies' np.maximum back to max."""
     assert max(0.0, float("nan")) == 0.0
     assert math.isnan(float(np.maximum(0.0, float("nan"))))
-    for mod in _PROXY_MODULES:
-        src = inspect.getsource(mod._correlation_ratio_with_pvalue)
+    for src in (
+        inspect.getsource(C._correlation_ratio_with_pvalue),
+        # The copy the proxy screen measures through since G-24.
+        inspect.getsource(D._correlation_ratio),
+    ):
         assert "np.maximum(0.0, ss_between)" in src
         assert "max(0.0, ss_between)" not in src.replace("np.maximum(0.0, ss_between)", "")
 

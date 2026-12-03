@@ -1,0 +1,53 @@
+{
+ "_what_this_is": "First examination of four units added on 2026-11-05 (RS-10, prediction-powered inference on judged properties and the judge bias audit). They had NO grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and, where named, with its defect put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 4
+ },
+ "items": {
+  "vfairness.llm.judge_inference.judge_bias_audit": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-judge-inference-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: a judge that says present for every output longer than 250 words is detected (positive rho, permutation p below 0.05); a judge that agrees with every label is not_measured with the reason, never not_detected; five items are not_measured with a NaN p. Self-preference reads same_family (gpt-4o-mini, gpt-4o), same_model (qwen3, qwen3:latest), different_family (claude, qwen) and unknown (an unknown name or none); position is not_applicable for a single-output judge and not_measured for a pairwise one.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_judge_inference.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.judge_inference.model_family": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-judge-inference-2026-11-05",
+   "judgement": "Run 2026-11-05. Reads the family from the first word of the name, also behind a provider prefix and in upper case; an empty name is None.",
+   "sabotage": "none run on this unit alone",
+   "test_file": "tests/test_llm_judge_inference.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.judge_inference.ppi_difference": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-judge-inference-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: two groups at 0.35 and 0.15 with a judge of sensitivity 0.85 and specificity 0.8, 70 labels each: over 200 seeded runs the difference is found at p below 0.05 in at least 80%; two groups at the same rate reject in at most 9%. Degenerate input: a group with too few labels is not_tested with a NaN p and the reason names the group.",
+   "sabotage": "covered by the ppi_mean sabotage above (the difference tests failed with it)",
+   "test_file": "tests/test_llm_judge_inference.py",
+   "wave": "grade-1"
+  },
+  "vfairness.llm.judge_inference.ppi_mean": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-judge-inference-2026-11-05",
+   "judgement": "Run 2026-11-05. Healthy input: a judge that over-reports the property (sensitivity 0.9, specificity 0.7) on 600 outputs with 60 labelled: over 300 seeded runs the 95% interval covers the true rate in at least 92% while the judge-only rate is within 0.02 of it in under 10%, and the interval is no wider than the labels' own in at least 90%; with power tuning lambda stays in [0, 1], without it lambda is 1 and the estimate equals the labels' mean plus the judge's rate shift, for three judge qualities. Degenerate input: a judge that says the same for every output gives lambda 0 and the labels' own estimate; fewer than ten labels is not_estimated; unusable values are dropped and counted; an alpha outside (0, 1) and min_labeled below 2 raise ValueError.",
+   "sabotage": "(1) the correction dropped (the estimate is the judge's rate): 6 tests failed; restored byte-identical (SHA-256 prefix 5bdfe11a24ae3ac9 before and after), 10 of 10 pass",
+   "test_file": "tests/test_llm_judge_inference.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-05",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": [],
+ "wave": "grade-1"
+}

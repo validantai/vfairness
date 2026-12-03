@@ -7,8 +7,8 @@ the non-expert, audit-grade quality summary that the product surfaces
 Both consumers MUST call :func:`build_quality_report` rather than
 re-implementing the translation, so the breadth and wording of the checks
 stay identical everywhere. The validator itself (representation, outcome
-disparity, missing patterns, label quality, and the Turing-Module-4 data
-hygiene dimension) remains the only place that makes the judgments; this
+disparity, missing patterns, label quality, and the general data-hygiene
+dimension) remains the only place that makes the judgments; this
 module only renders them.
 """
 
@@ -112,6 +112,7 @@ _LABELS = {
     # so a reader sees one row per check and never a pass tile beside a refusal.
     "representation_not_measurable": "Group representation",
     "missing_outcome_column": "Outcome column",
+    "outcome_not_binary": "Raw outcome gap",
 }
 
 _PLAIN = {
@@ -131,6 +132,11 @@ _PLAIN = {
         "group representation could NOT be checked. This is not a finding that the "
         "groups are large enough."
     ),
+    "outcome_not_binary": (
+        "The outcome column holds values other than 0 and 1 (a 1/2 code, a score), so "
+        "a group average is not an outcome rate and the raw outcome gap could NOT be "
+        "measured. Nothing here says the outcomes are even."
+    ),
     "missing_outcome_column": (
         "The outcome column named for this check is not in the data, so the raw "
         "outcome-gap and outcome-completeness checks could NOT run. Nothing here says "
@@ -145,6 +151,7 @@ def build_quality_report(
     outcome_column: Optional[str] = None,
     info_notes: Optional[List[Tuple[str, str]]] = None,
     unavailable_attributes: Optional[List[str]] = None,
+    decision_column: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the canonical validator and render a plain-language report.
 
@@ -170,6 +177,10 @@ def build_quality_report(
             tone claims a breadth it never had; see
             ``operations.cicd.task_handlers.handle_data_validation``, where
             that was measured.
+        decision_column: the model's decision column when the caller reads
+            one (Pulse). Its blank rows are counted in a "Decision
+            completeness" row: they carry no decision and are left out of
+            every fairness measurement, which a reader has to be told.
 
     Returns:
         ``{tone, headline, rows, columns, checks}`` -- the exact shape the
@@ -237,7 +248,7 @@ def build_quality_report(
         )
 
     try:
-        from vfairness.operations.cicd.validator import DataBiasValidator
+        from vfairness.operations.cicd.validator import DataBiasValidator, DataValidationConfig
 
         # CRITICAL (fail closed): when no attribute survives preparation, the
         # validator cannot run, and this used to substitute an empty stub
@@ -366,16 +377,39 @@ def build_quality_report(
         # the report then said neither "pass" nor "could not check" about it.
         # Measured 2026-09-27, right after the outcome column stopped being
         # dropped silently. BGL3 operations-4.
+        #
+        # BLANK VALUES ARE COUNTED, NOT ASSUMED (G2 audit, 2026-12-01). The
+        # validator tests only whether blanks differ BETWEEN groups, yet the pass
+        # tile said "No column has a problematic level of blank values": a Pulse
+        # run with 45% of its decisions blank read "Missing values: pass". The
+        # share of blank rows per column is measured here, against the
+        # validator's own bound, and a column above it is named.
+        bound = float(DataValidationConfig().missing_value_threshold)
+        heavy = [
+            (str(c), float(share)) for c, share in df.isna().mean().items() if float(share) > bound
+        ]
+        if heavy:
+            add(
+                "vf_blank_values",
+                "Blank values",
+                "warn",
+                "Affected: "
+                + "; ".join(f"{c} ({share * 100:.1f}% blank)" for c, share in heavy[:8])
+                + (f" and {len(heavy) - 8} more" if len(heavy) > 8 else "")
+                + f". These columns are blank on more than {bound * 100:.0f}% of rows; a "
+                "reading that uses them rests on the rows that are filled in.",
+            )
         if not any("missing" in t and t != "missing_outcome_column" for t in types):
-            if validated:
+            if not validated:
+                add("vf_missing", "Missing values", "warn", _NOT_RUN)
+            elif not heavy:
                 add(
                     "vf_missing",
                     "Missing values",
                     "pass",
-                    "No column has a problematic level of blank values.",
+                    f"No column is blank on more than {bound * 100:.0f}% of rows, and no "
+                    "column's blanks differ between groups.",
                 )
-            else:
-                add("vf_missing", "Missing values", "warn", _NOT_RUN)
         # THE OUTCOME SLOT. BGL5 AUDIT, 2026-09-27: it did not exist, in either
         # direction. Measured on the same 400 clean rows:
         #   outcome_column="approved" (checks RAN, found nothing)
@@ -394,11 +428,21 @@ def build_quality_report(
         # nothing is owed about them, so the tone must stay "pass" (pinned by
         # tests/test_bgl3_operations_4.py::test_control_no_outcome_requested_is_
         # still_a_clean_pass). What was missing was the SENTENCE, not a warning.
+        # And every row that says the outcome check could NOT be made, or found
+        # something (G2 audit, 2026-12-01): with only the four above, an outcome the
+        # validator refused to read (undeclared text, a 1/2 label) put a critical
+        # "could not be measured" row and the green "ran ... and found no problem"
+        # tile on the same page.
         _OUTCOME_TYPES = {
             "outcome_disparity",
             "missing_labels",
             "extreme_class_imbalance",
             "missing_outcome_column",
+            "outcome_not_coded",
+            "outcome_not_binary",
+            "disparity_not_measurable",
+            "disparity_not_graded",
+            "zero_outcome_rate",
         }
         if not types & _OUTCOME_TYPES:
             if not outcome_column:
@@ -431,6 +475,18 @@ def build_quality_report(
                 )
             else:
                 add("vf_hygiene", "Data hygiene", "warn", _NOT_RUN)
+        # The rows a fairness reading leaves out because they carry no decision.
+        if decision_column and decision_column in df.columns:
+            n_blank = int(df[decision_column].isna().sum())
+            if n_blank:
+                add(
+                    "vf_decisions",
+                    "Decision completeness",
+                    "warn",
+                    f"{n_blank} of {n_rows} rows ({n_blank / n_rows * 100:.1f}%) have no "
+                    f'value in "{decision_column}", so they carry no decision and are left '
+                    "out of every fairness measurement in this report.",
+                )
     except Exception:  # noqa: BLE001 -- never let validation crash a consumer
         add(
             "vf_unavailable",

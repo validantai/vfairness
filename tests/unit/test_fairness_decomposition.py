@@ -74,9 +74,10 @@ def test_decomposition_no_disparity_when_model_ignores_group():
         n_permutations=15,
     )
     # No real group dependence, so the disparity is negligible (small finite
-    # sample noise may register as 'low' rather than exactly 'info').
+    # sample noise may register as 'low' rather than exactly 'info'; since G2-R3,
+    # 2026-12-01, a 'low' whose interval reaches 0 is 'not_graded').
     assert abs(res.total_disparity) < 0.05
-    assert res.severity in ("info", "low")
+    assert res.severity in ("info", "low", "not_graded")
     assert res.flagged_proxies == []
 
 

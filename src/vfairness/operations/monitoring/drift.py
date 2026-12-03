@@ -60,6 +60,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from vfairness._json_boundary import _json_boundary
+
 from .tracker import mmd_gaussian
 
 # Try to import pywt for wavelet decomposition (optional dependency).
@@ -202,6 +204,7 @@ class DriftResult:
         """Signed difference: current_mean - reference_mean."""
         return self.current_mean - self.reference_mean
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Serialise to a plain dictionary.
 
@@ -214,15 +217,21 @@ class DriftResult:
         into the JSON report, and it published ``"drift_detected": false`` for
         every refused scale with nothing beside it but a NaN a JSON reader has
         to notice. Three states, never two.
+
+        G2-12, 2026-12-01: ``comparison_ran`` alone was not enough, the dict
+        still wrote ``"drift_detected": false`` beside it for a scale no test
+        ran on, and a reader of that one key reads "no drift". The dict now
+        writes null there (the key is kept); the object keeps its bool field.
         """
+        comparison_ran = bool(self.drift_score is not None and not np.isnan(self.drift_score))
         return {
             "metric": self.metric,
             "scale": self.scale,
             "ks_statistic": round(self.ks_statistic, 6),
             "p_value": round(self.p_value, 6),
             "drift_score": round(self.drift_score, 6),
-            "drift_detected": self.drift_detected,
-            "comparison_ran": bool(self.drift_score is not None and not np.isnan(self.drift_score)),
+            "drift_detected": self.drift_detected if comparison_ran else None,
+            "comparison_ran": comparison_ran,
             "reference_mean": round(self.reference_mean, 6),
             "current_mean": round(self.current_mean, 6),
             "mean_shift": round(self.mean_shift, 6),
@@ -263,6 +272,7 @@ class MultiscaleDriftResult:
     mmd_score: Optional[float] = None
     decomposition_available: bool = False
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Serialise to a plain dictionary."""
         return {
@@ -360,14 +370,14 @@ class FairnessDriftDetector:
     >>> result.drift_detected
     True
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: drift_detection. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

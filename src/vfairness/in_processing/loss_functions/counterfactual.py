@@ -26,7 +26,9 @@ References:
     - Dwork et al. (2012): Fairness through Awareness (individual fairness)
 """
 
-from typing import Callable, List, Literal, Optional, Tuple, Union
+from typing import Any, Callable, List, Literal, Optional, Tuple, Union
+
+from vfairness.evaluation.vfairness_metrics._statistics import validate_parameter
 
 from .base import (
     TORCH_AVAILABLE,
@@ -90,16 +92,14 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
         - Kusner et al. (2017): Counterfactual Fairness
         - Chiappa (2019): Path-Specific Counterfactual Fairness
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. The pin was
-    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
-    can fail. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: counterfactual_fairness. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -177,6 +177,13 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
         self._fairness_coverage = None
 
         task_loss = self._compute_task_loss(y_pred, y_true, sample_weight)
+        # The base forward's task coverage, which this override skipped (G2
+        # audit, 2026-12-01): sample_weight=torch.zeros(8) reported task_loss
+        # 0.0, a perfect fit over no rows, and a weight of -1 a negative task
+        # loss, both in silence, while DemographicParityLoss on the same batch
+        # reported NaN with a warning. Counted outside the components block for
+        # the base's reason: the returned tensor carries the same value.
+        n_rows, n_used = self._task_loss_coverage(y_pred, sample_weight)
 
         zero = torch.tensor(0.0, device=y_pred.device, requires_grad=True)
         n_groups = int(torch.unique(sensitive_attr).numel())
@@ -327,15 +334,19 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
         total_loss = task_loss + effective_lambda * fairness_loss
 
         if return_components or self.track_metrics:
+            # _report_scalar and not .item(): reduction="none" leaves one task
+            # loss per row, and .item() raised RuntimeError on it.
             components = LossComponents(
-                total_loss=total_loss.item(),
-                task_loss=task_loss.item(),
-                fairness_loss=fairness_loss.item(),
+                total_loss=self._report_scalar(total_loss),
+                task_loss=self._report_scalar(task_loss),
+                fairness_loss=self._report_scalar(fairness_loss),
                 batch_metrics={
                     "effective_lambda": effective_lambda,
                     "counterfactual_strategy": self.counterfactual_strategy,
+                    "reduction": self.reduction,
                 },
             )
+            self._record_task_coverage(components, n_rows, n_used)
             self._record_fairness_coverage(components)
             self._record_lambda_application(components)
             if self.track_metrics:
@@ -535,8 +546,6 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
                 )
                 return torch.tensor(0.0, device=y_pred.device, requires_grad=True)
 
-        self._mark_fairness_assessed(**detail)
-
         if self.distance_metric == "l2":
             penalty = F.mse_loss(y_pred, y_pred_counterfactual)
         elif self.distance_metric == "l1":
@@ -573,6 +582,30 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
             ).mean()
         else:
             raise ValueError(f"Unknown distance metric: {self.distance_metric}")
+
+        # THE CATCH-ALL IndividualFairnessLoss ALREADY HAS (P2 audit,
+        # 2026-11-29). The KL arm checks finiteness and the l2 and l1 arms did
+        # not, so a supplied counterfactual holding ONE NaN gave fairness_loss
+        # nan with fairness_penalty_assessed True and no reason, one inf gave
+        # inf, and the total loss followed, all without a warning (measured on
+        # 8 rows, lambda 1.0; the healthy +0.3 control reads 0.09). A non-finite
+        # number is never a measurement, and it poisons the gradient of the
+        # whole batch. Checked on the one exit every metric reaches, so the
+        # assertion below is only ever made about a finite number.
+        if not bool(torch.isfinite(penalty).all()):
+            self._mark_fairness_unassessable(
+                "penalty_not_finite",
+                f"the counterfactual penalty came out non-finite under "
+                f"distance_metric={self.distance_metric!r} (a NaN or infinite value in "
+                f"the factual or counterfactual predictions), so it is not a measurement "
+                f"of anything. It is NOT reported as a number, because a NaN reaching the "
+                f"total loss poisons the gradient for the whole batch and answers False to "
+                f"every threshold it is later compared against.",
+                **detail,
+            )
+            return torch.tensor(0.0, device=y_pred.device, requires_grad=True)
+
+        self._mark_fairness_assessed(**detail)
 
         return penalty
 
@@ -720,6 +753,28 @@ class CounterfactualFairnessLoss(_CoverageTrackingLoss):
         return features_cf
 
 
+def _checked_lipschitz(value: Any) -> float:
+    """``lipschitz_constant`` as a float, refused when it is negative or not finite.
+
+    A NEGATIVE BOUND PENALISES EVERY PAIR (P2 audit, 2026-11-29). The allowance
+    is ``lipschitz_constant * feature_distance``, so a negative constant makes
+    every allowance negative and ``relu(pred_gap - allowance)`` charges each pair
+    its prediction gap PLUS ``|L| * distance``: measured on 8 rows whose
+    predictions satisfy the condition at L = 1.0 (penalty 0.0), L = -1.0
+    reported an assessed penalty of 2.70, silently. Zero is allowed: it is the
+    strictest bound, under which any prediction gap between two individuals is
+    a violation, and it is reported as configured.
+    """
+    return validate_parameter(
+        value,
+        "lipschitz_constant",
+        low=0.0,
+        high=None,
+        low_inclusive=True,
+        fn="IndividualFairnessLoss",
+    )
+
+
 class IndividualFairnessLoss(_CoverageTrackingLoss):
     """
     Individual Fairness Loss Function.
@@ -757,9 +812,14 @@ class IndividualFairnessLoss(_CoverageTrackingLoss):
         - Dwork et al. (2012): Fairness through Awareness
         - Yurochkin et al. (2020): Training Individually Fair ML Models
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: individual_fairness. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -803,7 +863,7 @@ class IndividualFairnessLoss(_CoverageTrackingLoss):
             )
 
         self.similarity_metric = similarity_metric
-        self.lipschitz_constant = lipschitz_constant
+        self.lipschitz_constant = _checked_lipschitz(lipschitz_constant)
         self.n_neighbors = n_neighbors
         self.custom_similarity_fn = custom_similarity_fn
 
@@ -840,6 +900,8 @@ class IndividualFairnessLoss(_CoverageTrackingLoss):
         self._fairness_coverage = None
 
         task_loss = self._compute_task_loss(y_pred, y_true, sample_weight)
+        # The base forward's task coverage; see CounterfactualFairnessLoss.forward.
+        n_rows, n_used = self._task_loss_coverage(y_pred, sample_weight)
 
         fairness_loss = self._compute_fairness_penalty(
             y_pred, y_true, sensitive_attr, features=features
@@ -851,11 +913,12 @@ class IndividualFairnessLoss(_CoverageTrackingLoss):
 
         if return_components or self.track_metrics:
             components = LossComponents(
-                total_loss=total_loss.item(),
-                task_loss=task_loss.item(),
-                fairness_loss=fairness_loss.item(),
-                batch_metrics={"effective_lambda": effective_lambda},
+                total_loss=self._report_scalar(total_loss),
+                task_loss=self._report_scalar(task_loss),
+                fairness_loss=self._report_scalar(fairness_loss),
+                batch_metrics={"effective_lambda": effective_lambda, "reduction": self.reduction},
             )
+            self._record_task_coverage(components, n_rows, n_used)
             self._record_fairness_coverage(components)
             self._record_lambda_application(components)
             if self.track_metrics:
@@ -892,6 +955,9 @@ class IndividualFairnessLoss(_CoverageTrackingLoss):
         distance, with ``n_pairs_compared`` reduced to that count.
         """
         check_torch_available()
+        # Re-read here as well: it is a plain attribute a caller can reassign
+        # after construction, the same reason n_neighbors is re-checked below.
+        _checked_lipschitz(self.lipschitz_constant)
 
         if features is None:
             self._mark_fairness_unassessable(
@@ -1239,16 +1305,16 @@ class CausalFairnessLoss(_CoverageTrackingLoss):
         - Chiappa (2019): Path-Specific Counterfactual Fairness
         - Nabi & Shpitser (2018): Fair Inference on Outcomes
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: causal_fairness. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.

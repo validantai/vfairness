@@ -465,6 +465,32 @@ def _size(n: int) -> str:
     return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{max(1, round(n / 1e3))} KB"
 
 
+def stamp_checked(page: str, run_on: str | None) -> str:
+    """Date the page's eyebrow ("test objects · checked <date>") by the verification run.
+
+    It was typed as "checked 1 Oct 2026" and nothing re-derived it, so a new run
+    of scripts/verify_test_objects.py would have moved the table's "Run on" line
+    and left the eyebrow on the old date. Both now come from the same run_on. A
+    record with no run date says so rather than keeping a date nobody checked.
+    """
+    import datetime as _dt
+    import re as _re
+
+    if run_on:
+        d = _dt.date.fromisoformat(run_on)
+        human = f"{d.day} {d.strftime('%b %Y')}"
+    else:
+        human = "not yet run"
+    new, n = _re.subn(
+        r"(test objects &middot; checked )[^<]*(</span>)",
+        lambda m: m.group(1) + human + m.group(2),
+        page,
+    )
+    if n != 1:
+        raise SystemExit("the test-objects page has lost its 'checked <date>' eyebrow")
+    return new
+
+
 def build_page() -> None:
     """Fill the generated blocks of the page from manifest.json and verification.json,
     so the page cannot describe a file differently from the file's own record."""
@@ -578,6 +604,7 @@ def build_page() -> None:
         "</tr></thead>\n    <tbody>\n" + "\n".join(grows) + "\n    </tbody>\n  </table></div>"
     )
     page = _fill(page, "synthetic-grading", grading)
+    page = stamp_checked(page, ver.get("run_on"))
     PAGE.write_text(page)
     print(f"page: {len(manifest)} files, {len(ver['objects'])} runs, {len(grows)} graded")
 

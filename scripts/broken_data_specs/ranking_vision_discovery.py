@@ -293,8 +293,9 @@ def specs(Spec, REFUSED, flags_absence) -> list:
             ),
             lambda r: r.total_disparity,
             consumes=("prob",),
-            # No floor in its signature: a group of one row is compared.
-            min_group_size=1,
+            # The module's own floor (G2-R2, 2026-12-01): a group below
+            # MIN_GROUP_ROWS measured rows is left out of the compared pair.
+            min_group_size=FD.MIN_GROUP_ROWS,
         )
     )
 

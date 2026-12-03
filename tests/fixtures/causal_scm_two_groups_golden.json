@@ -1,0 +1,44 @@
+{
+ "protected": "race",
+ "outcome": "Y",
+ "reference_value": "Black",
+ "counterfactual_value": "White",
+ "state": "measured",
+ "n_reference": 788,
+ "n_rows": 2000,
+ "mean_change": 1.3523199629052591,
+ "mean_change_interval": [
+  1.2294073574472442,
+  1.5142902880236218
+ ],
+ "flip_rate": 0.3236040609137056,
+ "flip_rate_interval": [
+  0.28864881275353327,
+  0.35905380433598094
+ ],
+ "threshold": 3.0,
+ "descendants": [
+  "M",
+  "Y"
+ ],
+ "equations": {
+  "M": {
+   "intercept": 0.002055139574200319,
+   "race": 1.0203834485859815
+  },
+  "Y": {
+   "intercept": 1.6095146784432852,
+   "M": 0.9136326202175762,
+   "race": 0.4200643591470021
+  }
+ },
+ "confidence": 0.95,
+ "n_bootstrap": 40,
+ "assumptions": [
+  "The answer holds only under the stated graph: every cause of every variable on a path from the protected attribute to the outcome is in it.",
+  "Each variable is a linear function of its parents plus independent noise (additive linear structural equations, fitted by least squares)."
+ ],
+ "path_specific": false,
+ "active_paths": [],
+ "notes": []
+}

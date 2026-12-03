@@ -112,3 +112,99 @@ def test_recourse_goal_routes_to_dice_and_registry_resolves() -> None:
     decision = route_explainer(model_type="blackbox", goal="actionable_recourse")
     assert decision.primary == "dice"
     assert isinstance(get_explainer(decision.primary), DiceCounterfactualExplainer)
+
+
+# --- census pin (2026-11-28): an unpriced recourse is NaN, not the best score ---
+
+
+def _region_frame():
+    rng = np.random.default_rng(3)
+    frame = pd.DataFrame(
+        {
+            "region": rng.choice(["north", "south", "east"], 240),
+            "band": rng.choice(["a", "b"], 240),
+        }
+    )
+    return frame
+
+
+class _RegionModel:
+    """Approves exactly the 'north' rows, so the only recourse is a category flip."""
+
+    def predict(self, frame):
+        frame = pd.DataFrame(frame)
+        return (frame["region"] == "north").astype(int).to_numpy()
+
+    def predict_proba(self, frame):
+        positive = self.predict(frame).astype(float)
+        return np.column_stack([1 - positive, positive])
+
+
+def test_dice_counterfactual_explainer_refuses_to_price_a_category_flip() -> None:
+    """A counterfactual that changes only categorical features has no numeric
+    change to normalise or bound-check. DiceCounterfactualExplainer used to score
+    it proximity 0.0 / feasibility 1.0, the best recourse there is, with nothing
+    measured. Both must be NaN and the gap must be said out loud."""
+    frame = _region_frame()
+    model = _RegionModel()
+    frame["y"] = model.predict(frame)
+    features = ["region", "band"]
+    declined = frame[frame["y"] == 0].iloc[0]
+
+    with pytest.warns(RuntimeWarning, match="COULD NOT BE MEASURED"):
+        exp = DiceCounterfactualExplainer().explain_local(
+            model,
+            np.array(declined[features].tolist(), dtype=object),
+            instance_id="i",
+            subject_id="s",
+            model_hash="m",
+            data_hash="d",
+            feature_names=features,
+            dataframe=frame,
+            outcome_name="y",
+            continuous_features=[],
+            total_CFs=2,
+            seed=7,
+        )
+    assert exp.counterfactuals, "DiCE found no counterfactual to judge"
+    for cf in exp.counterfactuals:
+        assert cf.flipped_features, "a counterfactual that changes nothing"
+        assert np.isnan(cf.proximity), "an unmeasured distance was scored"
+        assert np.isnan(cf.feasibility), "an unmeasured feasibility was scored"
+
+
+def test_control_dice_counterfactual_explainer_prices_a_numeric_recourse_exactly() -> None:
+    """Healthy control: on numeric features proximity is mean(|cf - x| / range)
+    and feasibility the in-range share, recomputed here from flipped_features and
+    the training frame rather than read back from the adapter."""
+    df = _toy_frame()
+    feats = ["f0", "f1", "f2"]
+    model = LogisticRegression(max_iter=1000).fit(df[feats].values, df["approved"].values)
+    declined = df[model.predict(df[feats].values) == 0].iloc[0]
+    exp = DiceCounterfactualExplainer().explain_local(
+        model,
+        declined[feats].to_numpy(dtype=float),
+        instance_id="i",
+        subject_id="s",
+        model_hash="m",
+        data_hash="d",
+        feature_names=feats,
+        dataframe=df,
+        outcome_name="approved",
+        continuous_features=feats,
+        total_CFs=3,
+        seed=7,
+    )
+    assert exp.prediction == 0.0
+    assert exp.counterfactuals
+    lo, hi = df[feats].min(), df[feats].max()
+    for cf in exp.counterfactuals:
+        moves = [f for f in cf.flipped_features if isinstance(f["to"], (int, float))]
+        assert moves
+        want_prox = np.mean(
+            [abs(f["to"] - f["from"]) / (hi[f["feature"]] - lo[f["feature"]]) for f in moves]
+        )
+        want_feas = np.mean([lo[f["feature"]] <= f["to"] <= hi[f["feature"]] for f in moves])
+        assert cf.proximity == pytest.approx(want_prox, abs=1e-6)
+        assert cf.feasibility == pytest.approx(want_feas, abs=1e-6)
+        assert cf.proximity > 0.0

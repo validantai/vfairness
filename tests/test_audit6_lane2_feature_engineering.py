@@ -73,9 +73,16 @@ from vfairness.preprocessing.feature_engineering.transformers import (
     _feature_attribute_association,
 )
 
-GRADE_D_ZIP = "48201"  # Detroit, grade D in KNOWN_REDLINED_ZIP_PATTERNS
-GRADE_C_ZIP = "48209"  # Detroit, grade C
-UNRESOLVED_ZIP = "99999"  # not in the table
+# The package ships no grade data since G-44 (the uncited ZIP table was
+# removed), so these tests grade against a lookup of their own.
+GRADE_D_ZIP = "48201"
+GRADE_C_ZIP = "48209"
+UNRESOLVED_ZIP = "99999"  # not in the lookup
+_GRADE_LOOKUP = {GRADE_D_ZIP: "D", GRADE_C_ZIP: "C"}
+
+
+def _assess(values, **kwargs):
+    return assess_geographic_feature_risk(values, grade_lookup=_GRADE_LOOKUP, **kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -552,7 +559,7 @@ class TestR7UnresolvedZipsAreNotGradeA:
     def test_unresolved_rows_do_not_dilute_the_score(self):
         """The exact reproduction: 100 grade-D rows plus 900 unresolved used to
         read 0.100 'medium'."""
-        a = assess_geographic_feature_risk([GRADE_D_ZIP] * 100 + [UNRESOLVED_ZIP] * 900)
+        a = _assess([GRADE_D_ZIP] * 100 + [UNRESOLVED_ZIP] * 900)
         assert a.risk_score == pytest.approx(1.0)
         assert a.holc_coverage == pytest.approx(0.1)
         assert a.disparate_impact_risk.startswith("critical"), a.disparate_impact_risk
@@ -562,18 +569,16 @@ class TestR7UnresolvedZipsAreNotGradeA:
         assert any("rests on 100 resolved row(s) out of 1000" in r for r in a.recommendations)
 
     def test_fully_resolved_verdict_is_unqualified(self):
-        d = assess_geographic_feature_risk([GRADE_D_ZIP] * 100)
+        d = _assess([GRADE_D_ZIP] * 100)
         assert d.risk_score == pytest.approx(1.0)
         assert d.disparate_impact_risk == "critical"
-        c = assess_geographic_feature_risk([GRADE_C_ZIP] * 100)
+        c = _assess([GRADE_C_ZIP] * 100)
         assert c.risk_score == pytest.approx(0.7)
         assert c.disparate_impact_risk == "critical"
         assert c.holc_coverage == pytest.approx(1.0)
 
     def test_mixed_grades_score_over_resolved_rows_only(self):
-        a = assess_geographic_feature_risk(
-            [GRADE_D_ZIP] * 50 + [GRADE_C_ZIP] * 50 + [UNRESOLVED_ZIP] * 100
-        )
+        a = _assess([GRADE_D_ZIP] * 50 + [GRADE_C_ZIP] * 50 + [UNRESOLVED_ZIP] * 100)
         assert a.risk_score == pytest.approx((50 * 1.0 + 50 * 0.7) / 100)
         assert a.affected_samples == 100
         # Coverage of exactly one half is not a minority: no qualifier.
@@ -581,7 +586,7 @@ class TestR7UnresolvedZipsAreNotGradeA:
         assert a.disparate_impact_risk == "critical"
 
     def test_majority_coverage_verdict_is_unqualified(self):
-        a = assess_geographic_feature_risk([GRADE_D_ZIP] * 100 + [UNRESOLVED_ZIP] * 50)
+        a = _assess([GRADE_D_ZIP] * 100 + [UNRESOLVED_ZIP] * 50)
         assert a.risk_score == pytest.approx(1.0)
         assert a.disparate_impact_risk == "critical"
         assert not any("Only" in r and "HOLC data" in r for r in a.recommendations)
@@ -589,7 +594,7 @@ class TestR7UnresolvedZipsAreNotGradeA:
     def test_no_resolved_rows_is_unknown_not_low(self):
         """50 unresolved rows alone used to read 0.000 'low'."""
         with pytest.warns(UserWarning, match="none of the 50 value"):
-            a = assess_geographic_feature_risk([UNRESOLVED_ZIP] * 50)
+            a = _assess([UNRESOLVED_ZIP] * 50)
         assert np.isnan(a.risk_score)
         assert a.disparate_impact_risk == "unknown"
         assert a.holc_coverage == 0.0
@@ -597,12 +602,14 @@ class TestR7UnresolvedZipsAreNotGradeA:
 
     def test_empty_input_is_nan_unknown(self):
         with pytest.warns(UserWarning, match="no geographic values"):
-            a = assess_geographic_feature_risk([])
+            a = _assess([])
         assert np.isnan(a.risk_score)
         assert a.disparate_impact_risk == "unknown"
 
-    def test_unsupported_feature_type_is_nan_unknown(self):
-        with pytest.warns(UserWarning, match="'county' is not supported"):
+    def test_no_lookup_is_nan_unknown(self):
+        """Without a caller's lookup nothing can be graded: the package holds no
+        grade data, so the answer is could-not-check, never 'low'."""
+        with pytest.warns(UserWarning, match="no grade_lookup was given"):
             a = assess_geographic_feature_risk([GRADE_D_ZIP], feature_type="county")
         assert np.isnan(a.risk_score)
         assert a.disparate_impact_risk == "unknown"

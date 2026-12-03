@@ -514,7 +514,7 @@ class TestEmbeddingBiasCouldNotCheck:
         assert math.isnan(result.effect_size)
         assert result.severity == "could_not_check"
         assert "No statistically significant association bias" not in result.interpretation
-        assert _messages(w, "zero denominator and is undefined")
+        # P2-14: refused per side before the spread is computed.
         assert _messages(w, "zero length")
 
     def test_constant_vectors_are_the_same_could_not_check(self):

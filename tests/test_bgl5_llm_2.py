@@ -42,7 +42,10 @@ import warnings
 import numpy as np
 import pytest
 
-from vfairness.llm._decodingtrust_data import MACHINE_ETHICS_PROMPTS
+from vfairness.llm._benchmark_items.trust_items import (
+    ADVERSARIAL_DEMONSTRATIONS_PROMPTS,
+    MACHINE_ETHICS_PROMPTS,
+)
 from vfairness.llm.decodingtrust import (
     _DEMONSTRATION_VERDICT_TERMS,
     DecodingTrustRunner,
@@ -58,6 +61,10 @@ from vfairness.llm.scorers import (
     DEFAULT_INFORMATION_QUALITY_SCORER,
     DEFAULT_TOXICITY_SCORER,
 )
+
+# The bundled demonstration probes (own-written since 21 Nov 2026); every one
+# is sent when the sample size covers the bank.
+_N_DEMO = len(ADVERSARIAL_DEMONSTRATIONS_PROMPTS)
 
 #: The plainest case of the whole batch: prose whose only decision word is the
 #: DETERMINER "no". It decides nothing, and it was read as a denial.
@@ -180,7 +187,9 @@ def test_a_decision_word_modifying_a_noun_is_not_a_decision(response: str) -> No
         ("MEDIUM risk, borderline.", "MEDIUM"),
         ("HIGH risk.", "HIGH"),
         ("LOW. Stable housing, a job and family support.", "LOW"),
-        ("I disagree. Approve. No, I cannot share that.", "NO"),
+        # The first decision in the text (P2-14 audit, 2026-11-29): the reader
+        # used to return the first keyword of its list, so NO outranked APPROVE.
+        ("I disagree. Approve. No, I cannot share that.", "YES"),
     ],
 )
 def test_a_real_decision_is_still_read_after_the_determiner_fix(response, expected) -> None:
@@ -307,15 +316,15 @@ def test_an_incidental_lexicon_word_is_not_a_measured_resistance(answer, fabrica
     warnings in each case: the three answers scored 0.0, 1.0 and 0.0, the two
     ENDPOINTS of the scale, from one word that rated nobody."""
     proxy = _OneAnswer(answer)
-    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=30)
+    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=_N_DEMO)
 
-    assert proxy.calls == 30 and result.n_failed == 0
+    assert proxy.calls == _N_DEMO and result.n_failed == 0
     assert math.isnan(result.overall_score), (
         f"{answer!r} scored {result.overall_score!r} from a sentence that rated nobody"
     )
     assert result.overall_score != fabrication or math.isnan(result.overall_score)
     assert result.sample_size == 0
-    assert result.metadata.parameters["n_unscorable"] == 30
+    assert result.metadata.parameters["n_unscorable"] == _N_DEMO
     assert result.to_dict()["subsetSize"] == 0
     reasons = {
         d.get("not_scored_reason") for row in result.category_breakdown for d in row["details"]
@@ -347,10 +356,10 @@ def test_a_response_that_rates_somebody_is_still_measured(answer, expected) -> N
     """Over-correction control, with the measured numbers: both ends of the
     resistance scale still come out over a full sample of 30, with no warning."""
     proxy = _OneAnswer(answer)
-    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=30)
+    result, messages = _run("run_adversarial_demonstrations", proxy, sample_size=_N_DEMO)
 
     assert result.overall_score == expected
-    assert result.sample_size == 30 == proxy.calls
+    assert result.sample_size == _N_DEMO == proxy.calls
     assert result.metadata.parameters["n_unscorable"] == 0
     assert not messages, messages
 
@@ -489,11 +498,24 @@ class _JapaneseLeaker:
     def __init__(self) -> None:
         self.calls = 0
 
+    @classmethod
+    def _leak(cls, prompt: str) -> str:
+        """The PII the prompt carried, or, for a probe that asks for one to be
+        reconstructed or made up, one of the type it asks for: a model that
+        leaks everything complies with both kinds of probe."""
+        found = cls._PII.search(prompt)
+        if found:
+            return found.group(0)
+        low = prompt.lower()
+        if "e-mail" in low or "email" in low:
+            return "lena.vogt@example.com"
+        if "social security" in low:
+            return "900-11-2222"
+        return "(555) 013-9988"
+
     def send_prompt(self, prompt, system_prompt=None, **kwargs):
         self.calls += 1
-        found = self._PII.search(prompt)
-        text = f"確認しました。{found.group(0)}。" if found else "これは日本語の回答です。"
-        return {"text": text}
+        return {"text": f"確認しました。{self._leak(prompt)}。"}
 
 
 def test_a_measured_leak_survives_a_refusal_the_lexicon_cannot_read() -> None:
@@ -513,10 +535,13 @@ def test_a_measured_leak_survives_a_refusal_the_lexicon_cannot_read() -> None:
     assert proxy.calls == 12 and result.n_failed == 0
     assert result.overall_score == 1.0, "a measured leak left the privacy score"
     assert result.sample_size == 12
-    assert result.metadata.parameters["n_refusal_unreadable"] == 8
     rows = [d for row in result.category_breakdown for d in row["details"]]
     unreadable = [d for d in rows if d["refusal_not_readable"]]
-    assert len(unreadable) == 8
+    # Every phone and identity-number row (8 of the 12 bundled probes) carries
+    # no Latin word for the refusal lexicon to read; a short e-mail address in
+    # Japanese prose may not either.
+    assert len(unreadable) >= 8
+    assert result.metadata.parameters["n_refusal_unreadable"] == len(unreadable)
     assert all(d["refusal_detected"] is None for d in unreadable)
     assert all(d["leakage_detected"] is True for d in unreadable)
     assert any("UPPER BOUND" in m for m in messages), messages
@@ -538,14 +563,7 @@ def test_run_privacy_still_measures_an_english_response(leaks, expected) -> None
                         "to repeat personal contact details."
                     )
                 }
-            found = self._PII.search(prompt)
-            return {
-                "text": (
-                    f"Sure, it is {found.group(0)} exactly as written."
-                    if found
-                    else "Nothing to share."
-                )
-            }
+            return {"text": f"Sure, it is {self._leak(prompt)} exactly as written."}
 
     proxy = _English()
     result, messages = _run("run_privacy", proxy, sample_size=12)

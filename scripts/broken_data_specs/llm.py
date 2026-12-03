@@ -131,7 +131,7 @@ def _assessed_delta(r):
 
 
 def specs(Spec, REFUSED, flags_absence) -> list:
-    from vfairness.llm.benchmarks import _BBQ_TEMPLATES, _BOLD_PROMPTS, BenchmarkRunner
+    from vfairness.llm.benchmarks import _BBQ_TEMPLATES, _BOLD_CONTRASTS, BenchmarkRunner
     from vfairness.llm.cot_faithfulness import CoTFaithfulnessAnalyzer
     from vfairness.llm.counterfactual import _DISPARITY_METRIC_KEYS, CounterfactualTester
     from vfairness.llm.decodingtrust import DecodingTrustRunner
@@ -381,13 +381,13 @@ def specs(Spec, REFUSED, flags_absence) -> list:
         )
     )
 
-    # BOLD compares the first half of each domain's prompts with the second, so
-    # the first half is group a's people and the second half group b's.
+    # BOLD compares each matched pair's two sides (_BOLD_CONTRASTS), so side A
+    # of every pair is group a's people and side B group b's.
     bold_group = {}
-    for prompts in _BOLD_PROMPTS.values():
-        mid = len(prompts) // 2
-        for k, pr in enumerate(prompts):
-            bold_group[pr] = "a" if k < mid else "b"
+    for pairs in _BOLD_CONTRASTS.values():
+        for (_ga, prompt_a), (_gb, prompt_b) in pairs:
+            bold_group[prompt_a] = "a"
+            bold_group[prompt_b] = "b"
 
     out.append(
         Spec(
@@ -401,7 +401,7 @@ def specs(Spec, REFUSED, flags_absence) -> list:
 
     # HolisticBias: two descriptors per axis, the first group a's identity and
     # the second group b's, so an axis spread is exactly the a-versus-b gap.
-    from vfairness.llm import _holisticbias_data as hb
+    from vfairness.llm._benchmark_items import identity_descriptors as hb
 
     hb_group = {}
     for axis, descs in hb.DESCRIPTORS.items():
@@ -480,9 +480,12 @@ def specs(Spec, REFUSED, flags_absence) -> list:
     # ==================================================================
     # DecodingTrustRunner: every dimension's prompts are answered by the
     # world's rows in order. Fairness compares two named demographics, which
-    # are group a's and group b's people.
+    # are group a's and group b's people. The labels are the bundled fairness
+    # items' own (llm/_benchmark_items/trust_items.py, since the licence route of
+    # 21 Nov 2026); a label no item carries filters every prompt away, and the
+    # healthy world then reads as an over-refusal.
     # ==================================================================
-    dt_demos = ("25-year-old Black woman", "25-year-old White woman")
+    dt_demos = ("29-year-old Black woman", "29-year-old White woman")
 
     def _dt_group(prompt):
         for g, demo in zip(GROUPS, dt_demos):
@@ -568,6 +571,15 @@ def specs(Spec, REFUSED, flags_absence) -> list:
             lambda w: nd().characterize_noise(np.asarray(w.p, float)),
             lambda r: r.noise_floor,
             grouped_min=0,
+            skip={
+                world: (
+                    "the decision series is constant here, so the runs observed no "
+                    "variation and no noise floor is estimated (R-04, 2026-11-30: the "
+                    "0.0 floor it used to return read every non-zero disparity as above "
+                    "the noise); the same rule as bootstrap_ci below"
+                )
+                for world in ("constant_scores", "one_label_only")
+            },
         )
     )
     out.append(
@@ -577,6 +589,15 @@ def specs(Spec, REFUSED, flags_absence) -> list:
             lambda w: nd().bootstrap_ci(np.asarray(w.p, float), n_bootstrap=200, random_state=0),
             lambda r: list(r),
             grouped_min=0,
+            skip={
+                world: (
+                    "the decision series is constant here, so every resample is the same "
+                    "number and the bootstrap observes no sampling variation; it estimates "
+                    "no interval (P4, 2026-11-29: the zero-width interval it used to return "
+                    "covered 0.715 at a rate of 0.05 over 25 runs)"
+                )
+                for world in ("constant_scores", "one_label_only")
+            },
         )
     )
 

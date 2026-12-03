@@ -1,0 +1,61 @@
+{
+ "_what_this_is": "Fix wave P4, ICI upper bound (the strict xfail of tests/test_statistical_validity_coverage_2.py for integrated_calibration_index_with_ci). The plug-in group ICI is biased upward by the kernel smoother's noise, so the gap of plug-ins shrank when one group was miscalibrated and the upper bound the EU-healthcare seal reads fell below a true 0.10 in about half the samples. Fixed at the root: a debiased group ICI (closed-form expected plug-in under a constant calibration offset, inverted) and per-group bounds with a score-style standard error, Bonferroni over the groups. Consumers traced: the seal reading (analyzer._fairness_verdict on the interval; no in-repository seal reads this interval by name, the platform repository holds none either), has_significant_disparity, classification_fairness_report, scripts/broken_data_check.py (refusal reading only), the B6 parity row; Pulse reads calibration_disparity (ECE), not ICI. Candidates chosen by measured coverage and width, by simulation with fixed seeds and the band rule of wave one. Each fix pinned, controlled and sabotaged: 10 sabotages, each turning its pin red, each file restored byte for byte. Slow ICI tests cost about 115 CPU seconds, fast about 15. audited is FALSE: no second examiner has argued with these grades.",
+ "counts": {
+  "PROVEN": 4
+ },
+ "measured_on": "2026-11-29",
+ "wave": "ici-bound",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "items": {
+  "vfairness.post_processing.calibration.metrics.integrated_calibration_index_with_ci": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-ici-bound-2026-11-29",
+   "judgement": "P4 CB-02 follow-up, fixed. Truth: scores uniform on [0.1, 0.8], outcome probability score + delta_g, so each group's population ICI is |delta_g| and the disparity max - min. Before: the percentile interval of the plug-in gap; each group's plug-in ICI carries the smoother's noise (0.042 calibrated at 300 rows, 0.094 at 60), so the upper bound fell below a true 0.10 in 26 to 31 of 60 samples (300 + 300) and the seal reading it (analyzer _fairness_verdict, 'fair' when the whole interval is under the tolerance) passed such a model at 0.08 in 15 of 60, at 0.10 for 300 + 60 in 24 of 60. Candidates measured (300 samples, one-sided coverage of the upper bound at a true 0.10, 300 + 300 / 300 + 60 small group off / 1,000 + 1,000; 200 or 300 samples): plug-in percentile 0.52 / 0.99 / not run, null-floor subtraction 0.52 at 300 + 300 and at best 0.87 anywhere, quadrature debias 0.84 to 0.86, offset-inversion debias with a percentile, basic or recentred bootstrap 0.80 to 0.89, per-group inversion bounds with a bootstrap SE 0.950 / 0.957 / 0.970 (mean upper bound at parity 0.086 for 300 + 300, 0.048 for 1,000 + 1,000), the same with a score-style SE (first order at the hypothesised offset, never below the bootstrap's) 0.987 / 0.993 / 0.980. Chosen: the last, the only one at or above the nominal 0.975 everywhere; the bootstrap SE shrinks with the plug-in in exactly the samples that miss. Also 1.000 at -0.10, 1.000 for 300 + 60 large group off, 1.000 for a sloped miscalibration, two-sided 1.000 at parity (all above the full floor 0.952 at 300 samples, 0.964 at 200). Cost: width at parity, mean upper bound 0.102 (300 + 300, was 0.058), 0.059 (1,000 + 1,000, was 0.031), 0.201 (300 + 60, was 0.153); a calibrated model passes 0.05 at 3,000 rows per group in 10 of 10, at 1,000 in 9 of 60. Seal after: 0 of 60 and 0 of 60. Point estimate is ici_disparity_debiased; metadata plug_in_disparity keeps the old one (the B6 parity row compares that). Fewer than two measured groups still give NaN bounds.",
+   "sabotage": "(S1) the old percentile interval of the plug-in gap restored in integrated_calibration_index_with_ci: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_statistical_validity_coverage_2.py::test_ici_disparity_upper_bound_covers_fast tests/test_statistical_validity_coverage_2.py::test_seal_does_not_pass_a_group_miscalibrated_by_ten_points` -> RED: 4 failed, 1 passed (upper_bound_covers_fast[300+300], [300+60 large group off], seal [300+300 at 0.08], [300+60 at 0.10]). (S2) the bootstrap standard error alone in _ici_offset_bounds (no score-style SE): `python -m pytest ... 'tests/test_statistical_validity_coverage_2.py::test_ici_disparity_interval_covers_the_population_disparity[sizes1-deltas1-upper-300]'` -> RED: coverage 0.9500 over 300 replicates, floor 0.9520. (S7) the interval's point estimate set back to the plug-in gap: `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_calibration_intervals_say_what_they_bound` -> RED: 1 failed. (S8) fewer than two measured groups return [0.0, 0.0]: `python -m pytest ... tests/test_audit_wave6_calibration.py::TestIciDisparityInsufficientGroups::test_with_ci_propagates_nan_never_zero_zero tests/test_fix_p2_10_post_processing.py` -> RED: 2 failed, 108 passed (test_with_ci_propagates_nan_never_zero_zero, test_ici_interval_on_an_unlabelled_group_is_not_zero_zero). (S10) interval_estimand reverted to 'NOT a confidence interval': `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_calibration_intervals_say_what_they_bound` -> RED: 1 failed. Each source file restored byte for byte after its sabotage (sha256 prefix checked before and after: metrics.py 856ebc2f9a7ff436, report.py e27e0c7831a2c0ef), and the full `git diff` hash was unchanged across all 10 (f1bea07aa50bd439, taken before a later formatting pass).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "ici-bound"
+  },
+  "vfairness.post_processing.calibration.metrics.integrated_calibration_index": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-ici-bound-2026-11-29",
+   "judgement": "P4 follow-up, fixed. New group_ici_debiased (the ICI of the constant offset whose closed-form expected plug-in equals the observed one), group_noise_floor (that expectation at offset 0) and ici_disparity_debiased; group_ici and ici_disparity stay plug-in (statsmodels KernelReg parity within 1e-4 unchanged). Closed form checked against simulated outcomes (60 to 1,000 rows, within 3 SE + 0.003; first-order SD within 20% at an offset of 0.10). Debiased per group at 1,000 rows: 0.099 for a true +-0.10, 0.011 for a true 0 where the plug-in reads 0.025 (no estimator of |offset| is unbiased at 0), 0.2223 for a true 0.2224 with outcomes clipped at 1. Most and least miscalibrated group named from the debiased values.",
+   "sabotage": "(S3) _ici_debiased returns the plug-in ICI: `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_debiased_group_ici_recovers_the_true_offset tests/test_statistical_validity_coverage_2.py::test_report_grades_the_debiased_ici_gap tests/test_statistical_validity_coverage_2.py::test_has_significant_disparity_reads_the_debiased_gap` -> RED: 3 failed, 2 passed (recovers_the_true_offset[0.0], report_grades, has_significant). (S4) noise variance from unsquared weights (W instead of W*W): `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_ici_noise_model_matches_simulated_outcomes` -> RED: 1 failed. (S9) the working model reports |offset| instead of its own clipped ICI: `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_debiased_group_ici_near_the_score_edges` -> RED: 1 failed. Each source file restored byte for byte after its sabotage (sha256 prefix checked before and after: metrics.py 856ebc2f9a7ff436, report.py e27e0c7831a2c0ef), and the full `git diff` hash was unchanged across all 10 (f1bea07aa50bd439, taken before a later formatting pass).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "ici-bound"
+  },
+  "vfairness.post_processing.calibration.metrics.IntegratedCalibrationResult": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-ici-bound-2026-11-29",
+   "judgement": "P4 follow-up, fixed. has_significant_disparity compares ici_disparity_debiased with 0.05 (None when either gap is not a number, partial-evidence rule unchanged). On the plug-in gap a group of 300 off by 0.10 beside a calibrated group of 60 read no material disparity in 43 of 60 samples; on the debiased gap in 8. to_dict carries the three new fields.",
+   "sabotage": "(S6) has_significant_disparity compares the plug-in ici_disparity: `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_has_significant_disparity_reads_the_debiased_gap` -> RED: 1 failed. Each source file restored byte for byte after its sabotage (sha256 prefix checked before and after: metrics.py 856ebc2f9a7ff436, report.py e27e0c7831a2c0ef), and the full `git diff` hash was unchanged across all 10 (f1bea07aa50bd439, taken before a later formatting pass).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "ici-bound"
+  },
+  "vfairness.evaluation.vfairness_metrics.report.classification_fairness_report": {
+   "audited": false,
+   "fabricated": false,
+   "first_examination": false,
+   "fixed": true,
+   "grade": "PROVEN",
+   "grade_batch": "fix-ici-bound-2026-11-29",
+   "judgement": "P4 follow-up, consumer of the ICI gap, fixed. The integrated_calibration_index metric is the debiased gap (point estimate against the 0.03 threshold, as before). For 300 off by 0.10 beside 60 calibrated the plug-in gap passed 0.03 in 28 of 60 samples, the debiased gap in 8 (300 + 300: 10 and 3).",
+   "sabotage": "(S5) classification_fairness_report reads ici_disparity again: `python -m pytest ... tests/test_statistical_validity_coverage_2.py::test_report_grades_the_debiased_ici_gap` -> RED: 1 failed. Each source file restored byte for byte after its sabotage (sha256 prefix checked before and after: metrics.py 856ebc2f9a7ff436, report.py e27e0c7831a2c0ef), and the full `git diff` hash was unchanged across all 10 (f1bea07aa50bd439, taken before a later formatting pass).",
+   "test_file": "tests/test_statistical_validity_coverage_2.py",
+   "wave": "ici-bound"
+  }
+ }
+}

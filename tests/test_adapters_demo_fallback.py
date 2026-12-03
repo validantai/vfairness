@@ -43,11 +43,13 @@ its all-clear.
 """
 
 import re
+from datetime import datetime
 
 import pytest
 
 pytest.importorskip("jinja2", reason="SVG rendering needs jinja2")
 
+from vfairness.rendering import adapters_ranking, adapters_regression  # noqa: E402
 from vfairness.rendering.adapters_discovery import auto_discovery_to_svg  # noqa: E402
 from vfairness.rendering.adapters_ranking import ranking_fairness_to_svg  # noqa: E402
 from vfairness.rendering.adapters_regression import regression_fairness_to_svg  # noqa: E402
@@ -243,15 +245,35 @@ def test_no_data_ranking_withholds_the_metric_count():
     assert "Nothing was assessed" in drawn
 
 
-def test_no_data_and_empty_containers_agree():
+class _StoppedClock(datetime):
+    """A clock that always reads the same minute."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 8, 27, 10, 0)
+
+
+def test_no_data_and_empty_containers_agree(monkeypatch):
     """None and an empty container both mean "nothing was measured" here.
 
     The fix routes the None path into the empty-container path rather than
     building a second could-not-check canvas, because two codepaths saying the
     same thing is how one of them drifts. This is what pins that.
+
+    Both canvases print the minute they were drawn, so the clock is stopped: two
+    calls either side of a minute boundary differed only in that stamp and
+    failed this test in CI (2 Nov 2026). The stamp is asserted too,
+    so a timestamp read from anywhere the stopped clock does not reach fails
+    here at once instead of flaking again.
     """
-    assert ranking_fairness_to_svg() == ranking_fairness_to_svg([], {})
-    assert regression_fairness_to_svg() == regression_fairness_to_svg({}, {}, [])
+    monkeypatch.setattr(adapters_ranking, "datetime", _StoppedClock)
+    monkeypatch.setattr(adapters_regression, "datetime", _StoppedClock)
+    ranking = ranking_fairness_to_svg()
+    regression = regression_fairness_to_svg()
+    assert "2026-08-27 10:00" in canvas_nodes(ranking)
+    assert "2026-08-27 10:00" in canvas_nodes(regression)
+    assert ranking == ranking_fairness_to_svg([], {})
+    assert regression == regression_fairness_to_svg({}, {}, [])
 
 
 # The demo fixtures survive only behind an explicit argument, watermarked

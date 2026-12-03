@@ -213,7 +213,7 @@ class TestRegressionWithCiRefusesHonestly:
         result = _quiet(fn, y_true, y_pred, sens, n_bootstrap=60, random_state=7)
         assert math.isnan(result.point_estimate)
         assert math.isnan(result.lower_bound) and math.isnan(result.upper_bound)
-        assert result.is_significant is False
+        assert result.is_significant is None
 
     def test_healthy_input_gives_a_real_interval(self, fn):
         """OVER-CORRECTION CONTROL: two real groups get a finite point estimate."""

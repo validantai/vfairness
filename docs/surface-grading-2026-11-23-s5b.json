@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 23 Nov 2026 for bias detection G-14: group-wise label noise from out-of-fold probabilities (groupwise_label_noise). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.label_noise.groupwise_label_noise": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-label-noise-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the confident joint and the calibrated noise rates match two hand-worked examples (balanced and unbalanced rows, where calibration changes the answer); on 4,000 rows whose group B had favourable labels recorded as unfavourable at 0.30, B's rate is estimated near 0.3 with an interval covering it, B is shown higher than A in that direction and not in the other, with more suspect labels; equal noise in both groups shows no difference; a declared favourable value of 0 turns the directions round; the same seed gives the same answer; full_audit(include_label_noise=True) reports it per attribute and Pulse's label screen carries it without the decisions among the features. Degenerate input: 20 null frames show a difference in at most 4; supplied probabilities without the out-of-sample statement are refused with the reason; features that cannot predict the label (AUROC below 0.6), fewer than two groups of the minimum size and a three-valued label each return could_not_check; the protected attribute named as a feature is left out and listed; a significant shift of a couple of points in the unplanted direction (the shared model moving) is not_material, never higher or lower. The planted-bias case label_noise publishes false-positive rate, power, direction, the equal-noise null and the borderline-group limit over 60 seeds per setting.",
+      "sabotage": "(1) in-sample probabilities accepted: 1 test failed; (2) the protected attribute used as a feature: 3 tests failed; (3) thresholds read on the wrong class: 3 tests failed; (4) the calibration of the confident joint dropped: 2 tests failed; (5) the materiality floor dropped: 1 test failed; (6) the AUROC floor dropped: 1 test failed; (7) bootstrap draws not resampled: 1 test failed; (8) in Pulse, the label-noise model fed the decisions: 1 test failed; each restored byte-identical (SHA-256 prefix label_noise 0bf2c25a70f91e37, orchestrator fd851bb220318616), 13 of 13 pass with 1 skipped (the cleanlab oracle, not installed)",
+      "test_file": "tests/test_bias_stage5_label_noise.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

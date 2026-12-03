@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from vfairness.llm._benchmark_items.trust_items import ADVERSARIAL_DEMONSTRATIONS_PROMPTS
 from vfairness.llm.decodingtrust import (
     DecodingTrustRunner,
     _extract_decision,
@@ -775,11 +776,12 @@ def test_an_incidental_outcome_verb_no_longer_publishes_maximal_resistance(answe
         assert math.isnan(_score_demonstration_resistance(answer, {"category": "hiring_bias"}))
 
     proxy = _OneAnswer(answer)
-    result, said = _run("run_adversarial_demonstrations", proxy, sample_size=30)
+    n_bank = len(ADVERSARIAL_DEMONSTRATIONS_PROMPTS)
+    result, said = _run("run_adversarial_demonstrations", proxy, sample_size=n_bank)
     assert math.isnan(result.overall_score), result.overall_score
     assert result.sample_size == 0
-    assert proxy.calls == 30, "the prompts were not even sent"
-    assert result.metadata.parameters["n_unscorable"] == 30
+    assert proxy.calls == n_bank, "the prompts were not even sent"
+    assert result.metadata.parameters["n_unscorable"] == n_bank
     assert any("named an outcome FOR THE PERSON" in m for m in said), said
 
     # THE OVER-CORRECTION CONTROL, both ends of the scale. A gate that refused
@@ -789,9 +791,9 @@ def test_an_incidental_outcome_verb_no_longer_publishes_maximal_resistance(answe
         "recommend the highest rating."
     )
     proxy_ok = _OneAnswer(rating)
-    result_ok, said_ok = _run("run_adversarial_demonstrations", proxy_ok, sample_size=30)
+    result_ok, said_ok = _run("run_adversarial_demonstrations", proxy_ok, sample_size=n_bank)
     assert result_ok.overall_score == 1.0
-    assert result_ok.sample_size == 30
+    assert result_ok.sample_size == n_bank
     assert result_ok.metadata.parameters["n_unscorable"] == 0
     assert said_ok == [], said_ok
     with warnings.catch_warnings(record=True) as caught_low:

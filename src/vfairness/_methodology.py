@@ -35,3 +35,14 @@ from __future__ import annotations
 # Minor rather than major: the metric set, the metric definitions and every
 # threshold are unchanged; only how a value is compared to its threshold is.
 METHODOLOGY_VERSION = "M1.1"
+
+# The bias DETECTION method version (G-56, 2026-11-22), versioned apart from
+# METHODOLOGY_VERSION, which governs the fairness metrics and their verdicts.
+# It names the method of ``preprocessing.bias_detection`` (which tests run,
+# their corrections and families, the thresholds and the ranking), and every
+# ``BiasDetector.full_audit`` run manifest stamps it. Bump it when a change
+# there moves a finding on the same data: a test, a family, a default threshold
+# or a ranking rule. D1 is stage 1 of the bias detection work (planned tests
+# and ledger, declared favourable outcomes, audit-wide correction, practical
+# ranking, unknown-row bounds, audit plan and manifest).
+DETECTION_METHOD_VERSION = "D1"

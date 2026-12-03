@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 22 Nov 2026 for bias detection G-32: the estimate of the feedback simulation's inputs from a decision log (feedback_loop_from_log). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to estimate exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.operations.feedback_loop.feedback_loop_from_log": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-temporal-2026-11-22",
+      "judgement": "Run 2026-11-22. Healthy input: a 4,000-row log in which A receives 0.7 of the attention and attended rows hold events at 0.4 (A) and 0.2 (B) gives event-rate intervals covering both planted rates, an attention share within 0.04 of 0.7 whose interval covers it, a simulation whose initial shares and rates are exactly those estimates, three sensitivity runs and a verdict of amplifies or inconclusive; declared text values for the decision and the event are read. Degenerate input: a 120-row log with fewer than 30 attended rows with an observed outcome in a group, a missing column, fewer than two groups, and a group with no event each give could_not_check with the reason and no simulation. The planted-bias case feedback_log measures interval coverage, contradiction of the planted verdict and the refusal rule over 40 seeds per setting.",
+      "sabotage": "(1) the 30 attended-row gate lowered to 1: 1 test failed; (2) the attention share taken over all rows: 1 test failed; (3) the event value ignored: 2 tests failed; each restored byte-identical (SHA-256 prefix feedback_loop e02ba2f6a93a2e21), 10 of 10 pass",
+      "test_file": "tests/test_bias_stage3_temporal.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-22",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

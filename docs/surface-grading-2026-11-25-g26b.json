@@ -1,0 +1,23 @@
+{
+  "_what_this_is": "First examination of the one public unit added on 25 Nov 2026 for bias detection G-26b: a disparity split into direct, indirect and spurious parts by declared roles, the standard fairness model (decompose_disparity_by_roles). It had no grade: it was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 1
+  },
+  "items": {
+    "vfairness.operations.causal.role_decomposition.decompose_disparity_by_roles": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-causal-role-decomposition-2026-11-25",
+      "judgement": "Run 2026-11-25. Healthy input: on a linear structural model at 6,000 rows the direct (-0.5), indirect (-0.64) and spurious (-0.72) parts are recovered within 0.08 and inside their intervals, and the parts add to the observed gap to 1e-9; on a logistic model with no direct part the direct interval holds 0 while the indirect and spurious parts are shown; a planted direct part is shown with E-values equal to those of the risk ratios of the counterfactual means; leaving a true confounder out moves its part into the direct part; resolving mediators are named on the indirect part; a text outcome is read with a declared favourable value; the boosted estimator and a categorical role run. Degenerate input: no mediator gives an indirect part of 0 and no confounder a spurious part of 0, each said; a column that is not in the frame, a column in two roles, a resolving column that is not a mediator, focal equal to reference, the attribute as a role, a text outcome without a favourable value and a group under 30 rows are could_not_check with the reason; bad estimator or confidence raise. BiasDetector(causal_roles=) splits each outcome gap, attaches the stored mediation with its shares and E-value, marks proxies on legitimate variables as resolving, declared, declares them legitimate, lists unusable entries as ignored, records not_run without roles, and raises on roles that are not a mapping. The planted case role_split publishes the false rate of a direct part, power, coverage per part and additivity at n 1000 and 4000, 100 seeds per setting with 400 resamples; a separate 300-seed run at n 4000 put the direct interval's coverage at 0.92, which the result's limits state.",
+      "sabotage": "(1) the mediator model fitted on the reference rows: 4 tests failed; (2) the indirect part's sign turned: 1 failed; (3) mediators kept in the switched mean: 3 failed; (4) no resampling in the bootstrap: 2 failed; (5) the E-value read on the difference instead of the ratio: 1 failed (after the test was pinned to the risk ratio; the first test let it pass); (6) a resolving column that is not a mediator accepted: 1 failed; (7) the stored direct share read from the indirect effect: 1 failed; (8) causal legitimate variables not declared legitimate: 1 failed; each restored byte-identical (SHA-256 prefix role_decomposition c40c77a0ce952bd7, causal_roles 2687dac1209a40e2, detector 852404973a967b24); the module later gained one limits sentence only (now bb5a995b5f6f099d); 17 of 17 pass",
+      "test_file": "tests/test_bias_stage5_role_decomposition.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-25",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

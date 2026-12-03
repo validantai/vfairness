@@ -1,0 +1,169 @@
+{
+  "_what_this_is": "Fix wave for batch P2-02 (CI/CD validator and reporting). The second examiner overturned seven grades to DEFECT OPEN and two to SEMI-PROVEN; each defect was reproduced on the integration branch, fixed, its callers traced, pinned with a healthy control and sabotaged (defect put back, pin red, source restored byte for byte), and each SEMI-PROVEN unit got a pin that goes red when its behaviour is broken. Four out-of-batch defects named with the audit were fixed to the same bar (a NaN validator threshold, unchecked privacy parameters, ISO 'Z' timestamps crashing every reader, a bool SHAP value counted as examined). HealthScore is recorded because the fix touched it. audited is FALSE: no second examiner has argued with these fixes.",
+  "counts": {
+    "PROVEN": 13
+  },
+  "items": {
+    "vfairness.operations.cicd.validator.DataBiasValidator.validate": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Out-of-batch defect named with the P2-02 audit (found under DataValidationConfig, rooted in the comparison in DataBiasValidator._check_outcome_disparity). Reproduced: 600 balanced rows with outcome rates 0.60 and 0.15 (ratio 4.0) under DataValidationConfig(max_outcome_ratio=nan) gave passed True, 0 issues, repr PASSED, beside outcome_ratio 4.0; a NaN min_group_fraction dropped the underrepresented_groups warning. Fix: validate() raises ValueError, before any check, for a NaN, bool or non-numeric threshold on any of the six numeric config fields, and for an infinite max_outcome_ratio (no ratio exceeds it); an infinite bound on another field is a caller's knowing choice and still runs. Raising matches the same method's refusal of a feature_columns entry the frame lacks. Callers traced: validate_batch (inherits the refusal), quality_report.build_quality_report (default config). Healthy control: the ratio 4.0, recomputed from the frame, passes a bound of 4.5 and fails one of 3.0.",
+      "sabotage": "(S2) the threshold guard emptied in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"threshold_is_refused or ratio_bound\"` -> 10 failed, 1 passed, 111 deselected (test_a_nan_threshold_is_refused_not_passed[max_outcome_ratio]; test_a_nan_threshold_is_refused_not_passed[min_group_fraction]; test_a_nan_threshold_is_refused_not_passed[min_samples_per_group]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Pin for the P2-02 audit finding (OVERTURNED to SEMI-PROVEN). Confirmed by running and now held: errors holds ERROR and CRITICAL issues and not WARNING; has_critical is True only with a CRITICAL issue (a hand-built one, and a real validate() over a missing protected attribute end to end); execution_coverage answers complete, partial, none and unrecorded; the repr reads PASSED, FAILED or COULD NOT CHECK (recorded that no check ran). No source change.",
+      "sabotage": "(S5) CRITICAL dropped from errors in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_counts\"` -> 1 failed, 121 deselected (test_critical_counts_as_an_error_and_as_critical); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S6) has_critical forced False in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_counts or missing_attribute_run\"` -> 2 failed, 120 deselected (test_critical_counts_as_an_error_and_as_critical; test_a_real_missing_attribute_run_is_critical_end_to_end); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S7) repr COULD NOT CHECK arm removed in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"coverage_and_repr\"` -> 1 failed, 4 passed, 117 deselected (test_coverage_and_repr_status[checks_run3-False-none-COULD NOT CHECK]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S8) partial coverage returned as complete in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"coverage_and_repr or skipped_count\"` -> 3 failed, 7 passed, 112 deselected (test_the_skipped_count_matches_the_coverage_element[partial-1]; test_the_skipped_count_matches_the_coverage_element[partial-4]; test_coverage_and_repr_status[checks_run2-True-partial-PASSED]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: validate() on zero rows, then json.dumps(to_dict(), allow_nan=False), raised 'Out of range float values are not JSON compliant: nan' at metrics.missing_patterns.overall_missing_rate.{g,x,y} and metrics.label_quality.missing_label_rate; an all-NaN outcome put NaN in metrics.outcome_disparity.g.outcome_rates.{a,b}. Fix: to_dict returns a strict-JSON copy (_strict_json): a non-finite number, pd.NA or pd.NaT becomes None with its key present, a finite number is untouched, and the object's own metrics keep the NaN its checks read. Callers traced: no library consumer reads these metric keys from the dict (rendering.adapters_validation reads passed, issues and execution_coverage); outcome_ratio inf for a zero-rate group now serialises as null beside disparity_measured True and the CRITICAL zero_outcome_rate issue. fabricated is false: the NaN meant not measured, the boundary broke rather than minting a number. Healthy control: missing_label_rate 37/400 and per-group outcome rates recomputed from the frame travel unchanged.",
+      "sabotage": "(S1) to_dict returned the raw dict again in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"serialises\"` -> 2 failed, 120 deselected (test_a_zero_row_run_serialises_as_strict_json_with_null_rates; test_an_all_missing_outcome_serialises_its_undefined_rates_as_null); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.cicd.validator.DataValidationResult.to_junit_xml": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Pin for the P2-02 audit finding (OVERTURNED to SEMI-PROVEN). Behaviour confirmed correct by running and now held: the testsuite skipped= count is 1 for a partial run (one and four of five checks) and for an unrecorded one, 0 for complete and for none, and always matches the <skipped> child of the validation_coverage testcase; a CRITICAL issue (and an ERROR) is a testcase with a <failure> element and counts in failures=, a WARNING or INFO one is not. Parsed with ElementTree, not by substring. No source change.",
+      "sabotage": "(S3) partial dropped from the skipped count in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"skipped_count\"` -> 2 failed, 3 passed, 117 deselected (test_the_skipped_count_matches_the_coverage_element[partial-1]; test_the_skipped_count_matches_the_coverage_element[partial-4]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64). (S4) failure element only for ERROR in validator.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"critical_issue_is_a_failure\"` -> 1 failed, 3 passed, 118 deselected (test_a_critical_issue_is_a_failure_element_not_a_passing_testcase[ValidationSeverity.CRITICAL-True]); restored byte-identical (SHA-256 prefix 16d647fe252e6e64)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.compliance.build_assurance_scope": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: unassessed=3 gave limitations without unassessed_findings (len(list(3)) raised TypeError, turned into 0), unassessed='abc' counted 3, and has_truth='false' or NaN dropped no_ground_truth. Fix: _unassessed_count reads None as 0, a non-negative integral number as that count, an iterable by its length, a blank string or False as 0, and anything else (a non-blank string, NaN, a negative or fractional number, True, an uncountable object) as an unknown count, which still adds unassessed_findings saying the number could not be read; never raises. has_truth counts only through _coerce_passed (a boolean True, numpy's, or the int 1); otherwise no_ground_truth stays, with a note when the value was not a boolean. Callers traced: build_assurance_verdict passed has_truth through and wrote auditTrail.hasGroundTruth as bool(has_truth) beside the scope; it now uses the same reading, as does its Disclaimer sentence. Healthy controls: [1,2,3], (a,b,c), 3.0, np.int64(3) and a two-item generator are counted; None, 0, [], False and '' add nothing; True, np.True_ and 1 drop no_ground_truth.",
+      "sabotage": "(S9) the old len(list())/except TypeError: 0 count restored in compliance.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"unassessed_count or uncountable or generator or nothing_unassessed\"` -> 9 failed, 8 passed, 105 deselected (test_an_unassessed_count_is_counted_not_swallowed[3]; test_an_unassessed_count_is_counted_not_swallowed[3.0]; test_an_unassessed_count_is_counted_not_swallowed[unassessed2]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab). (S10) `if not has_truth` restored in compliance.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"has_truth or ground_truth\"` -> 6 failed, 1 passed, 115 deselected (test_a_non_boolean_has_truth_keeps_no_ground_truth[false]; test_a_non_boolean_has_truth_keeps_no_ground_truth[true]; test_a_non_boolean_has_truth_keeps_no_ground_truth[nan]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab). (S11) hasGroundTruth back to bool(has_truth) in compliance.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"verdict_and_its_scope\"` -> 1 failed, 121 deselected (test_the_verdict_and_its_scope_agree_on_ground_truth); restored byte-identical (SHA-256 prefix 6a8212b91a334cab)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.compliance.compute_adverse_action_reasons": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Out-of-batch defect named with the P2-02 audit (under AdverseActionReasons). Reproduced: compute_adverse_action_reasons({'income': True, 'credit': -0.2}, ['income', 'credit'], []) gave complete True and unattributed [] (float(True) = 1.0 read as a measured non-adverse value); a string value raised TypeError at `val < 0`. Fix: the ranking loop reads each value through _as_measured_number, the reader the mirror block (adverse_attributions_not_ranked) already used, so a bool, np.bool_, string, None, NaN or infinity is unattributed and the notice is incomplete. Callers traced: AdverseActionReasons.complete and to_dict read unattributed_features (unchanged). Healthy control: np.float32, Python float and np.int64 values are ranked in order and complete stays True.",
+      "sabotage": "(S15) float(val) restored in compliance.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"bool_shap\"` -> 3 failed, 119 deselected (test_a_bool_shap_value_is_unattributed_not_examined[True]; test_a_bool_shap_value_is_unattributed_not_examined[False]; test_a_bool_shap_value_is_unattributed_not_examined[flag2]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.compliance.compute_signed_test_log": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: {'value': nan, 'threshold': 0.1, 'passed': True} was sealed as passed with no verdict_basis, summary passed 1 / not_assessed 0, the NaN written bare (strict JSON refused the log), and overall_pass True was sealed beside not_assessed 2 of 2 and beside failed 1. Fix: _metric_verdict reads a reported PASS against the row's own numbers and answers could-not-check (basis unassessed, with the reason) when the value or threshold is NaN or infinite; a reported FAIL is kept (fail-closed claims no all-clear). The snapshot writes such a number as null and keeps the declared reading in not_finite. A reported overall pass with a failed metric, or with no metric assessed (including no rows), is sealed as overall_pass None with overall_pass_reported and overall_pass_note. Callers traced: _metric_verdict is also read by the risk register, the DPIA sections, the Annex IV aggregator and _metric_verdict_counts; each now counts such a row as not assessed instead of passed (wide set of 82+ files green). The seal is recomputed independently in the test from the docstring's rule and matches. Healthy controls: reported pass and fail over finite values kept with basis reported; a passing run's overall True and a failing run's overall False kept; a partly assessed run with no failure keeps its pass.",
+      "sabotage": "(S12) the reported-pass check disabled in _metric_verdict: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"non_finite_number or reported_verdicts\"` -> 4 failed, 1 passed, 117 deselected (test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[nan-0.1-unread0]; test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[inf-0.1-unread1]; test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[0.05-nan-unread2]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab). (S13) the non-finite snapshot values left in place: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"non_finite_number or reported_verdicts\"` -> 5 failed, 117 deselected (test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[nan-0.1-unread0]; test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[inf-0.1-unread1]; test_a_reported_pass_over_a_non_finite_number_is_not_sealed_as_passed[0.05-nan-unread2]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab). (S14) the overall-pass check disabled: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"overall\"` -> 3 failed, 1 passed, 118 deselected (test_a_reported_overall_pass_the_rows_cannot_support_is_not_sealed[all-unassessed]; test_a_reported_overall_pass_the_rows_cannot_support_is_not_sealed[no-rows]; test_a_reported_overall_pass_the_rows_cannot_support_is_not_sealed[one-failed]); restored byte-identical (SHA-256 prefix 6a8212b91a334cab)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.dashboard.FairnessDashboard.create_technical_view": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: demographic_parity at 60 hourly timestamps and equal_opportunity at 12 of them gave the caption 'Metric Correlation over 60 observation(s).' while the coefficient rests on the 12 shared rows; two metrics with every value NaN, or every group suppressed by the privacy layer, left the panel with no heatmap and no note. Fix: the caption states each graded pair's own overlap (the column-presence Gram matrix), as one number when all graded pairs share it and as a range otherwise; when no pair is graded the matrix is withheld with a NOT COMPUTED note; when two or more metrics are named and fewer than two carry a measured value, a NOT COMPUTED note says how many do and how many records the privacy layer withheld (counted only when privacy is on). Callers traced: to_html(tier='technical') embeds this figure. Healthy controls: full overlap keeps 'over 25 observation(s).' and the existing per-pair blank count; a single-metric store still says nothing (existing pin).",
+      "sabotage": "(S16) caption back to the frame's row count in dashboard.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"caption or overlaps or full_overlap\"` -> 2 failed, 1 passed, 119 deselected (test_the_caption_states_the_pairs_overlap_not_the_frames_rows; test_pairs_with_different_overlaps_state_the_range); restored byte-identical (SHA-256 prefix 69cf4effaf77446e). (S17) the unmeasured-window note emptied: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"unmeasured_window or privacy_suppressed\"` -> 2 failed, 120 deselected (test_an_all_unmeasured_window_says_why_the_panel_is_blank; test_a_privacy_suppressed_window_says_the_values_were_withheld); restored byte-identical (SHA-256 prefix 69cf4effaf77446e). (S18) the all-pairs-blank branch disabled: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"below_the_floor\"` -> 1 failed, 121 deselected (test_every_pair_below_the_floor_is_not_painted); restored byte-identical (SHA-256 prefix 69cf4effaf77446e)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.reports.ReportGenerator.generate_alert_report": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: a df.to_dict('records') row with a missing severity (NaN) was titled 'Alert Report: nan' with body 'Severity: nan'; pd.NA gave '<NA>' and pd.NaT 'NaT'. Fix: _severity_word, the one reader for the title, H1, HTML title and body, also treats a pandas null and the text a null prints as (nan, <NA>, NaT, None, null) as UNSCORED (not determined). Callers traced: the four surfaces of this method read the one word; no other caller. Healthy control: HIGH, CRITICAL, low and 3 print as recorded.",
+      "sabotage": "(S19) the null check disabled in reports.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"severity\"` -> 8 failed, 8 passed, 106 deselected (test_a_dataframe_row_with_no_severity_is_unscored; test_every_null_severity_is_unscored[nan0]; test_every_null_severity_is_unscored[severity1]); restored byte-identical (SHA-256 prefix 9e07ca877c6efff7)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.reports.ReportGenerator.generate_threshold_breach_report": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: ('disparate_impact_ratio', 0.9, 0.8) published 'Breach Magnitude: 12.5% beyond threshold', 'has breached its 0.80 threshold' and comparison_made true, though 0.9 passes; ('demographic_parity_difference', 0.05, 0.10) a 50.0% breach; ('mystery_metric', 0.3, 0.1) a 200% breach with no direction known. Fix: the comparison is made by check_threshold in the metric's direction; only FAIL is a breach, with the magnitude as the shortfall below a minimum or the excess of the absolute gap over a maximum; PASS reads 'no breach was measured'; an unknown direction or an unbreachable bound reads COULD NOT CHECK with check_threshold's reason; JSON comparison_made is true only for PASS or FAIL and a new breach key is true, false or null; the title says which. Callers traced: no internal caller; two older controls used the metric name 'dp', which has no known direction, and now name demographic_parity_difference. Healthy controls: DIR 0.6 vs 0.8 (25.0%), DPD 0.45 and -0.45 vs 0.10 (350.0%), EOD 0.12 vs 0.05 (140.0%), recomputed in the test; a zero threshold on a lower-is-better metric is still a breach with an undefined percentage.",
+      "sabotage": "(S20) breached set from `comparable` again in reports.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"passing_value or no_comparison or measured_breach\"` -> 6 failed, 4 passed, 112 deselected (test_a_passing_value_is_not_reported_as_a_breach[disparate_impact_ratio-0.9-0.8]; test_a_passing_value_is_not_reported_as_a_breach[disparate_impact_ratio-0.8-0.8]; test_a_passing_value_is_not_reported_as_a_breach[demographic_parity_difference-0.05-0.1]); restored byte-identical (SHA-256 prefix 9e07ca877c6efff7)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.store.HealthScore": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Touched by the P2-02 fix: trend_slope is now Optional[float] and documented as None exactly when trend is 'unknown'. The audit had upgraded this record from NOT A MEASUREMENT to PROVEN (it forwards the score, status and trend); its to_dict forwards the None, pinned by test_a_first_window_has_no_slope (strict JSON, key present, null).",
+      "sabotage": "(S26) to_dict writing 0.0 for a None trend_slope in store.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"first_window\"` -> 1 failed, 121 deselected (test_a_first_window_has_no_slope); restored byte-identical (SHA-256 prefix 9d8035c675a2d781)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.store.MetricsStore.compute_health_score": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Fix of the P2-02 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: four clean determined records in a first window gave trend 'unknown' with trend_slope 0.0, printed as 'The trend is unknown (slope: +0.0000/day).', 'Trend: unknown (slope=+0.000000/day)' and 'slope: +0.0000/day' on the SVG, where the trend itself was drawn '= Stable' (the template's else arm). Fix: trend_slope is None on every unknown path (the four withheld-score returns and the no-comparable-window path), HealthScore types it Optional; the reports print 'not measured' (_format_slope); the SVG template draws an unknown or missing trend as 'Not measured' and the adapter leaves the slope line out, as it already did for a None slope. Also fixed here, out of batch: a store of ISO 'Z' string timestamps (ingest_dataframe keeps them as str) crashed this method, to_html and to_standalone_html with 'Invalid comparison between dtype=datetime64[us, UTC] and Timestamp' because window_now read getattr(str, 'tzinfo'); it now reads each timestamp through _readable_time_value. Callers traced: ReportGenerator narratives, GeneratedReport.to_dict, reporting_dashboard_to_svg, FairnessDashboard and InteractiveDashboard (window_now). Two older pins asserted trend_slope 0.0 for an unknown trend and now assert None. Healthy control: a previous window whose metric breached and a clean current one give slope (100 - 0) / 7, recomputed, printed and drawn as +14.2857/day with 'Improving'; a naive store keeps a naive now.",
+      "sabotage": "(S21) trend_slope back to round(slope, 4) on an unknown trend in store.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"first_window or measured_trend or svg\"` -> 2 failed, 1 passed, 119 deselected (test_a_first_window_has_no_slope; test_the_svg_does_not_draw_an_unknown_trend_as_stable); restored byte-identical (SHA-256 prefix 9d8035c675a2d781). (S22) the four withheld returns back to 0.0: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"withheld_score_has_no_slope\"` -> 1 failed, 121 deselected (test_a_withheld_score_has_no_slope); restored byte-identical (SHA-256 prefix 9d8035c675a2d781). (S23) _format_slope printing +0.0 for None in reports.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"first_window\"` -> 1 failed, 121 deselected (test_a_first_window_has_no_slope); restored byte-identical (SHA-256 prefix 9e07ca877c6efff7). (S24) the template's stable arm widened to every trend: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"svg\"` -> 1 failed, 121 deselected (test_the_svg_does_not_draw_an_unknown_trend_as_stable); restored byte-identical (SHA-256 prefix 8b8ef9d534fa6f1d). (S25) window_now back to getattr(record.timestamp, 'tzinfo'): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"iso_z\"` -> 1 failed, 121 deselected (test_an_iso_z_string_store_is_readable_by_every_reader); restored byte-identical (SHA-256 prefix 9d8035c675a2d781)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.reporting.store.MetricsStore.get_metrics": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-02-2026-11-29",
+      "judgement": "Out-of-batch defect named with the P2-02 audit (under MetricsStoreConfig). Reproduced on one record of value 0.30: k_anonymity_threshold=nan published a group of 5 as 'exact' with its value, dp_epsilon=inf labelled the unnoised 0.30 'noisy', dp_epsilon=nan labelled NaN 'noisy', dp_epsilon=0 raised ZeroDivisionError. Fix: _check_privacy_config refuses a NaN, negative, bool or non-numeric k or noisy threshold and an epsilon that is not a finite number above zero, with ValueError, at construction (MetricsStore.__init__) and at use (_apply_privacy, and the ingest_dataframe re-ingest check that classifies against the same bounds), because the config is a mutable dataclass. Callers traced: every reader through get_metrics (dashboards, reports, interactive). Healthy control: default bounds give size 5 suppressed, 30 noisy, 60 exact at 0.30; an infinite noisy_threshold (a stricter policy) and epsilon 2.5 are accepted.",
+      "sabotage": "(S27) the construction check removed in store.py: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"refused_at_construction\"` -> 10 failed, 112 deselected (test_an_unusable_privacy_parameter_is_refused_at_construction[kwargs0]; test_an_unusable_privacy_parameter_is_refused_at_construction[kwargs1]; test_an_unusable_privacy_parameter_is_refused_at_construction[kwargs2]); restored byte-identical (SHA-256 prefix 9d8035c675a2d781). (S28) the at-use check removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_p2_02_fix_cicd_reporting.py -k \"at_use\"` -> 3 failed, 119 deselected (test_an_unusable_parameter_set_after_construction_is_refused_at_use[k_anonymity_threshold-nan]; test_an_unusable_parameter_set_after_construction_is_refused_at_use[dp_epsilon-inf]; test_an_unusable_parameter_set_after_construction_is_refused_at_use[dp_epsilon-0.0]); restored byte-identical (SHA-256 prefix 9d8035c675a2d781)",
+      "test_file": "tests/test_p2_02_fix_cicd_reporting.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

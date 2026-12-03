@@ -61,8 +61,17 @@ class AssessmentReport(TypedDict):
     ``fairness_score`` is the fraction of ASSESSABLE metrics within threshold, or
     ``None`` when nothing was assessable. ``None`` is the third state, "could not
     check": it is NOT the same as 0.0 (measured, and every metric failed) and must
-    never be rendered as a percentage. It appears when ``assessable`` is ``False``
-    or when no metric produced a threshold verdict at all.
+    never be rendered as a percentage. It appears when ``assessable`` is ``False``,
+    when no metric produced a threshold verdict at all, when the group-size
+    floor withheld any group (listed in ``insufficient_evidence_groups``), and
+    when a group lost every row to missing-data cleaning (listed in
+    ``data_info["groups_dropped"]``), because a score over the surviving groups
+    is not a score for the protected attribute.
+
+    ``fairness_score_partial`` is that same fraction over the groups that
+    were measured, kept so the evidence is not thrown away. It equals
+    ``fairness_score`` when no group was withheld, and it is ``None`` only when no
+    metric was assessable. Never present it as the attribute's score.
 
     ``assessable`` is ``False`` on degenerate data (fewer than two valid groups),
     where disparity metrics are vacuous and certify nothing. Every metric entry is
@@ -80,6 +89,7 @@ class AssessmentReport(TypedDict):
     """
 
     fairness_score: Optional[float]
+    fairness_score_partial: Optional[float]
     assessable: bool
     passed_metrics: List[MetricStatusEntry]
     failed_metrics: List[MetricStatusEntry]
@@ -152,6 +162,71 @@ class FairnessReport(TypedDict):
     # can assign the FairExplAIner output without a cast; ``ExplanationsReport``
     # above documents the shape a consumer can rely on inside it.
     explanations: NotRequired[Dict[str, Any]]
+
+
+def _withheld_headline(report: Any) -> Optional[Dict[str, Any]]:
+    """The PARTIAL state of a report's headline, or ``None`` when it is not partial.
+
+    Returns ``{"partial": float, "withheld": ["C (n=10)", ...], "dropped":
+    ["D (0 rows left)", ...], "names": withheld + dropped, "cause": str}`` when
+    ``fairness_score`` is ``None`` while the measured groups still produced a
+    fraction (``fairness_score_partial`` is a finite number) and at least one
+    group never reached a comparison: withheld by the group-size floor
+    (``insufficient_evidence_groups``) or left with no rows by missing-data
+    cleaning (``data_info["groups_dropped"]``, voiding the headline since
+    2026-11-30). ``cause`` is the phrase a reader puts after the names, true of
+    whichever of the two happened.
+
+    Every reader that branches on a ``None`` score asks this first, because
+    ``None`` has two causes and only one of them is "nothing was verified". On
+    a report where A and B passed three metrics and failed two while C was
+    withheld, the dashboards read "could not check: no metric was verified"
+    beside their own pass and fail cards. A report with no measured fraction is
+    not partial, so a run that verified nothing keeps its could-not-check
+    wording.
+    """
+    assessment = report.get("assessment") if isinstance(report, dict) else None
+    if not isinstance(assessment, dict) or assessment.get("fairness_score") is not None:
+        return None
+    partial = assessment.get("fairness_score_partial")
+    # A bool is an int in Python, and a flag is not a fraction.
+    if isinstance(partial, bool) or not isinstance(partial, (int, float)):
+        return None
+    if partial != partial or partial in (float("inf"), float("-inf")):
+        return None
+    withheld: List[str] = []
+    seen = set()
+    for entry in assessment.get("insufficient_evidence_groups") or []:
+        if isinstance(entry, dict) and entry.get("group") is not None:
+            n = entry.get("n")
+            group = entry["group"]
+            seen.add(str(group))
+            withheld.append(f"{group} (n={n})" if n is not None else str(group))
+    info = report.get("data_info")
+    if not isinstance(info, dict):
+        info = {}
+    # "0 rows left", not "n=0": the wording rendering.adapters_fairness.
+    # _excluded_groups gives these groups, so every surface names them alike.
+    dropped = [
+        f"{name} (0 rows left)"
+        for name in info.get("groups_dropped") or []
+        if name is not None and str(name) not in seen
+    ]
+    if not withheld and not dropped:
+        return None
+    if withheld and dropped:
+        cause = "withheld by min_group_size or left with no rows by missing-data cleaning"
+    elif withheld:
+        cause = "withheld by min_group_size"
+    else:
+        cause = "left with no rows by missing-data cleaning"
+    return {
+        "partial": float(partial),
+        "withheld": withheld,
+        "dropped": dropped,
+        "names": withheld + dropped,
+        "cause": cause,
+    }
 
 
 __all__ = [

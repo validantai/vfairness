@@ -41,11 +41,13 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness.evaluation.vfairness_metrics._grouping import GroupManager
 from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    coerce_to_matrix,
 )
 
 from ..constraints import (
@@ -58,6 +60,38 @@ from ..constraints import (
 )
 from ..constraints.base import _reported_constraint
 from ..constraints.reductions import _refuse_unscored_rows
+
+
+def _degeneracy(y_pred: np.ndarray, *, warn: bool) -> Dict[str, Any]:
+    """The collapse flag every fit path records beside its verdict.
+
+    A MEASURED PASS FROM A RULE THAT DECIDES NOTHING (P2 audit, 2026-11-29). A
+    model that gives every row the same label has the same rate in every group,
+    so it satisfies every rate-based constraint by construction. Measured with
+    DummyClassifier('most_frequent') on 200 rows: all three methods reported
+    fairness_violation 0.0 and constraint_satisfied True, and no fit result
+    carried the flag ExponentiatedGradient and ThresholdOptimizer already compute,
+    while grid_search warned nothing at all. The verdict is kept, because the
+    0.0 is arithmetically real; the flag says it is vacuous, the same pairing
+    ExponentiatedGradient's fairness_metrics use, and compare_methods reads it.
+    """
+    labels = np.unique(np.asarray(y_pred).reshape(-1))
+    degenerate = bool(labels.size == 1)
+    if degenerate and warn:
+        warnings.warn(
+            f"FairClassifier: the fitted model gives the label {labels[0]!r} to all "
+            f"{np.asarray(y_pred).size} training row(s), so its constraint violation is "
+            "TRIVIALLY satisfied: a rule that decides nothing has the same rate in every "
+            "group. This is not evidence that the mitigation reduced disparity. See "
+            "fairness_metrics['degenerate_constant_predictions'].",
+            UserWarning,
+            stacklevel=3,
+        )
+    return {
+        # None when there was no prediction to count: could not check.
+        "degenerate_constant_predictions": degenerate if labels.size else None,
+        "n_prediction_classes": int(labels.size),
+    }
 
 
 @dataclass
@@ -100,6 +134,7 @@ class FairClassifierResult:
     fairness_metrics: Dict[str, Any] = field(default_factory=dict)
     training_history: Dict[str, List[float]] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -149,13 +184,15 @@ class FairClassifier:
         constraint_: The constraint object used
         is_fitted_: Whether the classifier is fitted
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
     pin covers every scenario.
 
     Ledger row: fair_classifier. See docs/BETA_GO_LIVE_PLAN.md for the batch
@@ -220,7 +257,7 @@ class FairClassifier:
         Returns:
             self
         """
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y = coerce_to_array(y, "y")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
         check_consistent_length(X, y, sensitive_attr)
@@ -285,11 +322,16 @@ class FairClassifier:
             fairness_metrics={
                 "constraint_type": violation.constraint_type,
                 "tolerance": violation.tolerance,
-                **violation.group_violations,
-                # After the per-group spread deliberately: this flag is the
-                # third state and must not be shadowed by a group that happens
-                # to share its name. ExponentiatedGradient reports the same key.
+                # NESTED, NOT SPREAD (P2 audit, 2026-11-29). The per-group
+                # violations used to be spread into this dict beside the
+                # settings, so a sensitive value named "tolerance" overwrote the
+                # configured tolerance (measured: groups ['tolerance', 'b'] ->
+                # fairness_metrics['tolerance'] -0.03 where 0.05 was set), and
+                # one named "constraint_type" would overwrite that. Group names
+                # are data; a key of their own keeps them out of the settings.
+                "group_violations": dict(violation.group_violations),
                 "insufficient_data": violation.could_not_evaluate,
+                **_degeneracy(y_pred, warn=False),
             },
             training_history={
                 "loss": reduction_result.optimization_result.loss_history,
@@ -339,6 +381,8 @@ class FairClassifier:
                 "constraint_type": violation.constraint_type,
                 "thresholds": self._threshold_optimizer.get_thresholds(),
                 "insufficient_data": violation.could_not_evaluate,
+                # ThresholdOptimizer.fit warns about a collapse itself.
+                **_degeneracy(y_pred, warn=False),
             },
         )
 
@@ -376,6 +420,9 @@ class FairClassifier:
             fairness_metrics={
                 "constraint_type": violation.constraint_type,
                 "insufficient_data": violation.could_not_evaluate,
+                # GridSearch says nothing about a collapsed fit, so this is the
+                # only place the grid_search arm can warn.
+                **_degeneracy(y_pred, warn=True),
             },
         )
 
@@ -420,7 +467,7 @@ class FairClassifier:
                 produced a non-finite score for any row.
         """
         self._check_is_fitted()
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
 
         if self.method == "threshold":
             if hasattr(self._inner_model, "predict_proba"):
@@ -457,7 +504,7 @@ class FairClassifier:
             Predicted labels
         """
         self._check_is_fitted()
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         if self.method == "threshold" and self._threshold_optimizer is not None:
@@ -509,7 +556,7 @@ class FairClassifier:
             silently answers 0.
         """
         self._check_is_fitted()
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         n_samples = X.shape[0] if hasattr(X, "shape") else len(X)
 
         if hasattr(self._inner_model, "predict_proba"):
@@ -560,7 +607,7 @@ class FairClassifier:
         """
         self._check_is_fitted()
 
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y = coerce_to_array(y, "y")
 
         if sensitive_attr is not None:
@@ -744,13 +791,15 @@ class FairRegressor:
         >>> reg.fit(X_train, y_train, sensitive_attr=group)
         >>> y_pred = reg.predict_with_sensitive_attr(X_test, group_test)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
     pin covers every scenario.
 
     Ledger row: fair_regressor. See docs/BETA_GO_LIVE_PLAN.md for the batch
@@ -814,7 +863,7 @@ class FairRegressor:
         Returns:
             self
         """
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y = coerce_to_array(y, "y")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
         check_consistent_length(X, y, sensitive_attr)
@@ -962,7 +1011,7 @@ class FairRegressor:
         if not self.is_fitted_:
             raise RuntimeError("FairRegressor is not fitted. Call fit() first.")
 
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         if any(abs(v) > 1e-12 for v in self.group_offsets_.values()):
             warnings.warn(
                 "FairRegressor.predict() cannot apply the fitted mean_parity "
@@ -1004,7 +1053,7 @@ class FairRegressor:
         if not self.is_fitted_:
             raise RuntimeError("FairRegressor is not fitted. Call fit() first.")
 
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         sensitive_attr = coerce_to_array(sensitive_attr, "sensitive_attr")
 
         y_hat = np.asarray(self._inner_model.predict(X), dtype=float)
@@ -1106,7 +1155,7 @@ class FairRegressor:
         if not self.is_fitted_:
             raise RuntimeError("FairRegressor is not fitted. Call fit() first.")
 
-        X = coerce_to_array(X, "X")
+        X = coerce_to_matrix(X, "X")
         y_true = np.asarray(coerce_to_array(y, "y"), dtype=float)
 
         if sensitive_attr is None:

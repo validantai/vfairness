@@ -44,6 +44,91 @@ _UNKNOWN_BG = "#f1f5f9"  # slate-100
 _UNKNOWN_ICON = "·"
 
 
+def _require_binary_labels(y_true, adapter: str) -> None:
+    """Refuse a label column that is not 0/1, the rule CalibrationAnalyzer applies.
+
+    R-01 audit, 2026-11-30. Neither chart below ever asked whether ``y_true``
+    held labels: every bin compared the mean of whatever it held with the mean
+    predicted probability. Measured before this guard, on 400 rows:
+    ``reliability_diagram_to_svg(p, p)`` (probabilities passed as labels)
+    badged "Model is Well Calibrated (ECE 0.000)", the swapped call
+    ``(p, y)`` read "Poorly Calibrated (ECE 0.319)", labels coded 0/100 read
+    "ECE 51.969" and 3-class labels "ECE 0.504", and
+    ``group_calibration_to_svg(p, p, g)`` reported a disparity of 0.000 across
+    two groups. ``CalibrationAnalyzer`` refuses every one of these with "y_true
+    must contain only 0 and 1". This is contradictory input, not absent input,
+    so it raises like ``pareto_frontier_to_svg`` does for unpaired coordinates
+    rather than drawing a could-not-check canvas.
+
+    A MISSING label (None, NaN, pd.NA) is not a contradiction: it enters no bin
+    mean that can be graded, and the charts already render that as not
+    assessable, so it is left to them. A bool label is a 0/1 label.
+    """
+    import numpy as np
+    import pandas as pd
+
+    from vfairness.exceptions import InvalidDataError
+
+    bad: set = set()
+    arr = np.asarray(y_true)
+    if arr.dtype.kind in "biuf":
+        # The common case, vectorised: a numeric column, NaN as the absence.
+        present = arr[~np.isnan(arr)] if arr.dtype.kind == "f" else arr
+        bad = {repr(v.item()) for v in np.unique(present) if v not in (0, 1)}
+        arr = arr[:0]
+    for value in np.asarray(arr, dtype=object).ravel():
+        if not isinstance(value, str):
+            try:
+                if pd.isna(value):
+                    continue
+            except (TypeError, ValueError):
+                pass
+            if isinstance(
+                value, (bool, np.bool_, int, float, np.integer, np.floating)
+            ) and value in (
+                0,
+                1,
+            ):
+                continue
+        bad.add(repr(value))
+    if bad:
+        shown = sorted(bad)[:5]
+        raise InvalidDataError(
+            f"{adapter}() got y_true values {shown}{' ...' if len(bad) > 5 else ''}: y_true must "
+            "contain only 0 and 1, the rule CalibrationAnalyzer applies to the same input. A "
+            "calibration chart compares the share of positive LABELS in each bin with the mean "
+            "predicted probability, so probabilities, swapped arguments, or labels coded "
+            "another way are graded as nonsense. Check the argument order (y_true, y_prob)."
+        )
+
+
+def _labels_as_float(y_true):
+    """Checked 0/1 labels as floats, with every missing label (None, pd.NA) as NaN.
+
+    G2-14 (1 Dec 2026). ``_require_binary_labels`` lets a missing label
+    through, promising the chart renders it as not assessable, but a None in
+    an object array then reached ``y_true[mask].mean()`` and raised
+    "unsupported operand type(s) for +: 'NoneType' and 'float'". As NaN it
+    does what a NaN label already did: its bin's rate is not finite, so the
+    bin is not drawn and the ECE verdict is withdrawn.
+    """
+    import numpy as np
+    import pandas as pd
+
+    arr = np.asarray(y_true)
+    if arr.dtype.kind in "biuf":
+        return arr.astype(float)
+    out = np.empty(arr.shape, dtype=float)
+    flat = arr.ravel()
+    for i, value in enumerate(flat):
+        try:
+            missing = not isinstance(value, str) and bool(pd.isna(value))
+        except (TypeError, ValueError):
+            missing = False
+        out.flat[i] = np.nan if missing else float(value)
+    return out
+
+
 # 1.  Reliability Diagram
 
 
@@ -116,9 +201,18 @@ def reliability_diagram_to_svg(
     data at all, or probabilities that are NaN or outside [0, 1]), or the error
     comes out undefined, the chart renders NOT ASSESSABLE with ECE and MCE as
     "N/A" instead of certifying a calibration that was never measured.
+
+    Raises
+    ------
+    InvalidDataError
+        If ``y_true`` holds a present value other than 0 or 1 (probabilities,
+        swapped arguments, labels coded 0/100 or with three classes), the
+        refusal CalibrationAnalyzer gives the same input.
     """
     import numpy as np
 
+    _require_binary_labels(y_true, "reliability_diagram_to_svg")
+    y_true = _labels_as_float(y_true)
     bins = _compute_calibration_bins(y_true, y_prob, n_bins)
 
     # Chart geometry
@@ -241,8 +335,21 @@ def reliability_diagram_to_svg(
             f"{MIN_ROWS_PER_GROUP_FOR_CALIBRATION}: read the verdict as provisional. {subtitle}"
         )
 
-    # Styling
-    if not assessable:
+    # OWNER'S DECISION, 2026-11-29 (fix wave P2-03): below that floor the
+    # VERDICT is withheld, not only qualified. The provisional line above left
+    # the badge "Poorly Calibrated" at severity HIGH on three rows (y=[0,1,1],
+    # p=[.2,.7,.9]), and a badge is what a reader takes away. The floor is this
+    # module's existing one, MIN_ROWS_PER_GROUP_FOR_CALIBRATION, the same number
+    # group_calibration_to_svg refuses a group's error under. The ECE and MCE
+    # are still printed, because they were computed and are not invented; the
+    # badge says they are not graded, in slate, and the canvas-level
+    # not-assessable flag stays off because something WAS measured (the
+    # six-row control in test_adapters_calibration_verdicts still holds:
+    # "ECE = " is drawn and the verdict is not NOT ASSESSABLE).
+    if small_sample:
+        curve_color = _UNKNOWN_COLOR
+        ece_color = _UNKNOWN_COLOR
+    elif not assessable:
         curve_color = _UNKNOWN_COLOR
         ece_color = _UNKNOWN_COLOR
     elif ece < 0.05:
@@ -255,7 +362,7 @@ def reliability_diagram_to_svg(
         curve_color = "#dc2626"
         ece_color = "#dc2626"
 
-    if not assessable:
+    if not assessable or small_sample:
         mce_color = _UNKNOWN_COLOR
     else:
         mce_color = "#dc2626" if mce > 0.15 else "#f59e0b" if mce > 0.08 else "#059669"
@@ -267,6 +374,14 @@ def reliability_diagram_to_svg(
             _UNKNOWN_ICON,
             NOT_ASSESSABLE_TEXT,
             "ECE not measurable",
+        )
+    elif small_sample:
+        v_bg, v_color, v_icon, v_text, v_detail = (
+            _UNKNOWN_BG,
+            _UNKNOWN_COLOR,
+            _UNKNOWN_ICON,
+            "Not Graded",
+            f"ECE = {ece:.3f}",
         )
     elif ece < 0.05:
         v_bg, v_color, v_icon, v_text, v_detail = (
@@ -369,10 +484,17 @@ def group_calibration_to_svg(
     between groups does not exist until two groups have been measured, so with
     fewer than two the chart renders NOT ASSESSABLE instead of certifying that
     the groups agree.
+
+    Raises
+    ------
+    InvalidDataError
+        If ``y_true`` holds a present value other than 0 or 1, as
+        :func:`reliability_diagram_to_svg` does and for the same reason.
     """
     import numpy as np
 
-    y_true = np.asarray(y_true)
+    _require_binary_labels(y_true, "group_calibration_to_svg")
+    y_true = _labels_as_float(y_true)
     y_prob = np.asarray(y_prob)
     protected_attr = np.asarray(protected_attr)
 
@@ -650,6 +772,7 @@ def calibration_disparity_to_svg(
     ASSESSABLE and prints "N/A" for the spread, the ratio and the best and
     worst ECE, rather than a green "no significant disparity" over a sentinel.
     """
+
     # Support both objects and dicts. `overall_ece` defaults to None, never to
     # 0: a caller that supplied no overall error did not measure a perfect one.
     #
@@ -664,18 +787,55 @@ def calibration_disparity_to_svg(
     # the ECE DISPARITY tile at the top, an unqualified all-clear underneath.
     # A verdict is reported or it is missing. A reported False is a verdict and
     # still renders green.
-    if isinstance(disparity_result, dict):
-        group_metrics = disparity_result.get("group_metrics", {})
-        has_sig_raw = disparity_result.get("has_significant_disparity")
-        overall_ece = disparity_result.get("overall_ece", None)
-        strategy = disparity_result.get("strategy", "N/A")
-        recommendation = disparity_result.get("recommendation", "")
-    else:
-        group_metrics = getattr(disparity_result, "group_metrics", {})
-        has_sig_raw = getattr(disparity_result, "has_significant_disparity", None)
-        overall_ece = getattr(disparity_result, "overall_ece", None)
-        strategy = getattr(disparity_result, "strategy", "N/A")
-        recommendation = getattr(disparity_result, "recommendation", "")
+    #
+    # THE LIBRARY'S OWN SHAPES, read under their own field names. This adapter
+    # was written against a dict nobody in the library produces (group_metrics,
+    # overall_ece), and both producers that ARE in the library spell it
+    # differently:
+    #
+    # * CalibrationDisparityResult (the class the docstring names) carries
+    #   ``group_ece`` and ``excluded_groups``. Read as group_metrics it was
+    #   refused with the false reason "no group was supplied" on healthy data,
+    #   while the producer's own True verdict still drew SIGNIFICANT DISPARITY
+    #   over that NOT ASSESSABLE canvas.
+    # * CalibrationReport (and its to_dict / to_json) carries ``group_metrics``
+    #   but its overall ECE under ``overall_metrics["ece"]`` and the groups its
+    #   size floor withheld under ``disparity_analysis.excluded_groups``. OVERALL
+    #   ECE printed N/A beside a measured 0.030, and the withheld group, which
+    #   was the miscalibrated one, was named nowhere while WORST CALIBRATED went
+    #   to a survivor.
+    #
+    # The legacy keys win when present, so a caller already sending them is
+    # unchanged.
+    def _field(obj: Any, key: str, default: Any = None) -> Any:
+        if isinstance(obj, dict):
+            return obj.get(key, default)
+        return getattr(obj, key, default)
+
+    group_metrics = _field(disparity_result, "group_metrics")
+    if group_metrics is None:
+        group_metrics = _field(disparity_result, "group_ece", {})
+    has_sig_raw = _field(disparity_result, "has_significant_disparity")
+    overall_ece = _field(disparity_result, "overall_ece")
+    if overall_ece is None:
+        _overall = _field(disparity_result, "overall_metrics")
+        if isinstance(_overall, dict):
+            overall_ece = _overall.get("ece")
+    strategy = _field(disparity_result, "strategy", "N/A")
+    recommendation = _field(disparity_result, "recommendation", "")
+    # A CalibrationReport's recommendation is a CalibrationRecommendation (or its
+    # dict); its strategy is what the panel's "Strategy:" line is for.
+    if recommendation is not None and not isinstance(recommendation, str):
+        strategy = _field(recommendation, "strategy", strategy)
+        recommendation = _field(recommendation, "rationale", "") or ""
+    excluded_raw = _field(disparity_result, "excluded_groups")
+    if excluded_raw is None:
+        excluded_raw = _field(_field(disparity_result, "disparity_analysis"), "excluded_groups")
+    excluded_groups = [
+        str(g)
+        for g in (excluded_raw if isinstance(excluded_raw, (list, tuple)) else [])
+        if not _is_missing_level(g)
+    ]
 
     # `.get(key, {})` and `getattr(obj, key, {})` only fall back when the key is
     # ABSENT. A key that is PRESENT holding the wrong shape sails straight past
@@ -837,6 +997,12 @@ def calibration_disparity_to_svg(
         subtitle = (
             f"{n_missing_group_keys} key(s) carried no group label and are not compared. {subtitle}"
         )
+    # The groups the producer's size floor kept out, named in the headline band
+    # and (through `excluded_groups`) in the <desc>. Best and worst below are
+    # comparative over the groups that WERE compared, and the withheld group
+    # may be the worst of all; nothing above the fold said it existed.
+    if excluded_groups:
+        subtitle = f"Not compared, below the size floor: {', '.join(excluded_groups)}. {subtitle}"
 
     data = {
         "title": "Calibration Disparity Analysis",
@@ -870,6 +1036,8 @@ def calibration_disparity_to_svg(
         "n_ungraded_groups": ungraded_groups,
         # Carried out so a caller or a test can count them without parsing prose.
         "n_missing_group_keys": n_missing_group_keys,
+        "excluded_groups": excluded_groups,
+        "n_excluded_groups": len(excluded_groups),
         "recommendation": str(recommendation)[:44],
         "strategy": str(strategy),
     }

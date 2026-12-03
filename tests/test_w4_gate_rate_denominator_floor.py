@@ -68,6 +68,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence, exact_intervals
 from vfairness.operations.cicd.gate import (
     FairnessReportCard,
     GateConfig,
@@ -274,7 +275,9 @@ class TestTheScopeOfANumberThisGateDidNotCompute:
             compute_metrics_fn=lambda y_true, y_pred, protected: {DP: 0.05},
         )
 
-        decision = gate.evaluate(y, y, attr)
+        # The number from a compute_metrics_fn comes with the caller's interval
+        # (2026-11-16): the gate cannot compute one for a statistic it did not.
+        decision = gate.evaluate(y, y, attr, intervals=exact_intervals({DP: 0.05}))
 
         # The verdict is untouched: a disclosure is not a refusal.
         assert decision.approved is True
@@ -292,12 +295,17 @@ class TestTheScopeOfANumberThisGateDidNotCompute:
             assert UNQUALIFIED not in text, name
 
     def test_the_hierarchy_answers_the_same_question_the_same_way(self):
-        attr = np.array(["a"] * 100 + ["b"] * 100)
-        second = np.array((["x"] * 50 + ["y"] * 50) * 2)
-        y = np.array([1, 0] * 100)
+        # Every row repeated 60 times and the gate's own statistic through the
+        # compute_metrics_fn (2026-11-16), so every level has a number the gate can
+        # give an interval and the interval is narrow enough to verify it.
+        attr = np.repeat(np.array(["a"] * 100 + ["b"] * 100), 60)
+        second = np.repeat(np.array((["x"] * 50 + ["y"] * 50) * 2), 60)
+        y = np.repeat(np.array([1, 0] * 100), 60)
         gate = ModelFairnessGate(
             config=GateConfig(metrics=[DP], thresholds={DP: 0.1}, min_group_size=MIN_GROUP),
-            compute_metrics_fn=lambda y_true, y_pred, protected: {DP: 0.05},
+            compute_metrics_fn=lambda y_true, y_pred, protected: (
+                ModelFairnessGate()._compute_default_metrics(y_true, y_pred, protected)
+            ),
         )
 
         decision = gate.evaluate_hierarchical(
@@ -570,7 +578,7 @@ class TestATypoInBlockingMetricsCannotApproveABreach:
         one of two identical copies is how this file has been bitten before."""
         gate = _typo_gate(["demographic_parity_diference"])
 
-        decision = gate.evaluate_from_metrics({DP: 0.5})
+        decision = gate.evaluate_from_metrics(**exact_evidence({DP: 0.5}))
 
         assert decision.approved is False
         assert decision.status is GateStatus.BLOCKED
@@ -604,10 +612,14 @@ class TestATypoInBlockingMetricsCannotApproveABreach:
 
     @pytest.mark.parametrize("blocking", [None, [DP], []])
     def test_control_a_passing_model_is_still_approved(self, blocking):
-        """The healthy verdict with its real number: a 0.0500 gap against 0.1000."""
-        attr = np.array(["a"] * 100 + ["b"] * 100)
-        y_pred = np.array([1] * 50 + [0] * 50 + [1] * 45 + [0] * 55)
-        y_true = np.ones(200, dtype=int)
+        """The healthy verdict with its real number: a 0.0500 gap against 0.1000.
+
+        Groups of 2,000 (2026-11-16): at 100 a group, the 90% interval of a 0.05 gap
+        reaches past 0.1 and the verdict is inconclusive, not the approved control.
+        """
+        attr = np.repeat(np.array(["a"] * 100 + ["b"] * 100), 20)
+        y_pred = np.repeat(np.array([1] * 50 + [0] * 50 + [1] * 45 + [0] * 55), 20)
+        y_true = np.ones(4000, dtype=int)
         gate = _typo_gate(blocking)
 
         decision = gate.evaluate(y_true, y_pred, attr)

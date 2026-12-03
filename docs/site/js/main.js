@@ -1063,6 +1063,9 @@
             { title: 'Visualization Tutorial', path: 'getting-started/#visualization', section: 'Getting Started', type: 'section', icon: 'chart', keywords: ['visual', 'plot', 'chart', 'graph', 'matplotlib', 'figure', 'image', 'diagram', 'display', 'show'], description: 'Create visual representations of fairness metrics' },
             { title: 'MLOps Integration', path: 'getting-started/#mlops', section: 'Getting Started', type: 'section', icon: 'integration', keywords: ['mlops', 'pipeline', 'ci/cd', 'automation', 'mlflow', 'production', 'deploy', 'workflow', 'continuous'], description: 'Integrate fairness checks into ML pipelines' },
 
+            // Sponsorship
+            { title: 'Sponsor vfairness', path: 'our-offering/#sponsor', section: 'Our Offering', type: 'section', icon: 'book', keywords: ['sponsor', 'sponsorship', 'support', 'donate', 'donation', 'patron', 'supporter', 'pricing', 'price', 'fund', 'funding', 'github sponsors', 'platform pro', 'pro'], description: 'Sponsorship is open on GitHub Sponsors: Supporter, Patron (includes Platform Pro) and Corporate Patron' },
+
             // API Reference
             { title: 'API Reference', path: 'api-reference/', section: 'API Reference', type: 'page', icon: 'code', keywords: ['api', 'reference', 'documentation', 'docs', 'functions', 'methods', 'classes', 'modules', 'library'], description: 'Complete API documentation for vfairness' },
             { title: 'FairnessAnalyzer', path: 'api-reference/#fairness-analyzer', section: 'API Reference', type: 'class', icon: 'box', keywords: ['analyzer', 'fairness', 'class', 'main', 'primary', 'core', 'central'], description: 'Main class for computing fairness metrics' },
@@ -1165,7 +1168,8 @@
 
             // Changelog
             { title: 'Changelog', path: 'concepts/changelog.html', section: 'Resources', type: 'page', icon: 'history', keywords: ['changelog', 'version', 'history', 'update', 'release', 'changes', 'new', 'whats new'], description: 'Version history and release notes' },
-            { title: 'Version 0.2.0', path: 'concepts/changelog.html#v0.2.0', section: 'Changelog', type: 'version', icon: 'tag', keywords: ['0.2.0', 'beta', 'latest', 'new', 'current', 'recent', 'coverage policy', 'deployment policy'], description: 'Current beta release: deployment policies, coded group names in trackers' },
+            { title: 'Version 0.3.0', path: 'concepts/changelog.html#v0.3.0', section: 'Changelog', type: 'version', icon: 'tag', keywords: ['0.3.0', 'beta', 'latest', 'new', 'current', 'recent', 'hardening', 'second examiner'], description: 'Current beta release: every public code unit graded, the defects a second examiner found fixed' },
+            { title: 'Version 0.2.0', path: 'concepts/changelog.html#v0.2.0', section: 'Changelog', type: 'version', icon: 'tag', keywords: ['0.2.0', 'beta', 'second beta', 'previous', 'coverage policy', 'deployment policy'], description: 'Second public beta: deployment policies, coded group names in trackers' },
             { title: 'Version 0.1.0', path: 'concepts/changelog.html#v0.1.0', section: 'Changelog', type: 'version', icon: 'tag', keywords: ['0.1.0', 'beta', 'first beta', 'previous'], description: 'First public beta' },
             { title: 'Version 0.0.9', path: 'concepts/changelog.html#v0.0.9', section: 'Changelog', type: 'version', icon: 'tag', keywords: ['0.0.9', 'previous', 'older'], description: 'Previous release features' },
 
@@ -2058,7 +2062,7 @@
 
     function checkVersion() {
         const currentVersion = document.querySelector('meta[name="version"]')?.content;
-        const latestVersion = '0.2.0'; // Would fetch from API in production
+        const latestVersion = '0.3.0'; // Would fetch from API in production
 
         if (currentVersion && currentVersion !== latestVersion) {
             const banner = document.createElement('div');

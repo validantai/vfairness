@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._triage import is_measured
 from vfairness.evaluation.vfairness_metrics._metric_direction import (
     BoundRole,
@@ -25,12 +26,15 @@ from vfairness.evaluation.vfairness_metrics._validation import (
     ArrayLike,
     check_consistent_length,
     coerce_to_array,
+    read_binary,
     reject_swapped_labels_and_scores,
 )
+from vfairness.exceptions import InvalidDataError
 
 from .constraints import (
     ConstraintViolation,
     FairnessConstraintType,
+    _read_sample_weight,
     compute_constraint_violation,
 )
 
@@ -84,10 +88,17 @@ class ThresholdConstraint:
         :func:`~vfairness.evaluation.vfairness_metrics._metric_direction.vacuous_bound_reason`,
         the repository's one implementation of it, rather than reinvented with a
         literal. That helper answers ``None`` for a constraint type with no
-        declared range (``false_positive_parity``, ``calibration``, ``custom``),
-        which is deliberate: refusing a bound whose reachability is unknown
-        would be the over-correction, so those keep exactly the usability the
-        caller configured.
+        declared range (``calibration``, ``custom``, neither of which
+        ``compute_constraint_violation`` grades), which is deliberate: refusing a
+        bound whose reachability is unknown would be the over-correction.
+
+        ``false_positive_parity`` USED TO BE ON THAT LIST (P2 audit, 2026-11-29),
+        although it is an FPR gap in [0, 1] like the other four: measured on two
+        groups with every 'a' score in [0.6, 0.99] and every 'b' score in
+        [0.01, 0.4], ``GroupThresholdOptimizer(constraint='false_positive_parity',
+        tolerance=2.0)`` answered is_feasible True with no refusal and no
+        warning. The range registry now carries the name, and a test enumerates
+        every constraint type this module grades against it.
 
         ``weight`` IS READ BY NOTHING. It is documented as "Importance weight
         for multi-objective optimization" and no code in this package or any
@@ -167,6 +178,7 @@ class ThresholdResult:
     is_feasible: Optional[bool]
     optimization_details: Dict[str, Any] = field(default_factory=dict)
 
+    @_json_boundary
     def to_dict(self) -> Dict:
         """Convert to dictionary representation."""
         return {
@@ -182,12 +194,19 @@ class ThresholdResult:
         """Generate human-readable summary."""
         lines = ["Threshold Optimization Result", "=" * 40]
 
+        # A threshold that is not a finite number was printed "A: nan" (G2-R2
+        # re-audit, 2026-12-01), and None raised; said in words, as below.
+        def _threshold(value: Any) -> str:
+            if is_measured(value):
+                return f"{value:.4f}"
+            return "NOT MEASURED (no threshold was chosen)"
+
         if self.global_threshold is not None:
-            lines.append(f"Global Threshold: {self.global_threshold:.4f}")
+            lines.append(f"Global Threshold: {_threshold(self.global_threshold)}")
         else:
             lines.append("Group-Specific Thresholds:")
             for group, thresh in self.group_thresholds.items():
-                lines.append(f"  {group}: {thresh:.4f}")
+                lines.append(f"  {group}: {_threshold(thresh)}")
 
         # Three states. None is "not assessed", never rendered as False:
         # a constraint whose rate had an empty denominator was not measured.
@@ -197,7 +216,13 @@ class ThresholdResult:
             lines.append(f"\nFeasible: {self.is_feasible}")
         lines.append("\nPerformance Metrics:")
         for metric, value in self.performance_metrics.items():
-            lines.append(f"  {metric}: {value:.4f}")
+            # A metric that is not defined on this data (recall with no positive
+            # label) printed as "recall: nan", a bare NaN in the line a reader
+            # takes numbers from. Said in words instead.
+            if is_measured(value):
+                lines.append(f"  {metric}: {value:.4f}")
+            else:
+                lines.append(f"  {metric}: NOT MEASURED (not defined on this data)")
 
         lines.append("\nConstraint Violations:")
         for violation in self.constraint_violations:
@@ -210,7 +235,18 @@ class ThresholdResult:
             # disparity. The reader sees which half was measured, here, in the
             # string they actually look at, not only in a warning that scrolled
             # past during fit.
-            if violation.violation_is_lower_bound:
+            if not is_measured(violation.violation):
+                # "? demographic_parity: nan" was the line a reader takes the
+                # number from (G2 consolidation, 2026-12-01). Said in words.
+                lines.append(
+                    f"  {status} {violation.constraint_type.value}: NOT MEASURED (could "
+                    + (
+                        f"not check: no measurable rate for {list(violation.unmeasured)})"
+                        if violation.unmeasured
+                        else "not check)"
+                    )
+                )
+            elif violation.violation_is_lower_bound:
                 lines.append(
                     f"  {status} {violation.constraint_type.value}: at least "
                     f"{violation.violation:.4f} (lower bound; no measurable rate for "
@@ -484,6 +520,62 @@ def _require_searchable_grid(n_thresholds: Any, *, caller: str) -> int:
     return n
 
 
+def _read_binary_labels(y_true: ArrayLike, y_prob: ArrayLike, *, caller: str) -> np.ndarray:
+    """``y_true`` as the 0/1 integer labels every rate here conditions on, or a refusal.
+
+    ONE READER FOR EVERY ENTRY POINT (G2 audit, 2026-12-01). ThresholdAnalyzer
+    read its labels this way since BGL6 F04 and the P2 audit, and the three
+    optimizer fits did not: they ran ``coerce_to_array(y_true).astype(int)``
+    unread. Measured on ThresholdOptimizer.fit: 20 NaN labels in group B became
+    label 0 (casting NaN to int is platform dependent) with only numpy's "invalid
+    value encountered in cast" and is_feasible True; labels coded {1, 2} were
+    accepted and scored with 1 as the positive class (threshold 0.01, is_feasible
+    True, accuracy 0.437), with no warning about the labels.
+
+    In order: a reversed call (scores in the label slot) is named first, by
+    ``reject_swapped_labels_and_scores``; a non-finite numeric label is refused
+    because casting it invents a label; ``read_binary`` refuses anything that is
+    not 0/1 (a {1, 2} coding, text), because every rate counts ``y_true == 1`` as
+    the positive class; and an absent object entry (None) is refused like NaN.
+    """
+    raw_y_true = coerce_to_array(y_true)
+    if np.issubdtype(np.asarray(raw_y_true).dtype, np.floating):
+        missing = int(np.count_nonzero(~np.isfinite(raw_y_true)))
+        if missing:
+            raise InvalidDataError(
+                f"y_true has {missing} of {len(raw_y_true)} value(s) that are not a "
+                f"finite label. A row nobody labelled has no true-positive or "
+                f"false-positive rate, so it cannot enter a confusion matrix, a "
+                f"rate, a constraint violation or a threshold verdict. Casting it "
+                f"to an integer invents a label, and what that integer is depends "
+                f"on the platform. Drop the unlabelled rows before passing them to "
+                f"{caller}, or keep them and accept that no threshold verdict "
+                f"covers them."
+            )
+    if np.asarray(raw_y_true).dtype.kind in "biuf":
+        reject_swapped_labels_and_scores(raw_y_true, y_prob, caller=caller)
+    label_numbers, label_problem = read_binary(raw_y_true, "y_true")
+    if label_problem is not None:
+        raise InvalidDataError(
+            f"{caller}: {label_problem}. Every rate, confusion-matrix cell "
+            f"and constraint verdict here treats y_true == 1 as the positive class and "
+            f"y_true == 0 as the negative one, so a label on any other scale would be "
+            f"truncated or misread rather than measured. Recode the labels to 0/1."
+        )
+    n_absent = int(np.count_nonzero(~np.isfinite(label_numbers)))
+    if n_absent:
+        # An object column holding None reaches here rather than the float
+        # check above; the same refusal, for the same reason.
+        raise InvalidDataError(
+            f"y_true has {n_absent} of {len(label_numbers)} value(s) that are not a "
+            f"finite label. A row nobody labelled cannot enter a confusion matrix, a "
+            f"rate or a threshold verdict. Drop the unlabelled rows before passing "
+            f"them to {caller}."
+        )
+    labels: np.ndarray = label_numbers.astype(int)
+    return labels
+
+
 def _record_score_resolution(y_prob: np.ndarray, *, caller: str) -> Dict[str, Any]:
     """Measure what the sweep actually had to work with, and say so when it is
     not enough.
@@ -666,7 +758,17 @@ def _compute_performance_metrics(
     if sample_weight is None:
         sample_weight = np.ones(len(y_true))
 
-    accuracy = np.average(y_true == y_pred, weights=sample_weight)
+    # NO WEIGHT, NO RATE (G2-R audit, 2026-12-01). np.average raised
+    # ZeroDivisionError when every row carried weight 0, which happens per group
+    # when a caller weights one group out (analyze_threshold, weights 0 on every
+    # row of group B). Rows that carry no weight measure nothing: every metric
+    # is NaN, with the reason in the warning below.
+    undefined: List[str] = []
+    if float(np.sum(sample_weight)) > 0:
+        accuracy = float(np.average(y_true == y_pred, weights=sample_weight))
+    else:
+        accuracy = float("nan")
+        undefined.append("accuracy (the rows carry a total weight of 0)")
 
     # Confusion matrix components.
     # NOTE: the mask must be parenthesized before multiplying by the weights:
@@ -707,7 +809,6 @@ def _compute_performance_metrics(
     # this deliberately DIFFERS from what a reader may expect. The divergence is
     # the point: this library's contract is three states, and a NaN cannot be
     # mistaken for a graded zero by a downstream comparison the way 0.0 can.
-    undefined = []
     if (tp + fp) > 0:
         precision = tp / (tp + fp)
     else:
@@ -930,14 +1031,14 @@ class ThresholdOptimizer(BaseThresholdOptimizer):
         >>> optimizer.fit(y_true, y_prob, gender)
         >>> y_pred = optimizer.predict(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: threshold_optimization. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -999,18 +1100,18 @@ class ThresholdOptimizer(BaseThresholdOptimizer):
         Searches through threshold values to find one that satisfies the
         fairness constraint while maximizing the objective metric.
         """
-        # Refuse a reversed call before the int cast hides it. See the
-        # helper's docstring for the measured production consequence.
-        reject_swapped_labels_and_scores(y_true, y_prob, caller=type(self).__name__)
-        y_true = coerce_to_array(y_true).astype(int)
+        # Read as 0/1 labels, or refused, by the reader ThresholdAnalyzer uses (G2
+        # audit, 2026-12-01). It still names a reversed call first.
+        y_true = _read_binary_labels(y_true, y_prob, caller=type(self).__name__)
         y_prob = coerce_to_array(y_prob)
         resolution = _record_score_resolution(y_prob, caller=type(self).__name__)
         unscored = _record_unscored_rows(y_prob, caller=type(self).__name__)
         sensitive_attr = coerce_to_array(sensitive_attr)
         check_consistent_length(y_true, y_prob, sensitive_attr)
 
-        if sample_weight is not None:
-            sample_weight = coerce_to_array(sample_weight)
+        # Weights reach the constraint as well as the objective (G2 audit,
+        # 2026-12-01): see compute_constraint_violation's sample_weight.
+        sample_weight = _read_sample_weight(sample_weight, len(y_true), caller=type(self).__name__)
 
         thresholds = np.linspace(0.01, 0.99, self.n_thresholds)
         best_threshold = 0.5
@@ -1030,6 +1131,7 @@ class ThresholdOptimizer(BaseThresholdOptimizer):
                 sensitive_attr,
                 self.constraint.constraint_type,
                 self.constraint.tolerance,
+                sample_weight=sample_weight,
             )
 
             metrics = _compute_performance_metrics(y_true, y_pred, sample_weight)
@@ -1072,6 +1174,7 @@ class ThresholdOptimizer(BaseThresholdOptimizer):
             sensitive_attr,
             self.constraint.constraint_type,
             self.constraint.tolerance,
+            sample_weight=sample_weight,
         )
 
         unique_groups = np.unique(sensitive_attr)
@@ -1129,14 +1232,14 @@ class GroupThresholdOptimizer(BaseThresholdOptimizer):
         {'male': 0.42, 'female': 0.58}
         >>> y_pred = optimizer.predict(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: group_threshold. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1215,20 +1318,22 @@ class GroupThresholdOptimizer(BaseThresholdOptimizer):
         Uses grid search to find the combination of group-specific thresholds
         that satisfies the fairness constraint while maximizing performance.
         """
-        # Refuse a reversed call before the int cast hides it. See the
-        # helper's docstring for the measured production consequence.
-        reject_swapped_labels_and_scores(y_true, y_prob, caller=type(self).__name__)
-        y_true = coerce_to_array(y_true).astype(int)
+        # Read as 0/1 labels, or refused, by the reader ThresholdAnalyzer uses (G2
+        # audit, 2026-12-01). It still names a reversed call first.
+        y_true = _read_binary_labels(y_true, y_prob, caller=type(self).__name__)
         y_prob = coerce_to_array(y_prob)
         resolution = _record_score_resolution(y_prob, caller=type(self).__name__)
         unscored = _record_unscored_rows(y_prob, caller=type(self).__name__)
         sensitive_attr = coerce_to_array(sensitive_attr)
         check_consistent_length(y_true, y_prob, sensitive_attr)
 
-        if sample_weight is not None:
-            sample_weight = coerce_to_array(sample_weight)
-        else:
-            sample_weight = np.ones(len(y_true))
+        # Weights reach the constraint as well as the objective (G2 audit,
+        # 2026-12-01): see compute_constraint_violation's sample_weight. None
+        # stays None for the constraint, which then computes the plain rates.
+        constraint_weight = _read_sample_weight(
+            sample_weight, len(y_true), caller=type(self).__name__
+        )
+        sample_weight = constraint_weight if constraint_weight is not None else np.ones(len(y_true))
 
         unique_groups = sorted([str(g) for g in np.unique(sensitive_attr)])
         thresholds = np.linspace(0.05, 0.95, self.n_thresholds)
@@ -1335,6 +1440,7 @@ class GroupThresholdOptimizer(BaseThresholdOptimizer):
             sensitive_attr,
             self.constraint.constraint_type,
             self.constraint.tolerance,
+            sample_weight=constraint_weight,
         )
 
         self.result_ = ThresholdResult(
@@ -1374,6 +1480,7 @@ class GroupThresholdOptimizer(BaseThresholdOptimizer):
             sensitive_attr,
             self.constraint.constraint_type,
             self.constraint.tolerance,
+            sample_weight=sample_weight,
         )
 
         metrics = _compute_performance_metrics(y_true, y_pred, sample_weight)
@@ -1449,14 +1556,14 @@ class MultiObjectiveThresholdOptimizer(BaseThresholdOptimizer):
         >>> optimizer.select_point(index=0)
         >>> y_pred = optimizer.predict(y_prob, gender)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: multi_objective_threshold. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1525,20 +1632,22 @@ class MultiObjectiveThresholdOptimizer(BaseThresholdOptimizer):
         """
         Find the Pareto frontier of threshold configurations.
         """
-        # Refuse a reversed call before the int cast hides it. See the
-        # helper's docstring for the measured production consequence.
-        reject_swapped_labels_and_scores(y_true, y_prob, caller=type(self).__name__)
-        y_true = coerce_to_array(y_true).astype(int)
+        # Read as 0/1 labels, or refused, by the reader ThresholdAnalyzer uses (G2
+        # audit, 2026-12-01). It still names a reversed call first.
+        y_true = _read_binary_labels(y_true, y_prob, caller=type(self).__name__)
         y_prob = coerce_to_array(y_prob)
         resolution = _record_score_resolution(y_prob, caller=type(self).__name__)
         unscored = _record_unscored_rows(y_prob, caller=type(self).__name__)
         sensitive_attr = coerce_to_array(sensitive_attr)
         check_consistent_length(y_true, y_prob, sensitive_attr)
 
-        if sample_weight is not None:
-            sample_weight = coerce_to_array(sample_weight)
-        else:
-            sample_weight = np.ones(len(y_true))
+        # Weights reach the constraint as well as the objective (G2 audit,
+        # 2026-12-01): see compute_constraint_violation's sample_weight. None
+        # stays None for the constraint, which then computes the plain rates.
+        constraint_weight = _read_sample_weight(
+            sample_weight, len(y_true), caller=type(self).__name__
+        )
+        sample_weight = constraint_weight if constraint_weight is not None else np.ones(len(y_true))
 
         unique_groups = sorted([str(g) for g in np.unique(sensitive_attr)])
         thresholds = np.linspace(0.1, 0.9, self.n_thresholds)
@@ -1557,6 +1666,7 @@ class MultiObjectiveThresholdOptimizer(BaseThresholdOptimizer):
                         sensitive_attr,
                         self.constraint.constraint_type,
                         self.constraint.tolerance,
+                        sample_weight=sample_weight,
                     )
 
                     metrics = _compute_performance_metrics(y_true, y_pred, sample_weight)
@@ -1881,9 +1991,16 @@ def create_threshold_optimizer(
         ...     tolerance=0.05
         ... )
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: create_threshold_optimizer. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.

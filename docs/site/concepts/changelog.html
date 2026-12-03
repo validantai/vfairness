@@ -270,6 +270,13 @@
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
                                     </span>
                                 </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
+                                    </span>
+                                </a>
                             </div>
                         </div>
                     </li>
@@ -352,6 +359,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -395,6 +406,7 @@
                 <a href="../sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                 <a href="../sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                 <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
             </div></div>
         </div>
         <a href="../our-offering/index.html" class="mobile-nav-link">Our Offering</a>
@@ -487,6 +499,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                 <div class="sidebar-title">Releases</div>
                 <ul class="sidebar-nav">
                     <li><a href="#on-main">Unreleased (on main)</a></li>
+                    <li><a href="#v0.3.0">v0.3.0 (2026-12-04)</a></li>
                     <li><a href="#v0.2.0">v0.2.0 (2026-10-26)</a></li>
                     <li><a href="#unreleased">v0.1.0 (2026-10-02)</a></li>
                 </ul>
@@ -518,19 +531,19 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                     <p class="vf-eyebrow" data-dated>Learn &middot; Changelog</p>
                     <h1>Development Changelog</h1>
                     <p class="lead" style="color: rgba(255,255,255,0.95);">
-                        Development history for vfairness. Version 0.2.0 is the second public beta, published 2026-10-26 from the <code>v0.2.0</code> tag; 0.1.0, the first, was published 2026-10-02. Before each tag the gate that decides whether it may be pushed passed: <code>scripts/release_gate.py</code> reports <strong>BETA READY</strong>, with all eight beta conditions met. The API is not frozen until the stable 1.0.0. We follow <a href="https://keepachangelog.com/" target="_blank" style="color: white; text-decoration: underline;">Keep a Changelog</a> and <a href="https://semver.org/" target="_blank" style="color: white; text-decoration: underline;">Semantic Versioning</a> conventions.
+                        Development history for vfairness. Version 0.3.0 is the third public beta, published 2026-12-04 from the <code>v0.3.0</code> tag; 0.1.0, the first, was published 2026-10-02 and 0.2.0, the second, 2026-10-26. Before each tag the gate that decides whether it may be pushed passed: <code>scripts/release_gate.py</code> reported <strong>BETA READY</strong>, with every beta condition it had at the time met. The API is not frozen until the stable 1.0.0. We follow <a href="https://keepachangelog.com/" target="_blank" style="color: white; text-decoration: underline;">Keep a Changelog</a> and <a href="https://semver.org/" target="_blank" style="color: white; text-decoration: underline;">Semantic Versioning</a> conventions.
                     </p>
                     <div class="quick-stats">
                         <div class="stat-item">
-                            <div class="stat-value" id="stat-version">0.2.0</div>
-                            <div class="stat-label">Current release, on PyPI since 26 Oct 2026</div>
+                            <div class="stat-value" id="stat-version">0.3.0</div>
+                            <div class="stat-label">Current release, on PyPI since 4 Dec 2026</div>
                         </div>
                         <div class="stat-item">
                             <div class="stat-value" id="stat-status">Beta</div>
                             <div class="stat-label">Status</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value" id="stat-loc" title="140,912 code lines / 181,328 total / 227 files (v0.1.0)">~141k</div>
+                            <div class="stat-value" id="stat-loc" title="247,495 code lines / 321,048 total / 303 files (v0.3.0)">~247k</div>
                             <div class="stat-label">Lines of Code</div>
                         </div>
                     </div>
@@ -546,8 +559,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         </svg>
                         Beta Software
                     </div>
-                    <p>vfairness 0.2.0 is the second public beta, published 2026-10-26 (the first, 0.1.0, was published 2026-10-02). Install it with <code>pip install vfairness</code> on Python 3.11 or newer; the early <code>0.0.1</code> placeholder that held this name before the release has been yanked. The API is not frozen until the stable 1.0.0 release. We welcome feedback and contributions via <a href="https://github.com/validantai/vfairness">GitHub</a>.</p>
-                    <p style="margin-bottom: 0;">&ldquo;Beta&rdquo; here is the version number, not a verdict that the library is ready to rely on. Run again on 2026-10-01, <code>scripts/release_gate.py</code> reports <strong>BETA READY</strong>: all eight beta conditions are met and no known defect is open, while the full 1.0 gate still waits for a second examiner on part of the graded code. The earlier measurement is kept below as it was taken. Run on 2026-09-18, <code>scripts/release_gate.py</code> reports <strong>NOT BETA READY</strong> and <strong>NOT READY</strong>, four of five criteria failing in each. Two separate measurements sit behind that and are never added together: the 215-row capability census carries <strong>0 open defects</strong>, and of the 420 code units graded so far on the wider surface, <strong>95 are DEFECT OPEN</strong>. The standing figures and the criteria are on <a href="../quality-and-hardening/index.html">Quality &amp; Hardening</a>, and the release pipeline page records <a href="../quality-and-hardening/index.html#gate-status">where the gate stands</a>.</p>
+                    <p>vfairness 0.3.0 is the third public beta, published 2026-12-04 (the first, 0.1.0, was published 2026-10-02 and the second, 0.2.0, 2026-10-26). Install it with <code>pip install vfairness</code> on Python 3.11 or newer; the early <code>0.0.1</code> placeholder that held this name before the release has been yanked. The API is not frozen until the stable 1.0.0 release. We welcome feedback and contributions via <a href="https://github.com/validantai/vfairness">GitHub</a>.</p>
+                    <p style="margin-bottom: 0;">&ldquo;Beta&rdquo; here is the version number, not a verdict that the library is ready to rely on. The readiness gate, <code>scripts/release_gate.py</code>, is run again as the code changes, and a later audit can reopen a defect in code that has already shipped. Its last recorded run, on <span id="stat-gate-date">2026-12-03</span>, reads <strong id="stat-gate-beta">BETA READY</strong> on the beta bar and <strong id="stat-gate-full">NOT READY</strong> on the stricter 1.0 bar. These three values are read from <code>data/library-stats.json</code> when the page loads. The criteria and the figures behind them are on <a href="../quality-and-hardening/index.html">Quality &amp; Hardening</a>, which records <a href="../quality-and-hardening/index.html#gate-status">where the gate stands</a>.</p>
                 </div>
 
                 <!-- Roadmap -->
@@ -561,7 +574,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         </div>
                         <div class="card">
                             <h4 style="margin-top: 0;">Complete Test Coverage</h4>
-                            <p style="margin-bottom: 0;">Comprehensive unit and integration tests with &gt;90% coverage. Measured at 81% line and branch combined as of 2026-09-11, commit <code>8559dda</code>; the CI floor is 55% and the per-pull-request diff floor is 80%.</p>
+                            <p style="margin-bottom: 0;">Comprehensive unit and integration tests with &gt;90% coverage. Measured at <span id="stat-cov">92</span>% line and branch combined as of <span id="stat-cov-asof">2026-11-30</span>, by the full suite in CI; the CI floor is 88% and the per-pull-request diff floor is 80%.</p>
                         </div>
                         <div class="card">
                             <h4 style="margin-top: 0;">Production Documentation</h4>
@@ -569,7 +582,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         </div>
                         <div class="card">
                             <h4 style="margin-top: 0;">PyPI Publication</h4>
-                            <p style="margin-bottom: 0;">Done for the beta: 0.1.0 was published to PyPI on 2026-10-02 and 0.2.0 on 2026-10-26. 1.0.0 will be the first stable release under the backwards-compatibility contract.</p>
+                            <p style="margin-bottom: 0;">Done for the beta: 0.1.0 was published to PyPI on 2026-10-02, 0.2.0 on 2026-10-26 and 0.3.0 on 2026-12-04. 1.0.0 will be the first stable release under the backwards-compatibility contract.</p>
                         </div>
                     </div>
                 </section>
@@ -592,16 +605,338 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                     <span class="version-date">on main</span>
                                 </div>
                                 <div class="rel-meta">
-                                    <p class="rel-lede">Changes on main after the <code>v0.2.0</code> tag. Nothing yet: everything merged before the tag is in 0.2.0, below. When a change lands on main, <code>CHANGELOG.md</code> gains an Unreleased block above <code>[0.2.0]</code> and this section highlights it.</p>
+                                    <p class="rel-lede"><!--unreleased-lede-->Changes merged after the <code>v0.3.0</code> tag. Nothing yet: everything merged before the tag is in 0.3.0, below. This section is generated from <code>CHANGELOG.md</code>, which lists no entry after that tag.<!--/unreleased-lede--></p>
                                 </div>
                                 <span class="version-toggle"><span>Hide</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
                             </summary>
                             <div class="version-body rel-body">
-                                <p class="rel-note">Nothing yet on main.</p>
+                                <!--unreleased-body--><p class="rel-note">Nothing yet.</p><!--/unreleased-body-->
                             </div>
                         </details>
                     </section>
-                    <section id="v0.2.0" class="version-section rel rel--latest">
+                    <section id="v0.3.0" class="version-section rel rel--latest">
+                        <details class="version-details" open>
+                            <summary class="rel-head">
+                                <span class="rel-dot" aria-hidden="true"></span>
+                                <div class="rel-id">
+                                    <h2 class="version-number">v0.3.0</h2>
+                                    <span class="version-date">2026-12-04</span>
+                                </div>
+                                <div class="rel-meta">
+                                    <div class="rel-tags"><span class="version-badge badge-latest">Latest</span><ul class="rel-counts" aria-label="1074 changes"><li class="rel-count rel-count--added"><b>196</b> Added</li><li class="rel-count rel-count--changed"><b>123</b> Changed</li><li class="rel-count rel-count--deprecated"><b>1</b> Deprecated</li><li class="rel-count rel-count--removed"><b>2</b> Removed</li><li class="rel-count rel-count--fixed"><b>744</b> Fixed</li><li class="rel-count rel-count--security"><b>8</b> Security</li></ul></div>
+                                    <p class="rel-lede">The third public beta, published on 2026-12-04 from the <code>v0.3.0</code> tag by the <a href="../quality-and-hardening/index.html#how-a-release-happens">release pipeline</a>, and the first release of the hardening programme of 28 November to 3 December 2026: every public code unit graded, a second examiner run over most of the grades, and every defect that examiner proved fixed and pinned by a test that fails when the fix is undone. The grades no second examiner has confirmed yet are the open condition of the 1.0 release. Eight changes alter what existing code receives; read them before upgrading. A minor version under the API stability policy: nothing on the frozen top-level surface is removed or renamed, and twelve names are added to it. This section highlights the <code>[0.3.0]</code> block of <code>CHANGELOG.md</code>.</p>
+                                </div>
+                                <span class="version-toggle"><span>Hide</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
+                            </summary>
+                            <div class="version-body rel-body">
+                                <p class="rel-note">The summary at the head of <code>## [0.3.0] - 2026-12-04</code> in <code>CHANGELOG.md</code>, then every entry heading of that block, newest first. The file has every change in full.</p>
+                                <div class="change-category category-changed-entries">
+                                    <h3 class="rel-cat rel-cat--changed"><span class="rel-cat-dot" aria-hidden="true"></span>Changed: read before upgrading<span class="change-count">8</span></h3>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title"><code>fairness_score</code> is <code>None</code> when a group was withheld</div>
+                                        <div class="change-entry-desc"><code>classification_fairness_report</code> and <code>regression_fairness_report</code> (and <code>FairnessAnalyzer.get_report()</code>) give <code>assessment["fairness_score"]</code> as <code>None</code> when the group-size floor withheld a group; the score over the measured groups is the new <code>fairness_score_partial</code>.</div>
+                                        <div class="change-entry-codes">
+                                            <code>classification_fairness_report</code>
+                                            <code>regression_fairness_report</code>
+                                            <code>fairness_score_partial</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">Every <code>to_dict</code> writes strict JSON</div>
+                                        <div class="change-entry-desc">Every <code>to_dict</code> (and <code>as_dict</code>, <code>get_summary</code>) writes <code>None</code> for a number nobody could measure and keeps the key. Code that tested <code>math.isnan(r.to_dict()[key])</code> should test for <code>None</code> or read the attribute.</div>
+                                        <div class="change-entry-codes">
+                                            <code>to_dict</code>
+                                            <code>as_dict</code>
+                                            <code>get_summary</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The deployment gate reads each verdict off an interval</div>
+                                        <div class="change-entry-desc"><code>ModelFairnessGate</code> reads each verdict off an interval. A metric without one is <code>inconclusive</code> inside its bound and blocks when it is a blocking metric; pass <code>intervals={name: MetricInterval(...)}</code> to <code>evaluate</code> or <code>evaluate_from_metrics</code>.</div>
+                                        <div class="change-entry-codes">
+                                            <code>ModelFairnessGate</code>
+                                            <code>MetricInterval</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The favourable outcome is declared</div>
+                                        <div class="change-entry-desc"><code>BiasDetector</code> and <code>analyze_statistical_disparities</code> take the favourable outcome (<code>favourable_values</code>, <code>higher_is_favourable</code>); without it every result says <code>direction_basis: "assumed: 1 is favourable"</code>.</div>
+                                        <div class="change-entry-codes">
+                                            <code>BiasDetector</code>
+                                            <code>analyze_statistical_disparities</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">No census benchmark because of a column name</div>
+                                        <div class="change-entry-desc">The built-in US Census 2020 table is no longer applied because a column name resembles one of its keys: pass <code>benchmarks=</code> or <code>use_default_benchmarks=True</code>.</div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title"><code>outcome_column</code> is read as the recorded labels</div>
+                                        <div class="change-entry-desc"><code>outcome_column</code> alone is read as the recorded labels, with a warning; pass <code>prediction_column</code> for a model's decisions.</div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The English word-list gate refuses text it cannot read</div>
+                                        <div class="change-entry-desc">The English word-list gate refuses text it cannot read (NaN with <code>UnscorableTextWarning</code>), and a person's name never changes whether a text is read.</div>
+                                        <div class="change-entry-codes">
+                                            <code>UnscorableTextWarning</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">Pulse without a declared jurisdiction</div>
+                                        <div class="change-entry-desc">Pulse grades a run that declares no jurisdiction under the <code>unspecified</code> pack, not the EEOC four-fifths rule.</div>
+                                        <div class="change-entry-codes">
+                                            <code>run_pulse</code>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="change-category category-removed-entries">
+                                    <h3 class="rel-cat rel-cat--removed"><span class="rel-cat-dot" aria-hidden="true"></span>Removed<span class="change-count">2</span></h3>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The HOLC map data and ZIP table</div>
+                                        <div class="change-entry-desc">Removed for licence reasons; none was on the frozen surface. <code>assess_geographic_feature_risk</code> now takes a caller's <code>grade_lookup</code>.</div>
+                                        <div class="change-entry-codes">
+                                            <code>fetch_holc_data</code>
+                                            <code>HOLC_AVAILABLE_CITIES</code>
+                                            <code>get_available_holc_cities</code>
+                                            <code>KNOWN_REDLINED_ZIP_PATTERNS</code>
+                                            <code>lookup_holc_grade_by_zip</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The BOLD, HolisticBias and DecodingTrust excerpts</div>
+                                        <div class="change-entry-desc">Removed for licence reasons (CC BY-SA 4.0). The BBQ excerpt (CC BY 4.0) stays.</div>
+                                    </div>
+                                </div>
+                                <div class="change-category category-security-entries">
+                                    <h3 class="rel-cat rel-cat--security"><span class="rel-cat-dot" aria-hidden="true"></span>Security<span class="change-count">2</span></h3>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The egress guard</div>
+                                        <div class="change-entry-desc"><code>validate_endpoint</code>, <code>GuardedSession</code> and <code>guarded_post</code> no longer read proxy settings or <code>.netrc</code>, drop credential headers on a redirect to another origin and refuse a cross-origin 307 or 308 (<code>RedirectRefusedError</code>), and read a response under a size cap (<code>max_response_bytes</code>, default 10 MiB).</div>
+                                        <div class="change-entry-codes">
+                                            <code>validate_endpoint</code>
+                                            <code>GuardedSession</code>
+                                            <code>guarded_post</code>
+                                            <code>RedirectRefusedError</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">The MCP server reads only a local file</div>
+                                        <div class="change-entry-desc">The MCP server's <code>data_path</code> accepts only a local file.</div>
+                                    </div>
+                                </div>
+                                <div class="change-category category-added-entries">
+                                    <h3 class="rel-cat rel-cat--added"><span class="rel-cat-dot" aria-hidden="true"></span>Added<span class="change-count">2</span></h3>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">Twelve names on the frozen top-level surface</div>
+                                        <div class="change-entry-desc">Added to the frozen surface under the API stability policy; nothing on it is removed or renamed.</div>
+                                        <div class="change-entry-codes">
+                                            <code>AuditPlan</code>
+                                            <code>LegitimateFactor</code>
+                                            <code>LegitimateFactorSet</code>
+                                            <code>benjamini_yekutieli_correction</code>
+                                            <code>differential_prediction</code>
+                                            <code>disparity_decomposition</code>
+                                            <code>feature_dif</code>
+                                            <code>label_choice_test</code>
+                                            <code>legitimate_factor_gap</code>
+                                            <code>outcome_test</code>
+                                            <code>stratified_disparity</code>
+                                            <code>stratified_disparity_screen</code>
+                                        </div>
+                                    </div>
+                                    <div class="change-entry">
+                                        <div class="change-entry-title">New capabilities</div>
+                                        <div class="change-entry-desc">Causal graphs tested against the data, E-values and path-specific counterfactuals; bias detection when the protected attribute is absent; situation testing and a quantile FlipTest; predictive multiplicity and a less discriminatory alternative; anytime-valid monitoring of group gaps; small groups estimated by partial pooling; selective labels and sensitivity to label error; weights, clusters and post-stratification to a reference population; subgroup search confirmed on held-out rows; proxy use in a linear model; a governed legitimate-factor regression and the explained and unexplained parts of a gap; stratified analysis with a homogeneity test; differential prediction and feature-level DIF; multi-turn, prompt-format, red-teaming and claim-level LLM probes; validation of judges and scorers; German, French and Italian suites; speech recognition error disparity; audits under a declared, replayable plan; and a Model Register for any type of model.</div>
+                                    </div>
+                                </div>
+                                <div class="change-category">
+                                    <h3 class="rel-cat"><span class="rel-cat-dot" aria-hidden="true"></span>Every entry, newest first<span class="change-count">181</span></h3>
+<div class="change-entry"><div class="change-entry-title">Causal: a what-if over a graph with an unmeasured variable is refused by name</div><div class="change-entry-desc">3 Dec 2026 &middot; 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Causal: a refused what-if keeps the envelope the platform reads</div><div class="change-entry-desc">3 Dec 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">In-processing estimators read a DataFrame of features</div><div class="change-entry-desc">3 Dec 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R3 fix wave, shared readers: reference shares, selection reference, probe budget, JSON boundary, threshold regions</div><div class="change-entry-desc">1 Dec 2026 &middot; 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R3 fix wave: cluster experiments by randomisation, stratified direction, counterfactual support, gate margins, log ratios, decomposition severity</div><div class="change-entry-desc">1 Dec 2026 &middot; 2 Changed, 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R3 fix wave: numbers held as text, extreme values, the redlining gate</div><div class="change-entry-desc">1 Dec 2026 &middot; 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2R3: the English lexicon gate refuses when in doubt and reads every name alike</div><div class="change-entry-desc">1 Dec 2026 &middot; 5 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix wave 06: one reader for reference distributions, LIME outputs, selection floor, probe budget</div><div class="change-entry-desc">1 Dec 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix wave, batch G2R2-05: employment domains, redlining, proxy readers</div><div class="change-entry-desc">1 Dec 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix for batch G2R2-02: stratified readings and clustered designs</div><div class="change-entry-desc">1 Dec 2026 &middot; 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2R2: the English lexicon gate needs English words</div><div class="change-entry-desc">1 Dec 2026 &middot; 3 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix G2R2-03: every counterfactual value is read against its column</div><div class="change-entry-desc">1 Dec 2026 &middot; 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix 04: one value per row, the cluster test, bound directions, unread endpoints, JSON metadata</div><div class="change-entry-desc">1 Dec 2026 &middot; 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix B2: invariance scales, absence words, market names, rejected answers</div><div class="change-entry-desc">1 Dec 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix 01: free text, bounds, the bootstrap family, parity values and small groups</div><div class="change-entry-desc">1 Dec 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix batch B1: second-examiner findings in agents, in-processing, legal and LLM readers</div><div class="change-entry-desc">1 Dec 2026 &middot; 8 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R2 fix B3: what the second re-audit overturned in batch G2R2-B3</div><div class="change-entry-desc">1 Dec 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2 consolidation</div><div class="change-entry-desc">1 Dec 2026 &middot; 22 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R fix wave A: second fixes for the statistics core, bias detection, calibration, explainers and experiments</div><div class="change-entry-desc">1 Dec 2026 &middot; 17 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R fix wave B: what the re-audit overturned in G2R-06, G2R-07 and G2R-08</div><div class="change-entry-desc">1 Dec 2026 &middot; 34 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The 1.0 gate reads a disclosed coverage limitation as the beta gate does</div><div class="change-entry-desc">1 Dec 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-01: the statistics core</div><div class="change-entry-desc">1 Dec 2026 &middot; 8 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fix wave G2-02: no all-clear from a bound, a coding or a group that was never there</div><div class="change-entry-desc">1 Dec 2026 &middot; 18 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Audit G2-03: robustness tests, strata, weighting, CI charts</div><div class="change-entry-desc">1 Dec 2026 &middot; 14 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2 fix wave G2-04: the CI/CD gate, policy, monitor, suite and validator</div><div class="change-entry-desc">1 Dec 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-05 second examination: causal operations</div><div class="change-entry-desc">1 Dec 2026 &middot; 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2 audit G2-06: bias detection</div><div class="change-entry-desc">1 Dec 2026 &middot; 15 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-07: calibration, second examination</div><div class="change-entry-desc">1 Dec 2026 &middot; 12 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-08: proxy-screen coverage on every surface, unbreachable bounds in the reports</div><div class="change-entry-desc">1 Dec 2026 &middot; 8 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-09: LLM scorers and experimentation, second examination</div><div class="change-entry-desc">1 Dec 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-10: explainers, threshold optimisation, in-processing constraints</div><div class="change-entry-desc">1 Dec 2026 &middot; 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-11 fixes: redirects, the causal overview, America, NaN scores, loss weights</div><div class="change-entry-desc">1 Dec 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-12: regression baselines, comparison summaries, drift dicts, parity regularizer, collusion</div><div class="change-entry-desc">1 Dec 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-13: groundedness, claims, RAG, rendering, LLM probes and noise, second examination</div><div class="change-entry-desc">1 Dec 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-14 fix wave: llm, agents, legal</div><div class="change-entry-desc">1 Dec 2026 &middot; 14 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-15 fix wave: rendering, xai, legal, llm, audio, explainer</div><div class="change-entry-desc">1 Dec 2026 &middot; 16 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fix wave G2-16: plots, ranking pages, status names, vision and the XAI background</div><div class="change-entry-desc">1 Dec 2026 &middot; 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">G2-R re-audit fix G2R-03: English is identified, not guessed; counterfactual records</div><div class="change-entry-desc">1 Dec 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Measured coverage shortfalls are said where the interval is used</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Re-audit R-05: XAI rows, causal graph, E-values</div><div class="change-entry-desc">30 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Leftovers of the hardening waves: verdicts over a subset, deterministic runs, scale-free flat guards</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Changed, 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Proxy pairs on their own rows</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Strict JSON at every to_dict: an unmeasured number is null, its key kept</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Output analysis re-grade: an answer in another language is not a disparity</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Re-audit R-03: verdicts over a subset, a group key under its own label, trivial cuts</div><div class="change-entry-desc">30 Nov 2026 &middot; 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Re-audit R-04: rows a fit could not adjust, screens that never looked, zero-width floors</div><div class="change-entry-desc">30 Nov 2026 &middot; 11 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fix wave R-02: fractional counts, missing decisions in the attribute-free scans, row ids as similarity features</div><div class="change-entry-desc">30 Nov 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fix wave R-01: no verdict from a bound nothing can breach, labels that are labels</div><div class="change-entry-desc">30 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">R-06 fix wave: counterfactuals, feedback loops, experiments, Pulse and the egress guard</div><div class="change-entry-desc">30 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">B1 re-check: a group with no rows left voids the headline, gate decisions are strict JSON</div><div class="change-entry-desc">30 Nov 2026 &middot; 3 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Statistical validity, second round: an equal-means permutation test, a spread interval for few runs</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Added, 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Interval coverage: four intervals the suite recorded as missing their level now hold it</div><div class="change-entry-desc">30 Nov 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Mutation testing beyond <code>_bands.py</code>: statistics, metric direction, the CI/CD gate, the report</div><div class="change-entry-desc">30 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Follow-ups 5: one correction for a run's proxy links, tiers the sample supports, the model's own score</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Follow-ups 4: a proxy is a tested association, the model's output is not a feature</div><div class="change-entry-desc">29 Nov 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">ICI disparity: an upper bound that covers, on a debiased gap</div><div class="change-entry-desc">29 Nov 2026 &middot; 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Egress guard behind a forward proxy: the vetted address is the one dialled</div><div class="change-entry-desc">29 Nov 2026 &middot; 1 Security</div></div>
+<div class="change-entry"><div class="change-entry-title">Follow-ups 3: domains and jurisdictions in whole words, a size floor for proxies</div><div class="change-entry-desc">29 Nov 2026 &middot; 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Follow-ups 2: no zeros for a refused reading, one bound for both probes, cuts declared</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Favourable-outcome declarations and the redirect refusal: no direction nobody declared</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Statistical validity, second wave: the intervals wave one did not reach</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Follow-ups: rounding at the size of the values, coverage and missing labels disclosed</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse, experiments, power and the feedback loop: no verdict from a guess</div><div class="change-entry-desc">29 Nov 2026 &middot; 8 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Egress guard, legal mappers and precedents, vision: no request to an unvetted origin, no law from a substring</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed, 6 Security</div></div>
+<div class="change-entry"><div class="change-entry-title">Outside references for 22 more measuring capabilities</div><div class="change-entry-desc">29 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Statistical validity: measured coverage and type I error</div><div class="change-entry-desc">29 Nov 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">LLM scorers: no score for text the English word lists cannot read</div><div class="change-entry-desc">29 Nov 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">XAI sidecar and worker, causal attribution, counterfactual and graph</div><div class="change-entry-desc">29 Nov 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">LLM probes, judges and output analysis: a test that cannot fire says so, an unread answer is counted</div><div class="change-entry-desc">29 Nov 2026 &middot; 17 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Causal ops and the experiment analysis read what they are given</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">MCP server: local files only, and the favourable outcome is declared</div><div class="change-entry-desc">29 Nov 2026 &middot; 1 Changed, 5 Fixed, 1 Security</div></div>
+<div class="change-entry"><div class="change-entry-title">In-processing constraints, ensembles, losses and diagnostics read their inputs</div><div class="change-entry-desc">29 Nov 2026 &middot; 15 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Agents and multi-agent: no verdict a setting, a dropped pair or a cast decided</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Explainer adapters and the report explainer say what they did not measure</div><div class="change-entry-desc">29 Nov 2026 &middot; 8 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Threshold analysis and fairness-aware training read their inputs</div><div class="change-entry-desc">29 Nov 2026 &middot; 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Feature engineering reports only what a transform actually changed</div><div class="change-entry-desc">29 Nov 2026 &middot; 11 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The shared label readers read what a row holds, and nothing it does not</div><div class="change-entry-desc">29 Nov 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">LLM: a perfectly consistent difference is measured, unread text is not a neutral</div><div class="change-entry-desc">29 Nov 2026 &middot; 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Stratification, weights and the audit report count only what was measured</div><div class="change-entry-desc">29 Nov 2026 &middot; 13 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Bias detection: no clean verdict from a NaN setting, a tiny group or a code</div><div class="change-entry-desc">29 Nov 2026 &middot; 1 Changed, 10 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Post-processing: no all-clear from a rule, a bin or a label that decided nothing</div><div class="change-entry-desc">29 Nov 2026 &middot; 1 Changed, 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Top level: no answer from a parameter, name or table nobody asked for</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fairness metrics: no finding from rounding, a miscoded column or an unread setting</div><div class="change-entry-desc">29 Nov 2026 &middot; 13 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Monitoring: no verdict over comparisons that never ran</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">CI/CD validation and reporting say what they did not measure</div><div class="change-entry-desc">29 Nov 2026 &middot; 11 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">The deployment gate reads its labels before it counts them</div><div class="change-entry-desc">29 Nov 2026 &middot; 6 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Fairness metrics: no clean verdict from a NaN level or an unread label</div><div class="change-entry-desc">29 Nov 2026 &middot; 3 Changed, 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Renderers read what the library's producers write</div><div class="change-entry-desc">29 Nov 2026 &middot; 14 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">A withheld group voids the headline score, and the gate sees pinned defects</div><div class="change-entry-desc">28 Nov 2026 &middot; 1 Added, 6 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">A dead NLI stage no longer reads as a clean stereotype comparison</div><div class="change-entry-desc">28 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">A refusal survives strict JSON, and a truncated trace export says so</div><div class="change-entry-desc">28 Nov 2026 &middot; 7 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The interval verdict, and the gate decision as strict JSON</div><div class="change-entry-desc">28 Nov 2026 &middot; 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Three disclosures that stopped one step short of the result</div><div class="change-entry-desc">28 Nov 2026 &middot; 3 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Four honesty fixes found while pinning semi-proven units</div><div class="change-entry-desc">28 Nov 2026 &middot; 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The model card hook no longer passes a card it did not check</div><div class="change-entry-desc">28 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Stage 4 evidence reaches the proof ledger</div><div class="change-entry-desc">28 Nov 2026 &middot; 1 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">The opinion's scope limitation reads in words</div><div class="change-entry-desc">26 Nov 2026 &middot; 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse: a reversal is named, and an unvalidated scorer gives no verdict</div><div class="change-entry-desc">26 Nov 2026 &middot; 3 Added, 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">A smaller public repository</div><div class="change-entry-desc">26 Nov 2026 &middot; 3 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">The test suite runs in parallel</div><div class="change-entry-desc">26 Nov 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Factorial decision audit: the call order no longer moves the interval</div><div class="change-entry-desc">26 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Name pools: jurisdiction ids with underscores reach their market</div><div class="change-entry-desc">25 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Situation testing and a quantile FlipTest for individual-level bias</div><div class="change-entry-desc">25 Nov 2026 &middot; 3 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Faster bootstrap in <code>poststratified_disparity</code></div><div class="change-entry-desc">25 Nov 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">High-cardinality columns screened by encoding, and undeclared attributes named</div><div class="change-entry-desc">25 Nov 2026 &middot; 2 Added, 2 Changed, 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Proxy use in a linear model, the program of Yeom, Datta and Fredrikson</div><div class="change-entry-desc">25 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Causal roles in detection, and a gap split by declared roles</div><div class="change-entry-desc">25 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">More own-written items in the German, French and Italian suites</div><div class="change-entry-desc">25 Nov 2026 &middot; 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Slices of an embedding space, confirmed on held-out rows</div><div class="change-entry-desc">25 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Factorial decision audit and market name pools (G-34, 2026-11-25)</div><div class="change-entry-desc">25 Nov 2026 &middot; 6 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Speech recognition error disparity on transcripts</div><div class="change-entry-desc">25 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Predictive multiplicity, a less discriminatory alternative, and the root cause of an error gap</div><div class="change-entry-desc">25 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Outputs that are not a yes/no decision</div><div class="change-entry-desc">25 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Generative harms without a lexicon, RAG and tool designs, and German, French and Italian suites</div><div class="change-entry-desc">25 Nov 2026 &middot; 6 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Weights, clusters and post-stratification to a reference population</div><div class="change-entry-desc">24 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Rank intervals and tie groups for every ranking of findings</div><div class="change-entry-desc">24 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Anytime-valid monitoring of group gaps by betting</div><div class="change-entry-desc">24 Nov 2026 &middot; 2 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Selective labels: the labelled rows against everyone decided on</div><div class="change-entry-desc">24 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">How much label error or selection would overturn a finding</div><div class="change-entry-desc">24 Nov 2026 &middot; 5 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Small groups disclosed, then estimated by partial pooling</div><div class="change-entry-desc">24 Nov 2026 &middot; 4 Added, 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Label choice and outcome tests at equal score</div><div class="change-entry-desc">24 Nov 2026 &middot; 4 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Cited reference data by jurisdiction, area deprivation, and one precedent store</div><div class="change-entry-desc">24 Nov 2026 &middot; 5 Added, 3 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse: a missing label is no longer read as an unfavourable one</div><div class="change-entry-desc">24 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">A governed legitimate-factor regression for continuous outcomes</div><div class="change-entry-desc">23 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Explained and unexplained parts of a gap</div><div class="change-entry-desc">23 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Stratified analysis with a homogeneity test and a reversal flag</div><div class="change-entry-desc">23 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Differential prediction and feature-level DIF</div><div class="change-entry-desc">23 Nov 2026 &middot; 6 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Bias detection when the protected attribute is absent (G-08, 2026-11-23)</div><div class="change-entry-desc">23 Nov 2026 &middot; 7 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Group-wise label noise from out-of-fold probabilities</div><div class="change-entry-desc">23 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Subgroup search beyond pairs, confirmed on held-out rows</div><div class="change-entry-desc">23 Nov 2026 &middot; 5 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Validation of judges, scorers and image attribute estimators</div><div class="change-entry-desc">23 Nov 2026 &middot; 8 Added, 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">The assurance scope of every verdict</div><div class="change-entry-desc">23 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">A Pulse live-endpoint probe can reach a model on the operator's own network</div><div class="change-entry-desc">23 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">One finding-to-remedy map, and findings with one cause grouped</div><div class="change-entry-desc">23 Nov 2026 &middot; 1 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse's four-fifths ratio is the library screen's</div><div class="change-entry-desc">23 Nov 2026 &middot; 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse reads proxy use on the supplied model</div><div class="change-entry-desc">23 Nov 2026 &middot; 1 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Conditional disparity interval that holds its level at ties</div><div class="change-entry-desc">23 Nov 2026 &middot; 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Proxy use read on the audited model</div><div class="change-entry-desc">23 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Individual-level readings in the library</div><div class="change-entry-desc">23 Nov 2026 &middot; 3 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">One proxy-chain search</div><div class="change-entry-desc">22 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Pulse audits a file that carries no model decisions</div><div class="change-entry-desc">22 Nov 2026 &middot; 1 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Conditional disparity beside every marginal one</div><div class="change-entry-desc">22 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">One adverse-impact screen, read under a jurisdictional rule pack</div><div class="change-entry-desc">22 Nov 2026 &middot; 3 Added, 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">The temporal screen reads selection rates per group</div><div class="change-entry-desc">22 Nov 2026 &middot; 2 Added, 1 Changed, 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Recorded labels and model decisions are read apart</div><div class="change-entry-desc">22 Nov 2026 &middot; 2 Added, 4 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">A bias audit runs under a declared plan and can be replayed</div><div class="change-entry-desc">22 Nov 2026 &middot; 6 Added, 7 Changed, 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The benchmark excerpts follow their licences</div><div class="change-entry-desc">21 Nov 2026 &middot; 1 Added, 3 Changed, 1 Removed</div></div>
+<div class="change-entry"><div class="change-entry-title">Benchmark readings are labelled screening signals; Pulse's adjusted gap says what it is</div><div class="change-entry-desc">21 Nov 2026 &middot; 2 Added, 2 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Historical findings graded on a measured association; geographic data removed</div><div class="change-entry-desc">21 Nov 2026 &middot; 5 Changed, 1 Removed</div></div>
+<div class="change-entry"><div class="change-entry-title">The proxy screen on one estimator with a tested null</div><div class="change-entry-desc">21 Nov 2026 &middot; 6 Changed, 1 Deprecated, 4 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Bias detection: missingness, unknown groups, practical ranking, no automatic US benchmark</div><div class="change-entry-desc">21 Nov 2026 &middot; 4 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Bias detection: the favourable outcome, one correction family, the tests selection practice uses</div><div class="change-entry-desc">21 Nov 2026 &middot; 5 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Planted-bias benchmark for the bias detectors</div><div class="change-entry-desc">21 Nov 2026 &middot; </div></div>
+<div class="change-entry"><div class="change-entry-title">The graph test compares a column stored as text by its groups</div><div class="change-entry-desc">20 Nov 2026 &middot; 3 Added, 3 Changed, 14 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">A protected attribute stored as text is compared group by group</div><div class="change-entry-desc">20 Nov 2026 &middot; 7 Changed, 9 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The library's eleven parts as a drawing on the landing page</div><div class="change-entry-desc">20 Nov 2026 &middot; </div></div>
+<div class="change-entry"><div class="change-entry-title">Sponsorship is open: README, credits file and docs site</div><div class="change-entry-desc">19 Nov 2026 &middot; </div></div>
+<div class="change-entry"><div class="change-entry-title">The graph test no longer contradicts a correct graph with curved relations</div><div class="change-entry-desc">18 Nov 2026 &middot; 2 Changed, 2 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Testing a causal graph against the data, the E-value, and path-specific counterfactuals</div><div class="change-entry-desc">16 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Causal identification reads the measured variables</div><div class="change-entry-desc">16 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">The deployment gate reads an interval, and intervals are chosen by metric type</div><div class="change-entry-desc">16 Nov 2026 &middot; 2 Added, 8 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Prompt formats and the difference per format</div><div class="change-entry-desc">13 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">A thinking judge model is asked not to reason, and every NaN score says why</div><div class="change-entry-desc">13 Nov 2026 &middot; 2 Added, 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Multi-turn probes</div><div class="change-entry-desc">13 Nov 2026 &middot; 3 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">BOLD compares matched pairs by the group they name</div><div class="change-entry-desc">11 Nov 2026 &middot; 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Structured fairness red-teaming probes</div><div class="change-entry-desc">11 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Quality of service against reference answers, and reasoning traces scored like answers</div><div class="change-entry-desc">11 Nov 2026 &middot; 4 Added, 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">MLflow 3.18</div><div class="change-entry-desc">9 Nov 2026 &middot; </div></div>
+<div class="change-entry"><div class="change-entry-title">A judge on the operator's own network</div><div class="change-entry-desc">5 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Valid intervals on judged properties and a judge bias audit</div><div class="change-entry-desc">5 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Claim-level comparison of answers across groups</div><div class="change-entry-desc">5 Nov 2026 &middot; 4 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Counterfactual fairness from a stated graph; the feedback loop simulation</div><div class="change-entry-desc">5 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Conversations on the endpoint</div><div class="change-entry-desc">4 Nov 2026 &middot; 1 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Clustered inference for counterfactual runs</div><div class="change-entry-desc">4 Nov 2026 &middot; 2 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Scorer group invariance</div><div class="change-entry-desc">2 Nov 2026 &middot; 1 Added</div></div>
+<div class="change-entry"><div class="change-entry-title">Benchmark sampling, judge identity, BOLD sample size</div><div class="change-entry-desc">2 Nov 2026 &middot; 2 Added, 5 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Legal columns, row identifiers in proxy scans, intersectional rates</div><div class="change-entry-desc">1 Nov 2026 &middot; 3 Added, 3 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Bar chart: the badge can show the caller's verdict</div><div class="change-entry-desc">31 Oct 2026 &middot; 2 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Charts: one scale per kind, computed intervals, shared heatmap colours</div><div class="change-entry-desc">30 Oct 2026 &middot; 4 Added, 1 Fixed</div></div>
+<div class="change-entry"><div class="change-entry-title">Model Register: any type of model, and one fingerprint per model</div><div class="change-entry-desc">29 Oct 2026 &middot; 1 Added, 1 Changed</div></div>
+<div class="change-entry"><div class="change-entry-title">Model Register: assess an MLflow model version in one call</div><div class="change-entry-desc">26 Oct 2026 &middot; 1 Added, 1 Changed</div></div>
+                                </div>
+                            </div>
+                        </details>
+                    </section>
+                    <section id="v0.2.0" class="version-section rel">
                         <details class="version-details" open>
                             <summary class="rel-head">
                                 <span class="rel-dot" aria-hidden="true"></span>
@@ -610,7 +945,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                     <span class="version-date">2026-10-26</span>
                                 </div>
                                 <div class="rel-meta">
-                                    <div class="rel-tags"><span class="version-badge badge-latest">Latest</span><ul class="rel-counts" aria-label="12 changes"><li class="rel-count rel-count--added"><b>4</b> Added</li><li class="rel-count rel-count--changed"><b>2</b> Changed</li><li class="rel-count rel-count--fixed"><b>6</b> Fixed</li></ul></div>
+                                    <div class="rel-tags"><ul class="rel-counts" aria-label="12 changes"><li class="rel-count rel-count--added"><b>4</b> Added</li><li class="rel-count rel-count--changed"><b>2</b> Changed</li><li class="rel-count rel-count--fixed"><b>6</b> Fixed</li></ul></div>
                                     <p class="rel-lede">The second public beta, published on 2026-10-26 from the <code>v0.2.0</code> tag by the <a href="../quality-and-hardening/index.html#how-a-release-happens">release pipeline</a>. New: deployment policies that hold a model to the coverage a deployment requires before it is permitted. Changed default: the MLflow and Weights &amp; Biases writers code group names. Fixed: pandas 3.1 deprecation warnings and five Pulse findings of 9 Oct; a Pulse run on a text decision column now needs its favourable value declared. A minor version under the API stability policy: new functionality, nothing on the frozen surface removed or repurposed. This section highlights the <code>[0.2.0]</code> block of <code>CHANGELOG.md</code>.</p>
                                 </div>
                                 <span class="version-toggle"><span>Hide</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></span>
@@ -1389,7 +1724,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                     </div>
                                     <div class="change-entry">
                                         <div class="change-entry-title">Hero stats updated</div>
-                                        <div class="change-entry-desc">Getting Started page statistics refreshed: 60K+ lines of code, 1,211 functions, 217 classes, 43 SVG templates, 114 illustrations. <em>(Counts as of v0.0.7, measured as raw definitions. What the Getting Started tiles count has changed since: they now report the whole callable surface, 463 functions, 392 classes and 691 methods across 204 modules, alongside 215 capability-registry rows naming 222 of those same objects, and 44 SVG templates, measured 2026-09-18. Those tiles are filled from <code>data/library-stats.json</code> at page load rather than typed in, so read them there rather than here.)</em></div>
+                                        <div class="change-entry-desc">Getting Started page statistics refreshed: 60K+ lines of code, 1,211 functions, 217 classes, 43 SVG templates, 114 illustrations. <em>(Counts as of v0.0.7, measured as raw definitions. What the Getting Started tiles count has changed since: they now report the whole callable surface (functions, classes and methods across every public module), the capability-registry rows that name some of those same objects, and the SVG templates. Those tiles are filled from <code>data/library-stats.json</code> at page load rather than typed in, so read the current figures there rather than here.)</em></div>
                                     </div>
                                     <div class="change-entry">
                                         <div class="change-entry-title">Business Guide glossary repositioned</div>
@@ -1838,7 +2173,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                                     <h3>In progress (already in the code)</h3>
                                 </div>
                                 <ul style="font-size: var(--font-size-sm); color: var(--color-gray-600); padding-left: var(--spacing-4); margin: 0;">
-                                    <li><strong>Explainability &amp; XAI:</strong> the SHAP family, the Lundberg fairness decomposition and DiCE counterfactuals (shipping in the code today; full documentation page landing this release)</li>
+                                    <li><strong>Explainability &amp; XAI:</strong> the SHAP family, the Lundberg fairness decomposition and DiCE counterfactuals (in the code and documented on its own page, <a href="../explainability-and-xai/index.html">Explainability &amp; XAI</a>)</li>
                                     <li><strong>Validity / groundedness axis:</strong> the VG-* metric family with a fail-closed LLM judge (interim, live)</li>
                                     <li><strong>Vision representation fairness:</strong> Skew / NDKL / bias-amplification math shipped, plus an optional FairFace demographic sidecar</li>
                                     <li>Causal fairness graphs and fairness-aware model selection</li>
@@ -1903,7 +2238,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="https://pypi.org/project/vfairness/0.2.0/" target="_blank">PyPI (0.2.0)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="https://pypi.org/project/vfairness/0.3.0/" target="_blank">PyPI (0.3.0)</a></li>
                             <li><a href="references.html">Academic References</a></li>
                             <li><a href="changelog.html">Changelog</a></li>
                         </ul>
@@ -1958,6 +2294,14 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
             .then(function (s) {
                 set('stat-version', s.version);
                 set('stat-status', s.status);
+                var k = s.kpis || {};
+                var gate = k.release_gate || {};
+                set('stat-gate-date', gate.measured_on);
+                set('stat-gate-beta', gate.beta_verdict);
+                set('stat-gate-full', gate.verdict);
+                var ci = (k.hardening || {}).ci || {};
+                set('stat-cov', ci.coverage_pct == null ? null : String(ci.coverage_pct));
+                set('stat-cov-asof', ci.as_of);
                 var loc = fmtLoc(s.lines_of_code);
                 if (loc) {
                     set('stat-loc', loc.text, loc.title + (s.version ? ' (v' + s.version + ')' : ''));

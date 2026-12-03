@@ -176,6 +176,10 @@
 {% set disp_color = unknown_color|default('#64748b') %}
 {% set disp_bg = unknown_bg|default('#f1f5f9') %}
 {% set disp_label = not_assessable_text|default('NOT ASSESSABLE') %}
+{% elif has_disparity is none %}
+{% set disp_color = unknown_color|default('#64748b') %}
+{% set disp_bg = unknown_bg|default('#f1f5f9') %}
+{% set disp_label = 'VERDICT NOT SUPPLIED' %}
 {% elif has_disparity %}
 {% set disp_color = '#dc2626' %}
 {% set disp_bg = '#fef2f2' %}
@@ -194,6 +198,11 @@
 <text x="140" y="{{ disparity_y + 48 }}" font-size="11" font-weight="700" fill="{{ disp_color }}">{{ ece_disparity|f3 }}</text>
 {% if not disparity_assessable %}
 <text x="56" y="{{ disparity_y + 66 }}" font-size="9.5" fill="#6b7280">Not compared: {{ disparity_reason|default('no two groups were measured.') }} This panel neither clears nor faults the model.</text>
+{% elif has_disparity is none %}
+{# The analyzer measured the spread and returned no significance verdict (it
+   does so when its size floor withheld a group). Not graded is the true state;
+   the green arm below is a verdict nobody reached. #}
+<text x="56" y="{{ disparity_y + 66 }}" font-size="9.5" fill="#6b7280">Spread measured, not graded: no significance verdict was supplied{% if excluded_groups %}; not compared: {{ excluded_groups|join(', ')|truncate_text(40) }}{% endif %}.</text>
 {% elif has_disparity %}
 <text x="56" y="{{ disparity_y + 66 }}" font-size="9.5" fill="#6b7280">Most miscalibrated: {{ worst_group }} · best calibrated: {{ best_group }}</text>
 {% else %}

@@ -40,11 +40,15 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
 from ..._not_assessed import warn_not_assessed
 from ...evaluation.vfairness_metrics._statistics import (
     _norm_cdf,
+    validate_parameter,
 )
 from ...exceptions import ConfigurationError
+from .power import _json_number
 
 try:
     from scipy import stats as scipy_stats
@@ -56,8 +60,13 @@ except ImportError:
 
 def _is_ranked_value(value: Any) -> bool:
     """True only for a real, finite, non-bool number: the only kind of metric
-    value that can take part in a dominance comparison."""
-    if value is None or isinstance(value, bool):
+    value that can take part in a dominance comparison.
+
+    A numpy bool is a bool too (G2-09 audit, 2026-12-01): ``np.True_`` is not a
+    Python ``bool``, so it was read as 1.0 and a yes/no flag dominated a measured
+    0.5 on the Pareto frontier.
+    """
+    if value is None or isinstance(value, (bool, np.bool_)):
         return False
     try:
         return bool(np.isfinite(float(value)))
@@ -80,6 +89,55 @@ def _verdict_is_known(verdict: Any) -> bool:
     """
     unmeasured = verdict is None or (isinstance(verdict, float) and not np.isfinite(verdict))
     return not unmeasured
+
+
+#: Rounding at the size of the data below which a residual spread is no spread at all.
+_ROUNDING_TOLERANCE = 1e-12
+
+
+def _no_spread(spread: float, scale: float) -> bool:
+    """True when ``spread`` is zero up to rounding at the size of ``scale``.
+
+    The idea of ``vfairness.llm.clustered.no_spread``, kept here so this module
+    does not import the LLM package: a fit whose residuals are zero up to
+    rounding is a deterministic relation, measured without spread, and its test
+    is decided exactly (p 0 for a coefficient that is not zero, p 1 for one that
+    is), never by a standard error of 0 turned into a t of 0 and a p of 1.
+    """
+    return bool(np.isfinite(spread)) and abs(spread) <= _ROUNDING_TOLERANCE * max(1.0, abs(scale))
+
+
+def _sums_of_squares_finite(*columns: np.ndarray) -> bool:
+    """Whether every column's centred sum of squares is a finite number."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        for col in columns:
+            centred = col - np.mean(col)
+            if not (np.all(np.isfinite(centred)) and np.isfinite(np.sum(centred * centred))):
+                return False
+    return True
+
+
+def _inference_line(metadata: Any) -> str:
+    """The methodology line naming how the rows were treated, or nothing.
+
+    "Design: cluster" was printed above a row-level analysis (G2-09 audit,
+    2026-12-01); the result now records how its tests treated the rows, and the
+    report says it. A result built before that record existed prints nothing.
+    """
+    inference = (metadata or {}).get("inference")
+    if inference == "cluster_means":
+        # A result kept from before G2-R3 (2026-12-01) carries no test name and
+        # was tested by the pooled t; a newer one names its test.
+        test = metadata.get("cluster_test") or "pooled t on cluster means"
+        return (
+            f"Inference: {test}, by {metadata.get('cluster_column')!r} "
+            "(each cluster weighs equally)\n"
+        )
+    if inference == "cluster_robust":
+        return f"Inference: cluster-robust, by {metadata.get('cluster_column')!r}\n"
+    if inference == "independent_rows":
+        return "Inference: rows treated as independent\n"
+    return ""
 
 
 def _p_display(p_value: Any) -> str:
@@ -115,7 +173,9 @@ class ParetoPoint:
         Variants dominated by this point.
     missing_metrics : list[str]
         Metrics in the comparison set this variant has no measured value for.
-        Non-empty exactly when ``is_pareto_optimal`` is ``None``.
+        Non-empty whenever ``is_pareto_optimal`` is ``None``, except when no
+        variant carries any metric at all, where there is no comparison set to
+        be missing from and every variant is ``None``.
     """
 
     variant: str
@@ -124,11 +184,24 @@ class ParetoPoint:
     dominates: List[str] = field(default_factory=list)
     missing_metrics: List[str] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
+        # The one to_dict of this module without the boundary (G2-09 audit,
+        # 2026-12-01): a pd.NA metric, which compute_pareto_frontier itself reads
+        # as unmeasured, passed through and json.dumps raised "Object of type NAType
+        # is not JSON serializable". The boundary writes it as null.
         return {
             "variant": self.variant,
+            # An unmeasured float (nan, inf) is null at the JSON boundary, as in
+            # every other to_dict here; any other unranked value (None, a label)
+            # passes through as before. `missing_metrics` says which were absent.
             "metrics": {
-                k: (round(v, 6) if _is_ranked_value(v) else v) for k, v in self.metrics.items()
+                k: (
+                    round(float(v), 6)
+                    if _is_ranked_value(v)
+                    else (None if isinstance(v, (float, np.floating)) else v)
+                )
+                for k, v in self.metrics.items()
             },
             "is_pareto_optimal": self.is_pareto_optimal,
             "dominates": self.dominates,
@@ -181,13 +254,25 @@ class CausalDecomposition:
     proportion_mediated_raw: float = float("nan")
 
     def to_dict(self) -> Dict[str, Any]:
+        """The decomposition as STRICT-JSON data; a could-not-check is ``None``.
+
+        Every effect and proportion here is ``nan`` when it was not computed,
+        and ``round(nan, 4)`` stayed ``nan``, which ``json.dumps`` writes as the
+        bare token ``NaN``: not JSON, refused outright under
+        ``allow_nan=False``, so the one decomposition with a refusal to report
+        was the one a strict consumer could not read (BGL4 audit). ``None``
+        is the encoding this package uses for the third state at a JSON
+        boundary (see ``vfairness.llm._base._json_safe``), and the key stays
+        present holding null, so it is still not a measured 0.0. The dataclass
+        fields keep the float ``nan`` for in-process callers.
+        """
         return {
-            "total_effect": round(self.total_effect, 6),
-            "direct_effect": round(self.direct_effect, 6),
-            "indirect_effect": round(self.indirect_effect, 6),
+            "total_effect": _json_number(self.total_effect, 6),
+            "direct_effect": _json_number(self.direct_effect, 6),
+            "indirect_effect": _json_number(self.indirect_effect, 6),
             "mediator": self.mediator,
-            "proportion_mediated": round(self.proportion_mediated, 4),
-            "proportion_mediated_raw": round(self.proportion_mediated_raw, 4),
+            "proportion_mediated": _json_number(self.proportion_mediated, 4),
+            "proportion_mediated_raw": _json_number(self.proportion_mediated_raw, 4),
             "steps_satisfied": self.steps_satisfied,
         }
 
@@ -204,19 +289,25 @@ class TemporalStabilityResult:
         Treatment effect per period, one entry per label in ``periods``.
     is_stable : bool or None
         ``True`` if the effect is statistically stable over time, ``False`` if
-        a trend was found, and ``None`` when the trend regression could not run
-        because fewer than two periods held enough rows to estimate an effect.
-        ``None`` is NOT a synonym for ``True``: an empty ``periods`` list means
-        nothing was measured, not that everything was steady.
+        a trend was found, and ``None`` when the trend could not be tested:
+        fewer than two periods held enough rows to estimate an effect, or only
+        two did (a line through two points leaves its test no degree of
+        freedom). ``None`` is NOT a synonym for ``True``: an empty ``periods``
+        list means nothing was measured, not that everything was steady.
     trend_slope : float
         OLS slope of effect vs. period index (near-zero = stable), ``nan`` when
-        ``is_stable`` is ``None``.
+        fewer than two period effects were measured; with exactly two it is
+        their difference, measured but untested.
     trend_p_value : float
-        P-value for the trend slope, ``nan`` when ``is_stable`` is ``None``.
+        P-value for the trend slope (t test at n - 2 degrees of freedom),
+        ``nan`` when ``is_stable`` is ``None``.
     n_periods_measured : int
         How many period bins produced an effect estimate.
     n_periods_unmeasurable : int
         How many period bins were dropped for holding too few rows in one arm.
+    n_rows_without_time : int
+        Rows that carry no timestamp, so belong to no period and take no part in
+        any period effect (G2-09 audit, 2026-12-01).
     """
 
     periods: List[str]
@@ -226,16 +317,21 @@ class TemporalStabilityResult:
     trend_p_value: float = 1.0
     n_periods_measured: int = 0
     n_periods_unmeasurable: int = 0
+    n_rows_without_time: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "periods": self.periods,
-            "effects_over_time": [round(e, 6) for e in self.effects_over_time],
+            # The p-value is nan exactly when is_stable is None (the slope too,
+            # unless two periods measured it); at the JSON boundary that is null,
+            # not the bare NaN token.
+            "effects_over_time": [_json_number(e, 6) for e in self.effects_over_time],
             "is_stable": self.is_stable,
-            "trend_slope": round(self.trend_slope, 6),
-            "trend_p_value": round(self.trend_p_value, 6),
+            "trend_slope": _json_number(self.trend_slope, 6),
+            "trend_p_value": _json_number(self.trend_p_value, 6),
             "n_periods_measured": self.n_periods_measured,
             "n_periods_unmeasurable": self.n_periods_unmeasurable,
+            "n_rows_without_time": self.n_rows_without_time,
         }
 
 
@@ -291,6 +387,7 @@ class ExperimentRecommendation:
     trade_offs: Dict[str, str] = field(default_factory=dict)
     caveats: List[str] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "decision": self.decision.value,
@@ -324,12 +421,12 @@ class ExperimentAnalysis:
     >>> pareto = analysis.compute_pareto_frontier(metrics)
     >>> rec = analysis.decision_recommendation()
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
+    it. About four grades in ten have been overturned when somebody did, so treat
     this as a claim with evidence behind it rather than a settled one. The pin was
     sabotage-checked: it was shown to go red when the defect is reintroduced, so it
     can fail. This does NOT establish that its statistics are accurate, nor that the
@@ -407,6 +504,23 @@ class ExperimentAnalysis:
             for m in metrics_dict[v]:
                 if m not in metric_names:
                     metric_names.append(m)
+        if not metric_names:
+            # NOTHING TO COMPARE IS NOT A FRONTIER (G2-09 audit, 2026-12-01). With no
+            # metric on any variant the dominance test below compared empty vectors,
+            # found nobody dominated, and published every variant Pareto-optimal with
+            # no warning, while the same variants holding NaN metrics read None. A
+            # variant with no measured metric cannot be ranked, however it was encoded.
+            warnings.warn(
+                f"compute_pareto_frontier: none of the {len(variants)} variant(s) carries "
+                f"any metric, so there is nothing to rank them on: every variant is "
+                f"reported with is_pareto_optimal=None, not as optimal.",
+                UserWarning,
+                stacklevel=2,
+            )
+            return [
+                ParetoPoint(variant=v, metrics=metrics_dict[v], is_pareto_optimal=None)
+                for v in variants
+            ]
         # G04 (2026-09-30): `maximize or metric_names` INVERTED THE FRONTIER for
         # a caller who passed an empty list, because an empty list is falsy and
         # the default took over. "Maximise none of them" is the natural way to
@@ -416,13 +530,24 @@ class ExperimentAnalysis:
         #
         #   maximize=None   -> A optimal, B dominated   (correct default)
         #   maximize=[]     -> A optimal, B dominated   (the exact inversion)
-        #   maximize=["x"]  -> B optimal, A dominated   (correct minimisation)
+        #   maximize=["x"]  -> B optimal, A dominated   (refused since P2: no metric "x")
         #
         # The cheapest variant was returned as the dominated one, silently, and
         # the direction machinery underneath was working the whole time.
         # `is None` is the only test that distinguishes "not supplied" from
         # "supplied as empty".
         maximize = metric_names if maximize is None else list(maximize)
+        # P2 audit (2026-11-29): a name that matches no metric (a typo,
+        # "accuracy" for "acc", or another case) was ignored in silence and every
+        # real metric minimised, the same inversion the empty-list fix above
+        # closed for one input form. A direction nobody can apply is refused.
+        unknown = [m for m in maximize if m not in metric_names]
+        if unknown:
+            raise ConfigurationError(
+                f"compute_pareto_frontier: maximize names {unknown}, which match no metric "
+                f"of these variants ({metric_names}). Every metric not named is minimised, "
+                f"so a misspelt name would turn its metric into a cost."
+            )
 
         missing: Dict[str, List[str]] = {}
         for v in variants:
@@ -536,8 +661,24 @@ class ExperimentAnalysis:
         Y = combined[outcome].values.astype(float)
         M = combined[mediator_column].values.astype(float)
 
-        # Remove NaN rows
-        valid = ~(np.isnan(T) | np.isnan(Y) | np.isnan(M))
+        # Remove rows that hold no finite value. AN INFINITY IS NOT A MEASUREMENT
+        # (G2-09 audit, 2026-12-01): only NaN was filtered, so one infinite outcome
+        # (log(0) in a log metric) in 200 rows left every effect NaN while the step
+        # verdicts read False, True, True, False, and an infinite mediator value
+        # published step 2 "treatment does not move the mediator" from a NaN fit.
+        # The rows dropped are counted in a warning.
+        valid = np.isfinite(T) & np.isfinite(Y) & np.isfinite(M)
+        n_infinite = int(np.sum(np.isinf(Y) | np.isinf(M)))
+        if n_infinite:
+            warnings.warn(
+                f"ExperimentAnalysis.mediation_analysis: {n_infinite} row(s) hold an "
+                f"infinite outcome or {mediator_column!r} value and are left out of every "
+                f"fit, like rows with a missing value ({int(valid.size - valid.sum())} "
+                f"of {valid.size} rows dropped in all). An infinity is not a measurement "
+                f"(a log of zero, an overflow); check the outcome's transformation.",
+                UserWarning,
+                stacklevel=2,
+            )
         T, Y, M = T[valid], Y[valid], M[valid]
 
         # GUARD ABOVE THE DISPATCH (G04, 2026-09-30). Every number below comes
@@ -573,6 +714,16 @@ class ExperimentAnalysis:
             )
         elif np.ptp(Y) <= 0.0:
             reason = f"the outcome {outcome!r} is constant over the surviving rows"
+        elif not _sums_of_squares_finite(Y, M):
+            # A FINITE VALUE CAN STILL OVERFLOW THE FIT (G2-R re-audit, 2026-12-01):
+            # one outcome of 1e308 is finite, passes the filter above, and its
+            # square overflows the regression, which published a total effect of
+            # 1e306 beside step verdicts False/True/True/False.
+            reason = (
+                f"the outcome {outcome!r} or {mediator_column!r} holds values so large "
+                "that their squares overflow the regression (above about 1e154); rescale "
+                "the column"
+            )
         else:
             reason = ""
         if reason:
@@ -603,21 +754,65 @@ class ExperimentAnalysis:
 
         steps: Dict[str, Optional[bool]] = {}
 
+        # A STEP IS DECIDED BY A TEST THAT RAN (G2-09 audit, 2026-12-01): `nan <
+        # 0.05` is False, which reads "this path is absent", so a step whose p-value
+        # is not a number is None (could not check) and never a verdict.
+        def _below(p_value: float) -> Optional[bool]:
+            return bool(p_value < 0.05) if np.isfinite(p_value) else None
+
         # Step 1: T → Y (total effect c)
         c, c_p = self._ols_coef(T, Y)
-        steps["step1_treatment_to_outcome"] = c_p < 0.05
+        steps["step1_treatment_to_outcome"] = _below(c_p)
 
         # Step 2: T → M (path a)
         a, a_p = self._ols_coef(T, M)
-        steps["step2_treatment_to_mediator"] = a_p < 0.05
+        steps["step2_treatment_to_mediator"] = _below(a_p)
+
+        # A MEDIATOR THE TREATMENT DETERMINES CANNOT BE SEPARATED FROM IT (P2
+        # audit, 2026-11-29). With M a linear function of T (M = T exactly) the
+        # design of step 3 is rank-deficient, and least squares answered with its
+        # minimum-norm split: direct 1.533, indirect 1.533, proportion_mediated
+        # 0.5, for a decomposition the data cannot identify. The total effect and
+        # path a are still measured; the split and steps 3 and 4 are not.
+        design = np.column_stack([np.ones(n_valid), T, M])
+        if np.linalg.matrix_rank(design) < 3:
+            warn_not_assessed(
+                "ExperimentAnalysis.mediation_analysis",
+                measured=0,
+                total=1,
+                unit=(
+                    f"direct/indirect splits were identifiable ({mediator_column!r} is a "
+                    f"linear function of the treatment in these rows)"
+                ),
+                requirement="step 3 needs a mediator that varies apart from the treatment",
+                reporting="the total effect and path a measured; direct, indirect, the "
+                "proportion and steps 3 and 4 nan / None",
+                instead_of="a minimum-norm split of the collinear fit (proportion 0.5)",
+            )
+            nan = float("nan")
+            steps["step3_mediator_controls_treatment"] = None
+            steps["step4_mediator_significant"] = None
+            return CausalDecomposition(
+                total_effect=float(c),
+                direct_effect=nan,
+                indirect_effect=nan,
+                mediator=mediator_column,
+                proportion_mediated=nan,
+                steps_satisfied=steps,
+                proportion_mediated_raw=nan,
+            )
 
         # Step 3: T + M → Y (c′ = direct, b = mediator path)
         c_prime, b, cp_p, b_p = self._ols_two_predictors(T, M, Y)
-        steps["step3_mediator_controls_treatment"] = cp_p > 0.05 or abs(c_prime) < abs(c)
+        steps["step3_mediator_controls_treatment"] = (
+            bool(cp_p > 0.05 or abs(c_prime) < abs(c))
+            if np.isfinite(cp_p) and np.isfinite(c_prime) and np.isfinite(c)
+            else None
+        )
         # Step 4: the mediator coefficient b in Y ~ T + M must itself be
         # significant (Baron & Kenny's b path). Previously hardcoded True,
         # which certified mediation through pure-noise mediators.
-        steps["step4_mediator_significant"] = b_p < 0.05
+        steps["step4_mediator_significant"] = _below(b_p)
 
         indirect = a * b
         # A PROPORTION OF NOTHING IS NOT A PROPORTION (G04, 2026-09-30).
@@ -643,7 +838,7 @@ class ExperimentAnalysis:
         # slightly exceeds it: that is sampling noise around full mediation, not
         # a fabrication, and refusing it would delete the real finding. The raw
         # ratio is reported beside it so a clamp is visible as a clamp.
-        if not steps["step1_treatment_to_outcome"]:
+        if steps["step1_treatment_to_outcome"] is not True:
             proportion = float("nan")
             ratio = float("nan")
             warn_not_assessed(
@@ -679,7 +874,17 @@ class ExperimentAnalysis:
 
     @staticmethod
     def _ols_coef(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
-        """Simple OLS: y = β₀ + β₁·x.  Returns (β₁, p-value)."""
+        """Simple OLS: y = β₀ + β₁·x.  Returns (β₁, p-value).
+
+        The p-value is the t test's at n - 2 degrees of freedom (the normal
+        fallback only without scipy), NaN with no residual degree of freedom
+        (two points are always fitted exactly, so nothing can be tested), and
+        exact for residuals that are zero up to rounding: p 0 for a slope that is
+        not zero, 1 for one that is. P2 audit (2026-11-29): the normal
+        approximation at 3 degrees of freedom read a trend at exact p 0.118 as
+        p 0.029, a standard error of 0 turned an exact Y = 2T into t 0 and p 1
+        ("no total effect"), and two points (se 1e10) always read p 1.
+        """
         n = len(x)
         x_mean, y_mean = x.mean(), y.mean()
         ss_xx = np.sum((x - x_mean) ** 2)
@@ -689,10 +894,16 @@ class ExperimentAnalysis:
         beta0 = y_mean - beta * x_mean
         y_hat = beta0 + beta * x
         residuals = y - y_hat
-        se_beta = np.sqrt(np.sum(residuals**2) / (n - 2) / ss_xx) if n > 2 else 1e10
-        t_stat = beta / se_beta if se_beta > 0 else 0
-        p_val = float(2 * _norm_cdf(-abs(t_stat)))
-        return float(beta), p_val
+        if n <= 2:
+            return float(beta), float("nan")
+        scale = float(np.max(np.abs(y)))
+        if _no_spread(float(np.sqrt(np.mean(residuals**2))), scale):
+            return float(beta), 1.0 if _no_spread(float(beta * np.ptp(x)), scale) else 0.0
+        se_beta = np.sqrt(np.sum(residuals**2) / (n - 2) / ss_xx)
+        t_stat = beta / se_beta
+        if _HAS_SCIPY:
+            return float(beta), float(2 * scipy_stats.t.sf(abs(t_stat), df=n - 2))
+        return float(beta), float(2 * _norm_cdf(-abs(t_stat)))
 
     @staticmethod
     def _ols_two_predictors(
@@ -711,6 +922,16 @@ class ExperimentAnalysis:
         y_hat = X @ betas
         residuals = y - y_hat
         rss = np.sum(residuals**2)
+        scale = float(np.max(np.abs(y))) if n else 0.0
+        if n > 3 and _no_spread(float(np.sqrt(rss / n)), scale):
+            # An exact fit decides each test exactly (see _ols_coef): before, a
+            # residual of rounding size gave a pure-noise mediator a t in the
+            # millions and certified it "significant" on an exact Y = 2T.
+            exact = [
+                1.0 if _no_spread(float(betas[j] * np.ptp(x)), scale) else 0.0
+                for j, x in ((1, x1), (2, x2))
+            ]
+            return (float(betas[1]), float(betas[2]), exact[0], exact[1])
         sigma2 = rss / (n - 3) if n > 3 else 1e10
 
         try:
@@ -908,22 +1129,61 @@ class ExperimentAnalysis:
         treat = self.experiment.treatment.copy()
         ctrl["_treatment"] = 0
         treat["_treatment"] = 1
-        combined = pd.concat([ctrl, treat], ignore_index=True).sort_values(time_column)
+        combined = pd.concat([ctrl, treat], ignore_index=True)
 
-        # Create period bins
-        combined["_period"] = pd.qcut(
-            combined[time_column].rank(method="first"),
-            q=n_periods,
-            labels=[f"P{i + 1}" for i in range(n_periods)],
-            duplicates="drop",
-        )
+        # A ROW WITH NO TIMESTAMP IS IN NO PERIOD, AND SAYS SO (G2-09 audit,
+        # 2026-12-01). qcut dropped those rows in silence: 111 of 800 rows (all
+        # treatment, outcome +5) without a timestamp left no count anywhere in the
+        # result, the defect R-06 closed in spillover_detection.
+        from ...multi_agent.harness import _label_not_recorded
+
+        no_time = combined[time_column].map(_label_not_recorded).astype(bool).to_numpy()
+        n_rows_without_time = int(no_time.sum())
+        if n_rows_without_time:
+            warnings.warn(
+                f"ExperimentAnalysis.temporal_stability_check: {n_rows_without_time} of "
+                f"{len(combined)} row(s) carry NO {time_column!r} value, so they belong to "
+                f"no period and take no part in any period effect. The count is in the "
+                f"result as 'n_rows_without_time'.",
+                UserWarning,
+                stacklevel=2,
+            )
+        combined = combined[~no_time].sort_values(time_column, kind="stable")
+
+        # PERIODS ARE SPANS OF TIME, NOT OF ROW ORDER (G2-09 audit, 2026-12-01). The
+        # bins were quantiles of rank(method="first"), which breaks ties by ROW
+        # ORDER, and control rows precede treatment rows in the concat above: with
+        # dates as timestamps a bin held the control rows of one day and the
+        # treatment rows of the next, and the day-to-day drift was published as a
+        # treatment effect (0.47, 3.45, 0.57, 3.53, 0.46 for a constant effect of
+        # 0.5). Rows sharing a timestamp now always share a period: each distinct
+        # timestamp is its own period when there are at most n_periods of them,
+        # and otherwise the bins are quantiles of the tie-averaged rank.
+        times = combined[time_column]
+        distinct = np.sort(times.unique())
+        if len(distinct) <= n_periods:
+            codes = np.searchsorted(distinct, times.to_numpy())
+        else:
+            codes = pd.qcut(
+                times.rank(method="average"), q=n_periods, labels=False, duplicates="drop"
+            ).to_numpy()
+        n_bins = int(len(np.unique(codes))) if len(codes) else 0
+        if 0 < n_bins < n_periods:
+            warnings.warn(
+                f"ExperimentAnalysis.temporal_stability_check: {n_periods} periods were "
+                f"asked for and the data hold {n_bins}: rows sharing a timestamp share a "
+                f"period, so ties ({len(distinct)} distinct value(s) of {time_column!r}) "
+                f"set how many periods exist.",
+                UserWarning,
+                stacklevel=2,
+            )
+        combined["_period"] = [f"P{int(i) + 1}" for i in np.unique(codes, return_inverse=True)[1]]
 
         outcome = self.experiment.outcome
         periods = []
         effects = []
-        n_bins = len(combined["_period"].cat.categories)
 
-        for period_label in combined["_period"].cat.categories:
+        for period_label in [f"P{i + 1}" for i in range(n_bins)]:
             subset = combined[combined["_period"] == period_label]
             c_vals = subset[subset["_treatment"] == 0][outcome].dropna()
             t_vals = subset[subset["_treatment"] == 1][outcome].dropna()
@@ -959,6 +1219,7 @@ class ExperimentAnalysis:
                 trend_p_value=float("nan"),
                 n_periods_measured=len(effects),
                 n_periods_unmeasurable=n_bins - len(effects),
+                n_rows_without_time=n_rows_without_time,
             )
 
         if len(effects) < n_bins:
@@ -975,6 +1236,35 @@ class ExperimentAnalysis:
         y = np.array(effects)
         slope, p_val = self._ols_coef(x, y)
 
+        if not np.isfinite(p_val):
+            # TWO POINTS CANNOT REJECT (P2 audit, 2026-11-29). A line through two
+            # period effects fits them exactly and leaves no degree of freedom for
+            # its test, so the old p 1.0 read an effect that went from 0 to 5 as
+            # stable. The change between them is measured and reported as the
+            # slope; whether it is a trend could not reach any alpha.
+            warn_not_assessed(
+                "ExperimentAnalysis.temporal_stability_check",
+                measured=0,
+                total=1,
+                unit=(
+                    f"trend tests could reach alpha={alpha} ({len(effects)} period effects "
+                    f"leave no residual degree of freedom)"
+                ),
+                requirement="a trend test needs at least 3 period effects",
+                reporting="is_stable=None with the measured slope and a nan p-value",
+                instead_of="True with p 1.0, which no data could have changed",
+            )
+            return TemporalStabilityResult(
+                periods=periods,
+                effects_over_time=effects,
+                is_stable=None,
+                trend_slope=float(slope),
+                trend_p_value=float("nan"),
+                n_periods_measured=len(effects),
+                n_periods_unmeasurable=n_bins - len(effects),
+                n_rows_without_time=n_rows_without_time,
+            )
+
         return TemporalStabilityResult(
             periods=periods,
             effects_over_time=effects,
@@ -983,6 +1273,7 @@ class ExperimentAnalysis:
             trend_p_value=float(p_val),
             n_periods_measured=len(effects),
             n_periods_unmeasurable=n_bins - len(effects),
+            n_rows_without_time=n_rows_without_time,
         )
 
     # Spillover Detection
@@ -1009,17 +1300,43 @@ class ExperimentAnalysis:
             Keys: ``spillover_detected``, ``p_value``,
             ``pure_control_mean``, ``contaminated_control_mean``,
             ``n_pure_clusters``, ``n_mixed_clusters``, ``n_pure_control_obs``,
-            ``n_mixed_control_obs``, ``n_rows_missing_cluster_id``, ``note``.
+            ``n_mixed_control_obs``, ``n_rows_missing_cluster_id``,
+            ``n_assignments`` (the distinct assignments of the clusters the test
+            had, ``None`` when it did not run), ``note``.
 
             ``n_rows_missing_cluster_id`` counts rows carrying no cluster id at
             all. They belong to neither side of the comparison, so the verdict
             says nothing about them; a non-zero count also raises a warning.
 
             ``spillover_detected`` is ``None`` and ``p_value`` is ``nan`` when
-            the two-sample test could not run at all: no pure-control cluster,
-            no mixed cluster, or fewer than 5 control observations on either
-            side. ``None`` is NOT a synonym for ``False``, and ``note`` says
-            which of those it was (it is ``None`` when the test did run).
+            the two-sample test could not run at all: fewer than two
+            pure-control or two mixed clusters, or fewer than 5 control
+            observations on either side. ``None`` is NOT a synonym for
+            ``False``, and ``note`` says which of those it was (it is ``None``
+            when the test did run).
+
+            THE TEST IS BETWEEN CLUSTERS (G2-09 audit, 2026-12-01). The units
+            compared are clusters: the mean control outcome of each pure-control
+            cluster against that of each mixed cluster, and the two means
+            reported are the averages of those cluster means. It was a row-level
+            test of the control rows, so any difference between clusters read as
+            spillover: with no spillover at all and an intra-cluster correlation
+            of 0.2 it reported ``spillover_detected`` True in 19 of 40 seeds (5
+            against 5 clusters), where the nominal rate is 2.
+
+            THE TEST IS A RANDOMISATION TEST OVER WHICH CLUSTERS ARE MIXED (G2-R3,
+            2026-12-01), ``experiment._cluster_randomisation_test``, which the
+            experiment's own cluster tests share. Welch's t and then the pooled t
+            on the cluster means took every cluster mean as equally precise, but a
+            mixed cluster's control mean rests on its few control rows: with no
+            spillover, 10 pure-control clusters against 2 mixed ones whose rows
+            were 90% treated reported spillover in 24% of runs (nominal 5%). The
+            test's statistic weighs each cluster by the number of control rows
+            behind its mean, and the labels "mixed" and "pure" are reassigned
+            to whole clusters in every way the design allows. ``n_assignments``
+            and ``note`` say when there are too few assignments for any result
+            to fall below 0.05 (2 against 2 clusters have six), which is
+            ``spillover_detected`` None, not False.
         """
         if self.experiment is None:
             raise ValueError("spillover_detection requires the experiment instance.")
@@ -1046,9 +1363,8 @@ class ExperimentAnalysis:
         # import is local for the same reason as in `experiment`.
         from ...multi_agent.harness import _label_not_recorded
 
-        n_rows_missing_cluster_id = int(
-            combined[cluster_column].map(_label_not_recorded).astype(bool).sum()
-        )
+        no_cluster = combined[cluster_column].map(_label_not_recorded).astype(bool)
+        n_rows_missing_cluster_id = int(no_cluster.sum())
         if n_rows_missing_cluster_id:
             warnings.warn(
                 f"spillover_detection: {n_rows_missing_cluster_id} of {len(combined)} row(s) "
@@ -1059,6 +1375,12 @@ class ExperimentAnalysis:
                 UserWarning,
                 stacklevel=2,
             )
+        # R-06 audit (2026-11-30): groupby drops only NaN, so an absent id
+        # written '' or 'None' stayed in as a cluster of its own. With 20 such
+        # control rows it formed a second pure-control cluster and turned
+        # p 0.52 into 2.4e-05, while the warning above said those rows took no
+        # part. The rows the count names are now the rows left out.
+        combined = combined[~no_cluster.to_numpy()]
 
         # Fraction treated per cluster
         cluster_frac = combined.groupby(cluster_column)["_treatment"].mean().to_dict()
@@ -1099,6 +1421,7 @@ class ExperimentAnalysis:
                 "n_pure_control_obs": 0,
                 "n_mixed_control_obs": 0,
                 "n_rows_missing_cluster_id": n_rows_missing_cluster_id,
+                "n_assignments": None,
                 "note": "Insufficient cluster variation for spillover test.",
             }
 
@@ -1143,19 +1466,66 @@ class ExperimentAnalysis:
                 "n_pure_control_obs": len(pure_ctrl),
                 "n_mixed_control_obs": len(mixed_ctrl),
                 "n_rows_missing_cluster_id": n_rows_missing_cluster_id,
+                "n_assignments": None,
                 "note": "Insufficient control observations for spillover test.",
             }
 
-        # Two-sample t-test
-        if _HAS_SCIPY:
-            _, p_val = scipy_stats.ttest_ind(pure_ctrl, mixed_ctrl, equal_var=False)
-        else:
-            diff = pure_ctrl.mean() - mixed_ctrl.mean()
-            se = np.sqrt(
-                pure_ctrl.var(ddof=1) / len(pure_ctrl) + mixed_ctrl.var(ddof=1) / len(mixed_ctrl)
+        # One mean per cluster: the cluster is the unit that was randomised.
+        control_rows = combined[(combined["_treatment"] == 0) & combined[outcome].notna()]
+        cluster_means = control_rows.groupby(cluster_column)[outcome].mean()
+        pure_means = cluster_means[cluster_means.index.isin(pure_control_clusters)].to_numpy(float)
+        mixed_means = cluster_means[cluster_means.index.isin(mixed_clusters)].to_numpy(float)
+        if len(pure_means) < 2 or len(mixed_means) < 2:
+            warn_not_assessed(
+                "ExperimentAnalysis.spillover_detection",
+                measured=min(len(pure_means), len(mixed_means)),
+                total=len(pure_means) + len(mixed_means),
+                unit=(
+                    "clusters with control outcomes landed on the thinner side "
+                    f"({len(pure_means)} pure-control, {len(mixed_means)} mixed)"
+                ),
+                requirement=(
+                    "the test compares clusters, so it needs at least 2 on each side to "
+                    "have a between-cluster spread"
+                ),
+                reporting="spillover_detected=None with a nan p-value",
+                instead_of="a row-level test that reads any cluster difference as spillover",
             )
-            t = diff / se if se > 0 else 0
-            p_val = float(2 * _norm_cdf(-abs(t)))
+            return {
+                "spillover_detected": None,
+                "p_value": float("nan"),
+                "pure_control_mean": float(pure_means.mean()) if len(pure_means) else None,
+                "contaminated_control_mean": (
+                    float(mixed_means.mean()) if len(mixed_means) else None
+                ),
+                "n_pure_clusters": len(pure_control_clusters),
+                "n_mixed_clusters": len(mixed_clusters),
+                "n_pure_control_obs": len(pure_ctrl),
+                "n_mixed_control_obs": len(mixed_ctrl),
+                "n_rows_missing_cluster_id": n_rows_missing_cluster_id,
+                "n_assignments": None,
+                "note": "Fewer than two clusters on a side of the cluster-level spillover test.",
+            }
+
+        # The cluster randomisation test: the one cluster-level test of this
+        # package, shared with FairnessExperiment. Each cluster's mean carries
+        # the sampling variance of its own control rows.
+        from .experiment import _cluster_test_from_rows
+
+        side = control_rows[cluster_column].isin(mixed_clusters).to_numpy()
+        ctrl_values = control_rows[outcome].to_numpy(float)
+        ctrl_ids = control_rows[cluster_column].to_numpy()
+        in_test = side | control_rows[cluster_column].isin(pure_control_clusters).to_numpy()
+        test = _cluster_test_from_rows(
+            ctrl_values[side],
+            ctrl_ids[side],
+            ctrl_values[in_test & ~side],
+            ctrl_ids[in_test & ~side],
+            0.05,
+            getattr(self.experiment.config, "random_state", None),
+            want_interval=False,
+        )
+        p_val = test["p_value"]
 
         # `p_val < 0.05` is False for NaN, and scipy answers NaN for a
         # degenerate pair (both sides constant, so no variance to test against).
@@ -1166,25 +1536,29 @@ class ExperimentAnalysis:
             warn_not_assessed(
                 "ExperimentAnalysis.spillover_detection",
                 measured=0,
-                total=len(pure_ctrl) + len(mixed_ctrl),
-                unit="control observations produced a usable p-value",
-                requirement="Welch's t-test needs non-zero variance on at least one side",
+                total=len(pure_means) + len(mixed_means),
+                unit="cluster means produced a usable p-value",
+                requirement=(
+                    "the randomisation test needs cluster means that vary and enough "
+                    f"assignments of the clusters for p to fall below 0.05 ({test['reason']})"
+                ),
                 reporting="spillover_detected=None with a nan p-value",
                 instead_of="False, which `p_value < 0.05` returns for NaN",
             )
         return {
             "spillover_detected": bool(float(p_val) < 0.05) if measured else None,
             "p_value": round(float(p_val), 6) if measured else float("nan"),
-            "pure_control_mean": round(float(pure_ctrl.mean()), 6),
-            "contaminated_control_mean": round(float(mixed_ctrl.mean()), 6),
+            "pure_control_mean": round(float(pure_means.mean()), 6),
+            "contaminated_control_mean": round(float(mixed_means.mean()), 6),
             "n_pure_clusters": len(pure_control_clusters),
             "n_mixed_clusters": len(mixed_clusters),
             "n_pure_control_obs": len(pure_ctrl),
             "n_mixed_control_obs": len(mixed_ctrl),
             "n_rows_missing_cluster_id": n_rows_missing_cluster_id,
+            "n_assignments": test["n_assignments"],
             "note": None
             if measured
-            else "The two-sample test returned no p-value (degenerate variance).",
+            else f"The cluster randomisation test returned no p-value: {test['reason']}.",
         }
 
     # Decision Recommendation
@@ -1202,7 +1576,9 @@ class ExperimentAnalysis:
         Parameters
         ----------
         fairness_weight : float
-            Weight given to fairness considerations (0–1).
+            Weight given to fairness considerations (0 to 1). The heavier it is
+            against ``business_weight``, the smaller the harm to a group that a
+            positive overall effect may carry and still be deployed.
         business_weight : float
             Weight given to business metrics (0–1).
 
@@ -1215,9 +1591,30 @@ class ExperimentAnalysis:
         caveats: List[str] = []
         trade_offs: Dict[str, str] = {}
 
-        # Normalise weights
+        # Normalise weights. P2 audit (2026-11-29): a NaN or negative weight
+        # became 0.5 in silence (``nan > 0`` is False), so the caller's balance
+        # was replaced by an even one; both weights 0 did the same.
+        fairness_weight = validate_parameter(
+            fairness_weight,
+            "fairness_weight",
+            low_inclusive=True,
+            high_inclusive=True,
+            fn="decision_recommendation",
+        )
+        business_weight = validate_parameter(
+            business_weight,
+            "business_weight",
+            low_inclusive=True,
+            high_inclusive=True,
+            fn="decision_recommendation",
+        )
         total_w = fairness_weight + business_weight
-        fw = fairness_weight / total_w if total_w > 0 else 0.5
+        if total_w <= 0:
+            raise ConfigurationError(
+                "decision_recommendation: fairness_weight and business_weight are both 0, "
+                "so there is no balance to weigh harm against benefit with."
+            )
+        fw = fairness_weight / total_w
 
         # Gather signals
 
@@ -1247,6 +1644,20 @@ class ExperimentAnalysis:
             e
             for e in r.intersection_effects
             if e.effect < 0 and not _verdict_is_known(e.significant)
+        ]
+        # A NEGATIVE EFFECT THE TEST COULD NOT HAVE CAUGHT (P2 audit, 2026-11-29).
+        # An intersection with effect -0.9, p 0.2 and power 0.2 is not significant
+        # because its test was too weak to be, and the recommendation said "with no
+        # harmed groups" at 0.85. Not significant AND measured as underpowered is
+        # not an absence of harm; it withholds the phrase and downgrades a deploy
+        # as an unassessed harm does.
+        underpowered_harm = [
+            e
+            for e in r.intersection_effects
+            if e.effect < 0
+            and _verdict_is_known(e.significant)
+            and not bool(e.significant)
+            and getattr(e, "powered", None) is False
         ]
         # 2b. INTERSECTIONS NOBODY COMPARED AT ALL (G04, 2026-09-30).
         #
@@ -1332,7 +1743,12 @@ class ExperimentAnalysis:
                 # exactly as an ungraded one does.
                 + (
                     "."
-                    if (unassessed_harm or n_unassessed_groups or n_rows_no_group)
+                    if (
+                        unassessed_harm
+                        or underpowered_harm
+                        or n_unassessed_groups
+                        or n_rows_no_group
+                    )
                     else " with no harmed groups."
                 )
             )
@@ -1340,7 +1756,11 @@ class ExperimentAnalysis:
         elif overall_positive and harmed_groups:
             # Trade-off: positive overall but some groups harmed
             harm_severity = max(abs(e.effect) for e in harmed_groups)
-            if harm_severity < abs(r.overall_effect) * fw:
+            # The harm a deploy may carry shrinks as fairness weighs more. It was
+            # ``* fw``, which worked backwards (P2 audit, 2026-11-29): on the same
+            # result a fairness weight of 0.9 deployed and 0.1 investigated. At
+            # the default even balance the bound is unchanged.
+            if harm_severity < abs(r.overall_effect) * (1.0 - fw):
                 decision = RecommendationDecision.DEPLOY_TREATMENT
                 reasoning.append(
                     f"Positive overall effect ({r.overall_effect:.4f}), "
@@ -1416,6 +1836,21 @@ class ExperimentAnalysis:
             caveats.append(
                 "Harm could not be assessed for every intersection: read the absence "
                 "of a harm finding for those groups as unknown, not as safety."
+            )
+            if decision == RecommendationDecision.DEPLOY_TREATMENT:
+                decision = RecommendationDecision.EXTEND_EXPERIMENT
+            confidence *= 0.7
+
+        if underpowered_harm:
+            named = ", ".join(str(e.intersection) for e in underpowered_harm[:5])
+            reasoning.append(
+                f"{len(underpowered_harm)} intersection(s) with a negative effect are not "
+                f"significant but are UNDERPOWERED ({named}): their test could not have "
+                f"shown harm of this size, so the absence of harm is not established."
+            )
+            caveats.append(
+                "An underpowered intersection's non-significant negative effect is not "
+                "evidence of safety: extend the experiment until it is powered."
             )
             if decision == RecommendationDecision.DEPLOY_TREATMENT:
                 decision = RecommendationDecision.EXTEND_EXPERIMENT
@@ -1504,11 +1939,16 @@ class ExperimentAnalysis:
 
     # Report Integration
 
+    @_json_boundary
     def to_report_sections(self) -> List[Dict[str, Any]]:
         """Generate report-ready sections for the ReportGenerator.
 
         Returns a list of dicts, each with ``title``, ``content``, and
-        ``tier`` (executive / operational / technical).
+        ``tier`` (executive / operational / technical). STRICT JSON: an
+        unmeasured number in a section's ``data`` is ``None`` with its key kept
+        (G2-09 audit, 2026-12-01: an intersection whose p-value and interval were
+        not measured was embedded as bare NaN, and ``json.dumps(sections,
+        allow_nan=False)`` raised).
 
         Returns
         -------
@@ -1629,7 +2069,8 @@ class ExperimentAnalysis:
                 "title": "Statistical Methodology",
                 "content": (
                     f"Design: {self.result.design_type.value}\n"
-                    f"Correction: {self.result.metadata.get('correction_method', 'N/A')}\n"
+                    + _inference_line(self.result.metadata)
+                    + f"Correction: {self.result.metadata.get('correction_method', 'N/A')}\n"
                     f"Alpha: {self.result.metadata.get('alpha', 0.05)}\n"
                     f"Overall effect: {effect_line}{ci_line}"
                 ),

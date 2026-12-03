@@ -27,7 +27,13 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 import numpy as np
 
 from ..._triage import is_measured
-from ._metric_direction import MetricDirection, _normalize, metric_direction
+from ._metric_direction import (
+    MetricDirection,
+    _normalize,
+    is_ratio_metric,
+    metric_direction,
+    parity_value,
+)
 
 # Formatting / serialising the value on an explanation card
 
@@ -91,6 +97,40 @@ def _value_is_absent(value: Any) -> bool:
         return False
 
 
+def _card_value(value: Any) -> Any:
+    """``value`` as JSON can carry it: None for every absence door, numpy unwrapped.
+
+    P2 audit, 2026-11-29. A measured np.float32 value still raised
+    ``TypeError: Object of type float32 is not JSON serializable`` in
+    ``json.dumps(card.to_dict())``, and the interval card carries a dict whose
+    NaN entries went out as the bare token ``NaN``. Containers are walked, so a
+    dict or list value keeps its shape and only its unmeasured leaves become
+    None.
+    """
+    if isinstance(value, dict):
+        return {k: _card_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_card_value(v) for v in value]
+    if _value_is_absent(value):
+        return None
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
+def _card_text(value: Any) -> str:
+    """How one part of a card's value reads: four decimals, 'N/A' where absent."""
+    if isinstance(value, dict):
+        return ", ".join(f"{str(k).replace('_', ' ')} {_card_text(v)}" for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_card_text(v) for v in value) + "]"
+    if _value_is_absent(value):
+        return "N/A"
+    if isinstance(value, (float, np.floating)):
+        return f"{float(value):.4f}"
+    return str(value)
+
+
 @dataclass
 class MetricExplanation:
     """
@@ -138,7 +178,7 @@ class MetricExplanation:
             # than for python-float NaN only; see _value_is_absent. This field
             # sits beside a `severity` of 'could_not_check' and the two must
             # not disagree.
-            "value": None if _value_is_absent(self.value) else self.value,
+            "value": _card_value(self.value),
             "evaluation": self.evaluation,
             "benchmark_context": self.benchmark_context,
             "recommendation": self.recommendation,
@@ -182,6 +222,15 @@ class MetricExplanation:
         """
         if _value_is_absent(self.value):
             return "N/A (insufficient data)"
+        if isinstance(self.value, (dict, list, tuple)):
+            # The interval card's value is a dict; it printed raw, as
+            # "{'point_estimate': nan, 'ci': [nan, nan]}" (P2 audit, 2026-11-29).
+            leaves = _card_value(self.value)
+            flat = list(leaves.values()) if isinstance(leaves, dict) else list(leaves)
+            flat = [x for v in flat for x in (v if isinstance(v, list) else [v])]
+            if flat and all(v is None for v in flat):
+                return "N/A (insufficient data)"
+            return _card_text(self.value)
         if isinstance(self.value, float):
             return f"{self.value:.4f}"
         if isinstance(self.value, np.floating):
@@ -674,14 +723,16 @@ class FairExplAIner:
         ... )
         >>> print(explanation)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. The pin was sabotage-
-    checked: it was shown to go red when the defect is reintroduced, so it can fail.
-    This does NOT establish that its statistics are accurate, nor that the pin
-    covers every scenario.
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fair_explainer. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -753,6 +804,27 @@ class FairExplAIner:
         # Determine threshold
         if threshold is None:
             threshold = self._get_threshold(metric_name, metric_def)
+
+        # NO THRESHOLD, NO GRADE (G2 audit, 2026-12-01). A scale-relative threshold
+        # over a y_std of 0, NaN or -1 does not exist: 0 is falsy and fell back to
+        # an absolute 0.1, NaN gave a NaN threshold, and the bands graded the value
+        # anyway ("Excellent! ... near-perfect fairness" beside "critical" cards
+        # for one constant-target report).
+        if (
+            self._finite_or_none(threshold) is None
+            and self._could_not_check_reason(metric_name, value) is None
+        ):
+            return self._not_graded(
+                metric_name,
+                value,
+                metric_def,
+                f"COULD NOT CHECK: {metric_name} has no usable threshold "
+                f"({self._threshold_problem(metric_def, threshold)}), so the value "
+                f"{self._format_unassessed_value(value)} was not graded. This is neither "
+                "a pass nor a fail.",
+                "Pass an explicit absolute threshold for this metric, or a target whose "
+                "standard deviation is a positive number, then re-run.",
+            )
 
         # Generate evaluation
         evaluation, severity = self._evaluate_value(metric_name, value, threshold, metric_def)
@@ -845,12 +917,69 @@ class FairExplAIner:
                 related_metrics=[metric_name],
             )
 
-        # Determine if interval includes zero (for difference metrics)
-        includes_zero = lower_bound <= 0 <= upper_bound
+        # AN INVERTED INTERVAL IS NOT AN INTERVAL (G2 audit, 2026-12-01). With the
+        # lower bound above the upper one the width came out negative, read as
+        # "very precise", and the zero test read "significant". Nothing about
+        # precision or significance can be read off it.
+        if float(lower_bound) > float(upper_bound):
+            return MetricExplanation(
+                metric_name=f"{metric_name}_ci",
+                definition=ci_def.get("definition", ""),
+                interpretation_guide=ci_def.get("interpretation_guide", ""),
+                value={"point_estimate": point_estimate, "ci": [lower_bound, upper_bound]},
+                evaluation=(
+                    f"COULD NOT CHECK: the interval for {metric_name} has its lower bound "
+                    f"({float(lower_bound):.4f}) above its upper bound "
+                    f"({float(upper_bound):.4f}), so it is not an interval and says nothing "
+                    f"about significance or precision. This is neither a pass nor a fail."
+                ),
+                benchmark_context=ci_def.get("context", ""),
+                recommendation=(
+                    "Check how the interval was built: the bounds are swapped or the "
+                    "interval came from a failed computation."
+                ),
+                severity="could_not_check",
+                related_metrics=[metric_name],
+            )
+
+        # THE NULL VALUE IS PARITY, WHICH IS 1 FOR A RATIO (G2 audit, 2026-12-01).
+        # Every interval was judged against zero, so a demographic_parity_ratio
+        # interval [0.9, 1.1], which contains parity, was told it "excludes zero"
+        # and is significant. A ratio's parity is 1, a difference's is 0.
+        #
+        # AND ONLY A NAME WE CAN PLACE HAS A NULL VALUE (G2-R re-audit, 2026-12-01).
+        # The first fix put every name is_ratio_metric does not recognise on zero,
+        # so 'adverse_impact' [0.9, 1.1], 'disparity_ratio' and 'four_fifths' (all
+        # metric_direction UNKNOWN) were told their interval "excludes zero" and is
+        # significant, while explain_metric refuses those same names. The null is
+        # 1 for a ratio and 0 for a violation magnitude (lower is better); for a
+        # name the shared resolver cannot place, and for a higher-is-better floor
+        # such as worst_group_accuracy (no parity value at all), there is no null
+        # to test against, so the significance reading is a could-not-check.
+        #
+        # THE REGISTRY DECIDES, NOT THIS FUNCTION (G2-R2 re-audit, 2026-12-01). The
+        # choice above was made here from is_ratio_metric and the lower-is-better
+        # tokens, so a log ratio (parity 0) was tested against 1 and a raw error
+        # (mean_absolute_error, expected_calibration_error) was read against zero
+        # as a significant disparity. _metric_direction.parity_value is the one
+        # source: 0 for a group difference and a log ratio, 1 for a ratio, None
+        # for a model error, a floor and every name it cannot place.
+        null_value = parity_value(metric_name)
+        if null_value is None:
+            null_word = ""
+        elif null_value == 0.0:
+            null_word = "zero" if not is_ratio_metric(metric_name) else "parity (0)"
+        else:
+            null_word = f"parity ({null_value:g})"
+        includes_null = null_value is not None and lower_bound <= null_value <= upper_bound
         width = upper_bound - lower_bound
 
-        # Interpret width relative to estimate
-        relative_width = width / abs(point_estimate) if point_estimate != 0 else float("inf")
+        # Interpret width relative to estimate. A zero-width interval is exact,
+        # whatever the estimate, so it is not "highly uncertain" at an estimate of 0.
+        if width == 0:
+            relative_width = 0.0
+        else:
+            relative_width = width / abs(point_estimate) if point_estimate != 0 else float("inf")
 
         if relative_width < 0.5:
             precision = "very precise"
@@ -876,14 +1005,22 @@ class FairExplAIner:
                 f"intervals would contain the true value. The estimate is {precision}. "
             )
 
-        if includes_zero:
+        if null_value is None:
             evaluation += (
-                "The interval includes zero, suggesting the observed disparity may not "
+                f"COULD NOT CHECK significance: {metric_name!r} has no parity value in this "
+                "library (it is not a parity ratio or a disparity between groups measured "
+                "from zero: an error or calibration measure of the model as a whole, a "
+                "floor, or a name the library cannot place), so there is nothing to test "
+                "the interval against. This is neither a pass nor a fail."
+            )
+        elif includes_null:
+            evaluation += (
+                f"The interval includes {null_word}, suggesting the observed disparity may not "
                 "be statistically significant."
             )
         else:
             evaluation += (
-                "The interval excludes zero, suggesting the observed disparity is "
+                f"The interval excludes {null_word}, suggesting the observed disparity is "
                 "statistically significant."
             )
 
@@ -895,6 +1032,13 @@ class FairExplAIner:
                 "The wide interval suggests collecting more data would improve estimate precision."
             )
 
+        if null_value is None:
+            recommendation += (
+                "Name the metric as this library defines it (for example "
+                "demographic_parity_ratio or demographic_parity_difference) to have the "
+                "interval read against its parity value."
+            )
+
         return MetricExplanation(
             metric_name=f"{metric_name}_ci",
             definition=ci_def.get("definition", ""),
@@ -903,7 +1047,7 @@ class FairExplAIner:
             evaluation=evaluation,
             benchmark_context=ci_def.get("context", ""),
             recommendation=recommendation,
-            severity="info",
+            severity="could_not_check" if null_value is None else "info",
             related_metrics=[metric_name],
         )
 
@@ -1093,6 +1237,23 @@ class FairExplAIner:
         # is the single source of truth for that question), so routing the value
         # there is all this needs: the card says COULD NOT CHECK instead of
         # vanishing.
+        #
+        # THE REPORT'S OWN PER-METRIC REFUSALS ARE HONOURED (G2 audit, 2026-12-01).
+        # A report can be assessable as a whole and still refuse single metrics:
+        # with a constant target the regression report marks MAE, RMSE and mean
+        # prediction parity NOT_ASSESSABLE ("the scale-relative threshold is
+        # undefined"), and this loop graded them anyway on absolute bands, one card
+        # "Excellent! ... near-perfect fairness" and two "critical", with a summary
+        # line "CRITICAL: 2 metric(s)". A metric the report did not grade gets a
+        # could-not-check card carrying the report's reason.
+        refused_by_report: Dict[str, str] = {}
+        for entry in (
+            assessment.get("not_assessable_metrics", []) if isinstance(assessment, dict) else []
+        ):
+            if isinstance(entry, dict) and entry.get("metric") is not None:
+                refused_by_report[str(entry["metric"])] = str(
+                    entry.get("reason") or "the report did not grade it"
+                )
         unreadable: List[str] = []
         for metric_name, value in metrics.items():
             threshold = thresholds.get(metric_name)
@@ -1100,9 +1261,32 @@ class FairExplAIner:
                 metric_name, value
             ) == "unmeasurable" and not isinstance(value, (int, float)):
                 unreadable.append(f"{metric_name}={value!r}")
-            explanation = self.explain_metric(
-                metric_name, value, group_stats, threshold, excluded_groups
-            )
+            # Only a value explain_metric would GRADE is overridden: an unmeasured
+            # one already gets its own could-not-check card, which names the
+            # excluded group and says the metric was not measured.
+            if (
+                str(metric_name) in refused_by_report
+                and self._could_not_check_reason(metric_name, value) is None
+            ):
+                metric_def = self.metrics_definitions.get(
+                    metric_name, STATISTICAL_MEASURES.get(metric_name, {})
+                )
+                explanation = self._not_graded(
+                    metric_name,
+                    value,
+                    metric_def,
+                    f"COULD NOT CHECK: the report did not grade {metric_name} "
+                    f"({refused_by_report[str(metric_name)]}), so the value "
+                    f"{self._format_unassessed_value(value)} is shown but not graded. "
+                    "This is neither a pass nor a fail.",
+                    "Remove the cause the report names (for example pass an explicit "
+                    "threshold, or collect data in which the metric is defined), then "
+                    "re-run. An ungraded metric is not evidence either way.",
+                )
+            else:
+                explanation = self.explain_metric(
+                    metric_name, value, group_stats, threshold, excluded_groups
+                )
             explanations["metrics"][metric_name] = explanation.to_dict()
         if unreadable:
             warnings.warn(
@@ -1181,13 +1365,51 @@ class FairExplAIner:
 
     # Private Helper Methods
 
-    def _get_threshold(self, metric_name: str, metric_def: Dict) -> float:
-        """Get the appropriate threshold for a metric."""
-        if metric_def.get("thresholds_relative") and self.y_std:
-            return metric_def.get("threshold_multiplier", 0.1) * self.y_std
+    def _get_threshold(self, metric_name: str, metric_def: Dict) -> Optional[float]:
+        """Get the appropriate threshold for a metric, or None when it is undefined.
+
+        A scale-relative threshold over a GIVEN y_std that is not a positive finite
+        number (a constant target gives 0) is undefined, never the absolute default.
+        Without any y_std the absolute default is kept, as before.
+        """
+        if metric_def.get("thresholds_relative") and self.y_std is not None:
+            scale = self._finite_or_none(self.y_std)
+            if scale is None or scale <= 0:
+                return None
+            return metric_def.get("threshold_multiplier", 0.1) * scale
 
         thresholds = metric_def.get("thresholds", {})
         return thresholds.get("acceptable", 0.1)
+
+    def _threshold_problem(self, metric_def: Dict, threshold: Any) -> str:
+        """Why no usable threshold exists, for a could-not-check card."""
+        if metric_def.get("thresholds_relative") and self.y_std is not None:
+            return (
+                f"it is relative to the target's standard deviation, which is {self.y_std!r}, "
+                "so the threshold is undefined"
+            )
+        return f"the threshold is {threshold!r}, not a finite number"
+
+    def _not_graded(
+        self,
+        metric_name: str,
+        value: Any,
+        metric_def: Dict,
+        evaluation: str,
+        recommendation: str,
+    ) -> MetricExplanation:
+        """A could-not-check card: the value is shown, nothing is graded."""
+        return MetricExplanation(
+            metric_name=metric_name,
+            definition=metric_def.get("definition", "No definition available."),
+            interpretation_guide=metric_def.get("interpretation_guide", ""),
+            value=value,
+            evaluation=evaluation,
+            benchmark_context="",
+            recommendation=recommendation,
+            severity="could_not_check",
+            related_metrics=metric_def.get("related_metrics", []),
+        )
 
     def _could_not_check_reason(self, metric_name: str, value: Any) -> Optional[str]:
         """Why this metric could not be GRADED at all, or None when it could.
@@ -1292,7 +1514,7 @@ class FairExplAIner:
         return None
 
     def _evaluate_value(
-        self, metric_name: str, value: float, threshold: float, metric_def: Dict
+        self, metric_name: str, value: float, threshold: Optional[float], metric_def: Dict
     ) -> tuple:
         """Evaluate a metric value against thresholds."""
         if self._could_not_check_reason(metric_name, value) == "unmeasurable":
@@ -1366,7 +1588,15 @@ class FairExplAIner:
                 )
                 severity = "critical"
         else:
-            # Difference metrics (lower is better)
+            # Difference metrics (lower is better). explain_metric grades only a
+            # finite threshold, so None does not arrive from there; a direct call
+            # with none gets the could-not-check reading, never None * 1.5.
+            if threshold is None:
+                return (
+                    f"COULD NOT CHECK: {metric_name} has no threshold, so the value "
+                    f"{value:.4f} was not graded. This is neither a pass nor a fail.",
+                    "could_not_check",
+                )
             excellent = thresholds.get("excellent", 0.05)
             acceptable = thresholds.get("acceptable", threshold)
             concerning = thresholds.get("concerning", threshold * 1.5)
@@ -1604,7 +1834,7 @@ class FairExplAIner:
         self,
         metric_name: str,
         value: float,
-        threshold: float,
+        threshold: Optional[float],
         severity: str,
         group_stats: Optional[Dict] = None,
         excluded_groups: Optional[List[Any]] = None,
@@ -1925,7 +2155,37 @@ class FairExplAIner:
         score_is_number = isinstance(fairness_score, (int, float)) and not (
             isinstance(fairness_score, float) and np.isnan(fairness_score)
         )
-        could_not_check = (not assessable) or (not score_is_number) or (not passed and not failed)
+        # PARTIAL is a measured comparison over the groups that met the size
+        # floor while others were withheld. The headline score is None there
+        # (report._headline_score) because it would describe the survivors, not
+        # the attribute; but groups WERE compared, so "could not check" with "no
+        # metric could be computed" would be false in the other direction.
+        withheld = assessment.get("insufficient_evidence_groups") or []
+        # A group that lost every row to missing-data cleaning voids the headline
+        # the same way (report._headline_score, 2026-11-30) and was never
+        # compared either; without it here that None read "no metric could be
+        # computed" beside the measured groups' own verdicts.
+        floor_names = [str(g.get("group")) for g in withheld if isinstance(g, dict)]
+        info = report.get("data_info")
+        if not isinstance(info, dict):
+            info = {}
+        dropped = [
+            str(name)
+            for name in info.get("groups_dropped") or []
+            if name is not None and str(name) not in floor_names
+        ]
+        never_compared = floor_names + dropped
+        if withheld and dropped:
+            never_cause = "withheld by min_group_size or left with no rows by missing-data cleaning"
+            below_cause = "below min_group_size or left with no rows by missing-data cleaning"
+        elif dropped:
+            never_cause = below_cause = "left with no rows by missing-data cleaning"
+        else:
+            never_cause, below_cause = "withheld by min_group_size", "below min_group_size"
+        partial = bool(assessable and never_compared and (passed or failed) and not score_is_number)
+        could_not_check = (
+            (not assessable) or (not score_is_number and not partial) or (not passed and not failed)
+        )
 
         # Count severities
         # `could_not_check` needs its own bucket. Without one it landed in the
@@ -1950,6 +2210,13 @@ class FairExplAIner:
             summary_parts.append(
                 f"Overall Fairness Score: {fairness_score:.1%} "
                 f"({len(passed)} passed, {len(failed)} failed"
+                + (f", {len(not_assessable)} not assessable)" if not_assessable else ")")
+            )
+        elif partial:
+            summary_parts.append(
+                f"Overall Fairness Score: NOT AVAILABLE ({len(never_compared)} group(s) "
+                f"{never_cause} were never compared; over the measured "
+                f"groups {len(passed)} passed, {len(failed)} failed"
                 + (f", {len(not_assessable)} not assessable)" if not_assessable else ")")
             )
         else:
@@ -1990,16 +2257,48 @@ class FairExplAIner:
             # "perfect" sentinel, so len(failed) == 0 and this prose declared the
             # model fair on a comparison that never ran. This is the could-not-
             # check state and it must read as one.
-            summary_parts.append(
-                "COULD NOT CHECK: this run did not compare groups, so it neither "
-                "passes nor fails. "
-                + (
-                    "Fewer than two groups met min_group_size. "
-                    if not assessable
-                    else "No metric could be computed on this data. "
+            if not assessable:
+                summary_parts.append(
+                    "COULD NOT CHECK: this run did not compare groups, so it neither "
+                    "passes nor fails. Fewer than two groups met min_group_size. "
+                    "Lower min_group_size or collect more data for the affected "
+                    "groups, then re-run. Nothing here certifies fairness."
                 )
-                + "Lower min_group_size or collect more data for the affected "
-                "groups, then re-run. Nothing here certifies fairness."
+            else:
+                # THE GROUPS WERE COMPARED, NOTHING WAS GRADED (G2-R re-audit,
+                # 2026-12-01). This branch said "this run did not compare groups
+                # ... Lower min_group_size or collect more data" for a constant-
+                # target regression report, where every group was compared and
+                # each metric was refused for its own reason (no scale-relative
+                # threshold): a wrong cause and a remedy that cannot help. The
+                # report's own reasons are the cause, so they are quoted.
+                reasons: List[str] = []
+                for item in not_assessable:
+                    reason = item.get("reason") if isinstance(item, dict) else None
+                    if reason and str(reason) not in reasons:
+                        reasons.append(str(reason))
+                summary_parts.append(
+                    "COULD NOT CHECK: the groups were compared, but no metric could be "
+                    "graded on this data, so it neither passes nor fails"
+                    + (f" ({'; '.join(reasons[:3])})" if reasons else "")
+                    + ". Resolve the reason each metric gives (for a constant target, "
+                    "pass explicit absolute thresholds), then re-run. Nothing here "
+                    "certifies fairness."
+                )
+        elif partial and len(failed) == 0:
+            summary_parts.append(
+                "The measured groups are within acceptable thresholds, but "
+                f"{len(never_compared)} group(s) {below_cause} "
+                f"({', '.join(never_compared[:5])}"
+                + (", ..." if len(never_compared) > 5 else "")
+                + ") were never compared, so this does not certify fairness for "
+                "the attribute. "
+                + (
+                    "Collect more data for them or lower min_group_size, then re-run."
+                    if not dropped
+                    else "Collect data with recorded predictions for them (or lower "
+                    "min_group_size), then re-run."
+                )
             )
         elif len(failed) == 0:
             summary_parts.append(

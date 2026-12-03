@@ -29,11 +29,13 @@ Plotly Dash documentation; Google What-If Tool; Module 4 Unit 3 curriculum.
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
+import numpy as np
 import pandas as pd
 
 from vfairness._triage import is_measured, unmeasurable_reason
@@ -89,7 +91,12 @@ class InteractiveConfig:
     Parameters
     ----------
     min_group_display_size : int
-        Suppress groups with fewer members from all views (default 10).
+        Suppress groups with fewer members from every chart, the group selector
+        and the what-if panel (default 10). A row whose group size was not
+        recorded cannot be checked against this floor; it is shown, and the
+        standalone page says how many groups that covers. The health score is
+        an aggregate and is computed over every group. A number >= 0 (0 for no
+        floor); NaN, a negative number, a bool or None raise ValueError.
     show_confidence_intervals : bool
         Show 95% CI ribbons on trend lines (default True).
     default_metric : str, optional
@@ -109,6 +116,111 @@ class InteractiveConfig:
     default_time_window: TimeWindow = TimeWindow.LAST_30D
     plotly_cdn: str = "https://cdn.plot.ly/plotly-2.30.0.min.js"
     dash_debug: bool = False
+
+    def __post_init__(self) -> None:
+        _check_display_floor(self.min_group_display_size)
+
+
+# Display floor
+
+
+def _check_display_floor(raw: Any) -> None:
+    """Refuse a display floor no group size can be compared against.
+
+    G2-08, 2026-12-01. Every comparison with NaN is False, so
+    ``min_group_display_size=nan`` (and None, True, or a negative number)
+    silently turned the floor off: a 3-member group was drawn and listed with
+    no note and no warning, under a configuration that asked for it to be
+    hidden. The same rule as ``MetricsStoreConfig``'s privacy thresholds
+    (P2-02): a group size bound is a number >= 0. 0 is a deliberate "no
+    floor" and infinity hides every sized group; both are kept. Checked where
+    the config is built and again where it is used, as the config is mutable.
+
+    Raises:
+        ValueError: the floor is NaN, negative, a bool or not a number.
+    """
+    if (
+        isinstance(raw, (bool, np.bool_))
+        or not isinstance(raw, (int, float, np.number))
+        or np.isnan(raw)
+        or raw < 0
+    ):
+        raise ValueError(
+            f"InteractiveConfig.min_group_display_size={raw!r} is not a group size bound "
+            "(a number >= 0), so no group could be checked against it and the display "
+            "floor would be silently off. Pass 0 for no floor."
+        )
+
+
+def _group_size_known(df: pd.DataFrame) -> pd.Series:
+    """Per row: was this group's OWN size recorded, so a floor can be applied?
+
+    A size of 0 or less is the store's "not recorded" (``StoredMetricRecord``
+    defaults it to 0), and ``group_size_measured == False`` marks a count
+    substituted from the whole window, which says nothing about how small the
+    group is.
+    """
+    size = pd.to_numeric(df["group_size"], errors="coerce")
+    known = size.notna() & (size > 0)
+    if "group_size_measured" in df.columns:
+        known &= df["group_size_measured"].map(lambda v: v is not False)
+    return known
+
+
+def _filter_small_groups(df: pd.DataFrame, min_size: int) -> pd.DataFrame:
+    """Remove the rows of groups whose recorded size is below *min_size*.
+
+    "overall" rows are never removed, and a row whose size is unknown is kept:
+    removing it would blank every chart of a store ingested without sizes,
+    while keeping it hides nothing. The page discloses those groups instead.
+    """
+    if df.empty or "group_size" not in df.columns or "group" not in df.columns:
+        return df
+    size = pd.to_numeric(df["group_size"], errors="coerce")
+    below = _group_size_known(df) & (size < min_size) & (df["group"] != "overall")
+    return df[~below].copy()
+
+
+class _DisplayFloorStore:
+    """A :class:`MetricsStore` as the interactive views may show it.
+
+    R-01 audit, 2026-11-30. ``InteractiveConfig.min_group_display_size`` was
+    documented as suppressing small groups "from all interactive views" and
+    read nowhere: ``_filter_small_groups`` had no caller, so a group of three
+    people was drawn, listed in the group selector and named in the what-if
+    panel exactly like a group of five hundred. Every view reads the store
+    through ``get_metrics`` and ``get_groups``, so applying the floor here
+    covers each of them, and any view added later, without a second copy of
+    the rule. Everything else is the wrapped store's own answer.
+    """
+
+    def __init__(self, store: MetricsStore, min_size: int) -> None:
+        self._store = store
+        self._min_size = min_size
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._store, name)
+
+    def __len__(self) -> int:
+        return len(self._store)
+
+    def get_metrics(self, *args: Any, **kwargs: Any) -> pd.DataFrame:
+        return _filter_small_groups(self._store.get_metrics(*args, **kwargs), self._min_size)
+
+    def get_groups(self) -> List[str]:
+        shown = set(self.get_metrics(apply_privacy=False).get("group", pd.Series(dtype=object)))
+        return [g for g in self._store.get_groups() if g in shown]
+
+    def display_floor_report(self) -> Tuple[List[str], List[str]]:
+        """(groups suppressed by the floor, groups whose size was not recorded)."""
+        raw = self._store.get_metrics(apply_privacy=False)
+        if raw.empty or "group_size" not in raw.columns:
+            return ([], sorted(self._store.get_groups()) if not raw.empty else [])
+        raw = raw[raw["group"] != "overall"]
+        shown = set(_filter_small_groups(raw, self._min_size)["group"])
+        suppressed = sorted({str(g) for g in raw["group"]} - {str(g) for g in shown})
+        unknown = sorted({str(g) for g in raw.loc[~_group_size_known(raw), "group"]})
+        return (suppressed, unknown)
 
 
 # What-If Simulation
@@ -424,16 +536,16 @@ class InteractiveDashboard:
     >>> html = idash.to_standalone_html()
     >>> idash.save_html("dashboard.html")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: interactive_dashboard. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -448,20 +560,24 @@ class InteractiveDashboard:
     ) -> None:
         self.store = store
         self.config = config or InteractiveConfig()
+        _check_display_floor(self.config.min_group_display_size)
         self.dashboard = dashboard or FairnessDashboard(
             store,
             DashboardConfig(),
         )
+        # What the views read: the same store and dashboard with the display
+        # floor applied (see _DisplayFloorStore). A dashboard the caller passed
+        # in is copied, not modified, so their own object keeps showing what
+        # it showed.
+        self._view_store = _DisplayFloorStore(store, self.config.min_group_display_size)
+        self._view_dashboard = copy.copy(self.dashboard)
+        self._view_dashboard.store = cast(MetricsStore, self._view_store)
         self._app: Optional["dash.Dash"] = None
 
-    # Privacy filter
-
-    def _filter_small_groups(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Remove groups with size below min_group_display_size."""
-        if "group_size" not in df.columns:
-            return df
-        mask = (df["group_size"] >= self.config.min_group_display_size) | (df["group"] == "overall")
-        return df[mask].copy()
+    # Privacy filter: applied by the view store (_DisplayFloorStore) to every
+    # read, with the floor frozen at construction. The method of the same name
+    # this class carried had no caller and was removed (G2-R2 audit,
+    # 2026-12-01): a pin on it held nothing the page shows.
 
     # What-If
 
@@ -507,7 +623,7 @@ class InteractiveDashboard:
 
         # Available data
         metric_names = self.store.get_metric_names() or ["demographic_parity"]
-        groups = self.store.get_groups() or ["overall"]
+        groups = self._view_store.get_groups() or ["overall"]
         default_metric = self.config.default_metric or (
             metric_names[0] if metric_names else "demographic_parity"
         )
@@ -619,7 +735,8 @@ class InteractiveDashboard:
 
         # Callbacks
         store_ref = self.store
-        dash_ref = self.dashboard
+        view_store_ref = cast(MetricsStore, self._view_store)
+        dash_ref = self._view_dashboard
 
         @app.callback(
             [
@@ -728,7 +845,7 @@ class InteractiveDashboard:
             ],
         )
         def update_whatif(threshold, metric):
-            result = simulate_threshold_change(store_ref, metric, threshold)
+            result = simulate_threshold_change(view_store_ref, metric, threshold)
             skipped = int(result.get("records_not_simulated") or 0)
             skipped_groups = result.get("not_simulated_groups") or []
             skipped_note = ""
@@ -846,8 +963,9 @@ class InteractiveDashboard:
             plotly_js_tag = f'<script src="{self.config.plotly_cdn}"></script>'
 
         metric_names = self.store.get_metric_names() or ["demographic_parity"]
-        groups = self.store.get_groups() or []
+        groups = self._view_store.get_groups() or []
         hs = self.store.compute_health_score()
+        view_dashboard = self._view_dashboard
 
         # EVERY FIGURE THAT FAILED TO BUILD, AND WHY. BGL grade-1 G08,
         # 2026-09-30. All six builders below were wrapped in
@@ -881,32 +999,34 @@ class InteractiveDashboard:
             plot_data[metric] = {
                 "trend": _figure_json(
                     f"Trend: {metric}",
-                    lambda m=metric: self.dashboard.create_trend_analysis(m),
+                    lambda m=metric: view_dashboard.create_trend_analysis(m),
                 ),
                 "disparity": _figure_json(
                     f"Group disparity: {metric}",
-                    lambda m=metric: self.dashboard.create_disparity_comparison(m),
+                    lambda m=metric: view_dashboard.create_disparity_comparison(m),
                 ),
             }
 
         # Health gauge (metric-independent)
         gauge_json = _figure_json(
             "Fairness Health Score gauge",
-            lambda: self.dashboard.create_health_score_gauge(hs),
+            lambda: view_dashboard.create_health_score_gauge(hs),
         )
 
         # Alert summary
-        alert_json = _figure_json("Alert summary", self.dashboard.create_alert_summary)
+        alert_json = _figure_json("Alert summary", view_dashboard.create_alert_summary)
 
         # Drift timeline
-        drift_json = _figure_json("Drift timeline", self.dashboard.create_drift_timeline)
+        drift_json = _figure_json("Drift timeline", view_dashboard.create_drift_timeline)
 
         # Pre-compute what-if data for default metric
         whatif_data = {}
         if include_whatif:
             default_metric = metric_names[0]
             for t in [0.5, 0.6, 0.7, 0.8, 0.9]:
-                result = simulate_threshold_change(self.store, default_metric, t)
+                result = simulate_threshold_change(
+                    cast(MetricsStore, self._view_store), default_metric, t
+                )
                 whatif_data[str(t)] = result
 
         status_color = {"green": "#059669", "yellow": "#f59e0b", "red": "#dc2626"}.get(
@@ -955,6 +1075,35 @@ class InteractiveDashboard:
                 "plot, and this page carries no measurement for them:</p>"
                 f'<ul style="margin:8px 0 0 20px;">{items}</ul>'
                 "</div>"
+            )
+
+        # The display floor, said on the page: which groups it removed, and
+        # which it could not be applied to because no size was recorded for
+        # them. Without this a chart with a group missing reads as a store that
+        # never held it, and a group shown with no recorded size reads as one
+        # that passed the floor.
+        suppressed, unsized = self._view_store.display_floor_report()
+        floor_lines = []
+        if suppressed:
+            floor_lines.append(
+                f"{len(suppressed)} group(s) with fewer than "
+                f"{self._view_store._min_size} members are not shown in any chart, "
+                f"the group list or the what-if panel (min_group_display_size). The health "
+                f"score is computed over every group."
+            )
+        if unsized:
+            floor_lines.append(
+                f"{len(unsized)} group(s) have no recorded group size, so the display floor "
+                f"could not be applied to them; they are shown."
+            )
+        floor_section = ""
+        if floor_lines:
+            floor_section = (
+                '<div style="margin-bottom:20px;padding:12px 16px;background:#f1f5f9;'
+                "border:1px solid #cbd5e1;border-radius:10px;color:#334155;"
+                'font-size:0.85rem;">'
+                + "".join(f"<p>{line}</p>" for line in floor_lines)
+                + "</div>"
             )
 
         # The store's OWN metric count, not the length of the selector list.
@@ -1048,6 +1197,8 @@ class InteractiveDashboard:
     <h1>Fairness Interactive Dashboard</h1>
 
     {failures_section}
+
+    {floor_section}
 
     <div style="text-align:center;margin-bottom:20px;">
       <span class="health-badge">{score_badge}</span>

@@ -121,10 +121,14 @@ class TestUndefinedGroupRateIsNotPerfectParity:
         summary = monitor.get_summary()
         assert summary["drift_detected"] is True
         assert summary["unmeasurable_metrics"] == [METRIC]
-        current = summary["current_metrics"][METRIC]
-        assert current is not None and math.isnan(current)
-        rolling = summary["rolling_average"][METRIC]
-        assert rolling is not None and math.isnan(rolling)
+        # The summary is a JSON boundary: the unmeasured value is null with its
+        # key kept, unmeasurable_metrics above says why, and the accessors keep
+        # the NaN (follow-up 2026-11-29; the NaN made the summary invalid JSON).
+        assert METRIC in summary["current_metrics"]
+        assert summary["current_metrics"][METRIC] is None
+        assert summary["rolling_average"][METRIC] is None
+        assert math.isnan(monitor.get_current_metrics()[METRIC])
+        assert math.isnan(monitor.get_rolling_average()[METRIC])
 
     def test_prometheus_exports_no_data_not_a_zero(self):
         monitor = _monitor(baseline=0.0)
@@ -149,7 +153,10 @@ class TestUndefinedGroupRateIsNotPerfectParity:
         # A reader of the serialised alert can tell "not measurable" from a
         # measured magnitude of 0.0 without opening the source.
         assert alert.to_dict()["drift_type"] == "not_measurable"
-        assert math.isnan(alert.to_dict()["drift_magnitude"])
+        # null at the JSON boundary since 2026-11-29 (P2-01), key kept; NaN made
+        # json.dumps(allow_nan=False) refuse the alert.
+        assert "drift_magnitude" in alert.to_dict()
+        assert alert.to_dict()["drift_magnitude"] is None
         assert monitor.get_alerts(severity=AlertSeverity.CRITICAL) == []
         assert len(monitor.get_alerts(severity=AlertSeverity.WARNING)) == 1
 

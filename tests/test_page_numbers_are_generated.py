@@ -93,6 +93,16 @@ TYPED_NUMBERS = {
     "4,354": "tests passing on a named commit",
     "1,869": "a quoted pytest line",
     "1,930": "the second quoted pytest line it is compared with",
+    "299": "mypy's source-file count on the dated 2026-11-30 run quoted beside it",
+    "20,781": "tests passing in the dated CI run for a named commit, 2026-11-29",
+    "24,346": "tests passing in the dated CI run for a named commit, 2026-11-30",
+    "729": "non-equivalent mutants of _statistics.py in the dated 2026-11-30 mutation record",
+    "211": "non-equivalent mutants of _metric_direction.py in that dated mutation record",
+    "170": "non-equivalent mutants of the CI/CD gate in that dated mutation record",
+    "367": "non-equivalent mutants of report.py in that dated mutation record",
+    "404": "the HTTP status the branch-protection endpoint gave on a dated check",
+    "307": "an HTTP redirect status named in a dated security fix",
+    "308": "the second HTTP redirect status named beside it",
 }
 
 

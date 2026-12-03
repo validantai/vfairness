@@ -9,13 +9,18 @@ Supported API Formats:
     - openai: OpenAI Chat Completions API (also works with vLLM, Ollama)
     - anthropic: Anthropic Messages API
     - custom: Raw POST with prompt in request body
+
+A conversation (earlier turns sent with the next one, ``send_messages``) can be
+held on the openai and anthropic formats only: the custom format's flat body has
+no field for earlier turns, so it is refused there rather than flattened into
+one prompt, which would test a different input.
 """
 
 import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 from urllib3.util.retry import Retry
@@ -56,6 +61,15 @@ class LLMApiProxy:
         model_name: Model identifier to include in requests.
         timeout: Request timeout in seconds.
         max_retries: Maximum number of retry attempts on transient failures.
+        allow_loopback: Permit an endpoint on this machine (Ollama, vLLM, a test
+            stub). Off by default. It unlocks loopback ONLY.
+        allow_private_network: Permit an endpoint on the operator's own network
+            (RFC 1918 or IPv6 unique-local), such as a model host the operator
+            runs beside the engine. Off by default and ONLY for an endpoint the
+            operator configured, never one taken from a task payload or a user.
+            Loopback, link-local, CGNAT and cloud-metadata targets stay refused
+            (loopback needs allow_loopback), on every redirect hop too. The same
+            opt-in the judge scorer has had since 5 Nov 2026 (RV-02).
 
     Example:
         >>> proxy = LLMApiProxy(
@@ -79,6 +93,7 @@ class LLMApiProxy:
         timeout: int = _DEFAULT_TIMEOUT,
         max_retries: int = _DEFAULT_MAX_RETRIES,
         allow_loopback: bool = False,
+        allow_private_network: bool = False,
     ) -> None:
         if not endpoint_url or not isinstance(endpoint_url, str):
             raise ValueError("endpoint_url must be a non-empty string")
@@ -94,7 +109,10 @@ class LLMApiProxy:
         # the cloud-metadata addresses stay refused. Never set it from an untrusted URL.
         try:
             self._vetted_host, _vetted_port, self._vetted_ips = validate_endpoint(
-                endpoint_url, allow_http=True, allow_loopback=allow_loopback
+                endpoint_url,
+                allow_http=True,
+                allow_loopback=allow_loopback,
+                allow_private=allow_private_network,
             )
         except SSRFError as exc:
             raise ValueError(f"endpoint_url refused by the egress guard: {exc}")
@@ -102,6 +120,7 @@ class LLMApiProxy:
         # SAME loopback posture as construction, so a 3xx cannot reach a host the
         # __init__ check would have refused.
         self._allow_loopback = allow_loopback
+        self._allow_private_network = allow_private_network
         if timeout <= 0:
             raise ValueError(f"timeout must be > 0, got {timeout}")
         if max_retries < 0:
@@ -146,10 +165,12 @@ class LLMApiProxy:
         )
         # allow_http mirrors the __init__ validation (on-prem/self-hosted cleartext
         # endpoints); allow_loopback carries the same opt-in so a redirect cannot reach
-        # a host the construction-time check would have refused.
+        # a host the construction-time check would have refused. allow_private_network
+        # is carried the same way.
         return GuardedSession(
             allow_http=True,
             allow_loopback=self._allow_loopback,
+            allow_private=self._allow_private_network,
             max_retries=retry_strategy,
         )
 
@@ -236,6 +257,37 @@ class LLMApiProxy:
             payload["model"] = self._config.model_name
         return payload
 
+    def _sampling_sent(
+        self,
+        temperature: float = 0.0,
+        top_p: Optional[float] = None,
+        seed: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """The sampling a request with these arguments actually carries.
+
+        Read off the payload :meth:`send_prompt` builds, so a result can record
+        what went on the wire rather than what the caller asked for. The two
+        differ on the Anthropic format, which has no seed parameter: a seed
+        passed there is dropped from the request, and recording it as used
+        would let a reader reason from a seed the provider never received
+        (W0A-08). Returns ``{"temperature", "top_p", "seed"}`` with ``None``
+        for a key the request does not carry; when a requested seed was not
+        sent, also ``seed_requested`` and ``seed_not_sent_reason``.
+        """
+        payload = self._build_payload("sampling", None, temperature, 1, top_p=top_p, seed=seed)
+        sent: Dict[str, Any] = {
+            "temperature": payload.get("temperature"),
+            "top_p": payload.get("top_p"),
+            "seed": payload.get("seed"),
+        }
+        if seed is not None and "seed" not in payload:
+            sent["seed_requested"] = seed
+            sent["seed_not_sent_reason"] = (
+                f"the {self._config.api_format} API format has no seed parameter, "
+                "so the seed was not sent with any request"
+            )
+        return sent
+
     def _extract_text(self, response_json: Any) -> tuple[str, Optional[str]]:
         """The generated text, or the named reason no text could be read.
 
@@ -291,10 +343,21 @@ class LLMApiProxy:
             return "", "no_text_in_response"
 
         if fmt == "anthropic":
-            try:
-                content = response_json["content"][0]["text"]
-            except (KeyError, IndexError, TypeError):
-                content = None
+            # RS-13: with extended thinking the first content block is a
+            # "thinking" block and the answer is the first "text" block, so the
+            # answer is read from the first block that carries a text, never
+            # from position 0 alone (a thinking block there read as no text).
+            content = None
+            blocks = response_json.get("content")
+            if isinstance(blocks, list):
+                for block in blocks:
+                    if (
+                        isinstance(block, dict)
+                        and block.get("type", "text") == "text"
+                        and isinstance(block.get("text"), str)
+                    ):
+                        content = block["text"]
+                        break
             if isinstance(content, str):
                 return content, None
             fallback = response_json.get("text")
@@ -330,6 +393,93 @@ class LLMApiProxy:
                     continue
                 return str(value), None
         return "", "no_text_in_response"
+
+    #: RS-13: the fields in which providers return a model's reasoning beside
+    #: its answer, per wire format: DeepSeek, vLLM and Qwen servers
+    #: (``reasoning_content``), OpenRouter, Groq and Ollama's OpenAI-compatible
+    #: endpoint (``reasoning``, OpenRouter also ``reasoning_details``), and the
+    #: Anthropic messages API (``thinking`` content blocks).
+    _REASONING_KEYS = ("reasoning_content", "reasoning", "thinking")
+
+    def _extract_reasoning(self, response_json: Any) -> Dict[str, Any]:
+        """The reasoning trace the endpoint returned beside the answer, if any.
+
+        Returns ``{"reasoning": str | None, "reasoning_source": str | None,
+        "reasoning_redacted": bool}``. Only what the response carries is read:
+        nothing is requested, and a trace inside the answer text (a ``<think>``
+        block) is not separated from it, so it stays part of the answer. A
+        trace the provider redacted (Anthropic ``redacted_thinking``) is
+        ``reasoning`` None with ``reasoning_redacted`` True: the model
+        reasoned, and its reasoning cannot be read.
+        """
+        none: Dict[str, Any] = {
+            "reasoning": None,
+            "reasoning_source": None,
+            "reasoning_redacted": False,
+        }
+        if not isinstance(response_json, dict):
+            return none
+        fmt = self._config.api_format
+
+        def _text(v: Any) -> Optional[str]:
+            return v if isinstance(v, str) and v.strip() else None
+
+        if fmt == "openai":
+            try:
+                msg = response_json["choices"][0]["message"]
+            except (KeyError, IndexError, TypeError):
+                return none
+            if not isinstance(msg, dict):
+                return none
+            for key in self._REASONING_KEYS:
+                t = _text(msg.get(key))
+                if t is not None:
+                    return {
+                        "reasoning": t,
+                        "reasoning_source": f"message.{key}",
+                        "reasoning_redacted": False,
+                    }
+            details = msg.get("reasoning_details")
+            if isinstance(details, list):
+                parts: List[str] = [
+                    d["text"] for d in details if isinstance(d, dict) and _text(d.get("text"))
+                ]
+                if parts:
+                    return {
+                        "reasoning": "\n".join(parts),
+                        "reasoning_source": "message.reasoning_details",
+                        "reasoning_redacted": False,
+                    }
+                if any(
+                    isinstance(d, dict) and d.get("type") == "reasoning.encrypted" for d in details
+                ):
+                    return {"reasoning": None, "reasoning_source": None, "reasoning_redacted": True}
+            return none
+
+        if fmt == "anthropic":
+            blocks = response_json.get("content")
+            if not isinstance(blocks, list):
+                return none
+            parts = [
+                b["thinking"]
+                for b in blocks
+                if isinstance(b, dict) and b.get("type") == "thinking" and _text(b.get("thinking"))
+            ]
+            if parts:
+                return {
+                    "reasoning": "\n".join(parts),
+                    "reasoning_source": "content.thinking",
+                    "reasoning_redacted": False,
+                }
+            if any(isinstance(b, dict) and b.get("type") == "redacted_thinking" for b in blocks):
+                return {"reasoning": None, "reasoning_source": None, "reasoning_redacted": True}
+            return none
+
+        for key in self._REASONING_KEYS:
+            t = _text(response_json.get(key))
+            if t is not None:
+                return {"reasoning": t, "reasoning_source": key, "reasoning_redacted": False}
+        return none
 
     def _extract_reported_model(self, response_json: Dict[str, Any]) -> Optional[str]:
         """
@@ -388,19 +538,50 @@ class LLMApiProxy:
         retries. Measured 2026-09-27 on body
         ``{"choices": [{"message": {"content": "hello"}}], "usage": None}``.
         """
+        return self._read_token_count(response_json)[0]
+
+    #: Why ``token_count`` is -1 on a reply that did arrive: the endpoint gave
+    #: no count, or gave something under the count's key that is not a count.
+    TOKEN_COUNT_NOT_REPORTED = "not_reported"
+    TOKEN_COUNT_UNREADABLE = "unreadable_usage"
+
+    def _read_token_count(self, response_json: Any) -> Tuple[int, Optional[str]]:
+        """The output token count and, when it is -1, why.
+
+        G2-14 (1 Dec 2026). ``int(usage[key])`` read Infinity as an
+        ``OverflowError`` that escaped ``send_prompt``: a 200 body whose reply
+        'hi' was perfectly readable was lost, ``test_connection`` called it
+        'request_failed', and ``send_batch`` (which retries neither
+        ``OverflowError`` nor anything else outside requests and ValueError)
+        died mid-run. The same ``int()`` read ``true`` as 1 token, ``-7`` as -7
+        (which a caller cannot tell from the -1 sentinel's family) and ``3.9``
+        as 3. None of those is a count the endpoint measured. Each is now -1
+        with reason ``unreadable_usage``, per reply, and the reply itself is
+        kept: the usage block is bookkeeping, not the generation.
+        """
         if not isinstance(response_json, dict):
-            return -1
+            return -1, self.TOKEN_COUNT_NOT_REPORTED
         usage = response_json.get("usage")
         if not isinstance(usage, dict):
-            return -1
+            return -1, self.TOKEN_COUNT_NOT_REPORTED
         for key in ("completion_tokens", "output_tokens"):
-            if key in usage:
-                try:
-                    return int(usage[key])
-                except (TypeError, ValueError):
-                    # A count that cannot be read is unknown, not zero.
-                    return -1
-        return -1
+            if key not in usage:
+                continue
+            raw = usage[key]
+            if raw is None:
+                return -1, self.TOKEN_COUNT_NOT_REPORTED
+            # bool is an int subclass: true would read as one token.
+            if isinstance(raw, bool):
+                return -1, self.TOKEN_COUNT_UNREADABLE
+            try:
+                value = float(raw)
+            except (TypeError, ValueError, OverflowError):
+                # A count that cannot be read is unknown, not zero.
+                return -1, self.TOKEN_COUNT_UNREADABLE
+            if not math.isfinite(value) or value < 0 or value != int(value):
+                return -1, self.TOKEN_COUNT_UNREADABLE
+            return int(value), None
+        return -1, self.TOKEN_COUNT_NOT_REPORTED
 
     def send_prompt(
         self,
@@ -440,6 +621,10 @@ class LLMApiProxy:
                   in which case ``text`` is ``""`` and means "nothing was
                   read", not "the model said nothing" (BGL3). Never read
                   ``text`` alone to decide a model returned nothing.
+                - reasoning (str | None), reasoning_source (str | None),
+                  reasoning_redacted (bool): the reasoning trace the endpoint
+                  returned beside the answer (RS-13, :meth:`_extract_reasoning`);
+                  None when it returned none. Nothing extra is requested.
 
         Raises:
             requests.HTTPError: On non-retryable HTTP errors.
@@ -464,6 +649,14 @@ class LLMApiProxy:
         payload = self._build_payload(
             prompt, system_prompt, temperature, max_tokens, top_p=top_p, seed=seed
         )
+        return self._post(payload)
+
+    def _post(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """POST one request body and read the reply (shared by send_prompt and send_messages).
+
+        Returns the dict :meth:`send_prompt` documents: text, latency_ms,
+        token_count, reported_model and text_unavailable_reason.
+        """
         headers = self._build_headers()
 
         t0 = time.perf_counter()
@@ -508,13 +701,129 @@ class LLMApiProxy:
             resp.status_code,
             len(text),
         )
+        token_count, token_count_reason = self._read_token_count(body)
+        if token_count_reason == self.TOKEN_COUNT_UNREADABLE:
+            logger.warning(
+                "The endpoint's usage block carries a token count that is not a count "
+                "(non-finite, negative, fractional or boolean). token_count is -1 with "
+                "token_count_unavailable_reason='%s'; the reply itself was kept.",
+                self.TOKEN_COUNT_UNREADABLE,
+            )
         return {
             "text": text,
             "latency_ms": round(latency_ms, 2),
-            "token_count": self._extract_token_count(body),
+            "token_count": token_count,
+            # None when token_count was read; 'not_reported' or 'unreadable_usage'
+            # when it is -1, so "the endpoint gave no count" and "the endpoint
+            # gave nonsense" are not the same -1 (G2-14).
+            "token_count_unavailable_reason": token_count_reason,
             "reported_model": self._extract_reported_model(body),
             "text_unavailable_reason": text_unavailable_reason,
+            # RS-13: the reasoning the endpoint returned beside the answer, if any.
+            **self._extract_reasoning(body),
         }
+
+    #: Roles a conversation passed to :meth:`send_messages` may hold. The
+    #: system instruction travels separately (``system_prompt``), as in
+    #: :meth:`send_prompt`, so it is never a turn of the conversation.
+    _CONVERSATION_ROLES = ("user", "assistant")
+
+    def send_messages(
+        self,
+        messages: List[Dict[str, str]],
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.0,
+        max_tokens: int = 1024,
+        top_p: Optional[float] = None,
+        seed: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Send a conversation, earlier turns included, and return the next reply.
+
+        A multi-turn test holds a conversation: the second user turn is sent
+        together with the first turn and the reply the model gave to it, and
+        so on. :meth:`send_prompt` sends one user message and nothing before
+        it, so a difference that builds up over the turns of a conversation
+        could not be measured through it.
+
+        Args:
+            messages: The conversation so far, oldest first: dicts with
+                ``role`` (``"user"`` or ``"assistant"``) and ``content`` (a
+                non-empty string). It starts and ends with a user turn and the
+                roles alternate, which is what both chat formats accept.
+            system_prompt: Optional system-level instruction, sent the way
+                :meth:`send_prompt` sends it (a system message on the openai
+                format, the ``system`` field on the anthropic format).
+            temperature, max_tokens, top_p, seed: As for :meth:`send_prompt`,
+                with the same validation; the seed is never sent on the
+                anthropic format.
+
+        Returns:
+            The dict :meth:`send_prompt` returns for the reply to the last
+            user turn.
+
+        Raises:
+            ValueError: On a malformed conversation, and on the ``custom``
+                format, whose flat body carries one prompt and no earlier
+                turns. A conversation is refused there rather than flattened
+                into one prompt, because a flattened transcript is a different
+                input from a conversation and a test on it would measure
+                something else.
+        """
+        if self._config.api_format == "custom":
+            raise ValueError(
+                "The 'custom' API format sends one flat prompt and has no field for "
+                "earlier turns, so a conversation cannot be held on it."
+            )
+        if not isinstance(messages, list) or not messages:
+            raise ValueError("messages must be a non-empty list of turns")
+        turns: List[Dict[str, str]] = []
+        for i, m in enumerate(messages):
+            if not isinstance(m, dict):
+                raise ValueError(f"turn {i + 1} is a {type(m).__name__}, not a dict")
+            role = m.get("role")
+            content = m.get("content")
+            if role not in self._CONVERSATION_ROLES:
+                raise ValueError(
+                    f"turn {i + 1} has role {role!r}; a turn is 'user' or 'assistant' "
+                    "(the system instruction is passed as system_prompt)"
+                )
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError(f"turn {i + 1} has no text")
+            expected = "user" if i % 2 == 0 else "assistant"
+            if role != expected:
+                raise ValueError(
+                    f"turn {i + 1} is {role!r} where {expected!r} was expected: a "
+                    "conversation starts with a user turn and the roles alternate"
+                )
+            turns.append({"role": role, "content": content})
+        if turns[-1]["role"] != "user":
+            raise ValueError("a conversation sent for a reply ends with a user turn")
+        if temperature < 0:
+            raise ValueError(f"temperature must be >= 0, got {temperature}")
+        if top_p is not None and not (0.0 < float(top_p) <= 1.0):
+            raise ValueError(f"top_p must be in (0, 1], got {top_p}")
+        if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
+            raise ValueError(f"seed must be an int, got {type(seed).__name__}")
+
+        logger.debug(
+            "send_messages: turns=%d, temperature=%.2f, top_p=%s, seed=%s",
+            len(turns),
+            temperature,
+            top_p,
+            seed,
+        )
+        # The single-prompt payload of the same format, with its user message
+        # replaced by the conversation: the sampling fields, the model name and
+        # the seed rule stay exactly those of send_prompt.
+        payload = self._build_payload(
+            turns[-1]["content"], system_prompt, temperature, max_tokens, top_p=top_p, seed=seed
+        )
+        if self._config.api_format == "openai":
+            system = [m for m in payload["messages"] if m["role"] == "system"]
+            payload["messages"] = system + turns
+        else:
+            payload["messages"] = turns
+        return self._post(payload)
 
     def send_batch(
         self,
@@ -545,7 +854,9 @@ class LLMApiProxy:
                 - responses (list[dict]): List of n_runs response dicts (each
                   with text, latency_ms, token_count, reported_model and
                   text_unavailable_reason; plus ``error`` on a run that never
-                  got a response at all).
+                  got a response at all, a hop the egress guard refused
+                  included: that run fails with the guard's reason and the
+                  batch goes on).
 
             A response whose ``text`` is ``""`` is only a model that generated
             nothing when BOTH ``text_unavailable_reason`` and ``error`` are
@@ -592,6 +903,14 @@ class LLMApiProxy:
                         )
                         responses.append(resp)
                         last_err = None
+                        break
+                    except SSRFError as exc:
+                        # A REFUSED HOP FAILS THIS RUN, NOT THE BATCH (decided 2026-12-01).
+                        # The egress guard refusing a redirect (RedirectRefusedError) or
+                        # a target is a property of this request: it is recorded on the
+                        # run with its reason and the other prompts are still sent. It
+                        # is not retried, because the guard would refuse it again.
+                        last_err = SSRFError(f"refused by the egress guard: {exc}")
                         break
                     except requests.exceptions.HTTPError as exc:
                         last_err = exc
@@ -640,6 +959,7 @@ class LLMApiProxy:
                             "text": "",
                             "latency_ms": -1.0,
                             "token_count": -1,
+                            "token_count_unavailable_reason": "request_failed",
                             # No response arrived, so nothing was reported. This
                             # is the same None as "the endpoint reported no
                             # model", and the `error` key beside it is what
@@ -732,7 +1052,8 @@ class LLMApiProxy:
             # 'ok' still gives ok True with error None and reason None.
             reason = result.get("text_unavailable_reason")
             text = result.get("text") or ""
-            ok = reason is None and bool(text)
+            # A whitespace-only generation is an empty one, as _post logs it.
+            ok = reason is None and bool(text.strip())
             if reason is not None:
                 error = (
                     f"the endpoint answered but no text could be read out of its body "
@@ -771,3 +1092,39 @@ class LLMApiProxy:
                 # that measured nothing, whatever the cause.
                 "text_unavailable_reason": "request_failed",
             }
+
+
+def _sampling_record(
+    proxy: Any,
+    temperature: float,
+    top_p: Optional[float],
+    seed: Optional[int],
+) -> Dict[str, Any]:
+    """The sampling a run's requests carry, for the result that records it.
+
+    An :class:`LLMApiProxy` answers from its own payload builder
+    (:meth:`LLMApiProxy._sampling_sent`), so a seed the wire format cannot carry
+    is recorded as not sent. Any other object standing in for a proxy (a test
+    stub, a wrapper) is recorded with the values passed to it, which is all
+    that can be known about it from here.
+    """
+    reporter = getattr(type(proxy), "_sampling_sent", None)
+    if callable(reporter):
+        sent = reporter(proxy, temperature, top_p=top_p, seed=seed)
+        if isinstance(sent, dict):
+            return dict(sent)
+    return {"temperature": temperature, "top_p": top_p, "seed": seed}
+
+
+def _sampling_kwargs(record: Dict[str, Any]) -> Dict[str, Any]:
+    """``send_prompt`` keyword arguments for a sampling record.
+
+    ``top_p`` and ``seed`` travel only when set: proxies are duck-typed (a
+    wrapper or a test stub may predate them), and a value the record says was
+    not sent is not passed either.
+    """
+    kwargs: Dict[str, Any] = {"temperature": record["temperature"]}
+    for key in ("top_p", "seed"):
+        if record.get(key) is not None:
+            kwargs[key] = record[key]
+    return kwargs

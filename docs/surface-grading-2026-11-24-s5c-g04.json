@@ -1,0 +1,33 @@
+{
+  "_what_this_is": "First examination of the two public units added on 24 Nov 2026 for bias detection G-04: partially pooled rates of small groups and intersection cells (pooled_group_rates) and the cell counts they read (intersection_cell_counts). Neither had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with it.",
+  "counts": {
+    "PROVEN": 2
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.small_groups.intersection_cell_counts": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-small-groups-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: the events and rows of every pair cell match a pandas groupby of the frame, and every single-attribute cell is present; a 0/1 outcome is read with 1 favourable and says it was assumed, a declared favourable value is used as given. Degenerate input: a text outcome without a declared favourable value is could_not_check; a missing column is could_not_check with its name.",
+      "sabotage": "(6) cell counts read one depth only: 1 failed, 25 passed, 3 warnings; restored byte-identical (SHA-256 prefix small_groups cb90be98f7f1f14c)",
+      "test_file": "tests/test_bias_stage5_small_groups.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.small_groups.pooled_group_rates": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-small-groups-2026-11-24",
+      "judgement": "Run 2026-11-24. Healthy input: on eight cells of 3 to 300 rows the raw rate and its Wilson interval come back unchanged beside the pooled rate, the pooled rate lies between the raw rate and the prior mean, the shrinkage weight falls as a cell's rows grow, one prior is fitted per depth and a depth with two cells borrows the prior over every cell and says so; a fixed prior (c/2, c/2) reproduces AIF360's smoothed_base_rate at concentrations 0.5, 1 and 4; on 60 data sets with rates from Beta(4, 6) the pooled 95% intervals of the cells under 30 rows cover the true rate at least 0.88 of the time (the planted-bias case small_groups publishes 200 seeds per spread). The MAIHDA route returns the main-effects rate beside the pooled rate and a reliability-based shrinkage weight that is larger for a small cell. Degenerate input: fewer than three cells is could_not_check with the raw rates still returned; identical cells pool to the common rate with intervals that contain it; impossible counts, an unknown method and a non-positive prior raise ConfigurationError; MAIHDA without statsmodels, or on cells that do not name their levels, is could_not_check with the reason. Pulse attaches pooled estimates only to groups tiered underpowered or invalid, leaves every existing key of the row as it was, and skips non-binary decisions.",
+      "sabotage": "(1) the fitted prior plugged in as known (the grid posterior's mode only): 2 failed, 24 passed, 3 warnings; (2) the shrinkage weight inverted: 1 failed, 25 passed, 3 warnings; (3) one prior over every depth whatever depth_prior says: 1 failed, 25 passed, 3 warnings; (7) Pulse pools every group, not only the small ones: 1 failed, 25 passed, 3 warnings; (8) MAIHDA shrinkage from the cell's sampling variance ignored: 1 failed, 25 passed, 3 warnings; each restored byte-identical (SHA-256 prefix small_groups cb90be98f7f1f14c, orchestrator 8e7154f13cab8beb)",
+      "test_file": "tests/test_bias_stage5_small_groups.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-24",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

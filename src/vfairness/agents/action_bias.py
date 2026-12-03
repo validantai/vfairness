@@ -91,7 +91,7 @@ class ActionBiasAnalyzer:
         ... ]
         >>> result = analyzer.analyze_outcomes(actions_a, actions_b, "score")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
@@ -132,8 +132,16 @@ class ActionBiasAnalyzer:
             ``is_significant`` is None (could not check), never False.
 
         Raises:
+            ConfigurationError: If ``alpha`` is not a probability strictly
+                inside (0, 1).
             ValueError: If action lists are empty or outcome_field is missing.
         """
+        # P2 audit (2026-11-29): alpha=nan reached `p_value < self.alpha` and
+        # published is_significant=False beside p 1.4e-14 on two fully separated
+        # groups of 40. analyze_delegation refuses it through detectability().
+        from vfairness.evaluation.vfairness_metrics._statistics import validate_alpha
+
+        alpha = validate_alpha(self.alpha, fn="ActionBiasAnalyzer.analyze_outcomes")
         logger.info(
             "analyze_outcomes: outcome_field=%s, n_a=%d, n_b=%d",
             outcome_field,
@@ -233,7 +241,7 @@ class ActionBiasAnalyzer:
         if math.isnan(p_value):
             is_significant = None
         else:
-            is_significant = bool(p_value < self.alpha)
+            is_significant = bool(p_value < alpha)
 
         return ActionBiasResult(
             action_type=action_type,
@@ -498,6 +506,23 @@ class ActionBiasAnalyzer:
             boot_a = rng.choice(values_a, size=len(values_a), replace=True)
             boot_b = rng.choice(values_b, size=len(values_b), replace=True)
             effects.append(self._cohens_d(boot_a, boot_b))
+        arr = np.asarray(effects, dtype=float)
+        if arr.size and bool(np.all(np.isfinite(arr))) and float(np.ptp(arr)) == 0.0:
+            # EVERY REPLICATE THE SAME NUMBER IS NO INTERVAL (R-04 audit,
+            # 2026-11-30). Identical outcomes in both groups resample to d = 0.0
+            # every time, and the interval came back (0.0, 0.0): the most precise
+            # claim of no effect there is, from data that showed no variation.
+            # The rule P4 applied to the shared bootstrap: NaN bounds, the point
+            # estimate stays.
+            warnings.warn(
+                f"ActionBiasAnalyzer: all {n_bootstrap} bootstrap replicates of Cohen's d "
+                f"are {float(arr[0])}, so no sampling variation was observed and no "
+                f"interval was estimated. Reporting confidence_interval (nan, nan), not "
+                f"a zero-width interval.",
+                UserWarning,
+                stacklevel=3,
+            )
+            return (float("nan"), float("nan"))
         alpha = 1 - confidence
         return (
             float(np.percentile(effects, 100 * alpha / 2)),

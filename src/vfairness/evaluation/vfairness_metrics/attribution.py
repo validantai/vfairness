@@ -39,6 +39,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
+from vfairness._json_boundary import _json_boundary
 from vfairness._not_assessed import NOT_ASSESSED
 from vfairness._triage import is_measured
 
@@ -61,6 +62,7 @@ class FeatureContribution:
         float
     ]  # signed contribution / signed score drop; None when the path has no sign (label-free numpy permutation)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
@@ -132,6 +134,7 @@ class AttributionResult:
             )
         return sorted(ranked, key=lambda c: float(c.importance), reverse=True)[:k]
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "scope": self.scope,
@@ -344,9 +347,16 @@ class FeatureAttributionExplainer:
     feature_names : sequence of str, optional
         Names for columns; inferred from a DataFrame when omitted.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: feature_attribution_explainer. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -815,6 +825,19 @@ class FeatureAttributionExplainer:
             raise ValueError("X must be 2D (n_samples, n_features)")
         if Xarr.shape[0] == 0:
             raise ValueError("X must be non-empty")
+        # A ROW BUDGET IS A WHOLE NUMBER OF AT LEAST 1 (G2-R2 re-audit, 2026-12-01):
+        # max_rows=0 returned an empty matrix with no note, -3 sliced to one row
+        # (Python's negative index), and 1.5 raised a raw TypeError.
+        from vfairness.evaluation.vfairness_metrics._statistics import _whole_count
+        from vfairness.exceptions import ConfigurationError
+
+        if max_rows is not None:
+            max_rows = _whole_count("shapley_matrix", "max_rows", max_rows)
+            if max_rows < 1:
+                raise ConfigurationError(
+                    f"shapley_matrix: max_rows must be at least 1, got {max_rows}: it is the "
+                    "number of rows attributed"
+                )
         if max_rows is not None and Xarr.shape[0] > max_rows:
             Xarr = Xarr[:max_rows]
         n_rows, n_feat = Xarr.shape
@@ -853,7 +876,11 @@ class FeatureAttributionExplainer:
         # The reference is derived only AFTER the two cheap refusals, so an empty
         # background no longer raises numpy's own "Mean of empty slice" on the way
         # to a refusal that then states the reason properly.
-        n_perm = int(n_permutations)
+        # A budget that is not a whole number is refused, not truncated: 1.5 ran one
+        # ordering and then divided by 1.5, so every contribution came out at two
+        # thirds of its size and the rows no longer summed to their predictions
+        # (G2 consolidation, 2026-12-01).
+        n_perm = _whole_count("shapley_matrix", "n_permutations", n_permutations)
         ref = None
         ref_missing: List[int] = []
         if n_perm >= 1 and bg.shape[0] > 0:
@@ -881,6 +908,7 @@ class FeatureAttributionExplainer:
                 f"feature(s). Every value is NaN (could not check), and so are "
                 f"base_value and predictions."
             )
+        partial_notes: List[str] = []
         if refusal is None and ref_missing:
             # A PARTIAL reference is DISCLOSED, not refused. Withdrawing the whole
             # matrix over one unusable column is an over-correction, and a test in
@@ -891,17 +919,22 @@ class FeatureAttributionExplainer:
             # real proxy at > 0.9 among them) are genuine measurements that its
             # consumer already three-states per feature. So the columns are named
             # and the numbers stand.
-            warnings.warn(
-                f"shapley_matrix: the background's per-column {baseline} is not a "
+            #
+            # THE DISCLOSURE TRAVELS IN THE RESULT, not only in a warning. It was
+            # warned and never written to "notes", so the returned dict read
+            # exactly like a clean run (notes [] on both), and Python's default
+            # filter shows a repeated warning once per call site: measured on the
+            # BGL4 audit, three identical calls emitted one warning between them.
+            partial_notes.append(
+                f"the background's per-column {baseline} is not a "
                 f"finite number for {len(ref_missing)} of {n_feat} feature(s) "
                 f"({', '.join(names[j] for j in ref_missing)}), so those feature(s) "
                 f"have no baseline to be measured against and their contribution is "
                 f"whatever the model does with a missing value there, not a shift "
                 f"from the population. The other {n_feat - len(ref_missing)} "
-                f"feature(s) are unaffected.",
-                UserWarning,
-                stacklevel=2,
+                f"feature(s) are unaffected."
             )
+            warnings.warn(f"shapley_matrix: {partial_notes[0]}", UserWarning, stacklevel=2)
         if refusal is not None:
             warnings.warn(f"shapley_matrix: {refusal}", UserWarning, stacklevel=2)
             nan_matrix = np.full((n_rows, n_feat), float("nan"))
@@ -925,7 +958,7 @@ class FeatureAttributionExplainer:
         rng = np.random.default_rng(random_state)
         phi = np.zeros((n_rows, n_feat), dtype=float)
 
-        for _ in range(int(n_permutations)):
+        for _ in range(n_perm):
             order = rng.permutation(n_feat)
             # Coalition starts at the baseline for every row, then reveals one
             # feature at a time in this ordering. The ordering is shared across
@@ -937,7 +970,7 @@ class FeatureAttributionExplainer:
                 cur = _scores_from_predict(self._predict, coal)
                 phi[:, j] += cur - prev
                 prev = cur
-        phi /= float(n_permutations)
+        phi /= float(n_perm)
 
         predictions = base_value + phi.sum(axis=1)
         return {
@@ -946,11 +979,11 @@ class FeatureAttributionExplainer:
             "predictions": predictions.tolist(),
             "feature_names": names,
             "n_rows": int(n_rows),
-            "n_permutations": int(n_permutations),
+            "n_permutations": n_perm,
             "method": "permutation_shapley",
             # Present on every return, empty when there is nothing to disclose,
             # so a consumer can read it without asking whether the key exists.
-            "notes": [],
+            "notes": partial_notes,
         }
 
     # LOCAL
@@ -1046,7 +1079,34 @@ class FeatureAttributionExplainer:
         base_pred = float(_scores_from_predict(self._predict, baseline.reshape(1, -1))[0])
 
         contribs: List[FeatureContribution] = []
+        not_moved: List[str] = []
         for j in range(row.shape[1]):
+            if row[0, j] == baseline[j]:
+                # NOTHING WAS OCCLUDED (P2 audit, 2026-11-29). The individual's
+                # value equals the baseline, so replacing it changes nothing. The
+                # contribution is the shift FROM that baseline and is exactly 0.0
+                # by definition (a pinned over-correction control holds it), but
+                # it is 0.0 for every model, so it says nothing about whether the
+                # model uses the feature. The 0.0 'neutral' is kept and the notes
+                # now say so, as the never-permuted rule says it for a column no
+                # shuffle moved; no model call is spent on an identical row.
+                #
+                # Only when the prediction itself was measured: a shift from an
+                # unscored prediction is no shift at all. Before this shortcut the
+                # identical row was scored and pred - pred carried the NaN; the
+                # shortcut must not mint the 0.0 the computation would not have
+                # (B7, all_nan_scores, 2026-11-29).
+                not_moved.append(names[j])
+                shift = 0.0 if np.isfinite(pred) else float("nan")
+                contribs.append(
+                    FeatureContribution(
+                        feature=names[j],
+                        importance=float(abs(shift)),
+                        direction=_direction(shift),
+                        signed_value=shift,
+                    )
+                )
+                continue
             occluded = row.copy()
             occluded[0, j] = baseline[j]
             occ_pred = float(_scores_from_predict(self._predict, occluded)[0])
@@ -1061,12 +1121,23 @@ class FeatureAttributionExplainer:
                     signed_value=float(contribution),
                 )
             )
+        notes: List[str] = []
+        if not_moved:
+            notes.append(
+                f"{len(not_moved)} of {len(names)} feature(s) ({', '.join(not_moved)}) hold "
+                f"exactly the baseline value (the background median), so nothing was "
+                f"occluded: their contribution is 0.0 'neutral' by definition, for any "
+                f"model, and says nothing about whether the model uses them. It only says "
+                f"this individual's value does not move the prediction away from the "
+                f"baseline's."
+            )
         return AttributionResult(
             scope="local",
             method="occlusion",
             contributions=contribs,
             base_value=base_pred,
             prediction=pred,
+            notes=notes,
         )
 
     def _shap_local(self, row, bg, names) -> AttributionResult:

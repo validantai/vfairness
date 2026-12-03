@@ -129,6 +129,11 @@ def is_measured(value: Any) -> bool:
     """
     if value is None or isinstance(value, (bool, np.bool_)):
         return False
+    # numpy registers timedelta64 as a signed integer, so np.timedelta64(5), a
+    # duration of no stated unit, passed as the number 5.0 (P2-09, 2026-11-29).
+    # A duration is not a measurement on any scale this rule grades.
+    if isinstance(value, (np.timedelta64, np.datetime64)):
+        return False
     if not isinstance(value, _MEASURABLE_TYPES):
         return False
     try:

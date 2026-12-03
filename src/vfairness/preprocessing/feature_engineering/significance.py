@@ -42,12 +42,14 @@ from vfairness.evaluation.vfairness_metrics._statistics import (
     cohens_h,
     cohens_h_interpretation,
 )
+from vfairness.evaluation.vfairness_metrics._validation import read_binary
 from vfairness.evaluation.vfairness_metrics.classification import (
     demographic_parity_difference,
     demographic_parity_ratio,
     equal_opportunity_difference,
     equalized_odds_difference,
 )
+from vfairness.exceptions import ConfigurationError
 
 # Map the metric name to (function, human label, whether larger means fairer).
 # All the difference metrics: smaller is fairer. The ratio metric: larger (up to
@@ -78,10 +80,8 @@ def _metric_value(
     sensitive: np.ndarray,
     min_group_size: int,
 ) -> float:
-    """Compute one fairness metric, defaulting to demographic parity difference."""
-    fn, _label, _higher_better = _METRIC_FUNCS.get(
-        metric, (demographic_parity_difference, "Demographic parity difference", False)
-    )
+    """Compute one fairness metric (the caller has refused an unknown name)."""
+    fn, _label, _higher_better = _METRIC_FUNCS[metric]
     try:
         return float(fn(y_true, y_pred, sensitive, min_group_size=min_group_size))
     except Exception:
@@ -98,14 +98,24 @@ def _two_group_rates(
     These are the two selection rates that drive the demographic-parity gap.
     Groups with fewer than ``min_group_size`` samples are ignored. If fewer than
     two groups qualify, returns (nan, nan).
+
+    A RATE NEEDS 0/1 DECISIONS (P2 audit, 2026-11-29). ``np.mean(y_pred == 1)``
+    reads a probability score as "never 1", so score predictions gave a selection
+    rate of 0.0 in every group: the metric itself refused the scores (NaN) while
+    the effect size was published as Cohen's h 0.000 "negligible" over a 0.6 gap.
+    The predictions are read by value with ``read_binary``; any present value
+    that is not a 0 or 1 makes the rates unmeasurable, (nan, nan), and an absent
+    prediction is left out of its group's rate.
     """
-    y_pred = np.asarray(y_pred)
+    decisions, problem = read_binary(y_pred, "y_pred")
+    if problem is not None:
+        return float("nan"), float("nan")
     sensitive = np.asarray(sensitive)
     rates: List[float] = []
     for g in np.unique(sensitive):
-        mask = sensitive == g
+        mask = (sensitive == g) & ~np.isnan(decisions)
         if int(np.sum(mask)) >= min_group_size:
-            rates.append(float(np.mean(y_pred[mask] == 1)))
+            rates.append(float(np.mean(decisions[mask])))
     if len(rates) < 2:
         return float("nan"), float("nan")
     return max(rates), min(rates)
@@ -170,6 +180,15 @@ def paired_metric_significance(
         ``False``, and ``interpretation`` then states that the change was not
         assessed, naming which of the two reasons it was, rather than a direction.
     """
+    # AN UNKNOWN METRIC NAME IS REFUSED, NEVER RE-READ AS DEMOGRAPHIC PARITY (P2
+    # audit, 2026-11-29). The lookup below defaulted to demographic parity, so
+    # metric='equalised_odds' (one letter off) returned the demographic parity
+    # numbers under result['metric'] == 'equalised_odds' with no warning.
+    if metric not in _METRIC_FUNCS:
+        raise ConfigurationError(
+            f"paired_metric_significance: unknown metric {metric!r}; choose one of "
+            f"{sorted(_METRIC_FUNCS)}"
+        )
     ytb = np.asarray(y_true_before)
     ypb = np.asarray(y_pred_before)
     sb = np.asarray(sens_before)
@@ -177,9 +196,7 @@ def paired_metric_significance(
     ypa = np.asarray(y_pred_after)
     sa = np.asarray(sens_after)
 
-    _fn, label, higher_better = _METRIC_FUNCS.get(
-        metric, (demographic_parity_difference, "Demographic parity difference", False)
-    )
+    _fn, label, higher_better = _METRIC_FUNCS[metric]
 
     # Point estimates.
     value_before = _metric_value(metric, ytb, ypb, sb, min_group_size)

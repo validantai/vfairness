@@ -1,6 +1,6 @@
 
 
-<svg role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 460" font-family="'Plus Jakarta Sans','Inter','Segoe UI',system-ui,-apple-system,sans-serif"><title>Effect Sizes</title><desc>Effect Sizes: Largest effect |d|=0.63 (Medium); average |d|=0.30. (severity: MEDIUM)</desc><metadata id="vfairness-explanation"><![CDATA[{"library": "vfairness", "chart": "effect_sizes", "title": "Effect Sizes", "severity": "medium", "concept": "Cohen's d for each group difference - the practical magnitude of a disparity beyond mere statistical significance.", "howToRead": "|d| bands: negligible (<0.2), small (<0.5), medium (<0.8), large (>=0.8); longer lollipops are larger effects.", "finding": "Largest effect |d|=0.63 (Medium); average |d|=0.30.", "recommendation": "Prioritise medium and large effects; small or negligible ones may be real but practically minor."}]]></metadata>
+<svg role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 460" font-family="'Plus Jakarta Sans','Inter','Segoe UI',system-ui,-apple-system,sans-serif"><title>Gaps against Thresholds</title><desc>Gaps against Thresholds: Largest gap Equalized Odds 0.631, 6.31x its threshold 0.100 (Exceeds threshold); 4 of 4 rate difference(s) exceed their thresholds. (severity: HIGH)</desc><metadata id="vfairness-explanation"><![CDATA[{"library": "vfairness", "chart": "effect_sizes", "title": "Gaps against Thresholds", "severity": "high", "concept": "Each between-group rate difference drawn in units of its own threshold (these are rate differences, not Cohen's d).", "howToRead": "A lollipop inside the shaded band (up to 1x its threshold) is within it; beyond the threshold line it exceeds it, the same grade the radar gives that metric.", "finding": "Largest gap Equalized Odds 0.631, 6.31x its threshold 0.100 (Exceeds threshold); 4 of 4 rate difference(s) exceed their thresholds.", "recommendation": "Address the gaps that exceed their thresholds first; the largest multiple is the furthest from the bound it is graded by."}]]></metadata>
 <defs>
   <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
     <stop offset="0" stop-color="#43c9fe"/><stop offset="1" stop-color="#41ba1b"/>
@@ -27,87 +27,82 @@
 
 <rect width="680" height="52" fill="#ffffff"/>
 <use href="#validant-logo" x="36" y="15" width="110" height="30"/>
-<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-09-10 03:37</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
+<text x="644" y="32" text-anchor="end" font-size="9" fill="#93a0ab">2026-12-01 13:49</text><rect x="36" y="52" width="644" height="1.5" fill="url(#accent)"/>
 
-<text x="36" y="96" font-size="18" font-weight="700" fill="#2e4057" letter-spacing="-0.3">Fairness Metrics: Effect Sizes (Cohen&#39;s d)</text>
-<text x="36" y="122" font-size="10" fill="#5a6a78">Not an effect size: demographic_parity_ratio. Negligible: |d| &lt; 0.2 · Small: &lt; 0.5 · Medium: &lt; 0.8 · Large: ≥ 0.8</text>
+<text x="36" y="96" font-size="18" font-weight="700" fill="#2e4057" letter-spacing="-0.3">Fairness Metrics: Gaps against Thresholds</text>
+<text x="36" y="122" font-size="10" fill="#5a6a78">Not a gap: demographic_parity_ratio. Each rate difference in units of its own threshold · Within threshold: ≤ 1× · Exceeds…</text>
 
-<rect x="36" y="140" width="160" height="36" fill="#ffffff"/>
-<text x="56" y="154" font-size="7.5" font-weight="600" fill="#93a0ab" letter-spacing="0.8">MAX EFFECT</text>
-<text x="56" y="170" font-size="13" font-weight="700" fill="#b6573a">0.631 (Medium)</text>
+<rect x="36" y="140" width="200" height="36" fill="#ffffff"/>
+<text x="56" y="154" font-size="7.5" font-weight="600" fill="#93a0ab" letter-spacing="0.8">LARGEST GAP / THRESHOLD</text>
+<text x="56" y="170" font-size="13" font-weight="700" fill="#b6573a">6.309× (Exceeds threshold)</text>
 
-<rect x="206" y="140" width="140" height="36" fill="#ffffff"/>
-<text x="226" y="154" font-size="7.5" font-weight="600" fill="#93a0ab" letter-spacing="0.8">AVG |d|</text>
-<text x="226" y="170" font-size="13" font-weight="700" fill="#006686">0.305</text>
+<rect x="246" y="140" width="120" height="36" fill="#ffffff"/>
+<text x="262" y="154" font-size="7.5" font-weight="600" fill="#93a0ab" letter-spacing="0.8">AVG GAP / THRESHOLD</text>
+<text x="262" y="170" font-size="13" font-weight="700" fill="#b6573a">3.790×</text>
 
 
 
-<rect x="356" y="192" width="48" height="198" fill="#e4f3da" opacity="0.2"/>
+<rect x="300" y="192" width="160" height="198" fill="#e4f3da" opacity="0.2"/>
 
-<line x1="320" y1="192" x2="320" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
-<line x1="440" y1="192" x2="440" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
-
-<line x1="284" y1="192" x2="284" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
-<line x1="476" y1="192" x2="476" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
+<line x1="300" y1="192" x2="300" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
+<line x1="460" y1="192" x2="460" y2="390" stroke="#b6573a" stroke-width="0.5" stroke-dasharray="4,3"/>
 
 <line x1="380" y1="192" x2="380" y2="390" stroke="#2e4057" stroke-width="1"/>
 
-<text x="380" y="202" text-anchor="middle" font-size="7.5" font-weight="600" fill="#41ba1b" letter-spacing="0.8">NEGLIGIBLE</text>
-<text x="338" y="202" text-anchor="middle" font-size="7" fill="#b6573a">SMALL</text>
-<text x="422" y="202" text-anchor="middle" font-size="7" fill="#b6573a">SMALL</text>
+<text x="380" y="202" text-anchor="middle" font-size="7.5" font-weight="600" fill="#41ba1b" letter-spacing="0.8">WITHIN THRESHOLD</text>
+<text x="244" y="202" text-anchor="middle" font-size="7" fill="#b6573a">EXCEEDS</text>
+<text x="516" y="202" text-anchor="middle" font-size="7" fill="#b6573a">EXCEEDS</text>
 
-<text x="284" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">-0.8</text>
-<text x="320" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">-0.5</text>
-<text x="356" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">-0.2</text>
-<text x="380" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">0</text>
-<text x="404" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">0.2</text>
-<text x="440" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">0.5</text>
-<text x="476" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">0.8</text>
+<text x="220" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">-2×</text>
+<text x="300" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">-1×</text>
+<text x="380" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">0×</text>
+<text x="460" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">1×</text>
+<text x="540" y="386" text-anchor="middle" font-size="7.5" fill="#93a0ab">2×</text>
 
 
 <text x="36" y="224" font-size="10" font-weight="500" fill="#2e4057">Demo. Parity</text>
 
-<line x1="380" y1="220" x2="415" y2="220" stroke="#006686" stroke-width="2"/>
-<circle cx="415" cy="220" r="6" fill="#006686" stroke="#ffffff" stroke-width="1.5"/>
-<text x="415" y="223" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">DE</text>
+<line x1="380" y1="220" x2="580" y2="220" stroke="#b6573a" stroke-width="2"/>
+<circle cx="580" cy="220" r="6" fill="#b6573a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="580" y="223" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">DE</text>
 
-<text x="431" y="224" text-anchor="start" font-size="9" font-weight="700" fill="#006686">0.292</text>
+<text x="596" y="224" text-anchor="start" font-size="9" font-weight="700" fill="#b6573a">0.292</text>
 
-<rect x="590" y="211" width="80" height="18" fill="#d4e6ec"/>
-<text x="630" y="224" text-anchor="middle" font-size="8" font-weight="600" fill="#006686">Small</text>
+<rect x="590" y="211" width="80" height="18" fill="#f7ece8"/>
+<text x="630" y="224" text-anchor="middle" font-size="8" font-weight="600" fill="#b6573a">Exceeds threshold</text>
 
 <text x="36" y="266" font-size="10" font-weight="500" fill="#2e4057">Equalized Odds</text>
 
-<line x1="380" y1="262" x2="455" y2="262" stroke="#b6573a" stroke-width="2"/>
-<circle cx="455" cy="262" r="6" fill="#b6573a" stroke="#ffffff" stroke-width="1.5"/>
-<text x="455" y="265" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">EQ</text>
+<line x1="380" y1="262" x2="580" y2="262" stroke="#b6573a" stroke-width="2"/>
+<circle cx="580" cy="262" r="6" fill="#b6573a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="580" y="265" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">EQ</text>
 
-<text x="471" y="266" text-anchor="start" font-size="9" font-weight="700" fill="#b6573a">0.631</text>
+<text x="596" y="266" text-anchor="start" font-size="9" font-weight="700" fill="#b6573a">0.631</text>
 
 <rect x="590" y="253" width="80" height="18" fill="#f7ece8"/>
-<text x="630" y="266" text-anchor="middle" font-size="8" font-weight="600" fill="#b6573a">Medium</text>
+<text x="630" y="266" text-anchor="middle" font-size="8" font-weight="600" fill="#b6573a">Exceeds threshold</text>
 
 <text x="36" y="308" font-size="10" font-weight="500" fill="#2e4057">Equal Opp.</text>
 
-<line x1="380" y1="304" x2="389" y2="304" stroke="#41ba1b" stroke-width="2"/>
-<circle cx="389" cy="304" r="6" fill="#41ba1b" stroke="#ffffff" stroke-width="1.5"/>
-<text x="389" y="307" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">EQ</text>
+<line x1="380" y1="304" x2="500" y2="304" stroke="#b6573a" stroke-width="2"/>
+<circle cx="500" cy="304" r="6" fill="#b6573a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="500" y="307" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">EQ</text>
 
-<text x="405" y="308" text-anchor="start" font-size="9" font-weight="700" fill="#41ba1b">0.075</text>
+<text x="516" y="308" text-anchor="start" font-size="9" font-weight="700" fill="#b6573a">0.075</text>
 
-<rect x="590" y="295" width="80" height="18" fill="#e4f3da"/>
-<text x="630" y="308" text-anchor="middle" font-size="8" font-weight="600" fill="#41ba1b">Negligible</text>
+<rect x="590" y="295" width="80" height="18" fill="#f7ece8"/>
+<text x="630" y="308" text-anchor="middle" font-size="8" font-weight="600" fill="#b6573a">Exceeds threshold</text>
 
 <text x="36" y="350" font-size="10" font-weight="500" fill="#2e4057">Pred. Parity</text>
 
-<line x1="380" y1="346" x2="406" y2="346" stroke="#006686" stroke-width="2"/>
-<circle cx="406" cy="346" r="6" fill="#006686" stroke="#ffffff" stroke-width="1.5"/>
-<text x="406" y="349" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">PR</text>
+<line x1="380" y1="346" x2="580" y2="346" stroke="#b6573a" stroke-width="2"/>
+<circle cx="580" cy="346" r="6" fill="#b6573a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="580" y="349" text-anchor="middle" font-size="7" font-weight="700" fill="#ffffff">PR</text>
 
-<text x="422" y="350" text-anchor="start" font-size="9" font-weight="700" fill="#006686">0.221</text>
+<text x="596" y="350" text-anchor="start" font-size="9" font-weight="700" fill="#b6573a">0.221</text>
 
-<rect x="590" y="337" width="80" height="18" fill="#d4e6ec"/>
-<text x="630" y="350" text-anchor="middle" font-size="8" font-weight="600" fill="#006686">Small</text>
+<rect x="590" y="337" width="80" height="18" fill="#f7ece8"/>
+<text x="630" y="350" text-anchor="middle" font-size="8" font-weight="600" fill="#b6573a">Exceeds threshold</text>
 
 
 <rect x="36" y="446" width="618" height="1.5" fill="url(#accent)"/>

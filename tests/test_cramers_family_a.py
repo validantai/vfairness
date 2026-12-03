@@ -365,35 +365,38 @@ def _degenerate_pair():
 
 
 def test_the_unmeasurable_statistic_survives_w_error_user_warning():
-    """`warnings.warn` RAISES under `-W error::UserWarning`, and the enclosing
-    `except Exception` swallowed it, so `cramers_v` and `chi2_pvalue` vanished
-    from the dict entirely: measured, the keys came back as
-    ['pearson', 'pvalue', 'spearman']. A disappearing key is not a third state
-    a caller can read."""
+    """`warnings.warn` RAISES under `-W error::UserWarning`, and an enclosing
+    `except Exception` once swallowed it, so `cramers_v` vanished from the dict
+    entirely. A disappearing key is not a third state a caller can read.
+
+    Since G-24 the proxy screen measures through association_strength, so this
+    pins the public entry: under an error filter the call either raises (loud)
+    or returns the statistic as NaN, never a dict without it or a number."""
     feature, attr = _degenerate_pair()
-    fenc = proxy_mod._encode_for_correlation(feature)
-    aenc = proxy_mod._encode_for_correlation(attr)
+    df = pd.DataFrame({"zipcode": feature, "race": attr})
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        results = proxy_mod._compute_all_correlations(fenc, aenc, feature, attr, False, False, True)
-    assert "cramers_v" in results, "the statistic must not vanish with the warning"
-    assert math.isnan(results["cramers_v"])
-    assert "chi2_pvalue" in results
+        try:
+            out = proxy_mod.compute_proxy_correlations(df, "zipcode", "race", n_permutations=0)
+        except UserWarning:
+            return
+    assert "cramers_v" in out["all_correlations"], "the statistic must not vanish"
+    assert math.isnan(out["all_correlations"]["cramers_v"])
+    assert out["measurement_status"] == "could_not_measure"
 
 
 def test_the_same_refusal_is_warned_about_under_the_default_filter():
     feature, attr = _degenerate_pair()
-    fenc = proxy_mod._encode_for_correlation(feature)
-    aenc = proxy_mod._encode_for_correlation(attr)
-    results, rec = _caught(
-        lambda: proxy_mod._compute_all_correlations(fenc, aenc, feature, attr, False, False, True)
-    )
-    assert math.isnan(results["cramers_v"])
+    df = pd.DataFrame({"zipcode": feature, "race": attr})
+    out, rec = _caught(lambda: proxy_mod.compute_proxy_correlations(df, "zipcode", "race"))
+    assert math.isnan(out["all_correlations"]["cramers_v"])
+    assert out["pvalue"] is None
     assert "not defined" in _messages(rec)
 
 
 def test_a_measurable_table_still_reports_a_real_cramers_v(rng):
-    """CONTROL for the dict lane, with the value recomputed here."""
+    """CONTROL for the dict lane, with the value recomputed here (Bergsma 2013
+    on the uncorrected chi-square; the table is 3x4, so Yates never applies)."""
     n = 400
     attr = pd.Series(rng.choice(["W", "B", "A"], n), name="race")
     draw = rng.random(n)
@@ -401,21 +404,20 @@ def test_a_measurable_table_still_reports_a_real_cramers_v(rng):
         np.where(draw < 0.8, attr.map({"W": "Z1", "B": "Z2", "A": "Z3"}), "Z9"),
         name="zipc",
     )
-    fenc = proxy_mod._encode_for_correlation(feature)
-    aenc = proxy_mod._encode_for_correlation(attr)
-    results, rec = _caught(
-        lambda: proxy_mod._compute_all_correlations(fenc, aenc, feature, attr, False, False, True)
-    )
+    df = pd.DataFrame({"zipc": feature, "race": attr})
+    out, rec = _caught(lambda: proxy_mod.compute_proxy_correlations(df, "zipc", "race"))
     ct = pd.crosstab(pd.Categorical(feature), pd.Categorical(attr))
-    chi2 = float(stats.chi2_contingency(ct)[0])
+    chi2 = float(stats.chi2_contingency(ct, correction=False)[0])
     total = int(ct.values.sum())
     r, k = ct.shape
     phi2corr = max(0.0, chi2 / total - (r - 1) * (k - 1) / (total - 1))
     rcorr = r - (r - 1) ** 2 / (total - 1)
     kcorr = k - (k - 1) ** 2 / (total - 1)
     expected = math.sqrt(phi2corr / (min(rcorr, kcorr) - 1))
-    assert results["cramers_v"] == pytest.approx(expected, abs=1e-9)
-    assert results["cramers_v"] > 0.5, "precondition: a real, findable association"
+    v = out["all_correlations"]["cramers_v"]
+    assert v == pytest.approx(expected, abs=1e-9)
+    assert v > 0.5, "precondition: a real, findable association"
+    assert out["pvalue"] is not None and out["pvalue"] <= 1 / 200 + 1e-12
     assert "not defined" not in _messages(rec)
 
 

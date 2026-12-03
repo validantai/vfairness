@@ -35,6 +35,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from vfairness._json_boundary import _json_boundary
+
+from ..._triage import is_measured
 from ...evaluation.vfairness_metrics._statistics import (
     _norm_cdf,
     _norm_ppf,
@@ -50,6 +53,24 @@ except ImportError:
 
 # Type alias for intersection tuples
 Intersection = Tuple
+
+#: Correction methods ``apply_multiple_testing_correction`` accepts, shared with
+#: ``experiment.ExperimentConfig`` so both configs refuse the same names.
+_CORRECTION_METHODS = frozenset({"bonferroni", "fdr", "benjamini_hochberg", "none"})
+
+
+def _json_number(value: Any, digits: int) -> Optional[float]:
+    """A finite number rounded for a ``to_dict`` payload, or ``None``.
+
+    ``round(nan, 6)`` stays ``nan``, which ``json.dumps`` writes as the bare
+    token ``NaN``: not JSON, refused outright by a strict parser, so the result
+    with a could-not-check to report was the one a strict consumer could not
+    read (BGL4 audit). ``None`` is the encoding this package uses for the third
+    state at a JSON boundary (see ``vfairness.llm._base._json_safe``); the key
+    stays present holding null, so it is never a measured 0.0. The sibling
+    ``experiment`` and ``analysis`` modules use this same helper.
+    """
+    return round(float(value), digits) if is_measured(value) else None
 
 
 # Config & Result Dataclasses
@@ -68,9 +89,20 @@ class PowerConfig:
     effect_sizes : list[float], optional
         Cohen's d values to evaluate. Defaults to [0.2, 0.5, 0.8].
     correction_method : str
-        Multiple comparison correction method (``'fdr'``, ``'bonferroni'``).
+        Multiple comparison correction the experiment will apply across its
+        ``m`` intersections: ``'fdr'`` (or ``'benjamini_hochberg'``),
+        ``'bonferroni'`` or ``'none'``. Every power figure (power, required
+        n, minimum detectable effect, is_powered) is computed at the
+        per-intersection level this implies: ``alpha / m`` for
+        ``'bonferroni'``, ``alpha`` for ``'none'``. Benjamini-Hochberg has no
+        closed-form per-test level: it tests the largest p-value at ``alpha``
+        itself, so the figures at ``alpha`` are the power it reaches when
+        every intersection carries the effect, and an upper bound when only
+        some do; ``'bonferroni'`` gives the figure that holds in every case.
+        Any other name is refused.
     min_group_size : int
-        Minimum per-arm group size to consider an intersection.
+        Minimum per-arm group size to consider an intersection (an integer of
+        at least 0).
     """
 
     alpha: float = 0.05
@@ -94,6 +126,25 @@ class PowerConfig:
         ):
             raise ConfigurationError(
                 f"target_power must be strictly between 0 and 1, got {self.target_power!r}."
+            )
+        # P2 audit (2026-11-29): correction_method was documented and read
+        # nowhere, and not even validated ('banana' was accepted). A caller who
+        # configured 'bonferroni' over 4 intersections got uncorrected power
+        # (0.85, is_powered True) where the corrected power is 0.69. It is now
+        # applied (see FairnessPowerAnalyzer._planning_alpha) and checked here.
+        if self.correction_method not in _CORRECTION_METHODS:
+            raise ConfigurationError(
+                f"Unknown correction method: {self.correction_method!r}. Expected one of "
+                f"{sorted(_CORRECTION_METHODS)}."
+            )
+        # A NaN floor compared False with every count, so it was no floor.
+        if (
+            isinstance(self.min_group_size, bool)
+            or not isinstance(self.min_group_size, (int, np.integer))
+            or self.min_group_size < 0
+        ):
+            raise ConfigurationError(
+                f"min_group_size must be an integer of at least 0, got {self.min_group_size!r}."
             )
         if self.effect_sizes is None:
             self.effect_sizes = [0.2, 0.5, 0.8]
@@ -163,10 +214,13 @@ class PowerResult:
     n_rows_control: int = 0
     n_rows_treatment: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "intersection": list(self.intersection),
-            "power": (round(self.power, 4) if np.isfinite(self.power) else float("nan")),
+            # Null when power was not computed: the nan this wrote was the bare
+            # NaN token in JSON. The dataclass field keeps nan.
+            "power": _json_number(self.power, 4),
             "required_n": self.required_n,
             "is_powered": self.is_powered,
             # OBSERVATIONS, not rows: see the class docstring.
@@ -222,13 +276,16 @@ class SequentialTestResult:
     stopped_early: bool
     n_observations: int = 0
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "intersection": list(self.intersection),
             "decision": self.decision.value,
-            "log_likelihood_ratio": round(self.log_likelihood_ratio, 4),
-            "upper_boundary": round(self.upper_boundary, 4),
-            "lower_boundary": round(self.lower_boundary, 4),
+            # Null, not a bare NaN, when the ratio was not computed: see
+            # _json_number. The boundaries are measured and stay numbers.
+            "log_likelihood_ratio": _json_number(self.log_likelihood_ratio, 4),
+            "upper_boundary": _json_number(self.upper_boundary, 4),
+            "lower_boundary": _json_number(self.lower_boundary, 4),
             "stopped_early": self.stopped_early,
             "n_observations": self.n_observations,
         }
@@ -275,6 +332,7 @@ class SamplingPlan:
     not_allocated: List[Tuple] = field(default_factory=list)
     not_assessed: List[Tuple] = field(default_factory=list)
 
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         return {
             "allocations": {str(k): v for k, v in self.allocations.items()},
@@ -364,7 +422,14 @@ def _validate_effect_size(effect_size: float, method: str) -> float:
     instructions a caller can act on. None of the three is a measurement of
     anything. The refusal message for a non-positive size is kept verbatim
     because it names the reason a caller needs.
+
+    A bool is refused too (P2 audit, 2026-11-29): ``True`` was read as an
+    effect size of 1.0.
     """
+    if isinstance(effect_size, (bool, np.bool_)):
+        raise ConfigurationError(
+            f"{method}: effect_size must be a finite number > 0, got {effect_size!r}."
+        )
     if isinstance(effect_size, (int, float)) and math.isnan(float(effect_size)):
         raise ConfigurationError(
             f"{method}: effect_size must be a finite number > 0, got {effect_size!r}. "
@@ -420,14 +485,14 @@ class FairnessPowerAnalyzer:
     >>> summary = analyzer.get_power_summary()
     >>> plan = analyzer.adaptive_sampling_plan(budget=500)
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. An independent
-    check has argued with that judgement and upheld it. This does NOT establish that
-    the pin has been sabotage-checked, so it is not known whether the pin can fail
-    at all. This does NOT establish that its statistics are accurate, nor that the
-    pin covers every scenario.
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: power_analysis. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -441,6 +506,20 @@ class FairnessPowerAnalyzer:
     ) -> None:
         self.experiment = experiment
         self.config = config or PowerConfig()
+
+    def _planning_alpha(self) -> float:
+        """The per-intersection level ``config.correction_method`` implies.
+
+        ``alpha / m`` over the experiment's ``m`` intersections for
+        ``'bonferroni'``; ``alpha`` for ``'none'`` and for ``'fdr'`` /
+        ``'benjamini_hochberg'``, whose last step tests at ``alpha`` (see
+        :class:`PowerConfig`).
+        """
+        alpha = float(self.config.alpha)
+        if self.config.correction_method != "bonferroni":
+            return alpha
+        m = max(1, len(getattr(self.experiment, "intersections", []) or []))
+        return alpha / m
 
     # Helper: get per-intersection sample sizes
 
@@ -570,7 +649,7 @@ class FairnessPowerAnalyzer:
             escaped the ``<= 0`` comparison and died in ``int()`` with
             "cannot convert float NaN to integer".
         """
-        z_alpha = _norm_ppf(1 - self.config.alpha / 2)
+        z_alpha = _norm_ppf(1 - self._planning_alpha() / 2)
         z_beta = _norm_ppf(self.config.target_power)
 
         effect_size = _validate_effect_size(effect_size, "required_sample_size")
@@ -612,7 +691,7 @@ class FairnessPowerAnalyzer:
             If ``effect_size`` is not a finite number greater than zero. See
             :func:`_validate_effect_size` for the values this used to answer.
         """
-        z_alpha = _norm_ppf(1 - self.config.alpha / 2)
+        z_alpha = _norm_ppf(1 - self._planning_alpha() / 2)
         effect_size = _validate_effect_size(effect_size, "power_for_sample_size")
         sizes = self._intersection_sizes()
         results: Dict[Intersection, float] = {}
@@ -651,8 +730,9 @@ class FairnessPowerAnalyzer:
     ) -> Dict[Intersection, SequentialTestResult]:
         """Run a sequential probability ratio test per intersection.
 
-        Implements Wald's SPRT with boundaries derived from ``alpha`` and
-        ``target_power``:
+        Implements Wald's SPRT with boundaries derived from the
+        per-intersection ``alpha`` (``alpha / m`` under ``'bonferroni'``, see
+        :class:`PowerConfig`) and ``target_power``:
 
         * Upper boundary  ``B = log((1 − β) / α)``  → reject H₀
         * Lower boundary  ``A = log(β / (1 − α))``  → accept H₀
@@ -679,7 +759,9 @@ class FairnessPowerAnalyzer:
             between them carries no information (G-023, 2026-09-17).
         """
         effect_size = _validate_effect_size(effect_size, "sequential_test")
-        alpha = self.config.alpha
+        # One test per intersection, so the configured correction sets the
+        # per-intersection level here as it does for the power figures.
+        alpha = self._planning_alpha()
         beta = 1 - self.config.target_power
 
         # Wald boundaries (log scale). The `if alpha > 0 else 10` fallback that
@@ -1168,7 +1250,7 @@ class FairnessPowerAnalyzer:
         dict[tuple, float]
             MDE (Cohen's d) per intersection.
         """
-        z_alpha = _norm_ppf(1 - self.config.alpha / 2)
+        z_alpha = _norm_ppf(1 - self._planning_alpha() / 2)
         z_beta = _norm_ppf(self.config.target_power)
         sizes = self._intersection_sizes()
         results: Dict[Intersection, float] = {}

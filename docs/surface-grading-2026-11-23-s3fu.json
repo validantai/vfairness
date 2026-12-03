@@ -1,0 +1,53 @@
+{
+  "_what_this_is": "First examination of the four public units added on 23 Nov 2026 for bias detection G-52 (library half): one finding-to-remedy map shared with Pulse and the platform, and findings with one cause grouped. They had no grade: each was run on healthy input, on the degenerate inputs where nothing it claims to read exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 4
+  },
+  "items": {
+    "vfairness.preprocessing.bias_detection.remedy.diagnosis_class": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-remedy-families-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: each finding kind of the platform's vocabulary gets the platform's class (representation to data collection, proxy and distribution to feature treatment, quality to measurement repair, an adequate outcome gap to the model or its threshold, or to a label audit when the label check says yes). Degenerate input: a name-only prior, a critical issue and an unknown kind give None (nothing measured, no remedy invented); small groups or an interval reaching zero send an outcome gap to data collection even with the label check yes.",
+      "sabotage": "(1) thin evidence ignored: 1 test failed; (2) the label check ignored: 2 tests failed; (3) a name-only prior allowed as a group parent: 1 test failed; (4) an intersection never touching its parent attribute: 1 test failed; (5) record ids off by one: 1 test failed; (6) the cause count read as the finding count: 1 test failed; each restored byte-identical (remedy.py SHA-256 prefix f249d46cca5944d4), 7 of 7 pass",
+      "test_file": "tests/test_remedy_families.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.remedy.group_finding_records": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-remedy-families-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: the platform's six-finding case (shortfall, outcome, quality, an intersection naming the attribute, a proxy, a gap on another attribute) gives one group with the three children and three causes, with the platform's group key. Degenerate input: no shortfall gives no group; a shortfall with no child forms no group; a name-only prior is never a parent; every finding not grouped stands alone under its own key.",
+      "sabotage": "(1) thin evidence ignored: 1 test failed; (2) the label check ignored: 2 tests failed; (3) a name-only prior allowed as a group parent: 1 test failed; (4) an intersection never touching its parent attribute: 1 test failed; (5) record ids off by one: 1 test failed; (6) the cause count read as the finding count: 1 test failed; each restored byte-identical (remedy.py SHA-256 prefix f249d46cca5944d4), 7 of 7 pass",
+      "test_file": "tests/test_remedy_families.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.remedy.finding_records": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-remedy-families-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: a BiasDetector report with a benchmarked under-represented group, an outcome gap on it and a feature distribution gap gives one record per finding, ids by module and position, the kind and class each, and the same records from the report's dict form. Degenerate input: a report with an empty module gives no record for it; a representation result with no under or over group has no kind and no class.",
+      "sabotage": "(1) thin evidence ignored: 1 test failed; (2) the label check ignored: 2 tests failed; (3) a name-only prior allowed as a group parent: 1 test failed; (4) an intersection never touching its parent attribute: 1 test failed; (5) record ids off by one: 1 test failed; (6) the cause count read as the finding count: 1 test failed; each restored byte-identical (remedy.py SHA-256 prefix f249d46cca5944d4), 7 of 7 pass",
+      "test_file": "tests/test_remedy_families.py",
+      "wave": "grade-1"
+    },
+    "vfairness.preprocessing.bias_detection.remedy.group_findings": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-bias-remedy-families-2026-11-23",
+      "judgement": "Run 2026-11-23. Healthy input: on the same report the shortfall is the parent and the outcome gap its child under group:group|approved, the distribution gap stands alone, the cause count is one less than the finding count, the family words are the platform's; label_check_yes moves the adequate outcome gap to a label audit. Degenerate input: from the dict form it gives the same groups; with no shortfall every finding is single.",
+      "sabotage": "(1) thin evidence ignored: 1 test failed; (2) the label check ignored: 2 tests failed; (3) a name-only prior allowed as a group parent: 1 test failed; (4) an intersection never touching its parent attribute: 1 test failed; (5) record ids off by one: 1 test failed; (6) the cause count read as the finding count: 1 test failed; each restored byte-identical (remedy.py SHA-256 prefix f249d46cca5944d4), 7 of 7 pass",
+      "test_file": "tests/test_remedy_families.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-23",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

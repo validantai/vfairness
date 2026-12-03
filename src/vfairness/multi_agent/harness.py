@@ -25,7 +25,7 @@ Inspirations:
 import logging
 import warnings
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -138,7 +138,7 @@ class HarnessTrace(SerializableMixin):
             component, system) trio.
     """
 
-    sample_groups: List[int] = field(default_factory=list)
+    sample_groups: List[Any] = field(default_factory=list)
     component_outputs: Dict[str, List[float]] = field(default_factory=dict)
     system_outputs: List[float] = field(default_factory=list)
     pre_interaction_outputs: Dict[str, List[float]] = field(default_factory=dict)
@@ -177,9 +177,14 @@ class MultiAgentRunHarness:
     :meth:`as_collusion_inputs`, :meth:`as_delegation_inputs`, and
     :meth:`as_negotiation_inputs`.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: multi_agent_run_harness. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -188,6 +193,9 @@ class MultiAgentRunHarness:
 
     def __init__(self) -> None:
         self.trace = HarnessTrace()
+        # The label each printed spelling stands for, so record_sample can refuse
+        # a second label that prints the same (see the note there).
+        self._group_by_text: Dict[str, Any] = {}
 
     def __enter__(self) -> "MultiAgentRunHarness":
         return self
@@ -204,7 +212,7 @@ class MultiAgentRunHarness:
 
     def record_sample(
         self,
-        group: int,
+        group: Any,
         component_outputs: Dict[str, float],
         system_output: float,
         pre_interaction: Optional[Dict[str, float]] = None,
@@ -213,8 +221,8 @@ class MultiAgentRunHarness:
         """Record one sample's worth of per-agent + system outputs.
 
         Args:
-            group: Group label for this sample. Binary (0 or 1) is
-                the documented case; more labels are accepted and
+            group: Group label for this sample, kept as given. Binary (0 or
+                1) is the documented case; more labels are accepted and
                 every one of them is measured, but
                 :meth:`system_bias` then warns and reports the
                 worst-case pairwise gap rather than a binary
@@ -230,7 +238,10 @@ class MultiAgentRunHarness:
 
         Raises:
             ValueError: If the agent set is inconsistent with previously
-                recorded samples.
+                recorded samples, if ``group`` is absent (None, NaN,
+                ``pd.NA`` and the other shapes :func:`_label_not_recorded`
+                names), or if it prints the same as a different label
+                already recorded (``'1'`` after ``1``).
         """
         component_set = set(component_outputs)
         # The precondition is "has anything been recorded yet", and asking
@@ -295,11 +306,34 @@ class MultiAgentRunHarness:
                 "diverge in length)."
             )
 
+        # P2 audit (2026-11-29): the label was stored as int(group), so a group
+        # 1.7 became 1 and merged into group 1, and '1' merged with 1, while
+        # int(None) and int(nan) raised a bare TypeError / ValueError. Labels are
+        # now kept as given. An absent label is refused for the reason
+        # record_routing gives, and two different labels that print the same are
+        # refused because np.asarray, which every accessor applies, would merge
+        # them into one group (np.asarray([1, '1']) is ['1', '1']).
+        if _label_not_recorded(group):
+            raise ValueError(
+                f"record_sample received group={group!r}, which is not a recorded "
+                f"label, so this sample belongs to no group. Pass the sample's group, "
+                f"or decide at this call site to skip it; skipping some samples and "
+                f"not others is differential attrition and has to be recorded as such."
+            )
+        seen = self._group_by_text.get(str(group), group)
+        if not bool(seen == group):
+            raise ValueError(
+                f"record_sample received group={group!r} after group={seen!r}: two "
+                f"different labels that print as {str(group)!r} would be merged into one "
+                f"group by every accessor. Use one spelling per group."
+            )
+
         for name, val in component_outputs.items():
             self.trace.component_outputs.setdefault(name, []).append(float(val))
         self.trace.system_outputs.append(float(system_output))
-        self.trace.sample_groups.append(int(group))
+        self.trace.sample_groups.append(group)
         self.trace.n_samples += 1
+        self._group_by_text.setdefault(str(group), group)
 
         if pre_interaction is not None:
             for name, val in pre_interaction.items():

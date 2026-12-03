@@ -169,6 +169,8 @@
 <rect x="56" y="{{ fairness_y + 68 }}" width="{{ bar_w }}" height="6" rx="3" fill="#059669" opacity="0.8"/>
 <text x="56" y="{{ fairness_y + 84 }}" font-size="8" fill="#94a3b8">0%</text>
 <text x="640" y="{{ fairness_y + 84 }}" font-size="8" fill="#94a3b8" text-anchor="end">100% reduction</text>
+{% elif fi.optimized is not none %}
+<text x="56" y="{{ fairness_y + 84 }}" font-size="8" fill="#64748b">remaining disparity {% if violation_is_lower_bound %}at least {% endif %}{{ fi.optimized|f3 }} measured after optimisation; no pre-optimisation figure was supplied, so no reduction was measured</text>
 {% else %}
 <text x="56" y="{{ fairness_y + 84 }}" font-size="8" fill="#64748b">no disparity figure was supplied, so no reduction was measured</text>
 {% endif %}

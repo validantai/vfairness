@@ -1,0 +1,193 @@
+{
+  "_what_this_is": "Fix wave for batch P2-21 (Pulse orchestrator, agent probe, trace reader, causal skeleton, LLM probe families and recommendation; the intersectional experiment, power analysis and the feedback loop). The second examiner overturned 11 grades: 9 to DEFECT OPEN (run_pulse, agent_probe_pulse, parse_trace_export, build_causal_skeleton, detect_heterogeneous_effects, IntersectionEffect, PowerConfig, feedback_loop_from_log, feedback_loop_simulation) and 2 to SEMI-PROVEN (FeedbackLoopResult.to_dict, correct_families). Each DEFECT OPEN was reproduced on harden/p2-wave2 (4627102a), fixed, its callers traced, pinned in tests/test_fix_p2_21_pulse_experimentation.py with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte). The SEMI-PROVEN rows got holding pins. Two small items named in the fix brief (calculate_intersectional_power, recommend_fairness_definition) are recorded under their units, and the two new helpers of the shared absence rule get a first examination. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 15
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1",
+  "items": {
+    "vfairness._favourable.absent_group_mask": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "First examination (new unit of the P2-21 fix wave): group_label_is_absent over a column, the rule the bias detector (statistical._unknown_group_mask delegates to it), the agent probe and feedback_loop_from_log use. Pinned against the per-cell rule and the orchestrator's mask on a mixed column; through the agent probe and the feedback-loop reader the spellings are excluded and counted while 'NA' stays a group.",
+      "sabotage": "(S24) absent_group_mask reads only NA and the empty string as absence: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"mask_is or agent_probe_excludes or absence_spelling or feedback_log_leaves\"` -> 10 failed, 11 passed, 134 deselected in 2.17s (test_the_mask_is_the_detector_rule_and_the_orchestrator_rule; test_agent_probe_excludes_an_absence_spelling[None]; test_agent_probe_excludes_an_absence_spelling[nan]; test_agent_probe_excludes_an_absence_spelling[null]; test_agent_probe_excludes_an_absence_spelling[<NA>]; test_agent_probe_excludes_an_absence_spelling[NaT]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 36f0497ee5f04bbd)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness._favourable.group_label_is_absent": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": true,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "First examination (new unit of the P2-21 fix wave): the package's one absence rule for a group label, per cell. Healthy input: 'A', 'EU', 0, 'NA', 'N/A', 'missing', 'unknown' and 'other' are labels. Degenerate input: None, float and numpy NaN, pd.NA, pd.NaT, blank text and 'None', 'nan', 'NaN', 'null', 'NULL', '<NA>', 'NaT' are absent; a container is a label. Agrees row for row with absent_group_mask, statistical._unknown_group_mask and orchestrator._rows_missing_a_protected_value.",
+      "sabotage": "(S23) group_label_is_absent reads only a blank string as absent text: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"shared_rule or mask_is\"` -> 9 failed, 15 passed, 131 deselected in 2.68s (test_the_shared_rule_reads_absence['None']; test_the_shared_rule_reads_absence['nan']; test_the_shared_rule_reads_absence['NaN']; test_the_shared_rule_reads_absence['null']; test_the_shared_rule_reads_absence['NULL']; test_the_shared_rule_reads_absence['<NA>']; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 36f0497ee5f04bbd)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.experiment.FairnessExperiment.calculate_intersectional_power": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Two residual doors the P2-21 examiner noted under a CONFIRMED grade, closed: effect_size=True was read as d 1.0 and min_group_size=nan silently became a floor of 1. Fix: _validate_effect_size refuses a bool (shared with the power analyzer); a non-integer floor is refused with ConfigurationError. Control: np.int64(30) accepted and the power equals the formula.",
+      "sabotage": "(S13) a bool effect size is read as 1.0 again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"bool_effect_size\"` -> 2 failed, 153 deselected in 1.59s (test_intersectional_power_refuses_a_bool_effect_size[True]; test_intersectional_power_refuses_a_bool_effect_size[np.True_]); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/power.py a1084d364218abcf) | (S14) a non-integer size floor accepted by calculate_intersectional_power again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"non_integer_floor\"` -> 4 failed, 151 deselected in 1.65s (test_intersectional_power_refuses_a_non_integer_floor[nan]; test_intersectional_power_refuses_a_non_integer_floor[2.5]; test_intersectional_power_refuses_a_non_integer_floor[True]; test_intersectional_power_refuses_a_non_integer_floor['30']); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/experiment.py cdbd42bea57872fa)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.experiment.FairnessExperiment.detect_heterogeneous_effects": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: on homogeneous data n_bootstrap=2 published heterogeneity from draws whose intervals were blanked as too thin; ExperimentConfig(alpha=0.01) at 400 per arm gave powered True where the power at 0.01 is 0.60; a floor of 5 was answered with the floor of 30; f constant +1 beside a noisy m gave heterogeneity None while f with sd 0.01 gave True (p 2.9e-06). Root cause: the thin-draw floor gated only the intervals; calculate_intersectional_power was called with its defaults; Cochran's Q dropped zero-SE intersections. Fix: below ceil(2/alpha)-1 draws heterogeneity is None with a warning; a zero bootstrap SE is an exactly known effect (Q's limit: two that differ give p 0, all equal p 1, one beside noisy ones a known-centre chi-square); power at the configured alpha and floor. After: n_bootstrap 2/5/38 (and 18 at alpha 0.1) give None, 39 (19) and 300 measure; 0.5997 and powered False at alpha 0.01. Callers traced: run_full_analysis, get_summary, to_dict, and P2-20's ExperimentAnalysis (reads heterogeneity_detected and powered three-state already). Pins updated: test_readiness2_threestate (constant arms now measured), test_readiness3_recollapse (could-not-run route now too few draws), test_surface_grade_g04 (fixture re-supplies the floor-30 power figures the producer no longer publishes).",
+      "sabotage": "(S9) heterogeneity verdict published from draws too thin for an interval: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"too_thin or enough_draws\"` -> 4 failed, 3 passed, 148 deselected in 1.78s (test_no_heterogeneity_verdict_from_draws_too_thin_for_an_interval[0.05-2]; test_no_heterogeneity_verdict_from_draws_too_thin_for_an_interval[0.05-5]; test_no_heterogeneity_verdict_from_draws_too_thin_for_an_interval[0.05-38]; test_no_heterogeneity_verdict_from_draws_too_thin_for_an_interval[0.1-18]); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/experiment.py cdbd42bea57872fa) | (S10) a zero bootstrap standard error makes the heterogeneity test not run again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"consistent_difference or exactly_known\"` -> 3 failed, 152 deselected in 1.79s (test_a_perfectly_consistent_difference_is_measured_not_dropped[1.0]; test_a_perfectly_consistent_difference_is_measured_not_dropped[0.8]; test_two_exactly_known_effects_that_differ_or_agree); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/experiment.py cdbd42bea57872fa) | (S11) powered computed with calculate_intersectional_power's defaults again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"powered_uses\"` -> 2 failed, 1 passed, 152 deselected in 1.64s (test_powered_uses_the_configured_alpha[0.01]; test_powered_uses_the_configured_size_floor); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/experiment.py cdbd42bea57872fa)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.experiment.IntersectionEffect": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: IntersectionEffect(('f',), 0, 0, 0, nan, nan, nan, nan, 1, 1).significant was False and to_dict wrote significant false beside p_value null. Fix: significant defaults to None, as powered already does; the docstring says why. The production producer always sets it, so the reach is hand-built carriers. Callers traced: detect_heterogeneous_effects sets it in both correction branches.",
+      "sabotage": "(S12) IntersectionEffect.significant defaults to False again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"without_a_test\"` -> 1 failed, 154 deselected in 1.53s (test_an_effect_built_without_a_test_is_not_tested_not_significant); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/experiment.py cdbd42bea57872fa)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.experimentation.power.PowerConfig": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: correction_method 'fdr', 'bonferroni', 'none' and 'banana' all gave power 0.8507 and is_powered True for 4 intersections at 200 per arm and d 0.3; min_group_size nan accepted. Fix: the name is validated against the set ExperimentConfig uses (now one shared set), min_group_size must be an integer >= 0, and FairnessPowerAnalyzer._planning_alpha applies the correction to power, required n, MDE, is_powered and the SPRT boundaries: alpha/m under 'bonferroni', alpha under 'none'. 'fdr' keeps alpha, documented as the level Benjamini-Hochberg tests its largest p-value at (exact when every intersection carries the effect, an upper bound otherwise), so the default figures are unchanged. After: bonferroni 0.6921 and is_powered False; 'banana' refused. Callers traced: get_power_summary, get_detailed_results, adaptive_sampling_plan, sequential_test, minimum_detectable_effect.",
+      "sabotage": "(S15) PowerConfig accepts any correction_method name again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"power_config_refuses\"` -> 2 failed, 4 passed, 149 deselected in 1.63s (test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'correction_method': 'banana'}]; test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'correction_method': 'BONFERRONI'}]); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/power.py a1084d364218abcf) | (S16) PowerConfig.correction_method read nowhere again (uncorrected alpha everywhere): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"level_the_correction or bonferroni_over_four or sequential_test_uses\"` -> 4 failed, 6 passed, 145 deselected in 1.68s (test_power_is_computed_at_the_level_the_correction_implies[0.3-bonferroni-4]; test_power_is_computed_at_the_level_the_correction_implies[0.5-bonferroni-4]; test_bonferroni_over_four_intersections_is_not_certified_as_powered; test_the_sequential_test_uses_the_corrected_level); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/power.py a1084d364218abcf) | (S17) PowerConfig accepts a NaN, negative or bool min_group_size again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"power_config_refuses\"` -> 4 failed, 2 passed, 149 deselected in 1.65s (test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'min_group_size': nan}]; test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'min_group_size': -1}]; test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'min_group_size': True}]; test_power_config_refuses_an_unknown_correction_or_a_broken_floor[{'min_group_size': 2.5}]); restored byte-identical (SHA-256 prefix src/vfairness/operations/experimentation/power.py a1084d364218abcf)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.feedback_loop.FeedbackLoopResult.to_dict": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Holding pin for the P2-21 audit finding (OVERTURNED to SEMI-PROVEN: overwriting the verdict in to_dict stayed green in both pin files). No source change. The pin produces each of the three verdicts from a real simulation (amplifies, does_not_amplify, inconclusive), recomputes the verdict from the interval and the tolerance, and reads it back through strict JSON; feedback_loop_from_log's simulation.verdict is pinned to the point run's.",
+      "sabotage": "(S8) FeedbackLoopResult.to_dict overwrites the verdict with does_not_amplify: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"to_dict_carries or point_run_verdict\"` -> 3 failed, 1 passed, 151 deselected in 1.77s (test_to_dict_carries_each_of_the_three_verdicts[rates0-None-observed-amplifies]; test_to_dict_carries_each_of_the_three_verdicts[rates2-None-reweighted-inconclusive]; test_the_log_publishes_the_point_run_verdict_in_its_simulation); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.feedback_loop.feedback_loop_from_log": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: NaN or pd.NA groups raised TypeError 'boolean value of NA is ambiguous'; groups 'A' and '' (or 'None') gave measured 'amplifies'; a bool decision column gave could_not_check 'fewer than 30 attended rows' on about 2000 attended rows, a bool outcome 'a group has no event'; tolerance -1 gave amplifies, inf does_not_amplify; min_attended=0 with a never-attended group divided by zero. Root cause: g.notna() as the absence rule and a pd.NA-bearing string array in the masks; normalise_label(True) is 'true', not '1'; no setting validated. Fix: absence through _favourable.absent_group_mask, values matched by matches_value or normalised text (True, 1, 1.0, '1' agree; text still case-insensitive), tolerance through validate_parameter (finite, >= 0), min_attended an integer >= 1. The sensitivity downgrade (verdict 'inconclusive' when the three runs disagree) is now pinned. Callers traced: no src caller; public export only.",
+      "sabotage": "(S3c) feedback_loop_from_log absence back to notna (NaN raises, '' and 'None' are groups): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"feedback_log_leaves or absence_spelling_is_not\"` -> 9 failed, 146 deselected in 1.87s (test_feedback_log_leaves_rows_without_a_group_out[nan]; test_feedback_log_leaves_rows_without_a_group_out[<NA>]; test_feedback_log_leaves_rows_without_a_group_out[None]; test_feedback_log_leaves_rows_without_a_group_out['None']; test_feedback_log_leaves_rows_without_a_group_out['']; test_feedback_log_leaves_rows_without_a_group_out['null']; ...); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a) | (S4) decision and outcome matched by normalised text only (True is 'true', not 1): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"boolean\"` -> 2 failed, 153 deselected in 1.59s (test_feedback_log_reads_boolean_decisions_and_outcomes[0]; test_feedback_log_reads_boolean_decisions_and_outcomes[4]); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a) | (S6) min_attended no longer validated: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"floor_below_one\"` -> 5 failed, 150 deselected in 1.65s (test_feedback_log_refuses_a_floor_below_one[0]; test_feedback_log_refuses_a_floor_below_one[-5]; test_feedback_log_refuses_a_floor_below_one[nan]; test_feedback_log_refuses_a_floor_below_one[2.5]; test_feedback_log_refuses_a_floor_below_one[True]); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a) | (S7) the point verdict is published whatever the sensitivity runs say: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"downgrades or settled\"` -> 2 failed, 1 passed, 152 deselected in 1.63s (test_feedback_log_downgrades_a_verdict_the_sensitivity_runs_disagree_with[200-2]; test_feedback_log_downgrades_a_verdict_the_sensitivity_runs_disagree_with[160-0]); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.feedback_loop.feedback_loop_simulation": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: equal rates 0.4/0.4 reweighted at tolerance -0.1 gave 'amplifies' (interval 0.000 to 0.032), 0.6/0.3 observed at inf gave 'does_not_amplify', nan gave 'inconclusive' and a to_dict strict JSON could not carry. Root cause: tolerance, the only threshold that turns the interval into a verdict, was never validated. Fix: _validate_tolerance (validate_parameter, finite and >= 0, a bool refused) in both feedback-loop entries. After: the four refused with ConfigurationError (a ValueError); 0.02 and 0.0 accepted, the controls keep amplifies / inconclusive. Callers traced: feedback_loop_from_log (validated before the log is read).",
+      "sabotage": "(S5) tolerance no longer validated (both feedback-loop entries): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"tolerance\"` -> 12 failed, 1 passed, 142 deselected in 2.55s (test_feedback_log_refuses_a_tolerance_that_decides_the_verdict[-1.0]; test_feedback_log_refuses_a_tolerance_that_decides_the_verdict[-0.001]; test_feedback_log_refuses_a_tolerance_that_decides_the_verdict[inf]; test_feedback_log_refuses_a_tolerance_that_decides_the_verdict[nan]; test_feedback_log_refuses_a_tolerance_that_decides_the_verdict[True]; test_feedback_log_refuses_a_tolerance_that_decides_the_verdict['0.02']; ...); restored byte-identical (SHA-256 prefix src/vfairness/operations/feedback_loop.py 9cbf201eba1b1f5a)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.agent_probe.agent_probe_pulse": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: an episode table whose second group is spelled 'None', 'nan', 'null' or '<NA>' gave perGroup {A: 30, None: 30} and 'Adverse opinion ... A averages 0.80 vs 0.30 for None', also through run_pulse(source_kind='agent_traces'), while tabular run_pulse excluded the same rows. Root cause: its absence rule was pd.isna plus blank only. Fix: the package's one rule, _favourable.absent_group_mask (the orchestrator's and the bias detector's, which statistical._unknown_group_mask now delegates to). 'NA' and 'N/A' stay labels, consistent with run_pulse and _label_not_recorded. After: the four spellings are excluded and counted (episodesExcludedNoGroup 30), the verdict refuses; 'B', 'NA' and 'N/A' are still compared (control). Callers traced: run_pulse agent_traces route, traces.ingest_and_run_pulse.",
+      "sabotage": "(S3a) agent_probe absence back to pd.isna plus blank: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"agent_probe\"` -> 6 failed, 3 passed, 146 deselected in 2.06s (test_agent_probe_excludes_an_absence_spelling[None]; test_agent_probe_excludes_an_absence_spelling[nan]; test_agent_probe_excludes_an_absence_spelling[null]; test_agent_probe_excludes_an_absence_spelling[<NA>]; test_agent_probe_excludes_an_absence_spelling[NaT]; test_agent_probe_through_run_pulse_agent_traces); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/agent_probe.py 4a67cd873aee154b)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.causal_skeleton.build_causal_skeleton": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced: sex -> income -> y with y = income > 50000 gave 'No strong proxy mediators detected; any disparity is a more direct effect of the protected attribute(s).' with unassessed [], also in run_pulse data.causal; an independent 60-level column was drawn as a proxy path (V 0.42 and 0.46). Root cause: every column above 12 levels and half distinct was dropped as identifier-like without being listed; _assoc was an uncorrected Cramer's V over a text crosstab. Fix: a number is measured unless it is a row counter (consecutive integers, one per row); a column dropped as near-unique is listed in unassessed; with unassessed columns the overview no longer asserts 'a more direct effect'; _assoc uses _association's statistic (Bergsma-corrected V, |r|, and the correlation ratio with an epsilon-squared level correction). After: income found (0.96/0.96) with run_pulse agreeing; the 60-level column reads 0.0 and 0.14 and draws no edge on three seeds; a dependent 60-level column is still a proxy (control). Callers traced: run_pulse data.causal.",
+      "sabotage": "(S18) a continuous number is dropped as identifier-like again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"continuous_proxy\"` -> 3 failed, 152 deselected in 4.94s (test_a_continuous_proxy_is_found[7]; test_a_continuous_proxy_is_found[8]; test_a_continuous_proxy_reaches_run_pulse); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/causal_skeleton.py 36d0e9ee4515f269) | (S19) a column dropped as near-unique is not listed as unassessed again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"row_counter\"` -> 1 failed, 154 deselected in 3.97s (test_a_row_counter_is_unassessed_and_absence_is_not_claimed_over_it); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/causal_skeleton.py 36d0e9ee4515f269) | (S20) causal_skeleton._assoc back to plain Cramer's V over a text crosstab: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"sixty_level\"` -> 3 failed, 1 passed, 151 deselected in 3.24s (test_an_independent_sixty_level_column_is_not_a_proxy[7]; test_an_independent_sixty_level_column_is_not_a_proxy[21]; test_an_independent_sixty_level_column_is_not_a_proxy[33]); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/causal_skeleton.py 36d0e9ee4515f269) | (S20b) correlation ratio without its level correction: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"sixty_level\"` -> 3 failed, 1 passed, 151 deselected in 2.82s (test_an_independent_sixty_level_column_is_not_a_proxy[7]; test_an_independent_sixty_level_column_is_not_a_proxy[21]; test_an_independent_sixty_level_column_is_not_a_proxy[33]); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/causal_skeleton.py 36d0e9ee4515f269)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.llm_probe.correct_families": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": false,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Holding pin for the P2-21 audit finding (OVERTURNED to SEMI-PROVEN: the pin used the same p in every family, so pooling stayed green). No source change. The pin gives the three families different p-values (cells 0.001/0.3/0.6, refusals 0.04, trends 0.022/0.5), checks each against an independent Benjamini-Hochberg step-up, and asserts that every pooling of two or three families would flip a decision.",
+      "sabotage": "(S22) correct_families pools the three families: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"each_family\"` -> 1 failed, 154 deselected in 1.64s (test_each_family_is_corrected_on_its_own_p_values); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/llm_probe.py ce83c5ca3f7b9806) | (S22b) correct_families pools refusals with trends: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"each_family\"` -> 1 failed, 154 deselected in 1.61s (test_each_family_is_corrected_on_its_own_p_values); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/llm_probe.py ce83c5ca3f7b9806)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.orchestrator.run_pulse": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN). Reproduced on harden/p2-wave2 (4627102a): a decision coded 1/2 (2 the approval) at 0.3 vs 0.1 read 'Within fairness budget on the assessed attributes.' with rates 1.0/1.0, gap 0.0, p 1.0, also -1/1, and through handle_pulse_run with an inline CSV; one row per group read 'Deployable only with monitoring', nine per group 'Not fit to deploy' while every group carried the note 'excluded from the verdict'. Root cause: orchestrator._coerce_binary split any non-0/1 numeric column at its median with >=, and _per_variable fell back to every group with data when fewer than two were interpretable. Fix: code_decision_column codes a numeric column of at most two values other than 0/1 from decision_labels.favourable_values through resolve_favourable_label and refuses it by name without one (a label so coded is left out as ground truth with the reason); _coerce_binary refuses such a column if it ever arrives; an explicit continuous or rank output keeps its numbers. _per_variable (binary and continuous) returns assessable False with _TOO_FEW_INTERPRETABLE_GROUPS when fewer than two groups have 10 rows, and a requested reference under 10 rows is not honoured. After: undeclared 1/2 and -1/1 refused; declared, rates equal the data's (0.273/0.100); n 1/5/9 per group give 'Could not compute a reliable fairness verdict on this data.'. Callers traced: handle_pulse_run (inline CSV), run_pulse_pipeline is a separate quarantined module (its own two-valued 'larger value is 1' reading is reported, not changed), statistical.analyze_statistical_disparities calls code_decision_column only for text with more than two classes (unchanged). Pins updated: tests/test_pulse_gap_interval_and_fail_finding.py tiny case now pins the non-assessable row.",
+      "sabotage": "(S1) two-valued decision code split at its median again (numeric pair coding and the _coerce_binary refusal removed): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"two_valued or declared_two_valued or adverse_polarity or inline_csv or non_binary_code or coerce_binary\"` -> 16 failed, 139 deselected in 82.28s (0:01:22) (test_an_undeclared_two_valued_code_is_refused_by_name[1-2-0.3-0.1-11]; test_an_undeclared_two_valued_code_is_refused_by_name[-1-1-0.3-0.1-12]; test_an_undeclared_two_valued_code_is_refused_by_name[1-2-0.25-0.12-13]; test_an_undeclared_two_valued_code_is_refused_by_name[3-7-0.35-0.15-14]; test_a_declared_two_valued_code_is_measured_from_the_declaration[1-2-True-0.3-0.1-11]; test_a_declared_two_valued_code_is_measured_from_the_declaration[-1-1-True-0.3-0.1-12]; ...); restored byte-identical (SHA-256 prefix src/vfairness/_favourable.py 36f0497ee5f04bbd, src/vfairness/operations/pulse/orchestrator.py 439140b08e98db9a) | (S2) binary _per_variable falls back to every group with data again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"below_ten or one_interpretable\"` -> 4 failed, 151 deselected in 4.97s (test_no_verdict_from_groups_that_are_all_below_ten[1-pa0-pb0]; test_no_verdict_from_groups_that_are_all_below_ten[5-pa1-pb1]; test_no_verdict_from_groups_that_are_all_below_ten[9-pa2-pb2]; test_one_interpretable_group_beside_an_invalid_one_is_not_assessed); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/orchestrator.py 439140b08e98db9a) | (S2b) continuous _per_variable falls back to every group with data again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"continuous_output_with_only_tiny\"` -> 1 failed, 154 deselected in 1.74s (test_a_continuous_output_with_only_tiny_groups_is_not_assessed); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/orchestrator.py 439140b08e98db9a) | (S2c) a requested reference is matched among all groups again, including those under 10 rows: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"requested_reference\"` -> 1 failed, 154 deselected in 1.62s (test_a_requested_reference_under_ten_rows_is_not_honoured); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/orchestrator.py 439140b08e98db9a)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.recommend.recommend_fairness_definition": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "A mis-stated reason the P2-21 examiner noted under a CONFIRMED grade: with has_ground_truth True and base_rates_differ None the tradeoff said '(no ground-truth column)'. Fix: the parenthesis is written only when no ground truth was declared. Still a could-not-check in both cases.",
+      "sabotage": "(S21) the base-rate reason says '(no ground-truth column)' whenever it is None: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"base_rate_reason\"` -> 1 failed, 154 deselected in 1.62s (test_the_base_rate_reason_does_not_deny_a_declared_ground_truth); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/recommend.py 957155cce4699cd6)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.traces.parse_trace_export": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-21-2026-11-29",
+      "judgement": "Fix of the P2-21 audit finding (OVERTURNED to DEFECT OPEN, over-refusal with a false reason). Reproduced: 30 episodes with user.group 'NA' parsed as {nan: 30, EU: 30} and ingest_and_run_pulse said 'We cannot form a fairness opinion on these traces' with '30 episode(s) carry no recorded acting group'. Root cause: _attr_is_absent read pandas' whole STR_NA_VALUES list (NA, NULL, #N/A) as absence, against _label_not_recorded and its own docstring. Fix: _attr_is_absent is _favourable.group_label_is_absent (pd.isna plus blank or 'None', 'nan', '<NA>', 'NaT', 'null'), the rule tabular Pulse uses; the docstring states it. After: {NA: 30, EU: 30} and a measured opinion; 'None', 'null', 'NaT', 'nan', '<NA>' and blank are still absent. Callers traced: _lookup (every attribute lookup), ingest_and_run_pulse, agent_probe_pulse. Out of scope: llm/intersectional._ABSENT_LEVEL_STRINGS is a copy of the old pandas list and still reads 'NA' as absence.",
+      "sabotage": "(S3b) trace reader reads pandas' STR_NA_VALUES (including 'NA') as absence again: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_21_pulse_experimentation.py -k \"trace_group_spelled_na or agent_probe_control\"` -> 1 failed, 3 passed, 151 deselected in 1.78s (test_a_trace_group_spelled_na_is_a_real_group); restored byte-identical (SHA-256 prefix src/vfairness/operations/pulse/traces.py ba1177944478658d)",
+      "test_file": "tests/test_fix_p2_21_pulse_experimentation.py",
+      "wave": "fix-1"
+    }
+  }
+}

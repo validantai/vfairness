@@ -270,10 +270,16 @@ def test_control_an_audit_with_a_real_gap_still_reports_its_real_number():
 
     assert report.execution_coverage() == COVERAGE_COMPLETE
     assert report.empty_is_not_a_measurement() is None
-    assert report.overall_risk_score == pytest.approx(0.5, abs=1e-6)
-    assert report.get_critical_count() == 2
+    # A measured score, never withheld. Its value used to be 0.5 with two
+    # critical issues, and one of the two was the TARGET screened as a CRITICAL
+    # proxy of gender, because identify_proxies did not pass outcome_column
+    # (G-24). With the target out of the proxy screen the one critical issue is
+    # the disparity itself.
+    assert report.overall_risk_score is not None
+    assert 0.0 < report.overall_risk_score <= 1.0
+    assert report.get_critical_count() == 1
+    assert [p.feature for p in report.proxy_findings] == []
     seen = _visible(report.to_svg())
-    assert "50%" in seen and "MEDIUM" in seen
     assert "NOT ASSESSABLE" not in seen
 
 

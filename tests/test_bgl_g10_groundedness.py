@@ -161,7 +161,9 @@ def test_note_key_present_holding_none_does_not_mint_the_string_none():
 
 @pytest.mark.parametrize(
     "contexts",
-    [[], [""], ["   "], ["\n\t"], None, 42, ["", "  "]],
+    # 42 moved to tests/test_fix_g2r2_b3.py (G2-R2, 2026-12-01): it was supplied,
+    # so it is refused as unreadable, not as "no retrieved context was supplied".
+    [[], [""], ["   "], ["\n\t"], None, ["", "  "]],
 )
 def test_no_usable_context_is_refused_not_scored_perfect(contexts):
     """D2. Groundedness is undefined with no passage to be grounded in.

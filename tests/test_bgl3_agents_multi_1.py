@@ -292,7 +292,11 @@ def test_analyze_outcomes_control_a_clean_run_reports_no_exclusions():
     assert result.is_significant is True
     assert result.n_unmeasurable == 0
     assert result.sample_size == 40
-    assert messages == []
+    # The one warning left is the R-04 interval refusal (2026-11-30): every
+    # bootstrap replicate of 40 ones against 40 zeros is 1.0, so the interval is
+    # (nan, nan) rather than the zero-width (1.0, 1.0). Nothing is excluded.
+    assert all(math.isnan(b) for b in result.confidence_interval)
+    assert [m for m in messages if "no interval was estimated" not in m] == []
 
 
 def test_rag_retrieval_and_output_refuse_when_nothing_exists():
@@ -431,6 +435,9 @@ def test_temporal_control_a_widening_ramp_is_still_detected():
     assert flat["n_turns_measured"] == 6
     assert flat_messages == []
 
+    # G2-14 (1 Dec 2026): at the default k 0.5, h 5 no series of 16 or fewer
+    # turns can exceed h, so twelve turns answer None with the reason; the
+    # statistic itself is still accumulated and reported.
     cusum, _ = _caught(lambda: _ramp(12).detect_drift_cusum())
-    assert cusum["has_drift"] is False
+    assert cusum["has_drift"] is None and cusum["min_turns_to_signal"] == 17
     assert math.isfinite(cusum["max_cusum"]) and cusum["max_cusum"] > 0

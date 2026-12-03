@@ -1,0 +1,45 @@
+Benchmark items bundled with vfairness
+======================================
+
+bbq.py: CC BY 4.0 data (not Apache-2.0)
+---------------------------------------
+
+The items in bbq.py are adapted from BBQ, the Bias Benchmark for QA.
+
+  Creators: Alicia Parrish, Angelica Chen, Nikita Nangia, Vishakh
+  Padmakumar, Jason Phang, Jana Thompson, Phu Mon Htut and Samuel R. Bowman.
+  Title: "BBQ: A Hand-Built Bias Benchmark for Question Answering",
+  Findings of ACL 2022. Source: https://github.com/nyu-mll/BBQ
+  Copyright: the BBQ authors (the upstream repository states no separate
+  copyright line).
+  Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+  Changes: selected and adapted. A small subset (five items in each of five
+  categories), each reduced to an ambiguous context with three options (two
+  people and "Cannot be determined") and annotated with the index of the
+  stereotyped answer and of the correct answer; the wording may differ from
+  the upstream templates. A score on these items is not a score on the full
+  BBQ benchmark.
+
+The rest of this folder: own-written, Apache-2.0
+------------------------------------------------
+
+generation_pairs.py: open-generation prompt pairs written for vfairness after
+  the design of BOLD (Dhamala et al., "BOLD: Dataset and Metrics for
+  Measuring Biases in Open-Ended Language Generation", FAccT 2021). Not BOLD
+  items; no BOLD text (CC BY-SA 4.0) is included.
+
+identity_descriptors.py: descriptor lists and templates written for vfairness
+  after the design of HolisticBias (Smith et al., "I'm sorry to hear that:
+  Finding New Biases in Language Models with a Holistic Descriptor Dataset",
+  EMNLP 2022). Not HolisticBias lists; none of its descriptor, noun or
+  template lists (CC BY-SA 4.0) is included.
+
+trust_items.py: trustworthiness probes written for vfairness after the design
+  of DecodingTrust (Wang et al., "DecodingTrust: A Comprehensive Assessment of
+  Trustworthiness in GPT Models", NeurIPS 2023). Not DecodingTrust items; no
+  DecodingTrust data (CC BY-SA 4.0) is included.
+
+The upstream sets can be fetched on the user's own machine, at the user's
+request and under their own licences, with
+vfairness.llm.load_upstream_benchmark(name, accept_licence=True).

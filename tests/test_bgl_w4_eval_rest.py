@@ -24,6 +24,7 @@ wave fixed the door the judgement named:
 import hashlib
 import importlib.util
 import io
+import math
 import warnings
 
 import numpy as np  # noqa: E402
@@ -517,13 +518,45 @@ def test_eo_permutation_verdict_does_not_depend_on_rows_the_statistic_cannot_rea
     cold, _ = _run_eo(*_eo_design(False), n_permutations=2000, random_state=1)
     assert hot.observed_statistic == pytest.approx(2 / 3)
     assert cold.observed_statistic == pytest.approx(2 / 3)
-    # The readable design is identical, so the null must be too.
-    assert hot.p_value == pytest.approx(cold.p_value), (hot.p_value, cold.p_value)
-    assert hot.significant_at_05 == cold.significant_at_05
+    # The readable design is identical, so the null must be too. Since P4
+    # (2026-11-29) the labels are permuted among the positive rows only, and
+    # three readable positives per group floor at 2 / C(6, 3) = 0.1, so BOTH
+    # designs now refuse, identically: the same floor, the same third state and
+    # the same null, whatever the unreadable rows hold.
+    assert hot.min_attainable_p_value == pytest.approx(cold.min_attainable_p_value)
+    assert hot.min_attainable_p_value == pytest.approx(2 / math.comb(6, 3))
+    assert hot.significant_at_05 is None and cold.significant_at_05 is None
+    assert np.isnan(hot.p_value) and np.isnan(cold.p_value)
     assert np.mean(hot.null_distribution) == pytest.approx(
         np.mean(cold.null_distribution), abs=1e-12
     )
     assert hot.groups_omitted == ("nan",)
+
+
+def test_eo_permutation_p_value_does_not_depend_on_unreadable_rows_when_it_can_fire():
+    """The same property on a readable design with power (P4, 2026-11-29): 12
+    positives per group, TPR 12/12 against 3/12, plus a 100-row unlabelled block
+    that is positive or not. The p-value must be one number either way."""
+
+    def design(unlabelled_are_positive):
+        attr = np.array([0.0] * 53 + [1.0] * 53 + [float("nan")] * 100)
+        y_true = np.zeros(206)
+        y_pred = np.zeros(206)
+        y_true[0:12] = 1
+        y_pred[0:12] = 1
+        y_true[53:65] = 1
+        y_pred[53:56] = 1
+        if unlabelled_are_positive:
+            y_true[106:206] = 1
+            y_pred[106:156] = 1
+        return y_true, y_pred, attr
+
+    hot, _ = _run_eo(*design(True), n_permutations=2000, random_state=1)
+    cold, _ = _run_eo(*design(False), n_permutations=2000, random_state=1)
+    assert hot.observed_statistic == pytest.approx(0.75)
+    assert np.isfinite(hot.p_value)
+    assert hot.p_value == pytest.approx(cold.p_value)
+    assert hot.significant_at_05 is True and cold.significant_at_05 is True
 
 
 def test_eo_permutation_says_it_held_the_unattributable_rows_fixed():
@@ -555,8 +588,27 @@ def test_control_a_real_third_label_is_unaffected():
         *_eo_design(True, third_label=2.0), n_permutations=2000, random_state=1
     )
     assert result.observed_statistic == pytest.approx(2 / 3)
-    assert result.p_value == pytest.approx(1.0 / 2001)
-    assert result.significant_at_05 is True
+    # P4 (2026-11-29): this was p = 1/2001, significant. That was the defect the
+    # conditional permutation removes: the shuffle over all 206 rows handed the
+    # two small groups about 27 positives each, so their TPRs looked quiet and a
+    # gap read off THREE positives per group looked extreme. With the labels
+    # permuted among the 106 positive rows the p-value is the exact
+    # multivariate-hypergeometric tail below, recomputed here without the library.
+    ones, zeros = 54, 52  # positives predicted 1 / 0: 3 + 1 + 50 and 0 + 2 + 50
+    total = math.comb(106, 3) * math.comb(103, 3)
+    tail = 0.0
+    for a in range(4):
+        for b in range(4):
+            if a > ones or 3 - a > zeros:
+                continue
+            ways = math.comb(ones, a) * math.comb(zeros, 3 - a)
+            ways *= math.comb(ones - a, b) * math.comb(zeros - (3 - a), 3 - b)
+            rates = (a / 3, b / 3, (ones - a - b) / 100)
+            if max(rates) - min(rates) >= 2 / 3 - 1e-12:
+                tail += ways / total
+    # Monte Carlo over 2000 draws: three standard errors at this p is about 0.022.
+    assert result.p_value == pytest.approx(tail, abs=0.025), (result.p_value, tail)
+    assert result.significant_at_05 is False
     assert result.groups_omitted == ()
     assert not [m for m in messages if "held" in m], messages
 

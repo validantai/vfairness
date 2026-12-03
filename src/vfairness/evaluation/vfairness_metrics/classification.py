@@ -15,7 +15,7 @@ Statistical Validation:
 """
 
 import warnings
-from typing import Dict, List, Literal, Optional, Tuple, Union
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 
@@ -24,13 +24,18 @@ from ._grouping import GroupManager, compute_max_difference
 from ._statistics import (
     RECOMMENDED_BOOTSTRAP_SAMPLES,
     SMALL_SAMPLE_THRESHOLD,
+    IntervalType,
     StatisticalResult,
+    _degenerate_bootstrap_result,
+    _register_rate_disparity_metric,
+    _strata_coverage_refusal,
     bayesian_proportion_ci,
     bootstrap_over_index,
     cohens_h,
     compute_metric_with_ci,
     odds_ratio,
     risk_ratio,
+    validate_confidence_level,
     wilson_score_interval,
 )
 from ._validation import (
@@ -38,6 +43,7 @@ from ._validation import (
     ArrayLike,
     MissingStrategy,
     _check_option,
+    read_binary,
     validate_inputs,
 )
 
@@ -192,16 +198,16 @@ def demographic_parity_difference(
         >>> dp = demographic_parity_difference(y_true, y_pred, gender)
         >>> print(f"DP Difference: {dp:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: demographic_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -275,16 +281,16 @@ def demographic_parity_ratio(
         >>> if ratio < 0.8:
         ...     print("Potential disparate impact detected")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: demographic_parity_ratio. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -380,16 +386,16 @@ def equal_opportunity_difference(
         >>> eo = equal_opportunity_difference(y_true, y_pred, race)
         >>> print(f"Equal Opportunity Difference: {eo:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equal_opportunity_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -473,16 +479,16 @@ def equalized_odds_difference(
         >>> eod = equalized_odds_difference(y_true, y_pred, gender)
         >>> print(f"Equalized Odds Difference: {eod:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equalized_odds_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -597,16 +603,16 @@ def predictive_parity_difference(
         >>> pp = predictive_parity_difference(y_true, y_pred, race)
         >>> print(f"Predictive Parity Difference: {pp:.3f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: predictive_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -864,16 +870,16 @@ def fpr_parity_difference(
         Maximum absolute difference in FPR across groups; NaN (insufficient evidence) when
         fewer than two groups have a DEFINED FPR.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fpr_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -946,16 +952,16 @@ def fnr_parity_difference(
         the same rule ``equal_opportunity_difference`` applies, and since FNR = 1 - TPR
         the two must be assessable under exactly the same conditions.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fnr_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1025,16 +1031,16 @@ def accuracy_parity_difference(
         Maximum absolute difference in accuracy across groups; NaN (insufficient evidence)
         when fewer than two groups have a defined accuracy.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: accuracy_parity_difference. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1088,16 +1094,16 @@ def worst_group_accuracy(
         group was excluded by the size gate (the excluded group could be the
         worst, so the worst-group statistic is not assessable).
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: worst_group_accuracy. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1176,16 +1182,16 @@ def disparate_impact_ratio(
         to test for adverse impact, and a 1.0 would clear the four-fifths floor - and
         the sealed ``lower_bound >= 0.80`` gate with it - on an undefined quotient.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: disparate_impact_ratio. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1220,16 +1226,16 @@ def negative_predictive_value_difference(
         dropped and the survivors' spread reported in its place: that spread is a LOWER
         bound, not a measurement. Same rule as ``equal_opportunity_difference``.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: negative_predictive_value_difference. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
@@ -1303,6 +1309,45 @@ def _recorded_mask(values: np.ndarray) -> np.ndarray:
     return np.isfinite(numeric)
 
 
+#: The two definitions ``conditional_demographic_disparity`` computes (G-19).
+CDD_DEFINITIONS = ("max_within_stratum_rate_gap", "wachter_composition")
+
+
+def _wachter_cdd(
+    yp: np.ndarray,
+    a: np.ndarray,
+    s: np.ndarray,
+    recorded: np.ndarray,
+    valid_groups: set,
+    focal_group: Any,
+    min_cell: int,
+) -> float:
+    """Signed, composition-based CDD of Wachter, Mittelstadt and Russell (2021).
+
+    Within stratum k, ``DD_k = P(group = d | rejected, k) - P(group = d |
+    accepted, k)`` over the rows of the valid groups with a recorded decision;
+    the strata are pooled by their size. Positive means the focal group ``d``
+    is over-represented among the rejected: it is disadvantaged. A stratum
+    holding fewer than ``min_cell`` accepted or rejected rows is left out (its
+    composition cannot be read), and NaN is returned when none is left.
+    """
+    in_valid = np.isin(a, list(valid_groups)) & recorded
+    total = 0.0
+    weight = 0.0
+    for level in np.unique(s[in_valid]):
+        m = in_valid & (s == level)
+        acc = m & (yp == 1)
+        rej = m & (yp == 0)
+        n_acc, n_rej = int(acc.sum()), int(rej.sum())
+        if n_acc < min_cell or n_rej < min_cell:
+            continue
+        dd = float(np.mean(a[rej] == focal_group)) - float(np.mean(a[acc] == focal_group))
+        n_k = int(m.sum())
+        total += n_k * dd
+        weight += n_k
+    return total / weight if weight else float("nan")
+
+
 def conditional_demographic_disparity(
     y_pred: ArrayLike,
     sensitive_attr: ArrayLike,
@@ -1310,6 +1355,8 @@ def conditional_demographic_disparity(
     *,
     min_group_size: int = 30,
     min_cell: int = 5,
+    definition: str = "max_within_stratum_rate_gap",
+    focal_group: Any = None,
 ) -> float:
     """Conditional demographic disparity (CDD): the selection-rate disparity that REMAINS
     after conditioning on a legitimate stratifier (an audited, non-proxy factor such as a
@@ -1326,10 +1373,19 @@ def conditional_demographic_disparity(
             WITHIN each level and pooled by size.
         min_group_size: minimum size for a protected group to be assessed at all.
         min_cell: minimum (stratum, group) cell size to enter that stratum's disparity.
+        definition: ``"max_within_stratum_rate_gap"`` (the default, and the statistic
+            sealed cells gate on) or ``"wachter_composition"``, the signed
+            composition-based CDD of Wachter, Mittelstadt and Russell (2021) for
+            ``focal_group`` (G-19, 2026-11-22). Every caller names which one it reports.
+        focal_group: the group ``d`` of the Wachter definition; required for it.
 
     Returns:
-        Assessed-stratum-weighted within-stratum demographic-parity difference, a float in
-        [0, 1]; NaN (insufficient evidence) when no stratum has two assessable groups.
+        Under the default definition, the assessed-stratum-weighted within-stratum
+        demographic-parity difference, a float in [0, 1]; NaN (insufficient evidence)
+        when no stratum has two assessable groups. Under ``wachter_composition``, the
+        size-weighted ``P(d | rejected, k) - P(d | accepted, k)`` in [-1, 1], positive
+        when ``d`` is disadvantaged; NaN when no stratum holds ``min_cell`` accepted and
+        rejected rows.
 
     Reference: Wachter, Mittelstadt & Russell (2021), Why Fairness Cannot Be Automated
     (conditional demographic disparity as the EU objective-justification mirror).
@@ -1356,18 +1412,19 @@ def conditional_demographic_disparity(
     recorded open decision, not an oversight; it is deliberately not realigned because
     sealed assessment cells gate on the current statistic and changing the formula would
     alter already-sealed verdicts. Full record: ``docs/DIVERGENCES.md`` in the project
-    repository, section "Conditional demographic disparity (CDD)".
+    repository, section "Conditional demographic disparity (CDD)". Since G-19 (2026-11-22)
+    the paper's statistic is available beside it, as ``definition="wachter_composition"``.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: conditional_demographic_disparity. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -1378,6 +1435,12 @@ def conditional_demographic_disparity(
     s = np.asarray(strata)
     if not (len(yp) == len(a) == len(s)):
         raise ValueError("y_pred, sensitive_attr and strata must have the same length")
+    if definition not in CDD_DEFINITIONS:
+        raise ValueError(f"definition must be one of {CDD_DEFINITIONS}, not {definition!r}")
+    if definition == "wachter_composition" and focal_group is None:
+        raise ValueError(
+            "the wachter_composition definition is signed for one group: pass focal_group"
+        )
 
     gm = GroupManager(a, min_group_size=min_group_size)
     _warn_dropped_groups(gm)
@@ -1405,6 +1468,11 @@ def conditional_demographic_disparity(
             f"retains two assessable groups.",
             UserWarning,
         )
+
+    if definition == "wachter_composition":
+        if focal_group not in valid_groups:
+            return float("nan")
+        return _wachter_cdd(yp, a, s, recorded, valid_groups, focal_group, min_cell)
 
     cdd = 0.0
     assessed_weight = 0.0
@@ -1488,16 +1556,16 @@ def auroc_parity(
         is uninformative for a group, and a spread computed over the survivors is a LOWER
         bound on the real gap, not a measurement of it.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: auroc_parity. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1571,16 +1639,16 @@ def net_benefit_parity(
         Max |net_benefit_g - net_benefit_h| across groups; NaN (insufficient evidence) when
         fewer than two groups have a defined net benefit.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: net_benefit_parity. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -1675,16 +1743,14 @@ def conditional_adverse_impact(
     joint-fit fair-lending regression estimand (Ross & Yinger 2002), the binary-outcome
     counterpart of ``pricing_disparity``.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: conditional_adverse_impact. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -1769,7 +1835,13 @@ def conditional_adverse_impact(
         )
         return float("nan")
 
-    model = LogisticRegression(max_iter=1000, C=1e6, fit_intercept=False)
+    # The estimand is the maximum-likelihood fit, so the solver has to reach it.
+    # lbfgs stops at its default tol=1e-4, and the AME gap then sat 6.8e-05 away
+    # from the statsmodels Logit MLE on the three-group reference fixture (P4,
+    # 2026-11-29, tests/test_reference_parity_registry.py). At tol=1e-10 it agrees
+    # to 6e-09 for two or three more iterations. C=1e6 stays: it is what keeps a
+    # quasi-separated design finite, and its pull is far below that tolerance.
+    model = LogisticRegression(max_iter=1000, C=1e6, fit_intercept=False, tol=1e-10)
     model.fit(design, yp)
 
     # AME of each group: set the whole sample to that group (covariates fixed), average the
@@ -1803,11 +1875,15 @@ def demographic_parity_difference_with_ci(
     """
     Compute demographic parity difference with confidence interval.
 
-    Uses stratified bootstrap resampling to maintain group proportions.
-    For small samples (n < 30 per group) the 'auto'/'bayesian' path currently
-    falls back to bootstrap with doubled resamples (and warns); a genuine
-    Bayesian difference interval is available via
-    ``_statistics.bayesian_difference_ci`` for two-group proportion gaps.
+    ``method='auto'`` (the default) gives the closed-form interval of a rate gap
+    at any group size: the Newcombe hybrid score interval for two groups, and the
+    pairwise Newcombe intervals at the Bonferroni level for more than two (see
+    :func:`~vfairness.evaluation.vfairness_metrics._statistics.compute_metric_with_ci`).
+    ``method='bootstrap'`` runs the stratified bootstrap instead, and
+    ``method='bayesian'`` the Jeffreys posterior of each group's rate.
+    ``result.method`` names the interval that was built. Until 2026-11-16 every
+    path here was a bootstrap, also for small groups, and 'bayesian' fell back to
+    it.
 
     Args:
         y_true: True binary labels (0/1)
@@ -1815,9 +1891,10 @@ def demographic_parity_difference_with_ci(
         sensitive_attr: Protected attribute values
         min_group_size: Minimum samples required per group
         missing_strategy: How to handle missing values
-        n_bootstrap: Number of bootstrap samples (≥5000 recommended)
+        n_bootstrap: Number of bootstrap samples (≥5000 recommended), or of
+            posterior draws for 'bayesian'; a closed form does not resample
         confidence_level: Confidence level (e.g., 0.95)
-        method: 'auto' (select based on sample size), 'bootstrap', or 'bayesian'
+        method: 'auto' (closed form), 'bootstrap', or 'bayesian'
         random_state: Random seed for reproducibility
 
     Returns:
@@ -1831,16 +1908,16 @@ def demographic_parity_difference_with_ci(
         ...       f"95% CI [{result.lower_bound:.3f}, {result.upper_bound:.3f}]")
         >>> print(f"Interval type: {result.interval_type.value}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: demographic_parity_difference_with_ci. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
@@ -1891,9 +1968,16 @@ def predictive_parity_difference_with_ci(
     Returns:
         StatisticalResult with point estimate and confidence/credible interval.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: predictive_parity_difference_with_ci. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
@@ -1950,9 +2034,16 @@ def equalized_odds_difference_with_ci(
     Returns:
         StatisticalResult with point estimate and interval
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equalized_odds_difference_with_ci. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -2009,9 +2100,16 @@ def equal_opportunity_difference_with_ci(
     Returns:
         StatisticalResult with point estimate and interval
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: equal_opportunity_difference_with_ci. See docs/BETA_GO_LIVE_PLAN.md
     for the batch definitions.
@@ -2078,9 +2176,16 @@ def compute_effect_sizes(
         ...     print(f"{pair}: Cohen's d = {e['cohens_d_positive_rate']:.3f}")
         ...     print(f"  Risk Ratio = {e['risk_ratio'][0]:.2f}")
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: compute_effect_sizes. See docs/BETA_GO_LIVE_PLAN.md for the batch
     definitions.
@@ -2428,6 +2533,10 @@ def selection_rate_disparity_matrix(
             computed over EVERY group. It is disclosed, never published as the
             headline: the pairwise ratio_matrix / difference_matrix already
             carry every measured comparison.
+        selection_cut: None when ``y_pred`` holds 0/1 decisions or labels;
+            for scores, ``{basis, threshold}``: the cut this function chose
+            (the median of three or more scores, the midpoint of two), with a
+            warning. Threshold scores into 0/1 decisions first to choose it.
 
     Raises:
         ConfigurationError: If ``missing_strategy`` is not one of the three
@@ -2440,12 +2549,16 @@ def selection_rate_disparity_matrix(
     """
     import pandas as pd
 
-    from ._statistics import _norm_ppf, group_reliability
+    from ._statistics import _norm_ppf, group_reliability, validate_confidence_level
 
     # FAIL CLOSED before any row is touched: an unrecognised strategy is a
     # configuration mistake, not a request for the 'exclude' default. Same
     # refusal, same error type, as every other option in the library.
     _check_option(missing_strategy, "missing_strategy", VALID_MISSING_STRATEGIES)
+    # A NaN or out-of-range level gave every group the interval [0, 1] with no
+    # warning (P2 audit, 2026-11-29): the z below came out NaN and the Wilson
+    # clamp turned it into the widest interval there is.
+    confidence_level = validate_confidence_level(confidence_level)
 
     # Wilson score interval -- closed-form, robust for proportions incl.
     # rates near 0/1 and small n, no special functions (the Beta-ppf path
@@ -2464,6 +2577,7 @@ def selection_rate_disparity_matrix(
     # True/False, 0/1 or a continuous score. Do NOT route through
     # validate_inputs (it forces y_true to float and crashes on strings).
     s = pd.Series(np.asarray(y_pred).ravel())
+    selection_cut: Optional[Dict[str, Any]] = None
     if s.dtype == bool:
         yp = s.astype(int).to_numpy()
     elif pd.api.types.is_numeric_dtype(s):
@@ -2471,6 +2585,31 @@ def selection_rate_disparity_matrix(
         u = set(pd.unique(num.dropna()))
         if u and u <= {0, 1}:
             yp = num.fillna(0).astype(int).to_numpy()
+        elif len(u) == 2 and not (min(u) >= 0.0 and max(u) <= 1.0):
+            # TWO CODES THAT ARE NOT 0/1 SAY NOTHING ABOUT WHICH ONE IS SELECTED
+            # (P2 audit, 2026-11-29). They went through the median cut below, the
+            # median equals the lower code whenever it is the more frequent one,
+            # and every row counted as selected: predictions coded 1/2 or -1/1
+            # published rate 1.0 for every group and min_ratio 1.0, the
+            # four-fifths all-clear, with no warning. Refused, as the docstring
+            # promises for labels that cannot be mapped.
+            raise ValueError(
+                f"y_pred holds two codes that are not 0 and 1 "
+                f"({sorted(float(v) for v in u)}); it cannot tell which one means "
+                f"selected. Recode predictions to 0/1 before calling "
+                f"selection_rate_disparity_matrix."
+            )
+        elif len(u) == 2:
+            # Two scores inside [0, 1]: the higher one is selected, which is the
+            # median rule's own reading whenever the median falls between them.
+            # The cut sits at their midpoint, because the median of two values
+            # IS the lower one when it is the more frequent (the defect above).
+            thr = (min(u) + max(u)) / 2.0
+            yp = (num.fillna(thr - 1) >= thr).astype(int).to_numpy()
+            selection_cut = {
+                "basis": "midpoint of the two scores",
+                "threshold": float(thr),
+            }
         elif num.dropna().nunique() <= 1:
             # Degenerate constant scores: the median equals every score, so
             # the old `>= median` rule marked 100% of EVERY group selected
@@ -2487,6 +2626,28 @@ def selection_rate_disparity_matrix(
         else:
             thr = float(np.nanmedian(num)) if num.notna().any() else 0.5
             yp = (num.fillna(thr - 1) >= thr).astype(int).to_numpy()
+            selection_cut = {"basis": "median of the scores", "threshold": thr}
+        if selection_cut is not None:
+            # A CUT THE CALLER DID NOT CHOOSE IS DECLARED (follow-up, 2026-11-29).
+            # Scores where 0/1 decisions are required were cut at their median in
+            # silence, so "selection rate" meant "share above the pooled median",
+            # an even split overall by construction, and nothing in the result
+            # said so. read_binary refuses such a column elsewhere; here scores
+            # are a documented input, so the cut is named in the result and in a
+            # warning in read_binary's words, and the caller can threshold first.
+            _, problem = read_binary(num.to_numpy(dtype=float), "y_pred")
+            # read_binary's count and examples, without its advice for functions
+            # that take a positive value (this one does not).
+            counted = str(problem).split(";")[0]
+            warnings.warn(
+                f"selection_rate_disparity_matrix: {counted}. The rates here count a row "
+                f"as selected when its score is at or above {selection_cut['threshold']:.6g} "
+                f"(the {selection_cut['basis']}), a cut this function chose and not a "
+                f"decision the system made; threshold the scores into 0/1 decisions "
+                f"first to choose the cut.",
+                UserWarning,
+                stacklevel=2,
+            )
     else:
         low = s.astype("string").str.strip().str.lower()
         truthy = {
@@ -2791,6 +2952,9 @@ def selection_rate_disparity_matrix(
         "max_difference_pair": max_pair,
         "headline_basis": headline_basis,
         "headline_over_all_groups": headline_over_all,
+        # None for 0/1 decisions and labels; for scores, the cut this function
+        # chose ({basis, threshold}), also stated in a warning.
+        "selection_cut": selection_cut,
         # WHICH GROUPS THE HEADLINE LEFT OUT, always present (2026-10-01). With two
         # or more interpretable groups the headline is computed over those alone,
         # which is right, but a group excluded as too small to read was visible
@@ -2827,16 +2991,16 @@ def disparate_impact_ratio_with_ci(
     seal gates on the CI LOWER bound (``lower_bound >= 0.80``, one-sided equivalence), so a noisy
     point estimate below 0.80 does not fail a model whose interval clears the floor.
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: disparate_impact_ratio_with_ci. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -2885,9 +3049,16 @@ def fpr_parity_difference_with_ci(
     EU-hiring / healthcare seal gates on the whole CI being within [-margin, +margin] (TOST
     equivalence), completing the sealed equalized-odds criterion on affirmative evidence.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: fpr_parity_difference_with_ci. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -2929,9 +3100,16 @@ def negative_predictive_value_difference_with_ci(
     """Confidence interval for the negative-predictive-value parity gap (a criminal-justice
     sufficiency diagnostic), via the shared stratified-bootstrap / Bayesian router.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: negative_predictive_value_difference_with_ci. See
     docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
@@ -2958,6 +3136,205 @@ def negative_predictive_value_difference_with_ci(
     )
 
 
+#: Below this spread the tie-aware resample observed no variation: the
+#: statistic is a share in [0, 1], and float rounding of a weighted sum of
+#: shares stays near 1e-16.
+_NO_VARIATION = 1e-12
+
+
+def _cdd_tie_aware_interval(
+    yp: np.ndarray,
+    a: np.ndarray,
+    s: np.ndarray,
+    *,
+    min_group_size: int,
+    min_cell: int,
+    n_bootstrap: int,
+    confidence_level: float,
+    random_state: Optional[int],
+) -> StatisticalResult:
+    """Interval for the max within-stratum rate gap that stays valid at ties (G-19).
+
+    The statistic is a size-weighted sum of per-stratum ranges ``max_g p_gk -
+    min_g p_gk``. A range is not differentiable where two groups tie for the
+    top or the bottom (in particular at parity, where every group ties), and a
+    plain bootstrap of it is inconsistent there: the resampled ranges are
+    folded around the observed one rather than around the truth. Measured on
+    the planted ``legit_factor`` grid, the basic interval covered the true gap
+    in about 0.905 of runs (0.88 at parity), and with three groups at parity
+    only 0.60.
+
+    This construction resamples rows within each protected group (as the
+    bootstrap did) and reads each stratum's change in rates ``e* = p* - p``.
+    For each assessed stratum it asks whether the top and the bottom group are
+    clearly ordered: a group that lies within ``kappa`` standard errors of the
+    sample maximum (or minimum) is a plausible tie, with ``kappa = sqrt(log
+    N)`` (the generalised moment selection rule of Andrews and Soares 2010).
+
+    * A clearly ordered stratum enters linearly, ``e*_max - e*_min``.
+    * A stratum with a plausible tie enters the lower bound as ``max over the
+      plausible top of e* - min over the plausible bottom of e*``, which bounds
+      how far the estimate can sit above the truth (Fang and Santos 2019, the
+      directional derivative of the range), and the upper bound linearly on
+      the plausible top and bottom pair whose difference varies most, which
+      bounds how far it can sit below.
+    * The resampled stratum weights enter both sides linearly.
+
+    The lower bound is ``estimate - q(1 - alpha/2)`` of the first sum and the
+    upper bound ``estimate - q(alpha/2)`` of the second, so each side misses
+    with probability at most ``alpha/2`` whatever the true configuration; at
+    parity and near ties the interval is conservative, elsewhere it is the
+    usual linear interval. The lower bound is clipped at 0 and the upper bound
+    never falls below the estimate.
+    """
+    point = conditional_demographic_disparity(
+        yp, a, s, min_group_size=min_group_size, min_cell=min_cell
+    )
+    n_rows = len(yp)
+    method_name = "stratified_bootstrap_tie_aware"
+
+    def _empty(reason: str) -> StatisticalResult:
+        return StatisticalResult(
+            point_estimate=point,
+            lower_bound=np.nan,
+            upper_bound=np.nan,
+            interval_type=IntervalType.CONFIDENCE,
+            confidence_level=confidence_level,
+            method=method_name,
+            sample_size=n_rows,
+            n_bootstrap=0,
+            metadata={"interval_construction": "tie_aware", "warning": reason},
+        )
+
+    if not np.isfinite(point):
+        return _empty("The point estimate could not be read, so no interval was estimated")
+    refusal = _strata_coverage_refusal("conditional_demographic_disparity_with_ci", a, n_rows)
+    if refusal is not None:
+        raise InvalidDataError(refusal)
+
+    gm = GroupManager(a, min_group_size=min_group_size)
+    valid = sorted(gm.get_valid_groups(warn_if_empty=False), key=str)
+    recorded = _recorded_mask(yp)
+    levels = list(np.unique(s))
+    level_pos = {lv: i for i, lv in enumerate(levels)}
+    s_idx = np.array([level_pos[v] for v in s], dtype=int)
+    n_strata = len(levels)
+    resample_groups = list(np.unique(a))
+    success = np.zeros(n_rows, dtype=bool)
+    success[recorded] = np.asarray(yp[recorded], dtype=float) == 1
+    # Row state: 0 failure, 1 success, 2 unrecorded (an absent decision).
+    state = np.where(~recorded, 2, success.astype(int))
+
+    def counts_for(rows: np.ndarray) -> np.ndarray:
+        """(stratum, state) counts of the given rows."""
+        flat = s_idx[rows] * 3 + state[rows]
+        return np.bincount(flat, minlength=n_strata * 3).reshape(n_strata, 3)
+
+    observed = {g: counts_for(np.flatnonzero(a == g)) for g in resample_groups}
+    stratum_n = np.stack(list(observed.values())).sum(axis=(0, 2)).astype(float)
+    vpos = [resample_groups.index(g) for g in valid]
+    succ = np.array([observed[g][:, 1] for g in valid], dtype=float)
+    fail = np.array([observed[g][:, 0] for g in valid], dtype=float)
+    rec = succ + fail
+    assessed = (rec >= max(int(min_cell), 1)).all(axis=0)
+    if len(valid) < 2 or not assessed.any():
+        return _empty("No stratum held two assessable groups")
+    rate = np.where(rec > 0, succ / np.maximum(rec, 1.0), np.nan)
+    weight = np.where(assessed, stratum_n, 0.0) / stratum_n[assessed].sum()
+    spread = np.zeros(n_strata)
+    spread[assessed] = rate[:, assessed].max(axis=0) - rate[:, assessed].min(axis=0)
+
+    rng = np.random.default_rng(random_state)
+    b = int(n_bootstrap)
+    draws = np.zeros((b, len(resample_groups), n_strata, 3))
+    for gi, g in enumerate(resample_groups):
+        cnt = observed[g].ravel().astype(float)
+        total = int(cnt.sum())
+        draws[:, gi] = rng.multinomial(total, cnt / total, size=b).reshape(b, n_strata, 3)
+    d_valid = draws[:, vpos]
+    d_succ = d_valid[..., 1]
+    d_rec = d_succ + d_valid[..., 0]
+    usable = (d_rec[:, :, assessed] > 0).all(axis=(1, 2))
+    n_dropped = int((~usable).sum())
+    if usable.sum() < 10:
+        return _empty("Too few resamples kept every assessed cell")
+    d_succ, d_rec, draws = d_succ[usable], d_rec[usable], draws[usable]
+    e = d_succ / np.maximum(d_rec, 1.0) - rate[None]
+    d_stratum_n = draws.sum(axis=(1, 3))
+    d_weight = d_stratum_n / d_stratum_n[:, assessed].sum(axis=1, keepdims=True)
+
+    n_used = float(rec[:, assessed].sum())
+    kappa = float(np.sqrt(np.log(max(n_used, 3.0))))
+    smoothed = (succ + 1.0) / (rec + 2.0)
+    var = smoothed * (1.0 - smoothed) / np.maximum(rec, 1.0)
+    low_side = np.zeros(len(e))
+    up_side = np.zeros(len(e))
+    ambiguous = 0
+    for k in np.flatnonzero(assessed):
+        pk, vk, ek = rate[:, k], var[:, k], e[:, :, k]
+        top, bottom = int(np.argmax(pk)), int(np.argmin(pk))
+        near_top = (pk[top] - pk) <= kappa * np.sqrt(vk + vk[top])
+        near_bottom = (pk - pk[bottom]) <= kappa * np.sqrt(vk + vk[bottom])
+        near_top[top] = near_bottom[bottom] = True
+        reweight = (d_weight[:, k] - weight[k]) * spread[k]
+        low_side += reweight
+        up_side += reweight
+        if near_top.sum() == 1 and near_bottom.sum() == 1 and top != bottom:
+            linear = ek[:, top] - ek[:, bottom]
+            low_side += weight[k] * linear
+            up_side += weight[k] * linear
+            continue
+        ambiguous += 1
+        low_side += weight[k] * (ek[:, near_top].max(axis=1) - ek[:, near_bottom].min(axis=1))
+        pairs = [
+            (g, h) for g in np.flatnonzero(near_top) for h in np.flatnonzero(near_bottom) if g != h
+        ]
+        g, h = max(pairs, key=lambda gh: float(np.var(ek[:, gh[0]] - ek[:, gh[1]])))
+        up_side += weight[k] * (ek[:, g] - ek[:, h])
+
+    meta = {
+        "interval_construction": "tie_aware",
+        "n_groups": len(valid),
+        "strata_assessed": int(assessed.sum()),
+        "strata_with_plausible_tie": ambiguous,
+        "tie_threshold_se": kappa,
+        "resamples_dropped_empty_cell": n_dropped,
+    }
+    if float(np.ptp(low_side)) <= _NO_VARIATION or float(np.ptp(up_side)) <= _NO_VARIATION:
+        # NO SAMPLING VARIATION, NO INTERVAL (G2 audit, 2026-12-01). When every
+        # assessed cell rate is 0 or 1 a resample cannot move any rate, both
+        # sides are the same number on every draw and the bounds came out as the
+        # zero-width [0.0, 0.0], the certainty CB-02 forbids; the percentile path
+        # on the same data already refused. Same refusal, same flag. A floor,
+        # not == 0: the stratum reweighting leaves rounding (group a all
+        # selected, b none gave [1.0, 1.0] with a spread of 1e-16).
+        return _degenerate_bootstrap_result(
+            "conditional_demographic_disparity_with_ci",
+            point,
+            method_name,
+            confidence_level,
+            n_rows,
+            int(len(e)),
+            metadata=meta,
+        )
+
+    alpha = 1.0 - confidence_level
+    lower = max(0.0, point - float(np.quantile(low_side, 1.0 - alpha / 2.0)))
+    upper = min(1.0, max(point, point - float(np.quantile(up_side, alpha / 2.0))))
+    return StatisticalResult(
+        point_estimate=point,
+        lower_bound=lower,
+        upper_bound=upper,
+        interval_type=IntervalType.CONFIDENCE,
+        confidence_level=confidence_level,
+        method=method_name,
+        sample_size=n_rows,
+        n_bootstrap=int(len(e)),
+        standard_error=float(np.std(up_side, ddof=1)),
+        metadata=meta,
+    )
+
+
 def conditional_demographic_disparity_with_ci(
     y_pred: ArrayLike,
     sensitive_attr: ArrayLike,
@@ -2967,8 +3344,10 @@ def conditional_demographic_disparity_with_ci(
     min_cell: int = 5,
     n_bootstrap: int = 2000,
     confidence_level: float = 0.95,
-    method: Literal["percentile", "basic"] = "basic",
+    method: Optional[Literal["tie_aware", "percentile", "basic"]] = None,
     random_state: Optional[int] = None,
+    definition: str = "max_within_stratum_rate_gap",
+    focal_group: Any = None,
 ) -> StatisticalResult:
     """Confidence interval for the conditional demographic disparity (the EU-hiring sealed
     primary). Because the statistic also needs the strata array it bootstraps over row indices,
@@ -2979,6 +3358,8 @@ def conditional_demographic_disparity_with_ci(
     literature: see the DIVERGENCE note on ``conditional_demographic_disparity``. This is an
     unsigned within-stratum selection-rate spread, not the signed composition-based statistic
     of Wachter, Mittelstadt & Russell (2021), and the two diverge materially on the same data.
+    Pass ``definition="wachter_composition"`` with ``focal_group`` for the signed statistic
+    of that paper (G-19); the interval is then of that statistic.
 
     INTERVAL CONSTRUCTION (changed 2026-09-16, BGL-S2). ``method`` defaults to ``'basic'``.
     CDD is a FOLDED max-min spread: it cannot go below zero, so the bootstrap distribution of
@@ -2998,9 +3379,31 @@ def conditional_demographic_disparity_with_ci(
     margin for this metric, or pass ``method='percentile'`` explicitly to reproduce a sealed
     cell issued before this date.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    INTERVAL CONSTRUCTION (changed again 2026-11-23, G-19). ``method`` now defaults to
+    ``'tie_aware'`` for the max within-stratum rate gap (``None`` resolves to it; under
+    ``wachter_composition``, a signed and smooth statistic, ``None`` keeps ``'basic'``). The
+    basic interval corrects the upward shift only to first order, and a range is not
+    differentiable where groups tie, so it still undercovered: on the planted
+    ``legit_factor`` grid (two groups, two strata) it covered the true gap in 0.905 of 200
+    runs, 0.88 to 0.90 at parity, where its lower bound excluded zero in about one run in
+    ten; with three groups at parity it covered in 0.60 (300 runs). The tie-aware interval
+    (see ``_cdd_tie_aware_interval``) reads each stratum's change in rates under the same
+    group-stratified resample and bounds each side separately, so it holds its level at ties
+    and near them: on the same grid it covered in 0.944 to 0.971 (1,000 runs per setting),
+    and with three groups 0.956 to 1.000 (500 runs per setting; conservative where two groups
+    tie). It is also cheaper: one resample of cell counts instead of one full recomputation
+    per draw. Its upper bound differs from the basic one; re-derive a TOST margin registered
+    against the basic upper bound, or pass ``method='basic'`` to reproduce a cell issued
+    before this date.
+
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: conditional_demographic_disparity_with_ci. See
     docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
@@ -3009,10 +3412,46 @@ def conditional_demographic_disparity_with_ci(
     yp = np.asarray(y_pred)
     a = np.asarray(sensitive_attr)
     s = np.asarray(strata)
+    if not (len(yp) == len(a) == len(s)):
+        raise ValueError("y_pred, sensitive_attr and strata must have the same length")
+    if definition not in CDD_DEFINITIONS:
+        raise ValueError(f"definition must be one of {CDD_DEFINITIONS}, not {definition!r}")
+    if method is None:
+        method = "tie_aware" if definition == "max_within_stratum_rate_gap" else "basic"
+    if method == "tie_aware":
+        if definition != "max_within_stratum_rate_gap":
+            raise ConfigurationError(
+                "method='tie_aware' is the interval of the max within-stratum rate gap; the "
+                "signed wachter_composition statistic has no ties to handle: use 'basic' or "
+                "'percentile'"
+            )
+        return _cdd_tie_aware_interval(
+            yp,
+            a,
+            s,
+            min_group_size=min_group_size,
+            min_cell=min_cell,
+            n_bootstrap=n_bootstrap,
+            confidence_level=validate_confidence_level(confidence_level),
+            random_state=random_state,
+        )
+    if method not in ("percentile", "basic"):
+        raise ConfigurationError(
+            f"method must be 'tie_aware', 'percentile' or 'basic', not {method!r}"
+        )
+    bootstrap_method: Literal["percentile", "basic"] = (
+        "percentile" if method == "percentile" else "basic"
+    )
 
     def stat(i: np.ndarray) -> float:
         return conditional_demographic_disparity(
-            yp[i], a[i], s[i], min_group_size=min_group_size, min_cell=min_cell
+            yp[i],
+            a[i],
+            s[i],
+            min_group_size=min_group_size,
+            min_cell=min_cell,
+            definition=definition,
+            focal_group=focal_group,
         )
 
     return bootstrap_over_index(
@@ -3021,6 +3460,26 @@ def conditional_demographic_disparity_with_ci(
         groups=a,
         n_bootstrap=n_bootstrap,
         confidence_level=confidence_level,
-        method=method,
+        method=bootstrap_method,
         random_state=random_state,
     )
+
+
+# The rate metrics above, registered with the interval router (2026-11-16) so
+# compute_metric_with_ci gives each one the closed form for its type instead of a
+# bootstrap: Newcombe for a gap of two rates, Katz for a ratio. Keyed by the
+# function object, never by a name. equalized_odds_difference is NOT here: it is
+# the larger of two gaps and has no closed form of its own, so it keeps the
+# stratified bootstrap.
+for _func, _rate, _statistic in (
+    (demographic_parity_difference, "selection", "difference"),
+    (demographic_parity_ratio, "selection", "ratio"),
+    (disparate_impact_ratio, "selection", "ratio"),
+    (equal_opportunity_difference, "tpr", "difference"),
+    (fpr_parity_difference, "fpr", "difference"),
+    (fnr_parity_difference, "fnr", "difference"),
+    (predictive_parity_difference, "ppv", "difference"),
+    (negative_predictive_value_difference, "npv", "difference"),
+):
+    _register_rate_disparity_metric(_func, _rate, _statistic)
+del _func, _rate, _statistic

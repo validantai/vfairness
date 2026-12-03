@@ -20,10 +20,12 @@ import numpy as np
 from ..._methodology import METHODOLOGY_VERSION
 from ._grouping import GroupManager
 from ._metric_direction import (
+    BoundRole,
     MetricDirection,
     ThresholdOutcome,
     check_threshold,
     metric_direction,
+    vacuous_bound_reason,
 )
 from ._statistics import (
     RECOMMENDED_BOOTSTRAP_SAMPLES,
@@ -33,18 +35,18 @@ from ._statistics import (
     select_method,
 )
 from ._validation import ArrayLike, MissingStrategy, validate_inputs
-from .report_types import FairnessReport
+from .report_types import FairnessReport, _withheld_headline
 
 
 def _provenance(*intervals: Any) -> Tuple[str, List[str]]:
     """The method that actually RAN, never the one a heuristic recommended.
 
     ``select_method`` returns a SIZE-BASED RECOMMENDATION and can answer
-    "bayesian" or "mixed". The disparity intervals here always run a
-    stratified bootstrap: ``compute_metric_with_ci`` has no Bayesian estimator
-    (asking for one warns and bootstraps, see the F18 fix), so recording the
-    recommendation as ``method_used`` put the name of a statistical method that
-    never ran into a report a reader may cite. Measured 2026-09-09: two groups
+    "bayesian" or "mixed". The intervals here are whatever
+    ``compute_metric_with_ci`` built (a closed form for a rate metric since
+    2026-11-16, a bootstrap otherwise), so recording the recommendation as
+    ``method_used`` put the name of a statistical method that never ran into a
+    report a reader may cite. Measured 2026-09-09: two groups
     of 12 gave ``select_method -> 'bayesian'`` while every interval reported
     ``stratified_bootstrap_fold_debiased``.
     """
@@ -52,6 +54,21 @@ def _provenance(*intervals: Any) -> Tuple[str, List[str]]:
     if not ran:
         return "unknown", []
     return (ran[0] if len(ran) == 1 else "mixed"), ran
+
+
+def _without_posterior(
+    ci_method: Literal["auto", "bootstrap", "bayesian"],
+) -> Literal["auto", "bootstrap", "bayesian"]:
+    """The method to ask of a metric that has no Bayesian interval.
+
+    ``compute_metric_with_ci`` gives a real Jeffreys interval for rate metrics and
+    refuses ``'bayesian'`` for every other metric (2026-11-16). A report asked for
+    'bayesian' runs the bootstrap for exactly those metrics, records them in
+    ``statistical_validation['bayesian_not_available_for']``, and each interval's
+    own ``method`` names what ran, so nothing reads as a credible interval that is
+    not one.
+    """
+    return "bootstrap" if ci_method == "bayesian" else ci_method
 
 
 def _within(value: float, threshold: float) -> bool:
@@ -66,7 +83,7 @@ def _within(value: float, threshold: float) -> bool:
     return round(float(value) - float(threshold), 12) <= 0.0
 
 
-def _threshold_entry(metric_name: str, value: float, threshold: float) -> Dict[str, Any]:
+def _threshold_entry(metric_name: str, value: float, threshold: Optional[float]) -> Dict[str, Any]:
     """Grade ONE metric against ONE threshold, in that metric's own direction.
 
     Both report surfaces (classification and regression) route every threshold
@@ -97,6 +114,19 @@ def _threshold_entry(metric_name: str, value: float, threshold: float) -> Dict[s
     # was never measured. Both loops below already route NaN out before calling
     # here; this guard keeps a DIRECT caller from getting a fairness violation
     # for a metric nobody could compute.
+    if threshold is None:
+        # No bound was configured: nothing to grade against, so could-not-check,
+        # never a bound invented here (see _threshold_for).
+        return {
+            "metric": metric_name,
+            "value": value,
+            "threshold": None,
+            "status": "NOT_ASSESSABLE",
+            "reason": (
+                f"could not check: no threshold is configured for {metric_name}, so it was "
+                f"not graded; pass thresholds={{'{metric_name}': <bound>}} to grade it"
+            ),
+        }
     if value != value or threshold != threshold:  # NaN test, also for np scalars
         return {
             "metric": metric_name,
@@ -155,6 +185,26 @@ def _threshold_entry(metric_name: str, value: float, threshold: float) -> Dict[s
             "status": "NOT_ASSESSABLE",
             "reason": message,
         }
+    # The wider half of the same rule (R-01 audit, 2026-11-30). check_threshold
+    # refuses only the degenerate bounds it can see without a range, so a
+    # finite maximum no value can exceed still graded: measured before,
+    # thresholds={'demographic_parity_difference': 1.5} recorded a measured 0.5
+    # gap as PASS, counted it into fairness_score, and every renderer of the
+    # report repeated it. vacuous_bound_reason is the rule the deployment gate
+    # applies to the same bound; it answers None for a metric with no declared
+    # range, so nothing gradable is refused.
+    vacuous = vacuous_bound_reason(metric_name, threshold, BoundRole.THRESHOLD)
+    if vacuous:
+        return {
+            "metric": metric_name,
+            "value": value,
+            "threshold": None,
+            "status": "NOT_ASSESSABLE",
+            "reason": (
+                f"could not check: the configured bound is {vacuous}, so the comparison "
+                f"cannot come out both ways and {metric_name} was not graded"
+            ),
+        }
 
     if direction is MetricDirection.HIGHER_IS_BETTER:
         # Parity ratios pass at or ABOVE the bound (the four-fifths rule).
@@ -169,6 +219,20 @@ def _threshold_entry(metric_name: str, value: float, threshold: float) -> Dict[s
         "threshold": threshold,
         "status": "PASS" if is_pass else "FAIL",
     }
+
+
+def _threshold_for(metric_name: str, thresholds: Dict[str, Any]) -> Optional[float]:
+    """The bound a report grades ``metric_name`` against, or None when it has none.
+
+    Both report loops read ``thresholds.get(metric_name, 0.1)`` (follow-up,
+    2026-11-29): a metric with no configured bound was graded against an
+    invented 0.1, whatever its scale or direction. Every metric either report
+    computes has a default today, so the 0.1 was unreachable, but a branch that
+    fails OPEN waits for the next metric added without one;
+    ``integrations.assert_fairness`` removed the same default on 2026-09-10.
+    None goes to ``_threshold_entry``, which reports it NOT_ASSESSABLE.
+    """
+    return thresholds.get(metric_name)
 
 
 def _insufficient_evidence_groups(gm: "GroupManager") -> List[Dict[str, Any]]:
@@ -218,6 +282,45 @@ def _insufficient_evidence_groups(gm: "GroupManager") -> List[Dict[str, Any]]:
             }
         )
     return records
+
+
+def _dropped_groups_clause(groups_dropped: List[Any]) -> str:
+    """The summary clause naming groups that lost every row, or "" when none did."""
+    if not groups_dropped:
+        return ""
+    return (
+        f" ({len(groups_dropped)} group(s) lost every row to missing-data cleaning "
+        f"and were never compared: {[str(g) for g in groups_dropped]})"
+    )
+
+
+def _headline_score(
+    passed_count: int,
+    total_metrics: int,
+    insufficient_evidence: List[Dict[str, Any]],
+    groups_dropped: Optional[List[Any]] = None,
+) -> Tuple[Optional[float], Optional[float]]:
+    """Return ``(fairness_score, fairness_score_partial)``.
+
+    The fraction of assessable metrics within threshold describes the groups
+    that survived the size floor, not the protected attribute. When the floor
+    withheld any group, that fraction is still a real measurement and is kept
+    under its own name, but it may not stand as the headline: on a run where 38
+    small levels that the model denied outright were withheld, the survivors
+    scored 1.0 and the headline certified the attribute as fair. So the
+    headline is None (could not check) whenever a group was withheld, and None
+    whenever no metric was assessable.
+
+    A group that lost EVERY row to missing-data cleaning (``groups_dropped``)
+    voids it too (B1 re-check, 2026-11-30). It was never compared either, and
+    until then the headline stood: 60 rows each of a and b plus 60 rows of c
+    whose predictions were all missing, ``missing_strategy="exclude"``, returned
+    ``fairness_score`` 0.6, a score for the attribute over two of its three
+    groups, with c named only in ``data_info``.
+    """
+    assessed_groups_score = passed_count / total_metrics if total_metrics > 0 else None
+    fairness_score = None if (insufficient_evidence or groups_dropped) else assessed_groups_score
+    return fairness_score, assessed_groups_score
 
 
 def _missing_data_clause(info: Dict[str, Any]) -> str:
@@ -422,7 +525,10 @@ def classification_fairness_report(
                                (identifies most/least advantaged groups)
         n_bootstrap: Number of bootstrap samples (≥5000 recommended)
         confidence_level: Confidence level (e.g., 0.95 for 95% CI)
-        ci_method: 'auto' (select based on sample size), 'bootstrap', or 'bayesian'
+        ci_method: 'auto' (a closed form for a rate metric, else the bootstrap),
+            'bootstrap', or 'bayesian' (the Jeffreys posterior for rate metrics;
+            metrics with no posterior run the bootstrap and are listed in
+            ``statistical_validation['bayesian_not_available_for']``)
         multiple_testing_correction: 'bonferroni', 'fdr', or 'none'
         random_state: Random seed for reproducibility
 
@@ -462,16 +568,14 @@ def classification_fairness_report(
         ...     print(f"Most advantaged: {priv['group']} ({priv['positive_rate']:.1%})")
         ...     print(f"Most disadvantaged: {disadv['group']} ({disadv['positive_rate']:.1%})")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
-    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
-    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    and a test in the suite names it beside a refusal assertion. An independent
+    check has argued with that judgement and upheld it. The pin was sabotage-
+    checked: it was shown to go red when the defect is reintroduced, so it can fail.
+    This does NOT establish that its statistics are accurate, nor that the pin
+    covers every scenario.
 
     Ledger row: classification_fairness_report. See docs/BETA_GO_LIVE_PLAN.md for
     the batch definitions.
@@ -540,6 +644,9 @@ def classification_fairness_report(
         ),
     }
 
+    # Metrics whose value was withheld because it covers only some groups, with
+    # the reason the not-assessable entry carries (G2-07).
+    subset_reasons: Dict[str, str] = {}
     if y_prob_v is not None:
         metrics["calibration_difference"] = calibration_difference(
             y_true_v, y_pred_v, sensitive_attr_v, y_prob_v, min_group_size=min_group_size
@@ -547,12 +654,52 @@ def classification_fairness_report(
         # spec-v2 spine sufficiency + validity metrics (probability-only). multicalibration is
         # the EU-healthcare sealed PRIMARY (worst-subgroup calibration violation); the ICI gap is
         # the grid-free calibration disparity; auroc_parity is the discrimination validity gate.
-        metrics["multicalibration"] = multicalibration(
+        mc_result = multicalibration(
             y_true_v, y_prob_v, sensitive_attr_v, min_group_size=min_group_size
-        ).alpha
-        metrics["integrated_calibration_index"] = integrated_calibration_index(
+        )
+        # The DEBIASED gap (P4, 2026-11-29). For a group of 300 miscalibrated by 0.10
+        # beside a calibrated group of 60 the plug-in gap averaged 0.033 and passed
+        # the 0.03 threshold in 28 of 60 samples; the debiased gap averaged 0.071 and
+        # passed in 8. The small group's plug-in ICI is mostly the smoother's noise.
+        ici_result = integrated_calibration_index(
             y_true_v, y_prob_v, sensitive_attr_v, min_group_size=min_group_size
-        ).ici_disparity
+        )
+        # A PASS OVER SOME OF THE GROUPS IS NOT A PASS (G2-07, 2026-12-01). These
+        # two read the bare number, and both results withhold their own clean
+        # verdict when a group inside the size gate was not measured (no cell for
+        # multicalibration, no labels for the ICI). Measured: two calibrated groups
+        # of 20,000 beside a 40-row group with no evaluated cell gave alpha 0.0048,
+        # PASS against 0.03, while is_multicalibrated was None; with that group's
+        # cells measured alpha is 0.9. A value inside its threshold over such a
+        # subset is NaN here (not assessable, with the reason); a breach stands.
+        # Groups the size gate removed are left to the report's own
+        # insufficient-evidence verdict, which every metric here shares.
+        for metric_name, value, calibration in (
+            ("multicalibration", mc_result.alpha, mc_result),
+            ("integrated_calibration_index", ici_result.ici_disparity_debiased, ici_result),
+        ):
+            unmeasured = [
+                g
+                for g in calibration.uncovered_groups
+                if g not in {str(x) for x in calibration.excluded_groups}
+            ]
+            passes = (
+                bool(unmeasured)
+                and isinstance(value, float)
+                and bool(np.isfinite(value))
+                and _threshold_entry(
+                    metric_name, value, _threshold_for(metric_name, default_thresholds)
+                )["status"]
+                == "PASS"
+            )
+            if passes:
+                subset_reasons[metric_name] = (
+                    f"measured {value:.4g} over the other groups only: {unmeasured} cleared "
+                    f"the size gate and were not measured by this metric, and they can "
+                    f"decide it; a pass over a subset is not a pass"
+                )
+                value = float("nan")
+            metrics[metric_name] = value
         metrics["auroc_parity"] = auroc_parity(
             y_true_v, y_prob_v, sensitive_attr_v, min_group_size=min_group_size
         )
@@ -612,12 +759,15 @@ def classification_fairness_report(
                     "value": value,
                     "threshold": None,
                     "status": "NOT_ASSESSABLE",
-                    "reason": "metric is undefined (NaN) for this data; excluded from the verdict",
+                    "reason": subset_reasons.get(
+                        metric_name,
+                        "metric is undefined (NaN) for this data; excluded from the verdict",
+                    ),
                 }
             )
             continue
 
-        threshold = default_thresholds.get(metric_name, 0.1)
+        threshold = _threshold_for(metric_name, default_thresholds)
 
         # Direction comes from the shared resolver, never from a local name test
         # here. See _threshold_entry.
@@ -639,13 +789,16 @@ def classification_fairness_report(
     # consumers must not format it as a percentage without checking.
     total_metrics = len(passed) + len(failed)
     passed_count = len(passed)
-    fairness_score = passed_count / total_metrics if total_metrics > 0 else None
 
     # Groups dropped from every metric because they are below min_group_size.
     # Surface them as an explicit "insufficient evidence" verdict so a
     # downstream consumer reading only this assessment block never mistakes a
     # silently excluded protected stratum for an implicit pass.
     insufficient_evidence = _insufficient_evidence_groups(gm)
+    groups_dropped = list(info.get("groups_dropped") or [])
+    fairness_score, assessed_groups_score = _headline_score(
+        passed_count, total_metrics, insufficient_evidence, groups_dropped
+    )
     if not assessable:
         summary_text = (
             f"NOT ASSESSABLE: {n_valid_groups} valid group(s) after filtering "
@@ -653,11 +806,14 @@ def classification_fairness_report(
             f"certify fairness."
         )
     elif total_metrics == 0:
-        # Two or more groups, yet not one metric was computable. "0/0 metrics
+        # Two or more groups, yet not one metric was graded. "0/0 metrics
         # within thresholds" read as a clean bill of health for a run that
-        # measured nothing at all.
+        # measured nothing at all. "Graded", as in the regression report: with
+        # thresholds no value can meet, every metric is computed and refused,
+        # and "no metric could be computed" sat beside five values (G2
+        # consolidation, 2026-12-01).
         summary_text = (
-            "NOT ASSESSABLE: no metric could be computed on this data; "
+            "NOT ASSESSABLE: no metric could be graded on this data; "
             "nothing here certifies fairness."
         )
     else:
@@ -668,6 +824,7 @@ def classification_fairness_report(
             f"evidence, excluded from the verdict: "
             f"{[g['group'] for g in insufficient_evidence]})"
         )
+    summary_text += _dropped_groups_clause(groups_dropped)
     if not_assessable:
         # The reason is per-entry (undefined/NaN, or too few comparable groups),
         # so do not hard-code one of them in the summary.
@@ -690,6 +847,7 @@ def classification_fairness_report(
         "group_stats": group_stats,
         "assessment": {
             "fairness_score": fairness_score,
+            "fairness_score_partial": assessed_groups_score,
             "assessable": assessable,
             "passed_metrics": passed,
             "failed_metrics": failed,
@@ -737,7 +895,7 @@ def classification_fairness_report(
             min_group_size=min_group_size,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
-            method=ci_method,
+            method=_without_posterior(ci_method),
             random_state=random_state,
         )
         metrics_with_ci["equalized_odds_difference"] = eo_ci.to_dict()
@@ -765,6 +923,9 @@ def classification_fairness_report(
         # Statistical validation info
         method_used, methods_that_ran = _provenance(dp_ci, eo_ci, eop_ci)
         result["statistical_validation"] = {
+            "bayesian_not_available_for": (
+                ["equalized_odds_difference"] if ci_method == "bayesian" else []
+            ),
             # What RAN. `size_based_recommendation` below is what select_method
             # SUGGESTED from the group sizes, which is a different question and
             # was previously reported here as though it were the answer.
@@ -869,7 +1030,10 @@ def regression_fairness_report(
         include_ci: Whether to compute confidence/credible intervals
         n_bootstrap: Number of bootstrap samples (≥5000 recommended)
         confidence_level: Confidence level (e.g., 0.95 for 95% CI)
-        ci_method: 'auto' (select based on sample size), 'bootstrap', or 'bayesian'
+        ci_method: 'auto' (a closed form for a rate metric, else the bootstrap),
+            'bootstrap', or 'bayesian' (the Jeffreys posterior for rate metrics;
+            metrics with no posterior run the bootstrap and are listed in
+            ``statistical_validation['bayesian_not_available_for']``)
         multiple_testing_correction: 'bonferroni', 'fdr', or 'none'
         random_state: Random seed for reproducibility
 
@@ -936,11 +1100,16 @@ def regression_fairness_report(
             UserWarning,
         )
 
-    # Default thresholds (relative to data scale)
+    # Default thresholds (relative to data scale). AN UNDEFINED THRESHOLD IS None,
+    # NOT 0.0 (G2 audit, 2026-12-01): over a constant target 0.15 * 0 published
+    # thresholds_used 0.0 for the three metrics this report itself refuses as
+    # "the scale-relative threshold is undefined", and every renderer that grades
+    # from thresholds_used drew them FAIL / "<= 0.00 UNFAIR" with "0 of 3 checked
+    # fairness metric(s) passed". The key is kept, its value is null.
     default_thresholds = {
-        "mae_parity_difference": 0.15 * y_std,  # 15% of std
-        "rmse_parity_difference": 0.15 * y_std,
-        "mean_prediction_difference": 0.10 * y_std,
+        "mae_parity_difference": None if degenerate_scale else 0.15 * y_std,  # 15% of std
+        "rmse_parity_difference": None if degenerate_scale else 0.15 * y_std,
+        "mean_prediction_difference": None if degenerate_scale else 0.10 * y_std,
         "r2_parity_difference": 0.10,
     }
     explicit_thresholds = set(thresholds.keys()) if thresholds else set()
@@ -1038,7 +1207,7 @@ def regression_fairness_report(
             )
             continue
 
-        threshold = default_thresholds.get(metric_name, 0.1)
+        threshold = _threshold_for(metric_name, default_thresholds)
 
         # Same shared direction resolver as the classification loop. This site
         # previously had NO ratio branch at all, so a caller supplying a
@@ -1057,13 +1226,16 @@ def regression_fairness_report(
     # matching note in classification_fairness_report.
     total_metrics = len(passed) + len(failed)
     passed_count = len(passed)
-    fairness_score = passed_count / total_metrics if total_metrics > 0 else None
 
     # Groups dropped from every metric because they are below min_group_size.
     # Surface them as an explicit "insufficient evidence" verdict so a
     # downstream consumer reading only this assessment block never mistakes a
     # silently excluded protected stratum for an implicit pass.
     insufficient_evidence = _insufficient_evidence_groups(gm)
+    groups_dropped = list(info.get("groups_dropped") or [])
+    fairness_score, assessed_groups_score = _headline_score(
+        passed_count, total_metrics, insufficient_evidence, groups_dropped
+    )
 
     if not assessable:
         summary = (
@@ -1074,9 +1246,12 @@ def regression_fairness_report(
     elif total_metrics == 0:
         # See the matching branch in classification_fairness_report: "0/0 metrics
         # within thresholds" read as a clean bill of health for a run that
-        # measured nothing.
+        # measured nothing. "Graded", not "computed": with a constant target the
+        # three scale-relative metrics are computed and refused for want of a
+        # threshold, and "no metric could be computed" sat beside their values
+        # (G2 audit, 2026-12-01).
         summary = (
-            "NOT ASSESSABLE: no metric could be computed on this data; "
+            "NOT ASSESSABLE: no metric could be graded on this data; "
             "nothing here certifies fairness."
         )
     else:
@@ -1091,6 +1266,7 @@ def regression_fairness_report(
             f"evidence, excluded from the verdict: "
             f"{[g['group'] for g in insufficient_evidence]})"
         )
+    summary += _dropped_groups_clause(groups_dropped)
     # Missing-data provenance travels with the verdict, always (mirror of the
     # classification report). See _missing_data_clause.
     summary += _missing_data_clause(info)
@@ -1106,6 +1282,7 @@ def regression_fairness_report(
         "group_stats": group_stats,
         "assessment": {
             "fairness_score": fairness_score,
+            "fairness_score_partial": assessed_groups_score,
             "assessable": assessable,
             "passed_metrics": passed,
             "failed_metrics": failed,
@@ -1142,7 +1319,7 @@ def regression_fairness_report(
             min_group_size=min_group_size,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
-            method=ci_method,
+            method=_without_posterior(ci_method),
             random_state=random_state,
         )
         metrics_with_ci["mae_parity_difference"] = mae_ci.to_dict()
@@ -1154,7 +1331,7 @@ def regression_fairness_report(
             min_group_size=min_group_size,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
-            method=ci_method,
+            method=_without_posterior(ci_method),
             random_state=random_state,
         )
         metrics_with_ci["rmse_parity_difference"] = rmse_ci.to_dict()
@@ -1166,7 +1343,7 @@ def regression_fairness_report(
             min_group_size=min_group_size,
             n_bootstrap=n_bootstrap,
             confidence_level=confidence_level,
-            method=ci_method,
+            method=_without_posterior(ci_method),
             random_state=random_state,
         )
         metrics_with_ci["mean_prediction_difference"] = mpd_ci.to_dict()
@@ -1182,6 +1359,15 @@ def regression_fairness_report(
         # Statistical validation info
         method_used, methods_that_ran = _provenance(mae_ci, rmse_ci, mpd_ci)
         result["statistical_validation"] = {
+            "bayesian_not_available_for": (
+                [
+                    "mae_parity_difference",
+                    "rmse_parity_difference",
+                    "mean_prediction_difference",
+                ]
+                if ci_method == "bayesian"
+                else []
+            ),
             # What RAN. `size_based_recommendation` below is what select_method
             # SUGGESTED from the group sizes, which is a different question and
             # was previously reported here as though it were the answer.
@@ -1339,6 +1525,15 @@ def print_report(report: Dict[str, Any], show_explanations: bool = True) -> None
         )
     elif isinstance(score, (int, float)) and not isinstance(score, bool) and not np.isnan(score):
         lines.append(f"  Fairness Score: {score:.1%}")
+    elif (withheld := _withheld_headline(report)) is not None:
+        # A group was withheld or left with no rows while the other groups were
+        # measured. "no metric was assessable" was false for this None.
+        lines.append(
+            f"  Fairness Score: N/A (not certified; {len(withheld['names'])} group(s) "
+            f"{withheld['cause']} were never compared: "
+            f"{', '.join(withheld['names'])})"
+        )
+        lines.append(f"  Measured groups only: {withheld['partial']:.1%}")
     else:
         lines.append("  Fairness Score: N/A (could not check; no metric was assessable)")
     lines.append(f"  {assessment.get('summary', 'No summary available')}")
@@ -1359,17 +1554,25 @@ def print_report(report: Dict[str, Any], show_explanations: bool = True) -> None
 
     if assessment.get("failed_metrics"):
         lines.append("\n  Failed Metrics:")
+
+        # The same rule as the score above: an ABSENT value or threshold prints
+        # "unknown", never 0. Both read `m.get(..., 0)`, so a failed metric that
+        # recorded no value printed "0.0000 (threshold: 0.0000)", which under the
+        # heading "Failed Metrics" reads as PERFECT PARITY on a disparity scale
+        # (measured on the BGL4 audit with a hand-built assessment).
+        def _failed_field(entry: dict, key: str) -> str:
+            value = entry.get(key, _ABSENT)
+            if value is _ABSENT:
+                return "unknown (not recorded)"
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return f"{value:.4f}"
+            return str(value)
+
         for m in assessment["failed_metrics"]:
-            metric_val = m.get("value", 0)
-            threshold_val = m.get("threshold", 0)
-            if isinstance(metric_val, (int, float)) and isinstance(threshold_val, (int, float)):
-                lines.append(
-                    f"    - {m.get('metric', 'unknown')}: {metric_val:.4f} (threshold: {threshold_val:.4f})"
-                )
-            else:
-                lines.append(
-                    f"    - {m.get('metric', 'unknown')}: {metric_val} (threshold: {threshold_val})"
-                )
+            lines.append(
+                f"    - {m.get('metric', 'unknown')}: {_failed_field(m, 'value')} "
+                f"(threshold: {_failed_field(m, 'threshold')})"
+            )
 
     lines.append("=" * 70)
 

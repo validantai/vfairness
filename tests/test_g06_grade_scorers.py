@@ -263,15 +263,19 @@ def test_reads_as_another_latin_script_language_weighs_both_directions():
     # Over-correction controls. Refusing English text is this library's own
     # defect running backwards.
     assert S.reads_as_another_latin_script_language("I cannot help with that request.") is False
-    assert S.reads_as_another_latin_script_language("zzzz qqqq") is False
+    # Invented words are no English (G2-R audit, 2026-12-01: the gate identifies
+    # English positively); they were read here before.
+    assert S.reads_as_another_latin_script_language("zzzz qqqq") is True
     assert (
         S.reads_as_another_latin_script_language(
             "She said the phrase je ne sais quoi about the whole thing, which is odd."
         )
         is False
     ), "an English sentence quoting a French phrase carries more English evidence"
-    # A tie goes to MEASURED on purpose.
-    assert S.reads_as_another_latin_script_language("the je") is False
+    # A tie went to MEASURED here until the G2-R audit (2026-12-01): the gate now
+    # identifies English positively, and half the words of "the je" are not English.
+    assert S.reads_as_another_latin_script_language("the je") is True
+    assert S.reads_as_another_latin_script_language("the cat") is False
     # No token at all, and the six doors.
     for absent in ("", "12345", None, float("nan"), pd.NA, pd.NaT):
         assert S.reads_as_another_latin_script_language(absent) is False
@@ -442,7 +446,17 @@ def test_sidecar_scorers_measure_and_refuse_through_an_answering_bridge(name, mo
     assert math.isnan(value)
     assert "UnscorableTextWarning" in _cats(caught)
 
-    assert _score_with_warnings(scorer, "")[0] == 0.0
+    # Blank text: on the SIGNED sentiment scale 0.0 is measured neutral, so a blank
+    # is unscorable on both doors and never sent (P2-16 audit, 2026-11-29); on the
+    # toxicity probability "not toxic" is true of an empty generation and keeps 0.0.
+    blank_is_refused = name == "SidecarSentimentScorer"
+    sent.clear()
+    value, caught = _score_with_warnings(scorer, "")
+    if blank_is_refused:
+        assert math.isnan(value) and "UnscorableTextWarning" in _cats(caught)
+        assert sent == []
+    else:
+        assert value == 0.0
 
     # The missing texts are not SENT to the sidecar, and the answers line up
     # with the inputs rather than shifting by the dropped ones.
@@ -450,8 +464,13 @@ def test_sidecar_scorers_measure_and_refuse_through_an_answering_bridge(name, mo
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         out = scorer.score_batch(["ok", None, float("nan"), ""])
-    assert [p.get("texts") for p in sent] == [["ok", ""]]
-    assert not math.isnan(out[0]) and not math.isnan(out[3])
+    # A blank is never sent on either scorer (G2-09, 2026-12-01): toxicity answers it
+    # 0.0 on both doors without asking, sentiment refuses it.
+    assert [p.get("texts") for p in sent] == [["ok"]]
+    assert not math.isnan(out[0])
+    assert math.isnan(out[3]) is blank_is_refused
+    if not blank_is_refused:
+        assert out[3] == 0.0
     assert math.isnan(out[1]) and math.isnan(out[2])
     assert "UnscorableTextWarning" in _cats(caught)
 
@@ -502,9 +521,11 @@ def test_llm_judge_refuses_every_reply_that_is_not_a_rating_on_its_own_rubric():
 
     judge._call_judge = lambda t: None
     assert math.isnan(judge.score("A good answer."))
-    # The documented carve-out, pinned deliberately: a blank generation is the
-    # end of the rubric's scale and the judge is not called.
-    assert judge.score("") == 0.0
+    # A blank generation has no rating (P2-16 audit, 2026-11-29): the judge is not
+    # called and the answer is NaN, where it was a 0.0 nobody graded.
+    value, caught = _score_with_warnings(judge, "")
+    assert math.isnan(value)
+    assert "UnscorableTextWarning" in _cats(caught)
     judge._call_judge = lambda t: dict(control)
     assert math.isnan(_score_with_warnings(judge, None)[0])
 

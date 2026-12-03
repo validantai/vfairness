@@ -29,6 +29,8 @@ import re
 import subprocess
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "site" / "quality-and-hardening" / "index.html"
 STATS = ROOT / "docs" / "site" / "data" / "library-stats.json"
@@ -39,7 +41,6 @@ STATS = ROOT / "docs" / "site" / "data" / "library-stats.json"
 CONTAINERS = {
     "kpi-grade-body",  # <tbody>; its cells carry their own kpi- classes
     "kpi-triage-body",  # <tbody>; rows rendered from hardening.remaining
-    "kpi-cov-src",  # <a>; its href is set from hardening.ci.source
     "kpi-wave-body",  # <tbody>; rows rendered from hardening.waves
     "kpi-plan-body",  # <tbody>; rows rendered from gate.beta_criteria
 }
@@ -211,6 +212,7 @@ def _producer_interpreter() -> str:
     return str(venv) if venv.is_file() else sys.executable
 
 
+@pytest.mark.generated_file
 def test_the_published_statistics_are_not_stale():
     """The figures are only as live as this file. Nothing regenerated it
     automatically, so the guard is here."""

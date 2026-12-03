@@ -1,0 +1,82 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "ch",
+  "entries": [
+    {
+      "id": "hangartner2021-ch-origin",
+      "jurisdiction": "ch",
+      "countries": [
+        "CH"
+      ],
+      "kind": "study",
+      "grounds": [
+        "national_origin",
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": "On the online recruitment platform of the Swiss public employment service, recruiters contacted jobseekers from ethnic minorities 4 to 19 percent less often than otherwise identical Swiss natives, depending on their country of origin.",
+      "effect_size": {
+        "measure": "relative difference in the recruiter contact rate against otherwise identical natives",
+        "value": null,
+        "range": [
+          -0.19,
+          -0.04
+        ],
+        "ci": null,
+        "ci_level": null,
+        "k_experiments": null
+      },
+      "source": {
+        "citation": "Hangartner, D., Kopp, D. & Siegenthaler, M. (2021). Monitoring hiring discrimination through online recruitment platforms. Nature 589, 572-576. https://doi.org/10.1038/s41586-020-03136-0",
+        "short": "Hangartner, Kopp and Siegenthaler 2021 (Nature)",
+        "url": "https://researchonline.lse.ac.uk/id/eprint/107549/",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Read in the authors' accepted version (LSE Research Online); figures cited.",
+        "locator": "Abstract (accepted version, PDF page 2)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    },
+    {
+      "id": "hangartner2021-ch-gender",
+      "jurisdiction": "ch",
+      "countries": [
+        "CH"
+      ],
+      "kind": "study",
+      "grounds": [
+        "gender"
+      ],
+      "sector": "hiring",
+      "claim": "On the same Swiss platform, women faced a 7 percent lower contact rate in male-dominated professions, and men faced the opposite pattern in female-dominated professions.",
+      "effect_size": {
+        "measure": "relative difference in the recruiter contact rate for women in male-dominated professions",
+        "value": -0.07,
+        "ci": null,
+        "ci_level": null,
+        "k_experiments": null
+      },
+      "source": {
+        "citation": "Hangartner, D., Kopp, D. & Siegenthaler, M. (2021). Monitoring hiring discrimination through online recruitment platforms. Nature 589, 572-576. https://doi.org/10.1038/s41586-020-03136-0",
+        "short": "Hangartner, Kopp and Siegenthaler 2021 (Nature)",
+        "url": "https://researchonline.lse.ac.uk/id/eprint/107549/",
+        "year": 2021,
+        "read": "2026-11-24",
+        "note": "Read in the authors' accepted version (LSE Research Online); figures cited.",
+        "locator": "Abstract (accepted version, PDF pages 2-3)"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2021
+    }
+  ]
+}

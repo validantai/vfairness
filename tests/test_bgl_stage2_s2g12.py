@@ -164,7 +164,7 @@ class TestAlertPrioritizerThreeStates:
         assert math.isnan(payload.mean_shift)
         assert "0.000" not in payload.message
         assert "NOT MEASURED" in payload.message
-        assert math.isnan(payload.to_dict()["drift_score"])
+        assert payload.to_dict()["drift_score"] is None
         assert any("COULD NOT CHECK" in w for w in caught), caught
 
     def test_control_explicit_zero_is_still_a_real_zero(self):

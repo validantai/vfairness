@@ -23,12 +23,25 @@ import warnings
 from dataclasses import dataclass, field
 from enum import Enum
 from itertools import combinations
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, cast
 
+import numpy as np
 import pandas as pd
 from scipy import stats
 
+from vfairness._json_boundary import _json_boundary, _null_for_json
+
+from ..._favourable import ABSENCE_SPELLINGS
+from ..._names import resolve_attribute_key as _resolve_attribute_key
 from ..._not_assessed import NOT_ASSESSED, warn_not_assessed
+from ..._reference_shares import label_key as _label_key
+from ..._reference_shares import read_reference_shares as _read_reference_shares
+from ...evaluation.vfairness_metrics._statistics import (
+    apply_multiple_testing_correction as _apply_multiple_testing_correction,
+)
+from ...evaluation.vfairness_metrics._statistics import (
+    wilson_score_interval as _wilson_score_interval,
+)
 
 
 class RepresentationSeverity(Enum):
@@ -54,8 +67,16 @@ def _group_key(group: Any) -> str:
     Benchmark keys, dataset labels and ratio keys are all folded through this
     single function so no two of them can disagree about what "the same group"
     means.
+
+    A number is read as its number (G2-R2 re-audit, 2026-12-01), so the float
+    label 1.0 that one NaN makes of an integer column, the integer key 1 and
+    the JSON key "1" are one group. Measured before, on 150 rows coded 1 and 149
+    coded 2 plus a NaN against {1: 0.5, 2: 0.5}: compare_to_benchmark published
+    both groups at ratio 0.0 and gap -0.5, wholly absent, because '1.0' is not
+    '1' as text. The rule is the shared reader's (vfairness._reference_shares),
+    which vision.skew reads its reference through as well.
     """
-    return str(group).lower().strip()
+    return _label_key(group)
 
 
 def _count_label_matches_type_tolerant(series: "pd.Series", target_group: Any) -> int:
@@ -77,6 +98,18 @@ def _count_label_matches_type_tolerant(series: "pd.Series", target_group: Any) -
         return 0
     numeric = pd.to_numeric(series, errors="coerce")
     return int((numeric == target_number).sum())
+
+
+def _finite_echo(value: Any) -> Any:
+    """``value`` as a float when it reads as a finite number; text and bools as
+    given; None for anything else (NaN, infinity, pd.NA, Decimal('NaN'))."""
+    if value is None or isinstance(value, (bool, np.bool_, str)):
+        return None if value is None else (bool(value) if isinstance(value, np.bool_) else value)
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) else None
 
 
 def _is_a_divisible_share(value: Any) -> bool:
@@ -107,6 +140,21 @@ def _is_a_divisible_share(value: Any) -> bool:
 
 
 _SHARE_SCALE_TOLERANCE = 1e-9
+
+#: ONE tolerance for "the benchmark shares sum to 1" (G-43, 2026-11-21). The
+#: renormalisation used 0.01 and the chi-squared totals check 1e-6, so a
+#: benchmark summing to 0.995 was neither renormalised nor testable: the ratios
+#: were graded against shares that did not add up, and the test then refused
+#: for a reason ("rows fall in groups the benchmark never mentions") that was
+#: not the reason. Both now use this one.
+_BENCHMARK_SUM_TOLERANCE = 1e-6
+
+#: The smallest share of the rows whose label must map onto a benchmark
+#: category before the representation ratios are GRADED (G-43). Below it the
+#: ratios are still reported, but under- and over-representation are not
+#: asserted and the severity is INSUFFICIENT_DATA, naming the unmapped labels:
+#: a verdict on a population the benchmark does not describe is not one.
+DEFAULT_MIN_BENCHMARK_COVERAGE = 0.95
 
 
 def _is_on_the_share_scale(value: Any) -> bool:
@@ -153,16 +201,20 @@ def _is_a_readable_floor(value: Any) -> bool:
     return v == v  # NaN is the one value unequal to itself.
 
 
-def _positive_share_mass(benchmark: Dict[str, float]) -> float:
-    """Total expected mass of a benchmark, counting only its divisible shares.
+def _null_non_finite(shares: Dict[Any, Any]) -> Dict[Any, Any]:
+    """A copy with every non-finite number written as None, so the result is strict JSON.
 
-    The same sum ``detect_representation_bias`` takes at representation.py's
-    renormalisation site, factored out so the three entry points that consume a
-    caller-supplied benchmark cannot disagree about what "sums to 1.0" means. A
-    share that is not divisible (absent, zero, negative, NaN, infinite) carries no
-    mass and is left to the per-group refusal, exactly as before.
+    Through the shared boundary rule as well (G2-R3 re-audit, 2026-12-01): a
+    Decimal share and an ``np.int64`` key passed the finiteness test as they
+    were and made ``json.dumps`` raise TypeError on the whole result.
     """
-    return float(sum(float(v) for v in benchmark.values() if _is_a_divisible_share(v)))
+    out: Dict[Any, Any] = {}
+    for k, v in shares.items():
+        try:
+            out[k] = None if not math.isfinite(float(v)) else v
+        except (TypeError, ValueError):
+            out[k] = v
+    return _null_for_json(out)
 
 
 def _finite_ratio(numerator: Any, denominator: Any) -> Optional[float]:
@@ -334,6 +386,7 @@ class RepresentationBiasResult:
             marginals, so these need no population benchmark and are NOT
             summarised by ``severity``; read the two as separate analyses.
         benchmark_source: Where the benchmark came from ('provided',
+            'reference_data' (a packaged, cited table chosen by jurisdiction),
             'default_us_census', or None when none was applied)
         significance_level: The alpha the caller asked for, recorded beside the
             verdict it produced so the two cannot drift apart
@@ -342,6 +395,44 @@ class RepresentationBiasResult:
             could NOT run, which means UNMEASURED and never 'not significant'.
             ``chi_squared_statistic`` and ``chi_squared_pvalue`` are None in
             exactly that case. Do not read this field with a truthiness test.
+            After a multiple-comparison correction it grades the ADJUSTED
+            p-value.
+        chi_squared_adjusted_pvalue: The chi-squared p-value after the
+            correction over the family named in ``family``
+        correction_method: The correction applied
+        family: Which family the p-value was corrected in
+        family_size: How many tests that family counted
+        chi_squared_not_run_reason: Why the chi-squared test did not run
+        group_distribution_ci: Wilson 95% interval for each group's share of
+            the rows, keyed like ``group_distributions``
+        n_unknown: Rows with no group for this attribute: absent values plus
+            the absence spellings ('None', 'nan', '', ...) that survive dropna
+        benchmark_coverage: Share of the rows whose label maps onto a benchmark
+            category, or None when no benchmark was applied
+        groups_not_in_benchmark: Data labels the benchmark does not name
+        not_graded_reason: Why the ratios were not graded, when they were not
+        empty_intersection_cells: Combinations of this attribute with another
+            protected attribute that hold NO row, each with its cell definition
+            and the count expected under independence
+        groups_below_minimum: Groups too small to grade on their own (G-04):
+            fewer than ``min_group_size`` rows observed AND fewer expected
+            from the benchmark (or, without a benchmark, fewer observed). Each
+            carries ``group``, ``count``, ``expected_count``, ``share`` with
+            its Wilson interval, ``ratio`` and ``reason``; such a group is in
+            neither group list and does not move the severity. A group with
+            few rows where the benchmark expects many is still graded: that
+            shortfall is the finding, read on all the rows
+
+        benchmark_reference: When a jurisdiction was given and no benchmark was
+            passed, what the packaged reference data answered (G-43): the table
+            id, geography, period, citation, licence and changes of the table
+            used, or the status and reason why none applies. None when no
+            jurisdiction was given.
+        benchmark_groups_not_measured: Benchmark groups no row carries whose
+            absence could not be stated, each with ``group`` and ``reason``:
+            the data holds labels the benchmark does not name, on more rows than
+            the coverage rule allows, so the group may be one of them spelt
+            differently. Such a group has no ratio (G2-R3 re-audit, 2026-12-01).
     """
 
     attribute: str
@@ -358,7 +449,26 @@ class RepresentationBiasResult:
     benchmark_source: Optional[str] = None
     significance_level: float = 0.05
     chi_squared_significant: Optional[bool] = None
+    chi_squared_adjusted_pvalue: Optional[float] = None
+    correction_method: Optional[str] = None
+    family: Optional[str] = None
+    family_size: Optional[int] = None
+    chi_squared_not_run_reason: Optional[str] = None
+    group_distribution_ci: Dict[Any, Tuple[float, float]] = field(default_factory=dict)
+    n_unknown: Optional[int] = None
+    benchmark_coverage: Optional[float] = None
+    groups_not_in_benchmark: List[str] = field(default_factory=list)
+    not_graded_reason: Optional[str] = None
+    empty_intersection_cells: List[Dict[str, Any]] = field(default_factory=list)
+    design: Optional[Dict[str, Any]] = None
 
+    groups_below_minimum: List[Dict[str, Any]] = field(default_factory=list)
+
+    benchmark_reference: Optional[Dict[str, Any]] = None
+
+    benchmark_groups_not_measured: List[Dict[str, Any]] = field(default_factory=list)
+
+    @_json_boundary
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         return {
@@ -376,6 +486,21 @@ class RepresentationBiasResult:
             "benchmark_source": self.benchmark_source,
             "significance_level": self.significance_level,
             "chi_squared_significant": self.chi_squared_significant,
+            "chi_squared_adjusted_pvalue": self.chi_squared_adjusted_pvalue,
+            "correction_method": self.correction_method,
+            "family": self.family,
+            "family_size": self.family_size,
+            "chi_squared_not_run_reason": self.chi_squared_not_run_reason,
+            "group_distribution_ci": self.group_distribution_ci,
+            "n_unknown": self.n_unknown,
+            "benchmark_coverage": self.benchmark_coverage,
+            "groups_not_in_benchmark": self.groups_not_in_benchmark,
+            "not_graded_reason": self.not_graded_reason,
+            "empty_intersection_cells": self.empty_intersection_cells,
+            "design": self.design,
+            "groups_below_minimum": self.groups_below_minimum,
+            "benchmark_reference": self.benchmark_reference,
+            "benchmark_groups_not_measured": self.benchmark_groups_not_measured,
         }
 
 
@@ -551,6 +676,82 @@ DEFAULT_BENCHMARK_ALIASES: Dict[str, Dict[str, str]] = {
 }
 
 
+def _reference_benchmark(
+    attribute: str, series: "pd.Series", jurisdiction: Any
+) -> Tuple[Optional[Dict[str, float]], Optional[Dict[str, str]], Dict[str, Any]]:
+    """The packaged reference table for one attribute, chosen by jurisdiction (G-43).
+
+    Returns ``(shares, aliases, reference)``. When the ground has more than one
+    packaged grouping (citizenship as published or as nationals against foreign
+    citizens; ethnicity as the 19 ONS groups or the five high-level ones), the
+    grouping whose categories cover the most rows of the data is used and the
+    choice is stated in ``reference['scheme_basis']``. The coverage gate of the
+    grading still applies: a table whose categories the data does not use is
+    not graded.
+    """
+    from ...reference_data import _SCHEMES, reference_shares
+
+    base = reference_shares(attribute, jurisdiction)
+    if base["status"] != "available":
+        return (
+            None,
+            None,
+            {
+                "status": base["status"],
+                "ground": base.get("ground"),
+                "jurisdiction": base.get("jurisdiction"),
+                "reason": base.get("reason"),
+            },
+        )
+    options = [base]
+    for key in _SCHEMES:
+        g, scheme = key.split(":", 1)
+        if g == base["ground"]:
+            try:
+                alt = reference_shares(attribute, jurisdiction, scheme=scheme)
+            except ValueError:
+                continue
+            if alt["status"] == "available":
+                options.append(alt)
+    labels = [_group_key(v) for v in series.dropna().tolist()]
+
+    def matched_rows(option: Dict[str, Any]) -> int:
+        cats = {_group_key(k) for k in option["shares"]}
+        fold = {_group_key(k): _group_key(v) for k, v in option["aliases"].items()}
+        return sum(1 for lab in labels if fold.get(lab, lab) in cats)
+
+    # Most rows matched wins; a tie (including a column with no labels at all,
+    # where every grouping matches none) keeps the published grouping, and the
+    # coverage gate downstream then refuses to grade.
+    scored = [(matched_rows(o), -i, o) for i, o in enumerate(options)]
+    best_rows, _neg, best = max(scored, key=lambda s: (s[0], s[1]))
+    if len(options) == 1:
+        scheme_basis = "the only packaged grouping"
+    elif labels:
+        scheme_basis = (
+            f"of {len(options)} packaged groupings, this one covers the most rows "
+            f"({best_rows / len(labels):.1%})"
+        )
+    else:
+        scheme_basis = "the column holds no labels, so the published grouping is kept"
+    reference = {
+        "status": "applied",
+        "ground": best["ground"],
+        "jurisdiction": best["jurisdiction"],
+        "table_id": best["table_id"],
+        "geography": best["geography"],
+        "period": best["period"],
+        "universe": best["universe"],
+        "scheme": best["scheme"],
+        "scheme_basis": scheme_basis,
+        "citation": best["citation"],
+        "licence": best["licence"],
+        "changes": best["changes"],
+        "reason": None,
+    }
+    return dict(best["shares"]), dict(best["aliases"]), reference
+
+
 def detect_representation_bias(
     df: pd.DataFrame,
     protected_attributes: List[str],
@@ -562,6 +763,13 @@ def detect_representation_bias(
     significance_level: float = 0.05,
     include_intersectional: bool = True,
     max_intersection_depth: int = 2,
+    correction_method: Optional[str] = "fdr_bh",
+    test_ledger: Optional[List[Dict[str, Any]]] = None,
+    use_default_benchmarks: bool = False,
+    min_benchmark_coverage: float = DEFAULT_MIN_BENCHMARK_COVERAGE,
+    weight_column: Optional[str] = None,
+    cluster_column: Optional[str] = None,
+    jurisdiction: Any = None,
 ) -> List[RepresentationBiasResult]:
     """
     Detect representation bias in dataset for specified protected attributes.
@@ -574,7 +782,12 @@ def detect_representation_bias(
         protected_attributes: List of protected attribute column names
         benchmarks: Dictionary of expected distributions per attribute
                    Format: {'attribute': {'group': proportion, ...}, ...}
-                   If None, uses DEFAULT_BENCHMARKS where available
+                   A key is matched to a column by exact name, then through
+                   ``resolve_attribute_key`` (whole-token, so a benchmark
+                   keyed 'gender' serves 'applicant_gender' and never
+                   'engendered'). Without one, representation is
+                   UNBENCHMARKED: the built-in US Census 2020 table is NOT
+                   applied on its own any more.
         underrepresentation_threshold: Ratio below which a group is underrepresented
         overrepresentation_threshold: Ratio above which a group is overrepresented
         min_group_size: Minimum group size for reliable analysis
@@ -587,6 +800,40 @@ def detect_representation_bias(
             representation ratios and not from a hypothesis test.
         include_intersectional: Whether to analyze intersectional groups
         max_intersection_depth: Maximum number of attributes to combine
+        correction_method: Multiple-comparison correction over the
+            chi-squared tests of all the attributes ('fdr_bh', 'bonferroni',
+            'none' or None). The adjusted p-value is kept on each result and
+            ``chi_squared_significant`` grades it.
+        test_ledger: A list to append one row per attribute to, in the shape
+            ``analyze_statistical_disparities`` uses (subject, outcome, test,
+            n_per_group, status, reason, family, family_size). An attribute that
+            is not a column of the frame gets a ``not_testable`` row instead of
+            being skipped without a trace.
+        use_default_benchmarks: Apply the built-in US Census 2020 table to an
+            attribute whose name resolves onto one of its keys (whole-token).
+            Off by default: the table describes the US population, and a
+            dataset from anywhere else graded against it receives findings
+            about the wrong population (G-43).
+        min_benchmark_coverage: The share of rows that must map onto benchmark
+            categories before the ratios are graded (default 0.95).
+        weight_column: A column of nonnegative row weights (G-06): shares,
+            ratios and severity are read on the weighted rows.
+        cluster_column: A column of clusters of dependent rows (G-06): share
+            intervals are cluster-robust and the goodness-of-fit statistic is
+            divided by the mean design effect. With either column the result
+            carries ``design``, with the row-based values under
+            ``design["rows"]``.
+
+        jurisdiction: Where the system is used (``'ch'``, ``'Germany'``,
+            ``'uk'``, ``'eu'``, ...). An attribute without a caller benchmark
+            whose name resolves to a ground with packaged reference data (sex,
+            age band, citizenship, country of birth, ethnicity in England and
+            Wales) is compared with that cited table
+            (:func:`vfairness.reference_data.reference_shares`); the table and
+            its citation are on ``benchmark_reference``. A ground the
+            jurisdiction has no table for stays unbenchmarked, with the reason.
+            A caller benchmark always wins, and the US table is used only with
+            ``use_default_benchmarks=True``.
 
     Returns:
         List of RepresentationBiasResult objects for each protected attribute
@@ -605,16 +852,16 @@ def detect_representation_bias(
         ...     for ug in r.underrepresented_groups:
         ...         print(f"  {ug['group']}: {ug['ratio']:.1%} of expected")
 
-    Beta Go-Live proof status (2026-10-24): BGL-A PROVEN. Executed on healthy input
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
     and on the degenerate inputs where nothing it claims to measure exists; in each
     it either refused or returned a value that was checked to be a true measurement,
     and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
     CHECKED: one examiner reached that judgement and nobody has yet tried to refute
-    it. Roughly one grade in three has been overturned when somebody did, so treat
-    this as a claim with evidence behind it rather than a settled one. This does NOT
-    establish that the pin has been sabotage-checked, so it is not known whether the
-    pin can fail at all. This does NOT establish that its statistics are accurate,
-    nor that the pin covers every scenario.
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: detect_representation_bias. See docs/BETA_GO_LIVE_PLAN.md for the
     batch definitions.
@@ -627,20 +874,59 @@ def detect_representation_bias(
             f"chi-squared p-value; a value outside (0, 1) cannot be one."
         )
 
+    from .statistical import _resolve_correction_method
+
+    correction_name = _resolve_correction_method(correction_method)
     results = []
     benchmarks = benchmarks or {}
+    ledger: List[Dict[str, Any]] = []
 
     for attr in protected_attributes:
         if attr not in df.columns:
+            # Not skipped without a trace: a misspelt attribute used to vanish
+            # here and the audit read as though it had been assessed.
+            ledger.append(
+                _ledger_row(
+                    attr,
+                    status="not_testable",
+                    reason=f"'{attr}' is not a column of the frame",
+                )
+            )
+            warnings.warn(
+                f"detect_representation_bias: '{attr}' is not a column of the frame, so "
+                "its representation was NOT assessed; that is not a finding that it is "
+                "adequate.",
+                UserWarning,
+                stacklevel=2,
+            )
             continue
 
         # Distinguish caller-supplied benchmarks from the built-in US-census
         # fallback: silently labelling the fallback 'provided' misled users
         # into thinking their own population figures were being applied.
         benchmark = benchmarks.get(attr)
+        if benchmark is None and benchmarks:
+            resolved = _resolve_attribute_key(attr, [str(k) for k in benchmarks])
+            if resolved is not None:
+                benchmark = benchmarks.get(resolved)
         benchmark_source = "provided" if benchmark else None
         aliases: Optional[Dict[str, str]] = None
-        if benchmark is None:
+        reference: Optional[Dict[str, Any]] = None
+        if benchmark is None and jurisdiction is not None:
+            benchmark, aliases, reference = _reference_benchmark(attr, df[attr], jurisdiction)
+            if benchmark is not None:
+                benchmark_source = "reference_data"
+        default_withheld = (
+            benchmark is None
+            and not use_default_benchmarks
+            and _resolve_attribute_key(attr, list(_DEFAULT_BENCHMARK_SCHEMES)) is not None
+        )
+        # When the old automatic default WOULD have applied, the change is
+        # stated on the result (recommendations, below), where the
+        # INSUFFICIENT_DATA verdict is, and not as an extra warning: an
+        # unbenchmarked 'gender' is the same could-not-check as an unbenchmarked
+        # 'region', and both are read off the severity.
+        if benchmark is None and use_default_benchmarks:
             scheme = _get_default_benchmark(attr, df[attr])
             if scheme is not None:
                 benchmark = dict(scheme.distribution)
@@ -667,8 +953,51 @@ def detect_representation_bias(
             overrepresentation_threshold=overrepresentation_threshold,
             min_group_size=min_group_size,
             significance_level=significance_level,
+            min_benchmark_coverage=min_benchmark_coverage,
         )
+        if weight_column is not None or cluster_column is not None:
+            # G-06: shares, ratios, severity and the test read on the weighted rows.
+            from ...evaluation.vfairness_metrics.weighting import (
+                _apply_design_to_representation,
+            )
+
+            _apply_design_to_representation(
+                result,
+                df,
+                None if weight_column is None else df[weight_column].to_numpy(dtype=float),
+                None if cluster_column is None else df[cluster_column],
+                benchmark=benchmark,
+                aliases=aliases,
+                underrepresentation_threshold=underrepresentation_threshold,
+                overrepresentation_threshold=overrepresentation_threshold,
+                significance_level=significance_level,
+                weight_column=weight_column,
+                cluster_column=cluster_column,
+            )
+
+        if reference is not None:
+            result.benchmark_reference = reference
+            if benchmark is None:
+                result.recommendations.append(
+                    f"No packaged reference data was applied to '{attr}' for jurisdiction "
+                    f"{jurisdiction!r}: {reference.get('reason')}"
+                )
+        if default_withheld:
+            result.recommendations.append(
+                f"The built-in US Census 2020 table is no longer applied to '{attr}' "
+                "because the column name resembles one of its keys. Pass benchmarks= for "
+                "the population this data should represent, or use_default_benchmarks=True "
+                "when that population is the US one."
+            )
         results.append(result)
+
+    _correct_representation_family(
+        results, correction_name, significance_level, family="detect_representation_bias"
+    )
+    for r in results:
+        ledger.append(_ledger_row_for(r, min_group_size))
+    if test_ledger is not None:
+        test_ledger.extend(ledger)
 
     if include_intersectional and len(protected_attributes) >= 2:
         for depth in range(2, min(max_intersection_depth + 1, len(protected_attributes) + 1)):
@@ -689,6 +1018,25 @@ def detect_representation_bias(
                         if r.attribute in combo:
                             r.intersectional_findings.extend(intersectional_result)
                             break
+                # Combinations holding NO row at all (G-17). The share analysis
+                # above walks the cells the data has, so a cell the data lacks
+                # was never visited, and the most extreme under-representation
+                # there is went unreported.
+                empty = _empty_intersection_cells(df, list(combo))
+                if empty:
+                    for r in results:
+                        if r.attribute in combo:
+                            r.empty_intersection_cells.extend(empty)
+                            break
+                    shown = ", ".join(c["intersection"] for c in empty[:5])
+                    warnings.warn(
+                        f"detect_representation_bias: {len(empty)} combination(s) of "
+                        f"{'/'.join(map(str, combo))} hold no row at all ({shown}"
+                        f"{', ...' if len(empty) > 5 else ''}). Nothing can be said about "
+                        f"those people from this data; see empty_intersection_cells.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
 
     return results
 
@@ -704,10 +1052,12 @@ def _analyze_single_attribute(
     significance_level: float,
     benchmark_aliases: Optional[Dict[str, str]] = None,
     benchmark_source: Optional[str] = None,
+    min_benchmark_coverage: float = DEFAULT_MIN_BENCHMARK_COVERAGE,
 ) -> RepresentationBiasResult:
     """Analyze representation for a single attribute."""
     series = df[attribute].dropna()
     n_total = len(series)
+    n_absent_values = int(df[attribute].isna().sum())
     # THE DOORS `dropna` DOES NOT CLOSE. BGL grade-1 G08, 2026-09-30. `dropna`
     # removes None, float nan, pd.NA and pd.NaT, and every one of them also has
     # a STRING spelling that `str()` mints and that a CSV or JSON export writes:
@@ -729,7 +1079,7 @@ def _analyze_single_attribute(
     # the reader was never told, so the caveat is stated and named. The
     # chi-squared refusal that fires alongside it says only that the benchmark
     # does not mention the label; it does not say the label is not a group.
-    _absence_spellings = {"", "none", "nan", "<na>", "nat", "null"}
+    _absence_spellings = ABSENCE_SPELLINGS
     try:
         _label_text = series.astype("string").fillna("").str.strip().str.lower()
         _absent_labels = sorted(
@@ -782,6 +1132,11 @@ def _analyze_single_attribute(
             ],
             benchmark_source=benchmark_source if benchmark else None,
             significance_level=significance_level,
+            chi_squared_not_run_reason=(
+                f"only {n_total} non-null row(s), below min_group_size={min_group_size}"
+            ),
+            group_distribution_ci=_wilson_share_intervals(series.value_counts(), n_total),
+            n_unknown=n_absent_values + _n_absent,
         )
 
     value_counts = series.value_counts()
@@ -810,25 +1165,69 @@ def _analyze_single_attribute(
     representation_ratios = _GroupRatios(aliases=alias_map)
     underrepresented = []
     overrepresented = []
+    # G-04: the size gate is per group, not per attribute. A group is graded
+    # when the observed OR the expected count reaches min_group_size: one row
+    # where a benchmark expects 130 is a measured shortfall, read on every row
+    # of the attribute; one row where it expects two is noise either way.
+    counts_normalized: Dict[str, int] = {}
+    for label, count in value_counts.items():
+        canonical = _canonical_group(label, alias_map)
+        counts_normalized[canonical] = counts_normalized.get(canonical, 0) + int(count)
+    share_ci_normalized = _wilson_share_intervals(pd.Series(counts_normalized), n_total)
+    below_minimum: List[Dict[str, Any]] = []
 
+    def _too_small(group: str, count: int, expected: Optional[float], ratio: Optional[float]):
+        if count >= min_group_size or (expected is not None and expected >= min_group_size):
+            return False
+        ci = share_ci_normalized.get(group)
+        below_minimum.append(
+            {
+                "group": group,
+                "count": int(count),
+                "expected_count": (round(float(expected), 2) if expected is not None else None),
+                "share": float(count / n_total) if n_total else None,
+                "share_ci": [float(ci[0]), float(ci[1])] if ci is not None else None,
+                "ratio": (float(ratio) if ratio is not None else None),
+                "reason": (
+                    f"{count} row(s) observed"
+                    + (f" and {expected:.1f} expected" if expected is not None else "")
+                    + f", below min_group_size={min_group_size}: not graded"
+                ),
+            }
+        )
+        return True
+
+    benchmark_reading = None
+    benchmark_groups_not_measured: List[Dict[str, Any]] = []
     if benchmark:
-        benchmark_normalized = {_group_key(k): v for k, v in benchmark.items()}
-
-        # Benchmarks are population PROPORTIONS: if they do not sum to ~1,
-        # renormalise (with a warning) instead of comparing raw values,
-        # otherwise perfectly balanced data gets flagged with phantom
-        # deficits (or real deficits get scaled away).
-        bench_sum = sum(v for v in benchmark_normalized.values() if v and v > 0)
-        if bench_sum > 0 and abs(bench_sum - 1.0) > 0.01:
+        # Benchmarks are population PROPORTIONS: one that names every observed
+        # group but does not sum to ~1 is renormalised (with a warning) instead of
+        # compared raw, otherwise perfectly balanced data gets flagged with phantom
+        # deficits (or real deficits get scaled away). One that leaves an observed
+        # group out, or gives it 0, is read AS GIVEN (G2-R2 re-audit, 2026-12-01):
+        # the missing mass may be that group's share, and rescaling it published
+        # 50/50 data against {'f': 0.3} as f at ratio 0.5 (half its share) where the
+        # stated share gives 1.67. Labels match by value. The reader is shared with
+        # compare_to_benchmark and vision.skew (vfairness._reference_shares).
+        benchmark_reading = _read_reference_shares(
+            benchmark, group_distributions_normalized, key=_group_key
+        )
+        if benchmark_reading.renormalised_from is not None:
             warnings.warn(
                 f"Benchmark proportions for '{attribute}' sum to "
-                f"{bench_sum:.3f}, not 1.0; renormalising.",
+                f"{benchmark_reading.renormalised_from:.3f}, not 1.0; renormalising.",
                 UserWarning,
                 stacklevel=2,
             )
-            benchmark_normalized = {
-                k: (v / bench_sum if v and v > 0 else v) for k, v in benchmark_normalized.items()
-            }
+        elif not benchmark_reading.covers_population:
+            warnings.warn(
+                f"Benchmark for '{attribute}': {benchmark_reading.explain(what='benchmark')}.",
+                UserWarning,
+                stacklevel=2,
+            )
+        # Shares that cannot be proportions (partial and summing above 1) give no
+        # ratio at all; the grading below says why.
+        benchmark_normalized = benchmark_reading.shares if benchmark_reading.readable else {}
 
         for group, actual_prop in group_distributions_normalized.items():
             expected_prop = benchmark_normalized.get(group)
@@ -837,6 +1236,10 @@ def _analyze_single_attribute(
                 representation_ratios[group] = ratio
 
                 group_count = int(actual_prop * n_total)
+                if _too_small(
+                    group, counts_normalized.get(group, 0), expected_prop * n_total, ratio
+                ):
+                    continue
 
                 if ratio < underrepresentation_threshold:
                     underrepresented.append(
@@ -866,11 +1269,26 @@ def _analyze_single_attribute(
         # present in the data, so an all-male dataset against a 50/50
         # benchmark was rated 'adequate'. Flag every expected-but-missing
         # group with ratio 0.0 and its full deficit.
+        #
+        # UNLESS ITS LABEL MAY BE AMONG THE UNMATCHED ONES (G2-R3 re-audit,
+        # 2026-12-01): with more than 1 - min_benchmark_coverage of the rows on
+        # labels the benchmark does not name, a benchmark group with no row may be
+        # one of them spelt differently. to_dict published 'female'/'male' rows
+        # against {'F', 'M'} as f and m at ratio 0.0 beside insufficient_data.
+        absence_unknown = set(benchmark_reading.absent_not_measured(min_benchmark_coverage))
+        if absence_unknown:
+            why = benchmark_reading.absence_reason(absence_unknown)
+            benchmark_groups_not_measured = [
+                {"group": g, "reason": why} for g in sorted(absence_unknown)
+            ]
+            warnings.warn(f"Benchmark for '{attribute}': {why}.", UserWarning, stacklevel=2)
         for bench_group, expected_prop in benchmark_normalized.items():
-            if not expected_prop or expected_prop <= 0:
+            if not expected_prop or expected_prop <= 0 or bench_group in absence_unknown:
                 continue
             if bench_group not in group_distributions_normalized:
                 representation_ratios[bench_group] = 0.0
+                if _too_small(bench_group, 0, expected_prop * n_total, 0.0):
+                    continue
                 underrepresented.append(
                     {
                         "group": bench_group,
@@ -927,6 +1345,8 @@ def _analyze_single_attribute(
         # said out loud instead, because silence here reads as "nothing to
         # report", and this is the module's third state, not a clean bill.
         chi2_stat, chi2_pval, chi2_reason = None, None, "no benchmark was supplied"
+        for group, count in counts_normalized.items():
+            _too_small(group, count, None, None)
 
         props = list(group_distributions_normalized.values())
         if props and min(props) < 0.1 and max(props) > 0.3:
@@ -942,11 +1362,66 @@ def _analyze_single_attribute(
                 stacklevel=3,
             )
 
-    severity = _determine_severity(underrepresented, representation_ratios, overrepresented)
+    severity = _determine_severity(
+        underrepresented,
+        representation_ratios,
+        overrepresented,
+        ungraded={g["group"] for g in below_minimum},
+    )
+    if below_minimum:
+        warnings.warn(
+            f"{len(below_minimum)} group(s) of '{attribute}' were too small to grade "
+            f"(fewer than min_group_size={min_group_size} rows observed and expected): "
+            + ", ".join(f"{g['group']} (n={g['count']})" for g in below_minimum[:10])
+            + ". They are listed in groups_below_minimum with their counts and share "
+            "intervals, and are neither under- nor over-represented on this evidence.",
+            UserWarning,
+            stacklevel=2,
+        )
 
     recommendations = _generate_representation_recommendations(
         severity, underrepresented, overrepresented
     )
+
+    benchmark_coverage: Optional[float] = None
+    groups_not_in_benchmark: List[str] = []
+    not_graded_reason: Optional[str] = None
+    if benchmark and benchmark_reading is not None:
+        # The labels the benchmark names with a positive share, whether or not the
+        # shares could be divided by: coverage is about which rows map, not scale.
+        bench_keys = {k for k, v in benchmark_reading.given.items() if _is_a_divisible_share(v)}
+        benchmark_coverage = float(
+            sum(share for g, share in group_distributions_normalized.items() if g in bench_keys)
+        )
+        groups_not_in_benchmark = sorted(
+            {
+                str(label)
+                for label in group_distributions
+                if _canonical_group(label, alias_map) not in bench_keys
+            }
+        )
+        if not benchmark_reading.readable:
+            not_graded_reason = str(benchmark_reading.explain(what="benchmark"))
+        elif benchmark_coverage < min_benchmark_coverage:
+            not_graded_reason = (
+                f"only {benchmark_coverage:.1%} of the {n_total} rows carry a label the "
+                f"benchmark names (at least {min_benchmark_coverage:.0%} is required to "
+                f"grade); unmapped label(s): {', '.join(groups_not_in_benchmark[:10])}"
+            )
+        if not_graded_reason is not None:
+            warnings.warn(
+                f"Representation of '{attribute}' was NOT graded: {not_graded_reason}. "
+                "The ratios are reported, but no group is called under- or "
+                "over-represented against a benchmark that does not describe these rows.",
+                UserWarning,
+                stacklevel=3,
+            )
+            underrepresented, overrepresented = [], []
+            severity = RepresentationSeverity.INSUFFICIENT_DATA
+            recommendations = [
+                f"Representation was NOT graded: {not_graded_reason}. Map these labels "
+                "onto the benchmark's categories, or supply a benchmark for them."
+            ]
 
     return RepresentationBiasResult(
         attribute=attribute,
@@ -961,6 +1436,14 @@ def _analyze_single_attribute(
         recommendations=recommendations,
         benchmark_source=benchmark_source if benchmark else None,
         significance_level=significance_level,
+        chi_squared_not_run_reason=chi2_reason,
+        group_distribution_ci=_wilson_share_intervals(value_counts, n_total),
+        n_unknown=n_absent_values + _n_absent,
+        benchmark_coverage=benchmark_coverage,
+        groups_not_in_benchmark=groups_not_in_benchmark,
+        not_graded_reason=not_graded_reason,
+        groups_below_minimum=below_minimum,
+        benchmark_groups_not_measured=benchmark_groups_not_measured,
         # `is not None`, never a truthiness test. A chi-squared p-value of
         # exactly 0.0 is the STRONGEST evidence the test can give and it is
         # reached by ordinary data (it underflows the double range above
@@ -969,6 +1452,102 @@ def _analyze_single_attribute(
         # compare_to_benchmark, one function away.
         chi_squared_significant=(chi2_pval < significance_level if chi2_pval is not None else None),
     )
+
+
+def _wilson_share_intervals(
+    value_counts: "pd.Series", n_total: int
+) -> Dict[Any, Tuple[float, float]]:
+    """Wilson 95% interval for each group's share of the rows (G-03)."""
+    out: Dict[Any, Tuple[float, float]] = {}
+    if n_total <= 0:
+        return out
+    for label, count in value_counts.items():
+        w = _wilson_score_interval(int(count), int(n_total))
+        out[label] = (float(w.lower_bound), float(w.upper_bound))
+    return out
+
+
+def _correct_representation_family(
+    results: List[RepresentationBiasResult],
+    correction_name: str,
+    alpha: float,
+    *,
+    family: str,
+) -> None:
+    """Correct the chi-squared p-values of several attributes as one family."""
+    testable = [
+        r for r in results if r.chi_squared_pvalue is not None and np.isfinite(r.chi_squared_pvalue)
+    ]
+    for r in results:
+        r.correction_method = correction_name
+        r.family = family
+        r.family_size = len(testable)
+    if not testable:
+        return
+    api = {"benjamini_hochberg": "fdr", "bonferroni": "bonferroni", "none": "none"}[correction_name]
+    corrected = _apply_multiple_testing_correction(
+        np.array([float(cast(float, r.chi_squared_pvalue)) for r in testable]),
+        method=cast(Any, api),
+        alpha=alpha,
+    )
+    for r, adj in zip(testable, corrected.adjusted_p_values):
+        r.chi_squared_adjusted_pvalue = float(adj)
+        r.chi_squared_significant = bool(float(adj) < alpha)
+
+
+def _ledger_row(
+    subject: Any,
+    *,
+    status: str,
+    reason: Optional[str] = None,
+    test: Optional[str] = None,
+    n_per_group: Optional[Dict[str, int]] = None,
+) -> Dict[str, Any]:
+    return {
+        "subject": str(subject),
+        "outcome": "representation against the benchmark",
+        "kind": "representation",
+        "test": test,
+        "n_per_group": dict(n_per_group or {}),
+        "status": status,
+        "reason": reason,
+        "family": None,
+        "family_size": None,
+        "pvalue": None,
+        "adjusted_pvalue": None,
+    }
+
+
+def _ledger_row_for(r: RepresentationBiasResult, min_group_size: int) -> Dict[str, Any]:
+    """The test-ledger row of one attribute's representation result."""
+    counts = {
+        str(g): int(round(share * r.sample_size)) for g, share in r.group_distributions.items()
+    }
+    if r.chi_squared_pvalue is None:
+        status = (
+            "below_minimum_size"
+            if r.severity is RepresentationSeverity.INSUFFICIENT_DATA
+            and r.sample_size < min_group_size
+            else "not_testable"
+        )
+        row = _ledger_row(
+            r.attribute,
+            status=status,
+            reason=r.chi_squared_not_run_reason,
+            n_per_group=counts,
+        )
+    else:
+        row = _ledger_row(
+            r.attribute,
+            status="finding" if r.chi_squared_significant else "clean",
+            test="Chi-squared goodness of fit",
+            n_per_group=counts,
+        )
+        row["pvalue"] = r.chi_squared_pvalue
+        row["adjusted_pvalue"] = r.chi_squared_adjusted_pvalue
+    row["family"] = r.family
+    row["family_size"] = r.family_size
+    return row
 
 
 def _chi_squared_representation_test(
@@ -1014,7 +1593,9 @@ def _chi_squared_representation_test(
     # They differ here exactly when part of the data falls outside the
     # benchmark's categories, and a partial comparison is not a verdict on the
     # whole population.
-    if abs(obs_total - exp_total) > max(1e-6, 1e-6 * exp_total):
+    if abs(obs_total - exp_total) > max(
+        _BENCHMARK_SUM_TOLERANCE, _BENCHMARK_SUM_TOLERANCE * exp_total
+    ):
         uncovered = max(0.0, 1.0 - (obs_total / n_total)) if n_total else 0.0
         # THE REASON HAS TO BE THE REAL ONE. BGL-F5 2026-09-30. The totals also
         # disagree when the BENCHMARK is not a distribution, and this branch
@@ -1105,34 +1686,44 @@ def _get_default_benchmark(
     attribute: str,
     series: "pd.Series",
 ) -> Optional[_BenchmarkScheme]:
-    """Get the default benchmark scheme for a common attribute name, if one fits."""
-    attr_lower = attribute.lower()
+    """The built-in scheme for an attribute whose name resolves onto its key.
 
-    for key, schemes in _DEFAULT_BENCHMARK_SCHEMES.items():
-        if key in attr_lower or attr_lower in key:
-            scheme = _select_default_scheme(schemes, series)
-            if scheme is None:
-                warnings.warn(
-                    f"The built-in US Census benchmark for '{attribute}' "
-                    f"describes none of the labels this column uses, so NO "
-                    f"population benchmark was applied and representation is "
-                    f"UNBENCHMARKED rather than adequate. Pass "
-                    f"benchmarks={{'{attribute}': {{...}}}} for your actual "
-                    f"population.",
-                    UserWarning,
-                    stacklevel=3,
-                )
-            return scheme
-
-    return None
+    Reached only when the caller asked for the built-in table
+    (``use_default_benchmarks=True``).
+    """
+    # WHOLE-TOKEN, through the one resolver (G-43). The substring test this
+    # replaced matched 'race' inside 'grace_period' and 'age_group' around 'age'
+    # in 'stage' or 'mortgage', and handed those columns a US Census race or
+    # age distribution.
+    key = _resolve_attribute_key(attribute, list(_DEFAULT_BENCHMARK_SCHEMES))
+    if key is None:
+        return None
+    scheme = _select_default_scheme(_DEFAULT_BENCHMARK_SCHEMES[key], series)
+    if scheme is None:
+        warnings.warn(
+            f"The built-in US Census benchmark for '{attribute}' "
+            f"describes none of the labels this column uses, so NO "
+            f"population benchmark was applied and representation is "
+            f"UNBENCHMARKED rather than adequate. Pass "
+            f"benchmarks={{'{attribute}': {{...}}}} for your actual "
+            f"population.",
+            UserWarning,
+            stacklevel=3,
+        )
+    return scheme
 
 
 def _determine_severity(
     underrepresented: List[Dict],
     representation_ratios: Dict[str, float],
     overrepresented: Optional[List[Dict]] = None,
+    ungraded: Optional[set] = None,
 ) -> RepresentationSeverity:
-    """Determine overall severity of representation bias."""
+    """Determine overall severity of representation bias.
+
+    ``ungraded`` names groups too small to grade (G-04); their ratios are
+    reported but do not move the severity.
+    """
     # No ratios at all means nothing was compared, and ADEQUATE is a verdict.
     # RepresentationSeverity.INSUFFICIENT_DATA exists in this very enum for the
     # case ("Too few rows for any verdict") and the main entry point already
@@ -1161,6 +1752,15 @@ def _determine_severity(
     # unreachable and the skew was rated fine).
     if overrepresented:
         return RepresentationSeverity.OVERREPRESENTED
+
+    # THE DOCUMENTED LOW BAND (G-58, 2026-11-21). The enum says LOW is 80 to 90%
+    # of expected, but a group enters `underrepresented` only below the
+    # threshold (0.8 by default), so a group at 85% of its expected share was
+    # graded ADEQUATE, the band the enum reserves for 90 to 110%. A measured
+    # ratio below 0.9 that no list holds is the slight gap LOW names.
+    skip = ungraded or set()
+    if any(0.0 < float(r) < 0.9 for g, r in representation_ratios.items() if g not in skip):
+        return RepresentationSeverity.LOW
 
     return RepresentationSeverity.ADEQUATE
 
@@ -1242,6 +1842,59 @@ def _generate_representation_recommendations(
     return recommendations
 
 
+def _plain(value: Any) -> Any:
+    """A cell value as a plain Python scalar, for JSON."""
+    try:
+        import numpy as _np
+
+        if isinstance(value, _np.generic):
+            return value.item()
+    except ImportError:  # pragma: no cover
+        pass
+    return value
+
+
+def _empty_intersection_cells(df: pd.DataFrame, attributes: List[str]) -> List[Dict[str, Any]]:
+    """Every combination of the attributes' observed values that holds no row.
+
+    Each entry names the cell (``{attribute: value}``), its count (0), the
+    count expected if the attributes were independent, and ``status``
+    ``"no_data"``. An empty cell is a could-not-check about the people in it,
+    and, when its expected count is large, the most extreme
+    under-representation there is.
+    """
+    complete = df[attributes].dropna()
+    n = len(complete)
+    if n == 0:
+        return []
+    levels = [
+        sorted(complete[a].unique(), key=lambda v: (str(type(v)), str(v))) for a in attributes
+    ]
+    shares = [(complete[a].value_counts() / n).to_dict() for a in attributes]
+    present = set(map(tuple, complete.drop_duplicates().itertuples(index=False, name=None)))
+    out: List[Dict[str, Any]] = []
+    from itertools import product
+
+    for values in product(*levels):
+        if tuple(values) in present:
+            continue
+        expected = float(n)
+        for share, v in zip(shares, values):
+            expected *= float(share.get(v, 0.0))
+        out.append(
+            {
+                "intersection": "_".join(str(v) for v in values),
+                "cell": {a: _plain(v) for a, v in zip(attributes, values)},
+                "attributes": list(attributes),
+                "count": 0,
+                "expected_count": expected,
+                "status": "no_data",
+            }
+        )
+    out.sort(key=lambda c: -c["expected_count"])
+    return out
+
+
 def _analyze_intersectional(
     df: pd.DataFrame,
     attributes: List[str],
@@ -1274,24 +1927,34 @@ def _analyze_intersectional(
     deleting the finding. Every exclusion this function still makes is stated
     in a warning.
     """
-    findings = []
+    findings: List[Dict[str, Any]] = []
     #: Groups seen, and groups whose share rests on fewer rows than
     #: *min_group_size*. Counted so the warning can state both numbers.
     n_groups = 0
     n_small = 0
 
     try:
-        intersect_col = df[attributes].apply(lambda row: "_".join(str(v) for v in row), axis=1)
-
-        n_total = len(intersect_col.dropna())
-        value_counts = intersect_col.value_counts()
+        # CELLS FROM THE VALUES THEMSELVES, never from a joined string split
+        # back on "_" (G-43, 2026-11-21). The split skipped every label that
+        # contains "_" ("native_american", "45_54") because it no longer came
+        # apart into one part per attribute, and the marginal lookup by the
+        # split TEXT missed every integer-coded label (the marginal is keyed 1,
+        # the part is "1"), so both kinds of group were skipped without a word.
+        complete = df[attributes].dropna()
+        n_total = len(complete)
+        cell_counts = complete.groupby(list(attributes), dropna=True).size()
 
         # Calculate expected proportions (assuming independence)
         marginal_props = {}
         for attr in attributes:
-            marginal_props[attr] = (df[attr].value_counts() / len(df)).to_dict()
+            marginal_props[attr] = (complete[attr].value_counts() / n_total).to_dict()
 
-        for group, count in value_counts.items():
+        for cell, count in cell_counts.items():
+            values = cell if isinstance(cell, tuple) else (cell,)
+            group = "_".join(str(v) for v in values)
+            count = int(count)
+            if count == 0:
+                continue
             n_groups += 1
             small = count < min_group_size
             if small:
@@ -1299,15 +1962,9 @@ def _analyze_intersectional(
 
             actual_prop = count / n_total
 
-            # Calculate expected under independence
-            group_parts = str(group).split("_")
-            if len(group_parts) != len(attributes):
-                continue
-
             expected_prop = 1.0
-            for attr, part in zip(attributes, group_parts):
-                marginal = marginal_props.get(attr, {})
-                part_prop = marginal.get(part, 0)
+            for attr, part in zip(attributes, values):
+                part_prop = marginal_props.get(attr, {}).get(part, 0)
                 if part_prop > 0:
                     expected_prop *= part_prop
                 else:
@@ -1321,6 +1978,7 @@ def _analyze_intersectional(
                     findings.append(
                         {
                             "intersection": group,
+                            "cell": {a: _plain(v) for a, v in zip(attributes, values)},
                             "attributes": attributes,
                             "ratio": ratio,
                             "actual_proportion": actual_prop,
@@ -1434,6 +2092,14 @@ def compare_to_benchmark(
           never mentions it;
         - ``"measured"`` only when every group seen got a ratio.
 
+        A benchmark share that is not a number of at least 0 (NaN, negative,
+        infinite) is listed in ``benchmark_shares_unusable``; it stops the
+        renormalisation to 1, so the other shares are read as given, and when
+        they sum above 1 no group is measured. An observed group the benchmark
+        does not name, or gives a share of 0, stops the renormalisation the same
+        way. Labels match benchmark keys by value, so the float label 1.0 (an
+        integer column holding one NaN) is the key 1 or "1".
+
         A group absent from rows that WERE observed still gets a measured ratio
         of 0, which is a finding, not a could-not-check.
 
@@ -1468,7 +2134,12 @@ def compare_to_benchmark(
     # SUMMING on a collision, never overwriting: see _fold_shares for the measured
     # before-state. Two spellings of one group are one group, on both sides.
     actual_normalized, actual_folded = _fold_shares(actual)
-    benchmark_normalized, benchmark_folded = _fold_shares(benchmark)
+    # THE ONE READER (G2-R2 re-audit, 2026-12-01): labels matched by value, and a
+    # benchmark that does not cover the observed groups never renormalised. See
+    # vfairness._reference_shares; detect_representation_bias and vision.skew read
+    # through it too, so the three cannot disagree about one benchmark again.
+    reading = _read_reference_shares(benchmark, actual_normalized, key=_group_key)
+    benchmark_folded = reading.folded
     labels_folded_together = {
         "observed": actual_folded,
         "benchmark": benchmark_folded,
@@ -1512,10 +2183,77 @@ def compare_to_benchmark(
     # disclosed: a warning, plus benchmark_renormalised_from and
     # benchmark_distribution_used on the result, because the caller's own numbers
     # are not what was divided by. The 0.01 tolerance is the sibling's.
-    benchmark_mass = _positive_share_mass(benchmark_normalized)
-    benchmark_renormalised_from: Optional[float] = None
-    if benchmark_mass > 0 and abs(benchmark_mass - 1.0) > 0.01:
-        benchmark_renormalised_from = benchmark_mass
+    benchmark_mass = reading.mass
+    benchmark_renormalised_from: Optional[float] = reading.renormalised_from
+    # A SHARE THAT IS NOT A SHARE STOPS THE RENORMALISATION (G2 audit, 2026-12-01).
+    # A NaN, negative or infinite share holds an unknown part of the mass, so the
+    # sum of the others is not the benchmark's total and dividing by it inflates
+    # their expected shares: data 50/50 against {m: NaN, f: 0.5} published f at
+    # ratio 0.5, gap -0.5 (f "at half its share"). The other shares are read as
+    # given; when they already sum above 1 they cannot be proportions either, and
+    # no group is measured.
+    unusable_shares = reading.unusable
+    # AND SO DOES AN OBSERVED GROUP THE BENCHMARK LEAVES OUT (G2-R re-audit,
+    # 2026-12-01), OR GIVES A SHARE OF 0 (G2-R2, 2026-12-01). The missing mass may
+    # be exactly that group's share, so the named shares are not the whole
+    # population either: data 50/50 against {'f': 0.3} was renormalised to
+    # {'f': 1.0} and published f at ratio 0.5, gap -0.5, the wrong sign for a group
+    # seen at 50% against a stated 30%, and {'f': 0.3, 'm': 0.0} still did after
+    # the first fix. The named shares are read as given; when they sum above 1 they
+    # cannot be proportions, and no group is measured.
+    unnamed_observed = reading.uncovered
+    no_share_is_readable = not reading.readable
+    # A BENCHMARK GROUP WITH NO ROW IS AN ABSENCE ONLY WHEN NO OBSERVED LABEL COULD
+    # BE IT (G2-R3 re-audit, 2026-12-01). 'female' / 'male' rows against
+    # {'F': .5, 'M': .5} published f and m at ratio 0.0, gap -0.5: two groups
+    # holding half the rows each reported wholly absent, because their labels were
+    # spelt differently. When no label matches at all nothing is read; when some
+    # do, a group with no row is measured absent only if the unmatched labels hold
+    # at most 5% of the rows (the coverage detect_representation_bias grades at).
+    absence_unknown = set(reading.absent_not_measured())
+    benchmark_not_read_reason: Optional[str] = None
+    if reading.no_label_matches:
+        benchmark_not_read_reason = str(reading.explain(what="benchmark"))
+        warnings.warn(
+            f"compare_to_benchmark: for '{attribute}', {benchmark_not_read_reason}.",
+            UserWarning,
+            stacklevel=2,
+        )
+    elif absence_unknown:
+        warnings.warn(
+            f"compare_to_benchmark: for '{attribute}', {reading.absence_reason(absence_unknown)}.",
+            UserWarning,
+            stacklevel=2,
+        )
+    if unnamed_observed and not unusable_shares and abs(benchmark_mass - 1.0) > 1e-6:
+        warnings.warn(
+            f"compare_to_benchmark: the benchmark for '{attribute}' does not name the "
+            f"observed group(s) {unnamed_observed}, or gives them a share of 0, so its shares "
+            f"need not cover the whole population and are "
+            + (
+                f"not renormalised; summing to {benchmark_mass:.3f} (above 1) they cannot be "
+                "proportions: no group is measured."
+                if no_share_is_readable
+                else f"read as given (summing to {benchmark_mass:.3f}), not renormalised."
+            ),
+            UserWarning,
+            stacklevel=2,
+        )
+    if unusable_shares:
+        warnings.warn(
+            f"compare_to_benchmark: the benchmark for '{attribute}' gives "
+            f"{unusable_shares} a share that is not a number of at least 0, so the part of "
+            f"the population it covers is unknown. The other shares are "
+            + (
+                f"therefore not renormalised and, summing to {benchmark_mass:.3f} (above 1), "
+                "cannot be proportions: no group is measured."
+                if no_share_is_readable
+                else "read as given, not renormalised."
+            ),
+            UserWarning,
+            stacklevel=2,
+        )
+    if benchmark_renormalised_from is not None:
         warnings.warn(
             f"compare_to_benchmark: benchmark proportions for '{attribute}' sum to "
             f"{benchmark_mass:.3f}, not 1.0, so they are not a population distribution; "
@@ -1527,10 +2265,13 @@ def compare_to_benchmark(
             UserWarning,
             stacklevel=2,
         )
-        benchmark_normalized = {
-            k: (float(v) / benchmark_mass if _is_a_divisible_share(v) else v)
-            for k, v in benchmark_normalized.items()
-        }
+    # What is divided by: the reader's shares (rescaled only when the benchmark
+    # covers every observed group), with each unusable share kept as given so
+    # benchmark_distribution_used still shows it.
+    benchmark_normalized: Dict[str, Any] = {
+        **reading.shares,
+        **{k: reading.given[k] for k in unusable_shares},
+    }
 
     # Same join hazard as _analyze_single_attribute, same fix at the source:
     # this result carries `actual_distribution` under the data's own labels and
@@ -1585,7 +2326,11 @@ def compare_to_benchmark(
             # being positive and finite does not make the QUOTIENT finite. Measured
             # before on 300 rows against a subnormal expected share of 5e-324: the
             # ratio published was inf. BGL6 F12, 2026-09-29.
-            ratio = _finite_ratio(actual_prop, expected_prop)
+            ratio = (
+                None
+                if no_share_is_readable or group in absence_unknown
+                else _finite_ratio(actual_prop, expected_prop)
+            )
             if ratio is not None:
                 representation_ratios[group] = ratio
                 gaps[group] = actual_prop - expected_prop
@@ -1595,7 +2340,7 @@ def compare_to_benchmark(
                 # float range, so this group has no ratio and no gap. Named, never
                 # silently dropped.
                 groups_not_measured.append(group)
-        if groups_not_measured:
+        if groups_not_measured and benchmark_not_read_reason is None:
             warnings.warn(
                 f"compare_to_benchmark: no representation ratio or gap exists for "
                 f"{groups_not_measured} of '{attribute}', because the benchmark gives "
@@ -1609,9 +2354,19 @@ def compare_to_benchmark(
                 stacklevel=2,
             )
 
-    chi2_stat, chi2_pval, chi2_reason = _chi_squared_representation_test(
-        actual_normalized, benchmark_normalized, n_total
-    )
+    chi2_reason: Optional[str]
+    if unusable_shares:
+        # Expected counts need every group's share; with one unknown there are none.
+        chi2_stat, chi2_pval, chi2_reason = (
+            None,
+            None,
+            f"the benchmark gives {unusable_shares} no share of at least 0, so no expected "
+            "counts exist",
+        )
+    else:
+        chi2_stat, chi2_pval, chi2_reason = _chi_squared_representation_test(
+            actual_normalized, benchmark_normalized, n_total
+        )
 
     # `if chi2_pval` was a FALSY test, not a None test. A chi-squared p-value of
     # exactly 0.0 is the STRONGEST possible evidence that the observed
@@ -1636,14 +2391,20 @@ def compare_to_benchmark(
     result = {
         "attribute": attribute,
         "sample_size": n_total,
-        "actual_distribution": actual,
-        "benchmark_distribution": benchmark,
+        # Keys and shares as JSON writes them: an Int64 column's labels are
+        # np.int64, which json.dumps refuses as a key (G2-R3 re-audit, 2026-12-01).
+        "actual_distribution": _null_for_json(actual),
+        # The caller's numbers, a non-finite one written as null (strict JSON).
+        "benchmark_distribution": _null_non_finite(benchmark),
         # What was actually divided by, and the sum it was divided by, or None when
         # the caller's benchmark was already a distribution and nothing was
         # rescaled. None here is a measurement ("no renormalisation happened"), not
         # a silence. BGL-F5 2026-09-30.
-        "benchmark_distribution_used": dict(benchmark_normalized),
+        "benchmark_distribution_used": _null_non_finite(benchmark_normalized),
         "benchmark_renormalised_from": benchmark_renormalised_from,
+        # The groups whose benchmark share is not a number of at least 0 (NaN,
+        # negative, infinite): their presence stops the renormalisation.
+        "benchmark_shares_unusable": unusable_shares,
         "representation_ratios": representation_ratios,
         "gaps": gaps,
         "chi_squared_statistic": chi2_stat,
@@ -1662,6 +2423,12 @@ def compare_to_benchmark(
             else ("partial" if groups_not_measured else "measured")
         ),
         "groups_not_measured": groups_not_measured,
+        # Why the benchmark was not read at all (no observed label matches a key),
+        # or None when it was. A benchmark group whose absence cannot be told from
+        # a label spelt differently is in groups_not_measured, and the warning says
+        # which labels it may be (G2-R3 re-audit, 2026-12-01).
+        "benchmark_not_read_reason": benchmark_not_read_reason,
+        "benchmark_groups_absence_not_measured": sorted(absence_unknown),
         # Which raw labels were treated as one group, on each side. Empty on both
         # sides means no label was folded into another, which is a measurement and
         # not a silence. BGL6 F12, 2026-09-29.
@@ -1727,16 +2494,46 @@ def calculate_representation_ratio(
         ``"did_not_match_any_level"`` (UNMEASURED: the label matched nothing as
         written), and ``observed_levels`` lists the levels the column does hold
         so a reader can see a label error rather than infer a finding from it.
+
+        Rows with no group follow :func:`detect_representation_bias`'s rule:
+        an absent value is dropped, and a label that spells absence ('None',
+        'nan', the blank string, ...) is KEPT as a level, because for some
+        attributes it is a real category, and disclosed: ``n_unknown`` counts
+        both kinds, ``n_absence_spellings`` and ``absence_spellings`` name the
+        kept ones, and a warning says that they dilute every share.
     """
     if attribute not in df.columns:
         return {"error": f"Column '{attribute}' not found"}
 
     series = df[attribute].dropna()
     n_total = len(series)
+    n_absent_values = int(len(df) - n_total)
+    # THE SIBLING'S DISCLOSURE (P2 audit, 2026-11-29). 60 rows of 'None' beside
+    # 240 labelled rows moved 'f' from 0.917 to 0.733, is_underrepresented True,
+    # with no warning and no key counting them, while detect_representation_bias
+    # warns about and counts the same rows. Same rule here: kept, counted, named.
+    absence_text = series.astype("string").fillna("").str.strip().str.lower()
+    is_absence_spelling = absence_text.isin(ABSENCE_SPELLINGS).to_numpy()
+    n_absence_spellings = int(is_absence_spelling.sum())
+    absence_spellings = sorted({str(v) for v in series[is_absence_spelling]})
+    if n_absence_spellings:
+        warnings.warn(
+            f"calculate_representation_ratio: {n_absence_spellings} of {n_total} row(s) for "
+            f"'{attribute}' carry a label that is a SPELLING OF ABSENCE rather than a group "
+            f"({absence_spellings}). They are counted in sample_size, so the share of "
+            f"'{target_group}' is taken over them too and diluted by them. If they mean "
+            "'missing', re-read the column with those spellings as NA; if they are a real "
+            "category, this warning is safe to ignore. See result['n_absence_spellings'].",
+            UserWarning,
+            stacklevel=2,
+        )
 
-    # Normalize for matching
+    # Normalize for matching: BOTH sides through _group_key, so a label matches by
+    # value (G2-R2 re-audit, 2026-12-01). The column used `astype(str)` and the
+    # target _group_key, so target_group=1 against a float-coded column read '1.0'
+    # against '1' and the group holding half the rows was a label miss.
     target_normalized = _group_key(target_group)
-    series_normalized = series.astype(str).str.lower().str.strip()
+    series_normalized = series.map(_group_key)
 
     actual_count = int((series_normalized == target_normalized).sum())
 
@@ -1962,7 +2759,13 @@ def calculate_representation_ratio(
         "group": target_group,
         "actual_count": actual_count,
         "actual_proportion": actual_proportion,
-        "benchmark_proportion": benchmark_proportion,
+        # Strict JSON: a benchmark that is not a finite number is echoed as None
+        # (G2 consolidation, 2026-12-01); not_measured_reason names the value given.
+        # Read positively (G2-R2 re-audit, 2026-12-01): only a value that reads as a
+        # finite number is echoed, as a float; pd.NA and Decimal('NaN') passed the
+        # float-type test and broke json.dumps, and np.float32(0.5) was echoed as
+        # a float32.
+        "benchmark_proportion": _finite_echo(benchmark_proportion),
         "representation_ratio": ratio,
         "deficit_count": deficit_count,
         "is_underrepresented": None if ratio is None else ratio < 0.8,
@@ -1973,4 +2776,7 @@ def calculate_representation_ratio(
         "label_status": label_status,
         "observed_levels": observed_levels,
         "sample_size": n_total,
+        "n_unknown": n_absent_values + n_absence_spellings,
+        "n_absence_spellings": n_absence_spellings,
+        "absence_spellings": absence_spellings,
     }

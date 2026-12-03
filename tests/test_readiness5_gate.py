@@ -65,6 +65,7 @@ import warnings
 import numpy as np
 import pytest
 
+from tests._gate_evidence import exact_evidence
 from vfairness.evaluation.vfairness_metrics.classification import (
     demographic_parity_difference,
 )
@@ -249,7 +250,7 @@ class TestSiblingsOfTheSameShapeInTheSameFile:
     def test_evaluate_from_metrics_says_it_cannot_see_group_sizes(self):
         """Honest empty: that entry point is handed numbers, not labels, so an
         empty warning list there means NOT CHECKED and the docstring says so."""
-        decision = _gate().evaluate_from_metrics({DPD: 0.0, DI: 1.0})
+        decision = _gate().evaluate_from_metrics(**exact_evidence({DPD: 0.0, DI: 1.0}))
         assert decision.small_sample_warnings == []
         assert "cannot see" in ModelFairnessGate.evaluate_from_metrics.__doc__
         assert "NOT CHECKED" in ModelFairnessGate.evaluate_from_metrics.__doc__
@@ -257,29 +258,39 @@ class TestSiblingsOfTheSameShapeInTheSameFile:
 
 # OVER-CORRECTION CONTROLS: measured values, both directions
 class TestTheGateStillWorks:
-    def test_a_fair_model_on_adequate_groups_is_still_approved(self):
+    def test_a_fair_model_on_adequate_groups_is_measured_not_refused(self):
         """n_b=30, the first row of the sweep the metric layer also measures.
 
-        Asserted as MEASURED values, not just approved=True: the same 0.0 / 1.0
-        pair the five-person case produced, and here it means something.
+        Asserted as MEASURED values: the same 0.0 / 1.0 pair the five-person case
+        produced, and here it means something. A group of 30 clears the size
+        floor, so nothing is refused for its size; since 2026-11-16 the verdict is
+        read off the interval, and 30 people cannot show a gap is within 0.1, so
+        the honest verdict is INCONCLUSIVE, not a small-sample refusal and not a
+        pass. The approved control on adequate data is the next test.
         """
         y_true, y_pred, attr = _groups(100, 30)
         gate = _gate()
         decision = gate.evaluate(y_true, y_pred, attr)
 
         assert _metric_layer(y_true, y_pred, attr) == pytest.approx(0.0)
-        assert decision.approved is True
-        assert decision.status is GateStatus.APPROVED
         assert _value(decision, DPD) == pytest.approx(0.0)
         assert _value(decision, DI) == pytest.approx(1.0)
-        assert decision.blocking_reasons == []
-        assert decision.warnings == []
         assert decision.small_sample_warnings == []
-        assert gate.create_github_check(decision)["conclusion"] == "success"
+        assert {e.verdict for e in decision.metric_evaluations} == {"inconclusive"}
+        assert decision.approved is False
+        assert not any("could not be certified" in r for r in decision.blocking_reasons)
+
+        large = gate.evaluate(*_groups(3000, 3000))
+        assert large.approved is True
+        assert large.status is GateStatus.APPROVED
+        assert large.blocking_reasons == [] and large.warnings == []
+        assert gate.create_github_check(large)["conclusion"] == "success"
 
     def test_a_comfortably_fair_model_on_large_groups_is_still_approved(self):
         """Selection rates 0.50 against 0.45: DP gap 0.05, ratio 0.90."""
-        y_true, y_pred, attr = _groups(200, 200, rate_a=0.50, rate_b=0.45)
+        # 2,000 a group (2026-11-16): at 200 a group the 90% interval of a 0.05
+        # gap reaches past 0.1, so the verdict would be inconclusive.
+        y_true, y_pred, attr = _groups(2000, 2000, rate_a=0.50, rate_b=0.45)
         decision = _gate().evaluate(y_true, y_pred, attr)
 
         assert _value(decision, DPD) == pytest.approx(0.05)

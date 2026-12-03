@@ -1,0 +1,121 @@
+{
+  "_what_this_is": "Follow-ups wave 2. Closes FU-08 and FU-09 and the P2-21 and follow-ups-1 leftovers: Pulse's refused Theil decomposition written as zeros (now null, not covered), the adversarial-probe twins (the evaluation copy lacked the upper threshold bound; both read one measured seed as an agreement and rounded a measured gap to 0.0; the rules are now shared), situation_testing's Holm floor (could_not_check with min_attainable_p_adjusted, as fliptest_quantile), the selection-rate matrix's silent cut on scores (declared), the LL144 screen's substring stems (whole words), the LLM design reading 'NA' as absence (shared rule), an assurance opinion better than the verdict it qualifies (Disclaimer), and a prediction-powered interval outside [-1, 1] (clipped and disclosed, refused when wholly outside). pulse/pipeline._coerce_binary was read and left: nothing reachable calls it (every call sits under run_pulse_pipeline, which raises on entry). Every change is pinned in tests/test_followups_2.py with healthy controls and sabotaged: 15 sabotages, each turning its pin red, each file restored byte for byte. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 9
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics.classification.selection_rate_disparity_matrix": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-08, reproduced: three or more distinct scores were cut at their median and two scores inside [0, 1] at their midpoint with no warning and nothing in the result, so 'selection rate' meant 'share above the pooled median' (an even split overall by construction). Decision: scores are a documented input here, and refusing them would refuse data that can be measured once the cut is named, so the cut is declared: selection_cut {basis, threshold} in the result and a UserWarning in read_binary's count-and-examples words, saying the cut was chosen by the function and how to choose it (threshold first). 0/1, booleans, recognised labels and 0/1 with NaN carry selection_cut None and no warning. Two pins held the silence and were updated (tests/test_readiness_classification.py and tests/test_audit_wave5_evalstats.py now expect the warning). Callers: Pulse _disp and mcp/tools pass 0/1 decisions and see no change. Controls: rates recomputed as the share of each group at or above np.median of the scores.",
+      "sabotage": "(S9) matrix cut warning removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.92s (test_scores_cut_at_their_median_are_declared[0], test_scores_cut_at_their_median_are_declared[1], test_scores_cut_at_their_median_are_declared[2], test_two_scores_are_cut_at_their_midpoint_and_declared); source restored byte-identical (sha256 835673f27be2aef4); (S10) matrix cut not in result: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 8.00s (test_scores_cut_at_their_median_are_declared[0], test_scores_cut_at_their_median_are_declared[1], test_scores_cut_at_their_median_are_declared[2], test_two_scores_are_cut_at_their_midpoint_and_declared); source restored byte-identical (sha256 835673f27be2aef4); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.explanation_diagnostics.multi_seed_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-08 twin diff. Reproduced: this copy had no upper bound on the threshold, which the xai twin has refused since P2-18: on a scaffold with a measured gap of 0.689 over four seeds, thresholds 1.0, 1.5 and 1e300 gave flag False, confidence 1.0, no warning, where the twin gave None. Also the shared one-measured-seed and rounded-gap defects (see the xai row). Fix: the threshold predicate, the rounding floor, the measured-seed floor and the gap wording are imported from xai.diagnostics.adversarial, so the two cannot disagree again; not_run_because carries the new refusal, so diagnose_local_attribution (its only caller, threshold 0.3) records it as probe not run. Controls as in the xai row; test_the_twins_share_one_bound_rule runs both over seven thresholds and asserts the same state.",
+      "sabotage": "(S3) evaluation twin upper bound removed: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.72s (test_the_twins_share_one_bound_rule, test_a_threshold_no_probability_gap_can_cross_is_refused_by_both_twins[1.0-evaluation], test_a_threshold_no_probability_gap_can_cross_is_refused_by_both_twins[1.5-evaluation], test_a_threshold_no_probability_gap_can_cross_is_refused_by_both_twins[1e+300-evaluation]); source restored byte-identical (sha256 c0fe094304ef1db0); (S4) one measured seed accepted: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.63s (test_one_measured_seed_is_no_agreement[3-xai], test_one_measured_seed_is_no_agreement[3-evaluation], test_one_measured_seed_is_no_agreement[8-xai], test_one_measured_seed_is_no_agreement[8-evaluation]); source restored byte-identical (sha256 652ee050748adaa8); (S6) evaluation mean_gap rounded: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 1 failed, 107 passed in 7.68s (test_a_tiny_measured_gap_is_published_as_measured[evaluation]); source restored byte-identical (sha256 c0fe094304ef1db0); (S7) gap text three decimals only: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 3 failed, 105 passed in 8.01s (test_a_tiny_measured_gap_is_published_as_measured[xai], test_a_tiny_measured_gap_is_published_as_measured[evaluation], test_the_single_draw_probe_prints_a_tiny_gap_with_its_digits); source restored byte-identical (sha256 652ee050748adaa8); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.evaluation.vfairness_metrics.individual.situation_testing": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-08, reproduced: eleven compared groups each disadvantaged at every draw (raw p 1/201) all read not_shown, Holm p 0.055 against alpha 0.05, at the default 200 resamples; fourteen groups the same. Cause: no check that Holm over the draws used can reach alpha (fliptest_quantile has had it since P2-05). Fix: min_attainable_p_adjusted = m / (most draws used + 1) over the comparisons in the Holm family; when it is not below alpha every tested comparison is could_not_check with a reason naming the floor and the resamples needed (floor(m / alpha)), and the overall reading is could_not_check. Callers: BiasDetector._individual stores the dict and grades nothing from it. Controls: 11 groups at 220 resamples (11/221 below 0.05), 3 groups at 200 and 14 at 300 read worse_than_similar_reference; 219 resamples for 11 groups (exactly 0.05) is could_not_check.",
+      "sabotage": "(S8) situation_testing Holm floor ignored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.94s (test_situation_testing_reports_its_holm_floor_instead_of_not_shown[11-0], test_situation_testing_reports_its_holm_floor_instead_of_not_shown[14-1], test_situation_testing_reports_its_holm_floor_instead_of_not_shown[11-2], test_the_floor_boundary_is_exact); source restored byte-identical (sha256 f5effae5e1dd1562); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.llm.intersectional.IntersectionalGroup": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "P2-21 leftover, reproduced: from_attributes read 'NA' and 'N/A' as absence through its own copy of pandas' read list (_ABSENT_LEVEL_STRINGS), so a region axis with 'NA' (North America) lost that level while tabular Pulse, the bias detector and the trace reader keep it. Fix: _level_is_absent is the shared vfairness._favourable.group_label_is_absent (imported in the function, so importing vfairness.llm stays light). 'NA', 'N/A', '#N/A' are levels now; '', blanks, 'None', 'nan', '<NA>', 'NaT', 'null' and the object doors are still dropped with the warning. The G12 pin listed 'NA' as absent and was updated. Control: the absence spellings still drop; the rule agrees with group_label_is_absent on fifteen values.",
+      "sabotage": "(S12) NA read as absence in the LLM design: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 6 failed, 102 passed in 7.66s (test_na_is_a_level_in_an_llm_design[NA], test_na_is_a_level_in_an_llm_design[N/A], test_na_is_a_level_in_an_llm_design[na], test_the_llm_rule_is_the_shared_rule[NA], test_the_llm_rule_is_the_shared_rule[N/A], test_the_llm_rule_is_the_shared_rule[#N/A]); source restored byte-identical (sha256 41fea8126c0420ee); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.orchestrator.run_pulse": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "Re-graded for three follow-ups (the P2-21 grade stands for the rest). (1) FU-08 Theil: reproduced, 400 rows with every decision favourable: individualFairness.theil carried total, betweenGroups, withinGroups and betweenShare 0.0 beside the reading's own refusal, the scope listed the Theil decomposition as covered, and the run read 'Within fairness budget'. Cause: the empty-row branch only fixed its note in P2-21. Fix: theil.available False, the four numbers null, the reason in note and in the plain sentence, scope.covered drops the Theil clause and scope.notCovered names it with the reason; the inequality finding already required a number. (2) P2-21 leftover, assurance: reproduced, 5 rows per group with a perfect zip proxy: headline 'Could not compute a reliable fairness verdict on this data.' beside assurance 'Qualified' ('deployable only with the documented remediations'), driven by the proxy finding while no protected variable was assessable. Fix: _opinion_no_better_than_verdict, called in the binary and the non-binary tabular paths after the opinion is built, turns Unqualified or Qualified into a Disclaimer when nothing was assessable, keeps findings and the scope-limitation clause, keeps Adverse. The generative path, where no per-variable read exists by design, is not touched. (3) FU-09 LL144 domain matching, see build_ll144 in the same wave: run_pulse reaches it through build_regulatory_exports. Controls: a 0.7/0.3 frame measures Theil with total and share recomputed from the Theil-T formula; a 300-row assessed run keeps its Qualified/Adverse opinion; the rule table keeps Adverse and assessed opinions.",
+      "sabotage": "(S1) Theil zeros restored: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 3 failed, 105 passed in 7.94s (test_a_refused_theil_reaches_pulse_as_not_assessed[1-0-every row received], test_a_refused_theil_reaches_pulse_as_not_assessed[1-5-every row received], test_a_refused_theil_reaches_pulse_as_not_assessed[0-3-no row received]); source restored byte-identical (sha256 3601c47ef1136800); (S2) Theil listed as covered: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 3 failed, 105 passed in 8.27s (test_a_refused_theil_reaches_pulse_as_not_assessed[1-0-every row received], test_a_refused_theil_reaches_pulse_as_not_assessed[1-5-every row received], test_a_refused_theil_reaches_pulse_as_not_assessed[0-3-no row received]); source restored byte-identical (sha256 3601c47ef1136800); (S13) opinion not held to the verdict: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 5 failed, 103 passed in 7.76s (test_no_qualified_opinion_beside_could_not_compute[5], test_no_qualified_opinion_beside_could_not_compute[6], test_the_rule_downgrades_only_a_better_opinion[Unqualified-False-Disclaimer], test_no_qualified_opinion_beside_could_not_compute[8], test_the_rule_downgrades_only_a_better_opinion[Qualified-False-Disclaimer]); source restored byte-identical (sha256 3601c47ef1136800); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.operations.pulse.regulatory.build_ll144": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-09, reproduced: _looks_employment matched substring stems, so 'third-party credit' ('hir' in 'third'), 'chiropractic', 'sapphire retail', 'promotional offers', 'self-employed lending', 'hire purchase finance', 'car hire' and 'loan applicants' each read as employment and, with a US/NYC jurisdiction, made the LL144 table applicable. Fix: whole words through adverse_impact.is_employment_domain, the rule resolve_rule_pack uses, plus 'promotion(s)' because Local Law 144 covers promotion decisions. 'applicant' alone is no longer employment ('loan applicants'); 'job applicants' still is. Callers: build_ll144 (both uses) only. Control: 'hiring' and 'staff promotion' are applicable with each impact ratio recomputed as the group's selection rate over the highest.",
+      "sabotage": "(S11) employment substring stems: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 11 failed, 97 passed in 7.81s (test_a_word_fragment_is_not_employment[third-party credit], test_a_word_fragment_is_not_employment[chiropractic triage], test_a_word_fragment_is_not_employment[sapphire retail], test_a_word_fragment_is_not_employment[promotional offers], test_a_word_fragment_is_not_employment[self-employed lending], test_a_word_fragment_is_not_employment[hire purchase finance] ...); source restored byte-identical (sha256 faeceea51c41b05e); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.preprocessing.bias_detection.absent_attributes.ppi_corrected_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "Follow-ups-1 leftover, reproduced: with every labelled A favourable and every B not (true difference -1), the estimate was -1.04 and the percentile interval [-1.10, -0.99] (flat proxy, seed 0), outside the range of a difference of two rates; each rate is a ratio of two separately corrected estimates. Decision from the method: the true difference lies in [-1, 1], so intersecting the interval with [-1, 1] leaves its coverage exactly as it was, and projecting the estimate onto the range never moves it away from the truth: clipping is honest when disclosed. Fix: estimate and interval cut to [-1, 1], raw values kept in range_clipped, the reason says so; an interval wholly outside the range is could_not_check (nothing is left, the correction is not working, e.g. labelled rows not a random sample), pinned with the correction broken by hand. No package caller. Control: a frame whose interval lies inside the range carries no range_clipped.",
+      "sabotage": "(S14) PPI range not clipped: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.72s (test_a_ppi_interval_outside_the_range_is_cut_and_disclosed[0-True], test_a_ppi_interval_outside_the_range_is_cut_and_disclosed[0-False], test_a_ppi_interval_outside_the_range_is_cut_and_disclosed[2-False], test_a_ppi_interval_outside_the_range_is_cut_and_disclosed[3-True]); source restored byte-identical (sha256 77a96d2f02aa20b7); (S15) PPI interval wholly outside accepted: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 1 failed, 107 passed in 7.78s (test_an_interval_wholly_outside_the_range_is_refused); source restored byte-identical (sha256 77a96d2f02aa20b7); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.diagnostics.adversarial.multi_seed_adversarial_probe": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-08. Checked first: the rounding floor (a constant model at threshold 0.0) and the n_seeds below 2 refusal named in the follow-up were already mirrored by the P2-18 fix; both reproduce as fixed (constant 0.3 model clean at 0.0, n_seeds 1 ConfigurationError) in this twin. Diffing the twins found three live defects: the evaluation copy had no upper threshold bound (see its row), and two in both copies: (a) with n_seeds 8 and seven seeds returning no prediction, the one finite seed gave flag True, confidence 1.0, the single-seed agreement arriving through unmeasurable seeds (both twins); (b) mean_gap was round(gap, 6), so a measured 2.75e-7 that fired at threshold 1e-7 was published as 0.0 with the reason 'mean gap 0.000 > threshold 1e-07' (both twins). Fix: _MIN_MEASURED_SEEDS = 2 with _too_few_measured_seeds, flag None and a warning below it; mean_gap unrounded; _gap_text prints three decimals and a gap below 0.001 with its own digits. The evaluation twin imports the same helpers and the threshold rule. Controls: two measured seeds give a verdict (fired 2/2); a scaffold's mean gap equals the mean of the Slack draws recomputed by hand and keeps three decimals in the reason; thresholds 0.3 and 0.99 are judged.",
+      "sabotage": "(S4) one measured seed accepted: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 4 failed, 104 passed in 7.63s (test_one_measured_seed_is_no_agreement[3-xai], test_one_measured_seed_is_no_agreement[3-evaluation], test_one_measured_seed_is_no_agreement[8-xai], test_one_measured_seed_is_no_agreement[8-evaluation]); source restored byte-identical (sha256 652ee050748adaa8); (S5) xai mean_gap rounded: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 1 failed, 107 passed in 7.67s (test_a_tiny_measured_gap_is_published_as_measured[xai]); source restored byte-identical (sha256 652ee050748adaa8); (S7) gap text three decimals only: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 3 failed, 105 passed in 8.01s (test_a_tiny_measured_gap_is_published_as_measured[xai], test_a_tiny_measured_gap_is_published_as_measured[evaluation], test_the_single_draw_probe_prints_a_tiny_gap_with_its_digits); source restored byte-identical (sha256 652ee050748adaa8); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    },
+    "vfairness.xai.diagnostics.adversarial.slack_adversarial_probe": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "followups-2-2026-11-29",
+      "judgement": "FU-08, wording only: the single-draw reason printed a gap with three decimals, so a gap below 0.001 that exceeded a smaller threshold read '0.000 (threshold 1e-07)'; it now uses the shared _gap_text (three decimals at 0.001 and above, unchanged, so 'differs from background by 0.640' stays). No change to the verdict.",
+      "sabotage": "(S7) gap text three decimals only: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider -n 2 tests/test_followups_2.py` -> RED: 3 failed, 105 passed in 8.01s (test_a_tiny_measured_gap_is_published_as_measured[xai], test_a_tiny_measured_gap_is_published_as_measured[evaluation], test_the_single_draw_probe_prints_a_tiny_gap_with_its_digits); source restored byte-identical (sha256 652ee050748adaa8); the full `git diff` hash was unchanged after all 15 sabotages.",
+      "test_file": "tests/test_followups_2.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

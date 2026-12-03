@@ -29,9 +29,21 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
+from ...evaluation.vfairness_metrics._validation import value_key
+from ...exceptions import ConfigurationError
 from ..diagnostics.stability import attribution_stability
 from ..schemas import Attribution, Explanation
-from .base import Explainer, ExplainerCapabilities, prediction_fn_available
+from .base import (
+    Explainer,
+    ExplainerCapabilities,
+    _as_numbers,
+    _declined,
+    _model_outputs,
+    _numeric_output_probe,
+    _numeric_output_refusal,
+    _OutputRefusedError,
+    prediction_fn_available,
+)
 
 #: Spread a background column must carry, RELATIVE to that column's own
 #: magnitude, before ``lime_tabular`` can be said to have varied it.
@@ -80,6 +92,62 @@ _MIN_RELATIVE_SPREAD = 1e-9
 #: simply recorded in tiny units is NOT caught, because the test is relative: the
 #: whole fixture scaled by 1e-12 still measures 2.4.
 _MIN_INTERPRETABLE_RELATIVE_SPREAD = 1e-4
+
+
+#: Neighbourhood rows the surrogate needs per parameter it fits (k weights and an
+#: intercept): the usual ten-observations-per-parameter floor for a regression.
+_SAMPLES_PER_PARAMETER = 10
+
+#: The adapter's own default neighbourhood size, raised to the floor above when a
+#: wide model needs more.
+_DEFAULT_NUM_SAMPLES = 1000
+
+
+def _check_lime_sizes(num_features: Any, num_samples: Any, n_features: int) -> tuple[int, int]:
+    """``(k, num_samples)``: the features the surrogate fits and the rows it gets.
+
+    P2 audit, 2026-11-29. ``num_samples=1`` gave lime ONE row, the instance
+    itself: every attribution came back 0.0, the stability 0.0 ("perfectly
+    stable"), the fidelity NaN and both disclosure lists empty, with no warning
+    from this adapter. A floor of one row more than the surrogate's ``k + 1``
+    parameters was tried first and is not enough: lime fits a ridge regression
+    (alpha 1), and on 3 rows with ``num_features=1`` the shrinkage returned
+    ``f1 = -0.002`` with stability 0.001 for a model driven by f0 and f2 (a
+    20000-row run measures f0 0.155, f2 0.199), the same near-zero, near-stable
+    non-answer one step up. The floor is therefore ten rows per fitted parameter,
+    ``10 * (k + 1)``, published as ``params['min_num_samples']``; above it the
+    remaining noise is what ``stability`` measures and publishes. The default is
+    raised to that floor for a model wide enough to need it, so the default
+    itself is never refused.
+
+    ``num_features`` above the feature count is clamped, since lime can select no
+    more features than exist, and the value used is published.
+    """
+
+    def _whole(value: Any) -> bool:
+        return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+
+    if num_features is None:
+        k = n_features
+    elif not _whole(num_features) or int(num_features) < 1:
+        raise ConfigurationError(
+            f"LimeExplainer: num_features must be a whole number of at least 1, got "
+            f"{num_features!r}; with no feature selected there is no surrogate to read."
+        )
+    else:
+        k = min(int(num_features), n_features)
+    floor = _SAMPLES_PER_PARAMETER * (k + 1)
+    if num_samples is None:
+        return k, max(_DEFAULT_NUM_SAMPLES, floor)
+    if not _whole(num_samples) or int(num_samples) < floor:
+        raise ConfigurationError(
+            f"LimeExplainer: num_samples must be a whole number of at least {floor} "
+            f"({_SAMPLES_PER_PARAMETER} neighbourhood rows for each of the {k + 1} parameters "
+            f"the surrogate fits: {k} weight(s) and an intercept), got {num_samples!r}. "
+            f"Measured with num_samples=1: every attribution 0.0, stability 0.0 and "
+            f"fidelity NaN, which reads as a perfectly stable finding of no influence."
+        )
+    return k, int(num_samples)
 
 
 def _background_relative_spread(background: np.ndarray, names: list[str]) -> dict[str, float]:
@@ -162,9 +230,16 @@ class LimeExplainer(Explainer):
     tests/test_beta_go_live_proof_ledger.py::test_no_docstring_stamp_is_stale asserts
     must be zero. The ledger regeneration is recorded as a hand-back.
 
-    Beta Go-Live proof status (2026-10-24): BGL-B SEMI-PROVEN. Executed and judged
-    honest, but nothing in the suite holds it there. The behaviour is observed, not
-    protected: a refactor can reintroduce the defect with every gate staying green.
+    Beta Go-Live proof status (2026-12-03): BGL-A PROVEN. Executed on healthy input
+    and on the degenerate inputs where nothing it claims to measure exists; in each
+    it either refused or returned a value that was checked to be a true measurement,
+    and a test in the suite names it beside a refusal assertion. NOT INDEPENDENTLY
+    CHECKED: one examiner reached that judgement and nobody has yet tried to refute
+    it. About four grades in ten have been overturned when somebody did, so treat
+    this as a claim with evidence behind it rather than a settled one. The pin was
+    sabotage-checked: it was shown to go red when the defect is reintroduced, so it
+    can fail. This does NOT establish that its statistics are accurate, nor that the
+    pin covers every scenario.
 
     Ledger row: lime. See docs/BETA_GO_LIVE_PLAN.md for the batch definitions.
     (end Beta Go-Live proof status)
@@ -198,8 +273,19 @@ class LimeExplainer(Explainer):
         sklearn estimator, so it answered True for ``RandomForestClassifier()``.
         The fitted-ness half now lives in ``prediction_fn_available``; see the
         measurement there.
+
+        G2 audit, 2026-12-01: a hard classifier with TEXT labels answered True and
+        ``explain_local`` then ran lime in regression mode on the labels and died
+        on "could not convert string to float: 'approved'". Declined out loud now;
+        see ``base._numeric_output_refusal``. Numeric 0/1 hard classifiers are
+        still accepted, and explained.
         """
-        return prediction_fn_available(model, where="LimeExplainer.supports")
+        if not prediction_fn_available(model, where="LimeExplainer.supports"):
+            return False
+        reason = _numeric_output_refusal(model)
+        if reason is not None:
+            return _declined("LimeExplainer.supports", reason)
+        return True
 
     def explain_local(
         self,
@@ -213,18 +299,46 @@ class LimeExplainer(Explainer):
         data_hash: str,
         feature_names: list[str] | None = None,
         mode: str | None = None,
-        num_samples: int = 1000,
+        num_samples: int | None = None,
         num_features: int | None = None,
         kernel_width: float | None = None,
         stability_reruns: int = 5,
+        target_class: Any = None,
         **params: Any,
     ) -> Explanation:
+        """Explain one instance with a LIME surrogate.
+
+        In classification mode the surrogate explains ONE declared class:
+        ``target_class`` (a label in the model's ``classes_``, or a column index
+        for a model without them), by default the positive class, column 1 of a
+        two-column ``predict_proba``, which is the class the SHAP adapters here
+        explain. A model with more than two classes must name it. The class is
+        recorded in ``params['explained_class']``.
+
+        A model without ``predict_proba`` (a hard classifier, a bare callable) is
+        read in classification mode as returning the probability of class 1, or
+        a 0/1 decision; an output outside [0, 1] is a class code, not a
+        probability, and is refused. In regression mode a classifier is
+        explained through ``predict()`` only when its classes are coded 0/1.
+        """
         if background is None or len(background) == 0:
             raise ValueError(
                 "LimeExplainer requires a background sample for the local neighbourhood. "
                 "LIME tolerates a scarcer / more out-of-distribution background than "
                 "KernelSHAP, but it cannot run with none."
             )
+        # Text labels with no predict_proba leave lime nothing numeric to regress
+        # on (G2 audit, 2026-12-01; see supports). Asked of what this run will
+        # READ (G2-R2 re-audit, 2026-12-01): mode='regression' reads predict() even
+        # of a classifier that has predict_proba, and its class codes are refused
+        # as they are for a classifier without one.
+        run_mode = mode or ("classification" if hasattr(model, "predict_proba") else "regression")
+        refusal = _numeric_output_refusal(
+            model,
+            reads_predict=run_mode == "regression" or not hasattr(model, "predict_proba"),
+        )
+        if refusal is not None:
+            raise ValueError(f"LimeExplainer.explain_local: {refusal}")
         x = np.asarray(x, dtype=float).flatten()
         n_features = x.shape[0]
         names = feature_names or [f"f{i}" for i in range(n_features)]
@@ -322,10 +436,28 @@ class LimeExplainer(Explainer):
                 stacklevel=2,
             )
 
-        k = num_features if num_features is not None else n_features
-        run_mode = mode or ("classification" if hasattr(model, "predict_proba") else "regression")
+        # num_samples None is the adapter default, 1000 or the floor if higher.
+        k, num_samples = _check_lime_sizes(num_features, num_samples, n_features)
         predict_fn = self._predict_fn(model, run_mode)
+        # A bare callable declares nothing; its output is read once, before lime
+        # runs (G2-R re-audit, 2026-12-01; see base._numeric_output_probe), and lime
+        # is handed the probe's function, which reads an object array of real
+        # numbers as float64 (G2-R2 re-audit, 2026-12-01).
+        predict_fn = _numeric_output_probe(predict_fn, bg_arr, "LimeExplainer.explain_local")
         seed = int(params.get("seed", 7))
+
+        # ONE DECLARED CLASS, NOT EACH ROW'S ARGMAX (G2 audit, 2026-12-01). The
+        # explained label was argmax of the model's output, so a row the model
+        # scores P(y=1) = 0.0 was explained for class 0 and published as
+        # prediction 0.94 with f0 +0.595, the same sign and scale as a row at
+        # P(y=1) = 1.0 (prediction 0.998, f0 +0.729), and nothing in the
+        # Explanation said which class either number was about; across a global
+        # batch the class flipped from row to row in silence.
+        target = (
+            self._target(model, predict_fn, x, target_class)
+            if run_mode == "classification"
+            else None
+        )
 
         vector, score, intercept, local_pred = self._run_once(
             np.asarray(background, dtype=float),
@@ -337,6 +469,7 @@ class LimeExplainer(Explainer):
             num_samples,
             kernel_width,
             seed,
+            None if target is None else target["index"],
         )
 
         # Stability: rerun with perturbed seeds and measure the spread.
@@ -352,9 +485,36 @@ class LimeExplainer(Explainer):
                 num_samples,
                 kernel_width,
                 seed + i,
+                None if target is None else target["index"],
             )
             reruns.append(v)
-        stability = attribution_stability(reruns)
+
+        # A FEATURE LIME DID NOT SELECT WAS NOT EXPLAINED (P2 audit, 2026-11-29).
+        # With num_features below the feature count, lime fits its surrogate on the
+        # k features it selects and says nothing about the rest, and this vector
+        # used to be np.zeros with only those k written: measured with
+        # num_features=1 on a model whose prediction moves 0.027 -> 0.899 when f2
+        # flips sign, the row read f0 0.2211, f1 0.0, f2 0.0, f3 0.0 with both
+        # disclosure lists empty, a published "f2 had no influence" for a feature
+        # nobody measured. Unselected features are NaN, named in
+        # params['unexplained_features'], and the stability is taken over the
+        # selected ones only, so constant fill values cannot read as stability. A
+        # selected feature that a rerun dropped counts as 0.0 in that rerun, which
+        # can only make the reported spread larger, never smaller.
+        selected = np.isfinite(vector)
+        unexplained = [n for n, keep in zip(names, selected) if not keep]
+        if unexplained:
+            warnings.warn(
+                f"LimeExplainer: num_features={k} of {n_features}, so lime did not select "
+                f"{len(unexplained)} feature(s) {unexplained} and their contribution was "
+                "NOT MEASURED. They are reported as NaN, not 0.0. See "
+                "params['unexplained_features'].",
+                UserWarning,
+                stacklevel=2,
+            )
+        stability = attribution_stability(
+            [np.nan_to_num(np.asarray(r)[selected], nan=0.0) for r in reruns]
+        )
 
         return Explanation(
             method="lime",
@@ -373,7 +533,21 @@ class LimeExplainer(Explainer):
             params={
                 "surrogate": "sparse_linear",
                 "mode": run_mode,
+                # Which class prediction, base_value and every attribution are
+                # about (classification mode), and why that one; None in
+                # regression mode, where the model's own output is explained.
+                # model_probability is the model's probability of that class at
+                # this instance, beside the surrogate's prediction.
+                "explained_class": None if target is None else target["label"],
+                "explained_class_index": None if target is None else target["index"],
+                "explained_class_source": None if target is None else target["source"],
+                "model_probability": None if target is None else target["model_probability"],
                 "num_samples": num_samples,
+                "num_features": k,
+                "min_num_samples": _SAMPLES_PER_PARAMETER * (k + 1),
+                # Features lime did not select at num_features < n: NaN in the
+                # attributions, not measured. Empty when every feature was fitted.
+                "unexplained_features": unexplained,
                 "kernel_width": kernel_width,
                 "seed": seed,
                 "stability_reruns": stability_reruns,
@@ -414,32 +588,116 @@ class LimeExplainer(Explainer):
     ) -> list[Explanation]:
         out: list[Explanation] = []
         for i, row in enumerate(np.asarray(X)):
-            out.append(
-                self.explain_local(
-                    model,
-                    row,
-                    background,
-                    instance_id=f"{subject_id}#row-{i}",
-                    subject_id=subject_id,
-                    model_hash=model_hash,
-                    data_hash=data_hash,
-                    feature_names=feature_names,
-                    **params,
-                )
+            exp = self.explain_local(
+                model,
+                row,
+                background,
+                instance_id=f"{subject_id}#row-{i}",
+                subject_id=subject_id,
+                model_hash=model_hash,
+                data_hash=data_hash,
+                feature_names=feature_names,
+                **params,
             )
+            # Recorded, not left for to_db_row to guess 'local' from the per-row
+            # instance_id (G2 audit, 2026-12-01).
+            exp.scope = "global"
+            out.append(exp)
         return out
 
     # helpers
+    @staticmethod
+    def _target(
+        model: Any, predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray, target_class: Any
+    ) -> dict[str, Any]:
+        """The one class a classification run explains: its column, label and source.
+
+        Default: the positive class, column 1 of a two-column output, which is
+        the class ``shap_adapter._class_consistent`` explains. ``target_class``
+        names another, as a label in the model's ``classes_`` (matched by
+        value, so 1, 1.0 and "1" are one label) or, for a model without
+        ``classes_``, as a column index. A model with more than two classes has
+        no positive class to default to and must name one; a single column has
+        no second class at all.
+        """
+        probs = np.asarray(predict_fn(x.reshape(1, -1)), dtype=float)
+        n_cols = int(probs.shape[-1]) if probs.ndim == 2 else 1
+        declared = _model_outputs(model).classes if hasattr(model, "predict_proba") else (0, 1)
+        classes = tuple(declared) if declared is not None and len(declared) == n_cols else None
+        if n_cols < 2:
+            raise ValueError(
+                f"LimeExplainer: the model's probability output has {n_cols} column(s), so "
+                f"there is no second class and no class whose probability could move. A "
+                f"model fitted on one outcome cannot be explained in classification mode."
+            )
+        if target_class is None:
+            if n_cols != 2:
+                raise ConfigurationError(
+                    f"LimeExplainer: the model has {n_cols} classes"
+                    + (f" {list(classes)}" if classes else "")
+                    + ", so there is no positive class to explain by default. Pass "
+                    "target_class= the class whose probability the attributions should "
+                    "explain; explaining each row's own predicted class would mix classes "
+                    "across rows without saying so."
+                )
+            index, source = 1, "default: the positive class, column 1 of predict_proba"
+        else:
+            index = -1
+            if classes is not None:
+                wanted = value_key(target_class)
+                matches = [i for i, c in enumerate(classes) if value_key(c) == wanted]
+                index = matches[0] if matches else -1
+            elif isinstance(target_class, (int, np.integer)) and not isinstance(
+                target_class, (bool, np.bool_)
+            ):
+                index = int(target_class) if 0 <= int(target_class) < n_cols else -1
+            if index < 0:
+                raise ConfigurationError(
+                    f"LimeExplainer: target_class={target_class!r} is not one of the model's "
+                    f"classes ({list(classes) if classes else f'columns 0..{n_cols - 1}'})."
+                )
+            source = "target_class"
+        label = classes[index] if classes is not None else index
+        if isinstance(label, np.generic):
+            label = label.item()
+        return {
+            "index": index,
+            "label": label,
+            "source": source,
+            "model_probability": float(probs.reshape(-1)[index]),
+        }
+
     @staticmethod
     def _predict_fn(model: Any, run_mode: str) -> Callable[[np.ndarray], np.ndarray]:
         if run_mode == "classification":
             if hasattr(model, "predict_proba"):
                 return model.predict_proba
 
-            # Wrap a hard classifier / callable into a 2-col proba.
+            # Wrap a hard classifier / callable into a 2-col proba. Its output IS
+            # read as the probability of class 1 (a 0/1 decision is one), so a
+            # value outside [0, 1] is refused here, on every call lime makes, not
+            # only on the rows a probe sampled (G2-R2 re-audit, 2026-12-01): a
+            # callable around a LinearSVC coded 1/2 was wrapped as [1 - 2, 2] and
+            # published explained_class 1 with model_probability 2.0, per row of a
+            # global batch as well.
             def _proba(arr: np.ndarray) -> np.ndarray:
                 raw = np.asarray(model(arr) if callable(model) else model.predict(arr)).reshape(-1)
-                return np.column_stack([1 - raw, raw])
+                read = _as_numbers(raw)
+                if read is None:
+                    return raw  # not numbers: the output probe says so, by name
+                vals = read.astype(float)
+                outside = vals[~((vals >= 0.0) & (vals <= 1.0))]
+                if outside.size:
+                    shown = ", ".join(repr(float(v)) for v in outside[:3])
+                    raise _OutputRefusedError(
+                        "LimeExplainer.explain_local: classification mode reads this "
+                        "model's output as the probability of class 1, and it returned "
+                        f"{shown}, which is not a probability: a class code or a score. "
+                        "Pass a function returning P(class 1) or 0/1 decisions, a model "
+                        "exposing predict_proba, or mode='regression' to explain the "
+                        "output as a number."
+                    )
+                return np.column_stack([1 - vals, vals])
 
             return _proba
         if hasattr(model, "predict"):
@@ -457,6 +715,7 @@ class LimeExplainer(Explainer):
         num_samples,
         kernel_width,
         seed,
+        label=None,
         # score is Optional[float] BY DESIGN: a surrogate R^2 of 0.0 means the
         # stand-in explained none of the model, so it may never stand in for
         # "lime reported no score". The annotation said float while the body
@@ -473,7 +732,12 @@ class LimeExplainer(Explainer):
             random_state=seed,
         )
         if run_mode == "classification":
-            label = int(np.argmax(np.asarray(predict_fn(x.reshape(1, -1))).reshape(-1)))
+            # The declared class from _target, never this row's argmax.
+            if label is None:
+                raise ValueError(
+                    "LimeExplainer: classification mode needs a declared class to explain."
+                )
+            label = int(label)
             exp = explainer.explain_instance(
                 x,
                 predict_fn,
@@ -506,7 +770,9 @@ class LimeExplainer(Explainer):
 
         amap = exp.as_map()
         pairs = amap.get(key, next(iter(amap.values())))
-        vector = np.zeros(x.shape[0])
+        # NaN, not zeros: a feature lime did not select has no weight, and 0.0 is
+        # a weight (see the unexplained_features note in explain_local).
+        vector = np.full(x.shape[0], np.nan)
         for idx, weight in pairs:
             vector[int(idx)] = float(weight)
         # fidelity/base_value are MEASUREMENTS or they are nothing. A surrogate
@@ -514,8 +780,11 @@ class LimeExplainer(Explainer):
         # intercept of 0.0 is a base value on the output scale: neither may
         # stand in for "lime reported none". Explanation.fidelity is Optional,
         # so None says could-not-check there; base_value is a float, so NaN does.
+        # A NaN score is the same could-not-check and gets the same None: the
+        # audit of 2026-11-29 measured fidelity nan (a float) on a run whose R^2
+        # was undefined, beside this module's own None convention.
         _score = getattr(exp, "score", None)
-        score = None if _score is None else float(_score)
+        score = None if _score is None or not np.isfinite(float(_score)) else float(_score)
         intercept = (
             float(exp.intercept.get(key, list(exp.intercept.values())[0]))
             if getattr(exp, "intercept", None)

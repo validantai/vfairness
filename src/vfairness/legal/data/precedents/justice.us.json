@@ -1,0 +1,192 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "justice",
+  "jurisdiction": "us",
+  "entries": [
+    {
+      "id": "library-justice-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Angwin, Larson, Mattu & Kirchner (2016), ProPublica, 'Machine Bias' (COMPAS)",
+        "short": null,
+        "url": null,
+        "year": 2016,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Angwin, Larson, Mattu & Kirchner (2016), ProPublica, 'Machine Bias' (COMPAS)",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2016
+    },
+    {
+      "id": "library-justice-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Chouldechova (2017), 'Fair prediction with disparate impact', Big Data: the impossibility result",
+        "short": null,
+        "url": null,
+        "year": 2017,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Chouldechova (2017), 'Fair prediction with disparate impact', Big Data: the impossibility result",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "citation",
+      "year": 2017
+    },
+    {
+      "id": "library-justice-regulatory-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "statute",
+      "grounds": [],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "US due-process / equal-protection",
+        "short": null,
+        "url": null,
+        "year": null,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "US due-process / equal-protection",
+      "used_by": [
+        "library"
+      ],
+      "library_role": "regulatory",
+      "year": null
+    },
+    {
+      "id": "pulse-justice-citations-0",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "ProPublica 2016 COMPAS analysis (Angwin et al.): machine bias in recidivism scores",
+        "short": null,
+        "url": null,
+        "year": 2016,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "ProPublica 2016 COMPAS analysis (Angwin et al.): machine bias in recidivism scores",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2016
+    },
+    {
+      "id": "pulse-justice-citations-1",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Chouldechova 2017 (Big Data): fair prediction with disparate impact, the base-rate impossibility",
+        "short": null,
+        "url": null,
+        "year": 2017,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Chouldechova 2017 (Big Data): fair prediction with disparate impact, the base-rate impossibility",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2017
+    },
+    {
+      "id": "pulse-justice-citations-2",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Dressel and Farid 2018 (Science Advances): COMPAS accuracy no better than untrained humans",
+        "short": null,
+        "url": null,
+        "year": 2018,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Dressel and Farid 2018 (Science Advances): COMPAS accuracy no better than untrained humans",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2018
+    },
+    {
+      "id": "pulse-justice-citations-3",
+      "jurisdiction": "us",
+      "countries": [],
+      "kind": "study",
+      "grounds": [],
+      "sector": "justice",
+      "claim": null,
+      "effect_size": null,
+      "source": {
+        "citation": "Lum and Isaac 2016 (Significance): feedback loops in predictive policing",
+        "short": null,
+        "url": null,
+        "year": 2016,
+        "locator": null,
+        "read": null,
+        "note": "carried over from the library's earlier precedent table"
+      },
+      "display": "Lum and Isaac 2016 (Significance): feedback loops in predictive policing",
+      "used_by": [
+        "pulse"
+      ],
+      "library_role": null,
+      "year": 2016
+    }
+  ]
+}

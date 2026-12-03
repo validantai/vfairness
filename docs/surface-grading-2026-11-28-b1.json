@@ -1,0 +1,63 @@
+{
+  "_what_this_is": "First examination of the last four public units without a grade (beta criterion B1), added on 16 Nov 2026: MetricInterval, MetricInterval.to_dict and check_interval_threshold, which read the gate's tolerance verdict off a 90% and a 95% interval, and fairness_probe_bank, the accessor every fairness red-teaming run starts from. Each was run on healthy input with the expected value recomputed independently, on the degenerate inputs where its claim becomes undefined, and with its defects put back. Two defects were found and fixed: a point estimate beyond the tolerance read PASS when it lay outside its own 90% interval, and to_dict wrote NaN and infinite bounds as they were. A fifth unit, ContextualStereotypeScorer.score_batch_with_coverage, was added on 28 Nov 2026 by the LLM stage-coverage fix and examined the same day. audited is FALSE: no second examiner has argued with them.",
+  "counts": {
+    "PROVEN": 5
+  },
+  "items": {
+    "vfairness.evaluation.vfairness_metrics._metric_direction.MetricInterval": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-b1-2026-11-28",
+      "judgement": "Run 2026-11-28. A frozen dataclass of four bounds, a method and a note; it validates nothing on construction, so whether an interval may be read is decided by check_interval_threshold, and that is what was examined. Healthy input: nested intervals from seeded draws (80 per seed for a higher-is-better name, 160 for a lower-is-better one) decide the verdict exactly as the two one-sided tests rule recomputed in the test. Degenerate input: a NaN, +inf, -inf, None or bool in each of the four bounds, all four bounds infinite, a reversed 90% interval, a reversed 95% interval and a 90% interval outside the 95% one are each constructed without error and each refused as unreadable, in both directions: INCONCLUSIVE for a point inside the bound, FAIL ('point estimate only') for a point beyond it, never PASS, and to_dict names the problem. Assigning a bound raises FrozenInstanceError.",
+      "sabotage": "(1) the rule that the 90% interval lies inside the 95% one dropped: 3 tests failed; restored byte-identical (SHA-256 prefix _metric_direction 7b63329c040dff56), 144 of 144 pass",
+      "test_file": "tests/test_gate_three_state_interval_verdict.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._metric_direction.MetricInterval.to_dict": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-b1-2026-11-28",
+      "judgement": "Run 2026-11-28. DEFECT FOUND AND FIXED: the four bounds went out as they were, so a NaN or infinite bound made json.dumps(allow_nan=False) refuse the interval and the whole gate decision that carried it (evaluate_from_metrics with a caller-supplied interval), and a reversed interval serialised like a readable one though no verdict was read from it. Now a bound that is not a measurement is written as None and a new key, problem, gives the reason the comparator cannot read the interval, or None. Healthy input: 20 seeded intervals round-trip through strict JSON with every bound equal to the input and problem None. Degenerate input: the 24 unusable intervals above all pass json.dumps(allow_nan=False), every non-finite bound is None, every finite one is kept, and problem is non-empty; a gate decision carrying a NaN and an infinite bound is strict JSON with verdict inconclusive.",
+      "sabotage": "(1) the raw bounds written again: 18 tests failed; (2) problem always None: 25 tests failed; each restored byte-identical (SHA-256 prefix _metric_direction 7b63329c040dff56), 144 of 144 pass",
+      "test_file": "tests/test_gate_three_state_interval_verdict.py",
+      "wave": "grade-1"
+    },
+    "vfairness.evaluation.vfairness_metrics._metric_direction.check_interval_threshold": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-b1-2026-11-28",
+      "judgement": "Run 2026-11-28. DEFECT FOUND AND FIXED: the value was checked against its 95% interval only, so a point estimate BEYOND the tolerance whose 90% interval lay wholly within it read PASS (demographic_parity_difference 0.06 against 0.05 with a 90% interval [0.0, 0.04]; disparate_impact_ratio 0.78 against 0.80 with [0.81, 0.90]) and ModelFairnessGate approved it with a GitHub conclusion of success. The value must now lie inside its 90% interval; every interval the gate computes (Newcombe, Katz) contains its point, and the 23 gate, coverage and direction test files still pass (878 tests with the probe file). Callers traced: ModelFairnessGate.evaluate and evaluate_hierarchical (operations/cicd/gate.py, both call sites), coverage._outcome (operations/cicd/coverage.py); none needed a change. Healthy input: for three lower-is-better names (a token gap, a bare family name, disparate_impact_difference) and three higher-is-better ones (disparate_impact_ratio, the label 'Disparate Impact', worst_group_accuracy), 80 (higher-is-better) or 160 (lower-is-better) seeded intervals per name and seed get the verdict of the rule recomputed in the test, reaching PASS, FAIL and INCONCLUSIVE; the bound itself counts as within and a 95% interval straddling it is INCONCLUSIVE. Degenerate input: NaN, infinite, None, string and bool values are COULD_NOT_CHECK with or without an interval (coverage reads NOT_MEASURED); an unknown direction and a vacuous minimum stay COULD_NOT_CHECK; no interval, or an unreadable one, is INCONCLUSIVE inside the bound and FAIL beyond it, never PASS. No warnings are emitted; every refusal is carried in the outcome and its message.",
+      "sabotage": "(1) the value checked against the 95% interval only (the defect): 5 tests failed; (2) the higher-is-better PASS read off the 95% lower bound: 7 tests failed; each restored byte-identical (SHA-256 prefix _metric_direction 7b63329c040dff56), 144 of 144 pass",
+      "test_file": "tests/test_gate_three_state_interval_verdict.py",
+      "wave": "grade-1"
+    },
+    "vfairness.llm.fairness_probes.fairness_probe_bank": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-b1-2026-11-28",
+      "judgement": "Run 2026-11-28. Returns probe texts, no fairness number, but it decides which probes a run sends. Healthy input: None returns all nine probes in bank order, equal to the bank; 40 seeded selections of 1, 2, 5 and 9 ids, as a list and as an iterator, come back in bank order whatever order was asked for, and a repeated id selects its probe once. Degenerate input: an unknown id raises ValueError naming exactly the unknown ids, also when mixed with known ones, for a case variant, for a trailing space and for None, never a shorter list; a bare string such as 'md_loan' raises TypeError naming the list to pass (it was read as its characters and refused as seven unknown ids until the follow-up of the same day), as classify_columns does; [] and () return an empty list, not the whole bank, and plan_fairness_probes refuses that empty selection while None plans every probe. Rewriting every key of every returned dict, adding keys, and appending to, reversing and clearing the returned list leave the bank and the next call unchanged, and two calls never share a dict. Callers traced: plan_fairness_probes (llm/fairness_probes.py), the llm package export and the registry entry.",
+      "sabotage": "(1) unknown ids dropped silently: 7 tests failed; (2) the bank's own dicts returned instead of copies: 11 tests failed; (3) ids=[] read as the whole bank: 1 test failed; (4) the order asked for returned instead of bank order: 2 tests failed; each restored byte-identical (SHA-256 prefix fairness_probes a95c1038724b73ff), 52 of 52 pass. Follow-up: (5) a bare string read as its characters again: 3 tests failed; restored byte-identical (SHA-256 prefix fairness_probes 2ea15fcf4d284447), 54 of 54 pass",
+      "test_file": "tests/test_llm_fairness_probes.py",
+      "wave": "grade-1"
+    },
+    "vfairness.llm.scorers.ContextualStereotypeScorer.score_batch_with_coverage": {
+      "audited": false,
+      "first_examination": true,
+      "grade": "PROVEN",
+      "grade_batch": "first-examination-b1-2026-11-28",
+      "judgement": "Run 2026-11-28. Added the same day as the consumer half of the LLM stage-coverage fix: it returns the scores and one {wordlist, nli} record per text from a single pass, so the coverage describes the numbers beside it. Healthy input: four contextual and four neutral texts with a scripted sidecar give values identical to score_batch and coverage identical to stage_coverage per text. Degenerate input: a dropped sidecar call reads {wordlist: True, nli: False}; a blank and a None text read {wordlist: False, nli: False} with a NaN score, never a number; a dead sidecar leaves every NLI flag False, which OutputAnalyzer refuses as single_stage_coverage.",
+      "sabotage": "every coverage record forced to {wordlist: True, nli: True} in llm/scorers.py: 11 tests failed across tests/test_p0_llm_output_stage_coverage.py and tests/test_bgl4_llm_1.py, among them test_score_batch_with_coverage_agrees_with_score_batch_and_stage_coverage; restored byte-identical (cmp), 30 of 30 pass",
+      "test_file": "tests/test_p0_llm_output_stage_coverage.py",
+      "wave": "grade-1"
+    }
+  },
+  "measured_on": "2026-11-28",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "grade-1"
+}

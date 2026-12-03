@@ -1,0 +1,33 @@
+{
+ "_what_this_is": "First examination of the two public units added on 25 Nov 2026 for bias detection G-30b in evaluation/vfairness_metrics/individual.py: situation testing and the quantile FlipTest. Neither had a grade: each was run on healthy input, on the degenerate inputs where nothing it claims to measure exists, and with its defects put back. audited is FALSE: no second examiner has argued with them.",
+ "counts": {
+  "PROVEN": 2
+ },
+ "items": {
+  "vfairness.evaluation.vfairness_metrics.individual.fliptest_quantile": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-individual-g30b-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: a model reading a proxy that is lower for B, with the legitimate feature held, favours B's counterparts in every run with no negative flip, the proxy's mean shift positive; a model reading only the held feature never flips (p = 1); a model reading the protected attribute itself flips when the attribute is set to the reference group; reference values are mapped quantile by quantile to values the reference group holds, a missing value stays missing. A sign test over the flips does not hold its level: with one distribution in both groups the two samples still differ and every counterpart moves the same way, so it read a gap in 138 of 200 null runs; the permutation of group labels over the pooled rows brought that to 8 of 200. On the planted grid (800 runs): a reading when the model ignores the proxy or the moved feature does not differ 0.007 (0.003 to 0.022, 400 runs); with one distribution in both groups 0.015 (0.005 to 0.043, 200 runs); a model reading a proxy shifted by 0.8 1.000 (0.981 to 1.000, 200 runs). Cost is bounded: above 1,000 rows the reading runs on a seeded sample stratified by group (a group of 100 among 5,000 keeps all its rows; 30 groups under a cap of 200 keep the cap), permuted counterparts are scored in calls of at most 20,000 rows, and cost states the estimate before the run, which equalled the rows scored; a BiasDetector audit with a model on 10,000 and 50,000 rows scored 48,500 and 48,800 rows in 6 calls (largest 19,776), where the uncapped version scored 2.0 million and 10.1 million. Degenerate input: no predict function returns no_model_access, raw scores no_decisions, a group below 20 rows could_not_check, categories are kept and named, model_features that are not columns are refused.",
+   "sabotage": "(1) the permutation null dropped, every net flip counted as a finding: 3 tests failed; (2) held columns moved: 4 tests failed; (3) the row cap ignored: 3 tests failed; (4) the protected attribute not set to the reference group: 1 test failed; each restored byte-identical (SHA-256 prefix individual de4a86e1b46315bc), 30 of 30 pass",
+   "test_file": "tests/test_bias_g30b_situation_fliptest.py",
+   "wave": "grade-1"
+  },
+  "vfairness.evaluation.vfairness_metrics.individual.situation_testing": {
+   "audited": false,
+   "first_examination": true,
+   "grade": "PROVEN",
+   "grade_batch": "first-examination-bias-individual-g30b-2026-11-25",
+   "judgement": "Run 2026-11-25. Healthy input: thirty B rows each beside an A row at the same feature value, A favoured and B not, give a mean gap of exactly 1.0 and flag all thirty, with their own and reference rates hand-checked; the neighbour rates of a six-row line match a hand count and a narrow first read equals a full one; a gap of 1.2 on the log-odds at equal features is read as worse for B and not for a third group with no gap, and the reverse comparison reads better; only rows with the unfavourable decision are flagged; a legitimate feature that lowers B's raw rate is not read as a gap. The similarity space follows legitimate_columns, else feature_columns, else every other column with a note, and never the group column. A redraw of the group labels without keeping the group's size over-rejected on fixed-size samples; the redraw now keeps it. On 300 fresh null samples of 2,000 rows a reading came in 17 (0.057). On the planted grid (1,800 runs): a reading with a legitimate feature differing by group and nothing planted 0.058 (0.042 to 0.080, 600 runs) (the first 100-seed run read 19 of 200, 0.095, which failed the bound; the case now runs 300 seeds); B disfavoured by 1.0 on the log-odds at equal features 0.993 (0.983 to 0.997, 600 runs). Degenerate input: fewer than 100 rows, no similarity column, an absent reference group or no other group return available False with the reason code; a group below k + 1 rows, or groups that barely overlap (median distance ratio of at least 2, where the null absorbs only part of the k-NN bias), are could_not_check with the numbers kept; rows without a decision or group are dropped and counted.",
+   "sabotage": "(1) own-group and reference neighbours swapped: 4 tests failed; (2) the row counted among its own neighbours: 1 test failed; (3) the null not centred, so the k-NN bias stays in the gap: 3 tests failed; (4) rows with the favourable decision flagged too: 2 tests failed; (5) legitimate_columns ignored for the similarity space: 2 tests failed; (6) the overlap limit ignored: 3 tests failed; each restored byte-identical (SHA-256 prefix individual de4a86e1b46315bc), 30 of 30 pass",
+   "test_file": "tests/test_bias_g30b_situation_fliptest.py",
+   "wave": "grade-1"
+  }
+ },
+ "measured_on": "2026-11-25",
+ "reports_glob": "",
+ "reports_read": 0,
+ "unresolved_by_this_method": 0,
+ "wave": "grade-1"
+}

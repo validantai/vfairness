@@ -78,6 +78,13 @@
                                         <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
                                     </span>
                                 </a>
+                                <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                    <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                    <span class="nav-dropdown__text">
+                                        <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                        <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
+                                    </span>
+                                </a>
                                 <a href="../quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
                                     <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
                                     <span class="nav-dropdown__text">
@@ -174,6 +181,10 @@
                         </svg>
                         <input type="text" class="search-input" placeholder="Search docs...">
                     </div>
+                    <a href="https://github.com/sponsors/validantai" class="btn btn-secondary" target="_blank" rel="noopener">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Sponsor
+                    </a>
                     <a href="https://github.com/validantai/vfairness" class="btn btn-secondary" target="_blank">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
@@ -217,6 +228,7 @@
                 <a href="../sample-assessment/cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                 <a href="../sample-assessment/ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                 <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                 <a href="../quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                 <a href="../release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
             </div></div>
@@ -325,7 +337,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
 .rp code { font-size: .85em; }
 </style>
 <section class="rp" id="overview">
-  <span class="rd-eyebrow" style="font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--soft)">vfairness &middot; release pipeline &middot; checked 1 Oct 2026</span>
+  <span class="rd-eyebrow" style="font-size:.72rem;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--soft)">vfairness &middot; release pipeline &middot; checked 30 Nov 2026</span>
   <h1>Release pipeline</h1>
   <p class="rp-lead">How a version of vfairness gets from a code change to <code>pip install vfairness</code>:
   every step, who or what performs it, and what stops a bad release. Whether the library is
@@ -333,14 +345,14 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
   <a href="../quality-and-hardening/index.html">Quality &amp; Hardening</a>.</p>
 
   <div class="rp-status" id="status">
-    <h2>Status: 0.2.0 released on 2026-10-26</h2>
-    <p>Version 0.2.0 is the second public beta, published to <a href="https://pypi.org/project/vfairness/0.2.0/">PyPI</a> from the <code>v0.2.0</code> tag through the workflow below, with a <a href="https://github.com/validantai/vfairness/releases/tag/v0.2.0">GitHub Release</a>. The first, 0.1.0, went out the same way on 2026-10-02 (<a href="https://github.com/validantai/vfairness/releases/tag/v0.1.0">its release</a>). What had to be true before each could go out:</p>
+    <h2>Status: 0.3.0 released on 2026-12-04</h2>
+    <p>Version 0.3.0 is the third public beta, published to <a href="https://pypi.org/project/vfairness/0.3.0/">PyPI</a> from the <code>v0.3.0</code> tag through the workflow below, with a <a href="https://github.com/validantai/vfairness/releases/tag/v0.3.0">GitHub Release</a>. 0.1.0 went out the same way on 2026-10-02 (<a href="https://github.com/validantai/vfairness/releases/tag/v0.1.0">its release</a>) and 0.2.0 on 2026-10-26 (<a href="https://github.com/validantai/vfairness/releases/tag/v0.2.0">its release</a>). What had to be true before each could go out:</p>
     <ul class="rp-checks">
-      <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>The beta gate reads BETA READY</strong>: all 8 conditions met (see Quality &amp; Hardening).</span></li>
+      <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>The beta gate read BETA READY</strong>: every condition it had at each cut was met (eight for 0.1.0 and 0.2.0, nine for 0.3.0). Where it stands today is on Quality &amp; Hardening.</span></li>
       <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>Someone can approve.</strong> The <code>pypi</code> environment on the public repository admits <code>v</code>-tags and requires an active reviewer before anything reaches PyPI.</span></li>
       <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>Every CI check is green</strong> on the exact release commit, in the development repository and again on the public repository, including the full suite on Python 3.11 to 3.13 and the oldest declared dependency versions.</span></li>
       <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>PyPI trusts exactly this repository and workflow</strong> (trusted publishing over OIDC, no stored token). The wheel and the sdist each carry a provenance attestation on PyPI.</span></li>
-      <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>Tag <code>v0.2.0</code></strong> on the public repository, published 2026-10-26 (<code>v0.1.0</code> on 2026-10-02).</span></li>
+      <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>Tag <code>v0.3.0</code></strong> on the public repository, published 2026-12-04 (<code>v0.1.0</code> on 2026-10-02, <code>v0.2.0</code> on 2026-10-26).</span></li>
       <li><span class="rp-tag rp-tag--ok">Done</span><span><strong>The 0.0.1 placeholder is yanked</strong> on PyPI (2026-10-02), with the reason &ldquo;Name reservation, contains no library code. Use 0.1.0 or later.&rdquo; A resolver no longer selects it.</span></li>
     </ul>
   </div>
@@ -386,7 +398,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <!-- release -->
     <g font-size="12.5">
       <rect x="604" y="70" width="110" height="58" rx="9" fill="#fdf3e3" stroke="#b45309" stroke-width="1.5"/>
-      <text x="616" y="94" font-weight="700" fill="#b45309">Tag v0.2.0</text><text x="616" y="113" fill="#111827">starts the run</text>
+      <text x="616" y="94" font-weight="700" fill="#b45309">Tag v0.3.0</text><text x="616" y="113" fill="#111827">starts the run</text>
       <rect x="728" y="70" width="118" height="58" rx="9" fill="#e7f7f0" stroke="#0f9f6e" stroke-width="1.5"/>
       <text x="740" y="94" font-weight="700" fill="#0f9f6e">Tests passed?</text><text x="740" y="113" fill="#111827">on this commit</text>
       <rect x="860" y="70" width="118" height="58" rx="9" fill="#e6f6f9" stroke="#0e7490" stroke-width="1.5"/>
@@ -422,14 +434,17 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <div class="rp-stage__head"><h2>1. Develop</h2><span class="rp-where">private repository &middot; on every change</span></div>
     <div class="rp-steps">
       <div class="rp-step rp-step--auto"><span class="who">Automatic, blocking</span><h3>Tests on every change</h3>
-        <p>The full test suite on Python 3.11, 3.12 and 3.13, with optional backends required, plus lint, formatting and type checks.</p>
-        <p class="stops"><strong>Stops:</strong> a change that breaks a test, falls below the coverage floor (55% overall, 80% of new lines), or fails a type check.</p></div>
+        <p>The full test suite on every pull request (Python 3.13) and on every merge to main (Python 3.14), with 3.11 and 3.12 run every night, optional backends required, plus lint, formatting and type checks.</p>
+        <p class="stops"><strong>Stops:</strong> a change that breaks a test, falls below the coverage floor (88% overall since 2026-11-30, 80% of new lines), or fails a type check.</p></div>
       <div class="rp-step rp-step--auto"><span class="who">Automatic, blocking</span><h3>Reference and honesty checks</h3>
-        <p>The 34 metrics with an outside reference are compared with fairlearn, scikit-learn, statsmodels and scipy; every measuring capability is fed broken data.</p>
+        <p>Every metric with an outside reference is compared with fairlearn, scikit-learn, statsmodels and scipy; every measuring capability is fed broken data. The counts from the last run are on Quality &amp; Hardening.</p>
         <p class="stops"><strong>Stops:</strong> a number that drifts from the reference, or one invented where nothing was measurable.</p></div>
       <div class="rp-step rp-step--auto"><span class="who">Automatic, blocking</span><h3>Security and the export boundary</h3>
         <p>Bandit, a dependency vulnerability audit, a secret scan, and a check that the export to the public repository carries nothing internal.</p>
         <p class="stops"><strong>Stops:</strong> a known-vulnerable dependency, a leaked secret, or internal material on its way out.</p></div>
+      <div class="rp-step rp-step--auto"><span class="who">Automatic, on documentation changes</span><h3>Documentation preview</h3>
+        <p>A pull request that changes this site is built the way the merge will publish it and gets a link to the changed page, so a reviewer reads the page itself before it goes live. Only signed-in reviewers can open that link, and the live site is untouched until the merge.</p>
+        <p class="stops"><strong>Stops:</strong> only the preview itself, when the change carries a secret. It never blocks a merge.</p></div>
     </div>
   </div>
 
@@ -437,7 +452,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <div class="rp-stage__head"><h2>2. Decide</h2><span class="rp-where">maintainer &middot; before cutting a release</span></div>
     <div class="rp-steps">
       <div class="rp-step rp-step--gate"><span class="who">A person runs it</span><h3>Readiness gate</h3>
-        <p><code>python scripts/release_gate.py</code> must read <strong>BETA READY</strong>: all 8 beta conditions met.</p>
+        <p><code>python scripts/release_gate.py</code> must read <strong>BETA READY</strong>: every beta condition met.</p>
         <p class="stops"><strong>Stops:</strong> a release while any condition is open. It is run by hand; no workflow runs it for you.</p></div>
       <div class="rp-step rp-step--hand"><span class="who">A person, one script</span><h3>Version and wording</h3>
         <p>The version is set in one place, and a release script in the development repository changes every "not yet released" sentence to "released" in one commit.</p>
@@ -481,7 +496,7 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
     <div class="rp-stage__head"><h2>One-time setup</h2><span class="rp-where">before the first release</span></div>
     <div class="rp-honest">
       <div class="rp-box"><h3>A trusted publisher on PyPI</h3><p class="rp-note" style="margin:0">PyPI must trust exactly the public repository <code>validantai/vfairness</code> and its <code>release.yml</code>. Until it does, the publish fails closed: everything before the upload still runs.</p></div>
-      <div class="rp-box"><h3>The <code>pypi</code> environment, with a required reviewer</h3><p class="rp-note" style="margin:0">This is what makes a person approve every upload. If that environment had never been created, GitHub would create it implicitly on first use with no reviewers, so the approval would gate nothing and the run would go straight to the upload. It exists today with a required reviewer (checked 1 Oct 2026), but that reviewer is an account being retired and has to be replaced by an active one.</p></div>
+      <div class="rp-box"><h3>The <code>pypi</code> environment, with a required reviewer</h3><p class="rp-note" style="margin:0">This is what makes a person approve every upload. If that environment had never been created, GitHub would create it implicitly on first use with no reviewers, so the approval would gate nothing and the run would go straight to the upload. It exists with one required reviewer, who approved both the 0.1.0 and the 0.2.0 uploads, and it admits only v-tags (checked 30 Nov 2026).</p></div>
     </div>
   </section>
 
@@ -528,7 +543,8 @@ document.addEventListener("keydown",function(e){if(e.key==="Escape"&&p.classList
                         <h4>Resources</h4>
                         <ul>
                             <li><a href="https://github.com/validantai/vfairness" target="_blank">GitHub</a></li>
-                            <li><a href="https://pypi.org/project/vfairness/0.2.0/" target="_blank">PyPI (0.2.0)</a></li>
+                            <li><a href="https://github.com/sponsors/validantai" target="_blank" rel="noopener">Sponsor</a></li>
+                            <li><a href="https://pypi.org/project/vfairness/0.3.0/" target="_blank">PyPI (0.3.0)</a></li>
                             <li><a href="../concepts/references.html">Academic References</a></li>
                             <li><a href="../concepts/changelog.html">Changelog</a></li>
                         </ul>

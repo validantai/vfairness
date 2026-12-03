@@ -2883,16 +2883,6 @@
    "judgement": "Batch preprocessing-2. Fixture: three separate could-not-checks: an empty value list; 50 ZIP codes ('90210') that the HOLC table cannot resolve; feature_type='census_tract' (unsupported). Observed before: GeographicRiskAssessment(risk_score=nan, holc_coverage=0.0, disparate_impact_risk='unknown', recommendations=['No geographic values to analyze'|'Only 0.0% of values have HOLC data; the verdict rests on 0 resolved row(s) out of 50 ...']) plus a UserWarning naming the gap on each path. On measurable input: 100 grade-D ZIPs ('48201') -> risk_score=1.0, holc_coverage=1.0, disparate_impact_risk='critical', affected_samples=100, no warning; mixed 10xD + 10xC + 5 unresolved -> 0.85 'critical' with the coverage qualifier. all three unmeasurable paths answer NaN with the verdict 'unknown' and a warning, never the 0.0 that is the no-risk end of this scale (audit-6 lane 2 repaired it; nothing in the suite held it, so it is pinned now)",
    "sabotage": "G1: set risk_score=0.0 / base_risk='low' in the known_count==0 branch -> 1 of the 3 parametrised cases RED; restored -> 3 green"
   },
-  "vfairness.preprocessing.bias_detection.geographic_data.get_available_holc_cities": {
-   "audited": false,
-   "fabricated": false,
-   "fixed": false,
-   "grade": "PROVEN",
-   "test_file": "tests/test_bgl3_preprocessing_2.py::test_the_city_list_and_svi_url_are_the_fixed_tables_they_claim_to_be",
-   "wave": "bgl3",
-   "judgement": "Batch preprocessing-2. Fixture: none exists: the function takes no argument and reads one module-level dict, so there is no input that can make its answer unmeasurable. Observed before: 39 city keys, sorted, ['Atlanta_GA', 'Baltimore_MD', 'Birmingham_AL', ...]. On measurable input: len(cities) == 39, sorted, contains Detroit_MI and Chicago_IL. a constant-table accessor with nothing to measure; the only defect shape available to it would be an empty list reading as 'no city has HOLC data', and it is non-empty and consistent with the table the ZIP lookup uses",
-   "sabotage": "G4: return [] -> RED; restored -> green"
-  },
   "vfairness.preprocessing.bias_detection.geographic_data.get_holc_risk_level": {
    "audited": false,
    "fabricated": false,
@@ -3422,6 +3412,20 @@
    "wave": "bgl3",
    "judgement": "Batch xai-2. Fixture: a stubbed Supabase client, three ticks each, in two worlds the loop cannot tell apart: a pgmq read that answers with an empty list, and one that raises RuntimeError('relation \"pgmq.q_xai_jobs\" does not exist') on every call. Observed before: both worlds ended on the same line, 'INFO XAI worker stopped cleanly'. The broken world logged a per-tick WARNING with the traceback, which is real disclosure, but the one summary a supervisor reads contradicted it and neither the loop nor a host program had any way to tell an idle worker from one that never read its queue. Observed after the fix: counters _polls_answered / _polls_failed (0 and 3 in the broken world), the per-tick warning now carries the running count and says 'This is NOT an empty queue', and the exit line becomes 'ERROR XAI worker stopped after 3 failed poll(s) and NOT ONE answered read of queue xai_jobs: it never learned whether there was work, so this is NOT a clean stop'; a partially failing run gets its own WARNING summary. On measurable input: the genuinely empty queue still reports (3, 0) and 'XAI worker stopped cleanly' with no WARNING or ERROR record, so an idle worker is not alarmed about. _pop_one must return None for both an empty queue and a failed read, so 'no work' and 'could not tell whether there is work' collapsed into the clean answer at the exit surface",
    "sabotage": "exit branch -> `if False:` (always clean): red. Exit branch -> `if True:` (never clean): the healthy control red. `self._polls_failed += 1` -> `pass`: the poll pin red. Restored, green."
+  }
+ },
+ "_retired": {
+  "vfairness.preprocessing.bias_detection.geographic_data.get_available_holc_cities": {
+   "audited": false,
+   "fabricated": false,
+   "fixed": false,
+   "grade": "PROVEN",
+   "test_file": "tests/test_bgl3_preprocessing_2.py::test_the_city_list_and_svi_url_are_the_fixed_tables_they_claim_to_be",
+   "wave": "bgl3",
+   "judgement": "Batch preprocessing-2. Fixture: none exists: the function takes no argument and reads one module-level dict, so there is no input that can make its answer unmeasurable. Observed before: 39 city keys, sorted, ['Atlanta_GA', 'Baltimore_MD', 'Birmingham_AL', ...]. On measurable input: len(cities) == 39, sorted, contains Detroit_MI and Chicago_IL. a constant-table accessor with nothing to measure; the only defect shape available to it would be an empty list reading as 'no city has HOLC data', and it is non-empty and consistent with the table the ZIP lookup uses",
+   "sabotage": "G4: return [] -> RED; restored -> green",
+   "retired": "Retired 2026-11-21: the unit was removed from the library (G-44, stage 1 of the bias detection improvements). The HOLC map data is CC BY-NC-SA 4.0 and the ZIP table cited no source, so the functions that fetched or read them went with them. The row grades code that no longer exists, so it is kept here as history and no longer counted.",
+   "unit_removed": true
   }
  }
 }

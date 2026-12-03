@@ -1,0 +1,133 @@
+{
+  "_what_this_is": "Fix wave for batch P2-09 (top level: audio, calibration plot, reference data, status API, streaming). The second examiner overturned 9 grades. Eight DEFECT OPEN units were reproduced on the integration branch, fixed, their callers traced, pinned with healthy controls and sabotaged (defect put back, pin red, source restored byte for byte); calibration_curve, named with the plot finding, is recorded as its own unit. The binning-strategy check is one shared helper used by every binning entry point, and the UK geography filter one helper shared by reference_catalogue and reference_shares. CapabilityStatus (SEMI-PROVEN) got a pin seen red under both of the auditor's sabotages. Residuals fixed without a grade change of their own (they are not rows here): get_palettes returns a copy, deprivation_index deep-copies its licence, fleurs_references refuses and does not cache a download with no FLEURS row, SurfaceStatus.share refuses an impossible ledger, is_measured no longer counts np.timedelta64. audited is FALSE: no second examiner has argued with these grades.",
+  "counts": {
+    "PROVEN": 10
+  },
+  "items": {
+    "vfairness.audio.asr.asr_error_disparity": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. A NaN min_speakers or min_utterances passed `if min_speakers < 2 or min_utterances < 2` (False for NaN) and then `n < nan` was False for every group, so the size minimum switched off: 2 groups of 2 speakers that the default refuses ('no group reaches the minimum size') came back status 'measured' with a verdict and {'speakers': nan} in result['minimum']. Reproduced on the integration branch. Both floors must now be finite real numbers (not bool) before the `< 2` check, else could_not_check naming the value; inf, None and a string are refused the same way. Callers: audio/__init__ re-export only; fleurs.py names it in prose. Pinned for NaN, np.float64 NaN, inf, None and '10', with and without speakers; control: finite floors 3, 3.0 and np.int64(3) still measure the same three-speaker groups.",
+      "sabotage": "(S1) size-floor check removed (asr.py reverted to the branch base): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_audio_asr_disparity.py` -> 10 failed, 29 passed (test_a_size_floor_that_is_not_a_number_is_refused_not_switched_off[nan0-True] ... [10-False]: assert 'measured' == 'could_not_check'); restored byte-identical (cmp)",
+      "test_file": "tests/test_audio_asr_disparity.py",
+      "wave": "fix-1"
+    },
+    "vfairness.plot_reliability_diagram": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. calibration_curve read `if strategy == 'uniform': ... else:` quantile, so 'Uniform', 'UNIFORM' or 'uniforn' was binned by quantiles and the diagram captioned 'ECE = 0.229' (the quantile value) where 'uniform' gives 0.245, with no warning. Reproduced. A shared _validate_binning_strategy in calibration/metrics.py raises ValueError naming ('uniform', 'quantile') and is called by every binning entry point with the same bare else: calibration_curve, expected_calibration_error, maximum_calibration_error, brier_score_decomposition, ece_confidence_intervals and HistogramBinning.__init__. Callers traced: visualization.plot_reliability_diagram (this unit's implementation), plot_calibration_comparison and plot_group_calibration (default strategy), CalibrationAnalyzer.get_ece/get_mce/get_brier_decomposition/get_calibration_curve (pass the caller's strategy through, now refused), group_calibrator and tradeoffs (default). Control: both real strategies give an ECE recomputed independently from hand-built equal-width and equal-count bins, and the caption carries the uniform value.",
+      "sabotage": "(S2) the check removed from calibration_curve only: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py -k Binning` -> 10 failed, 37 passed, 55 deselected (curve-Uniform ... curve-None: DID NOT RAISE ValueError; test_the_reliability_diagram_refuses_rather_than_captioning_another_method[Uniform|uniforn|quantiles]); (S1) the validator made a no-op -> 45 failed, 2 passed; both restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.post_processing.calibration.metrics.calibration_curve": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "Named with the P2-09 plot_reliability_diagram finding (out of batch), fixed at the source. Any strategy other than exactly 'uniform' silently used quantile binning; it now raises ValueError naming the allowed values, through the shared _validate_binning_strategy that also guards the four sibling metrics and HistogramBinning (same bare else at each site). Control: 'uniform' and 'quantile' each equal an ECE recomputed independently.",
+      "sabotage": "(S2) `_validate_binning_strategy(strategy)` deleted from calibration_curve: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py -k Binning` -> 10 failed, 37 passed, 55 deselected (test_an_unknown_strategy_raises_naming_the_allowed_values[curve-*]: DID NOT RAISE); restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.reference_data.reference_catalogue": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. The UK filter was `code.startswith(('K04','E','W'))`, so reference_catalogue('uk') listed the Eurostat tables EE (Estonia), EL (Greece), ES (Spain) and EU27_2020 (51 rows), and 'scotland', 'england' and 'wales' each listed the same 51. Reproduced. One helper, _in_jurisdiction, now matches ONS GSS codes per key (uk: K02-K04 or E/W/S/N plus eight digits; uk-ew: K04 or E/W; uk-eng: E; uk-wls: W; uk-sct: S; uk-nir: N), shared with reference_shares; deprivation indices are filtered by nation for the sub-national keys (scotland listed england_iod2025 and wales_wimd2025). The listing is returned as a deep copy (a caller editing a listed licence or geography changed the cached records). The pin at test_bias_stage5_reference_data.py:236 copied the buggy prefix test; it now names the expected table codes and the excluded ones per jurisdiction. Callers: none in the package beyond the public function. Control: es and eu listings still hold their own tables.",
+      "sabotage": "(S3) `_in_jurisdiction` UK branch put back to `code.startswith(('K04', 'E', 'W'))`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_bias_stage5_reference_data.py -k 'catalogue or nation'` -> 2 failed, 1 passed, 53 deselected (test_catalogue_lists_tables_sources_and_what_is_not_covered, test_a_nation_answers_for_its_own_geographies_only); full revert of reference_data/__init__.py -> 32 failed, 24 passed; restored byte-identical (cmp)",
+      "test_file": "tests/test_bias_stage5_reference_data.py",
+      "wave": "fix-1"
+    },
+    "vfairness.reference_data.reference_shares": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. _match_geography used the same prefix test, so reference_shares('sex', 'uk'|'england'|'wales', geography='Spain'|'ES'|'Greece'|'EE'|'EU27_2020') answered status 'available' with that country's Eurostat table as the UK reference, and England and Wales answered for each other ('wales' + 'London' gave E12000007). Reproduced. It now uses the shared _in_jurisdiction (ONS GSS codes), so those requests are not_found with the packaged geographies listed. The source record is returned as a deep copy (dict(src) shared the cached licence, so one caller's edit reached every later result). Callers traced: preprocessing/bias_detection/representation.py (no geography argument, so the default table; unchanged), detector.py docs. Control: uk/London, uk/Wales, england/London, england/England, wales/Wales, england and wales/Wales and es/Spain still resolve to their codes; the existing resolver invariant test is unchanged and green.",
+      "sabotage": "(S4) reference_data/__init__.py reverted to the branch base: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_bias_stage5_reference_data.py` -> 32 failed, 24 passed (28 x test_a_uk_request_never_answers_with_a_eurostat_country[...]: assert 'available' == 'not_found', test_a_nation_answers_for_its_own_geographies_only, test_returned_source_records_are_copies_not_the_cached_ones, the catalogue pin, and one later test reading the licence a reverted copy let leak); copy only put back to dict(src) -> 1 failed (test_returned_source_records_are_copies_not_the_cached_ones); restored byte-identical (cmp)",
+      "test_file": "tests/test_bias_stage5_reference_data.py",
+      "wave": "fix-1"
+    },
+    "vfairness.status.CapabilityStatus": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to SEMI-PROVEN), pinned. No live defect: status() writes scope itself. The claimed pin on `preview` did not exist (case-insensitive matching and `scope != 'core'` both left every test green). TestPreviewDerivationIsExact pins the exact derivation: 'Preview', 'PREVIEW', ' preview', 'preview ', 'experimental', '' and None are not preview; 'preview' and the new 'outside vfairness' scope (a callable vfairness does not ship, which the beta certifies none of) are. `checked` was already pinned (test_g13_grade_envelopes).",
+      "sabotage": "(S5) preview made `str(self.scope).strip().lower() in (...)`: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py -k Preview` -> 4 failed, 4 passed ([Preview], [PREVIEW], [ preview], [preview ]); (S6) preview as `self.scope != 'core'` -> 7 failed, 17 passed with test_g13_grade_envelopes and test_status_api; the pre-fix `== 'preview'` reddens test_control_the_exact_scopes; restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.status.require_checked": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. require_checked(fairlearn.metrics.demographic_parity_difference) returned None, a pass, because status() reduced a non-vfairness callable to its bare __qualname__ and _resolve tail-matched it onto two vfairness units (a user's `def fit` matched 35). Reproduced with fairlearn installed. status() now resolves a callable by module and qualified name: one defined outside vfairness (module not 'vfairness' or 'vfairness.*', so 'vfairness_contrib' is foreign too) answers NOT CHECKED with the reason, units (), scope 'outside vfairness', and require_checked raises RuntimeError naming it. A module object is resolved by its own name. Callers: vfairness/__init__ re-export; scripts read the ledger, not this function. Control on a fixed synthetic ledger: the vfairness callable resolves to its own unit and passes, and string names keep their tail match.",
+      "sabotage": "(S7) status.py reverted to the branch base: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py` -> 13 failed, 89 passed (6 in TestForeignCallablesAreNotChecked: RuntimeError not raised / state 'CHECKED', plus the preview control and 6 share cases); restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.status.status": {
+      "audited": false,
+      "fabricated": true,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. status(fairlearn's demographic_parity_difference) answered CHECKED over two vfairness units and status(user's fit) CHECKED over 35: status.py:278 used the bare qualname for anything outside vfairness. A non-vfairness callable is now NOT CHECKED with a reason naming its module (the module docstring says so), never resolved onto a namesake. Also fixed here as residual: SurfaceStatus.share refuses an impossible ledger (count above total, negative count, tally above total, non-finite total or count) instead of answering 2.0, -0.5 or NaN; an under-tallied object still answers for a state it holds, as its docstring draws the line.",
+      "sabotage": "(S7) status.py reverted to the branch base: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py` -> 13 failed, 89 passed (test_a_callable_defined_elsewhere_is_not_checked_with_the_reason[own_namesake|own_fit|lambda|builtin_len], test_a_real_foreign_library_function_is_not_checked, test_a_module_name_that_only_starts_with_vfairness_is_foreign, 6 x test_an_impossible_share_raises, test_control_the_exact_scopes); restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.streaming.streaming_demographic_parity": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. A None prediction (a list or object array, e.g. JSON nulls) raised TypeError \"'<' not supported between instances of 'int' and 'NoneType'\" from np.unique, while demographic_parity_difference excluded the row and measured 0.2898 with a disclosure: `valid` checked NaN only for float dtypes. Reproduced in all three streaming entry points. _accumulate_group_counts now masks with pd.isna for every dtype, so None, NaN and pd.NA are excluded and disclosed by the existing row-exclusion warning. Callers: stream_group_counts, streaming_selection_rates and this function share the accumulation. Pinned with the None in group a or b, chunk sizes 7 and 100000, list, object array and object Series, expected rates recomputed by hand; the streamed value equals the whole-array metric; non-binary predictions still raise. Control: complete predictions exclude nothing and measure 0.3.",
+      "sabotage": "(S8) streaming.py reverted to the branch base: `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py -k 'Streaming or Selection'` -> 24 failed, 2 passed (18 x test_a_none_prediction_is_excluded_and_disclosed: TypeError, test_the_streamed_value_matches_the_whole_array_metric, test_non_binary_predictions_still_raise, 4 floor cases); restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    },
+    "vfairness.streaming.streaming_selection_rates": {
+      "audited": false,
+      "fabricated": false,
+      "first_examination": false,
+      "fixed": true,
+      "grade": "PROVEN",
+      "grade_batch": "fix-p2-09-2026-11-29",
+      "judgement": "P2-09 audit finding (OVERTURNED to DEFECT OPEN), fixed. min_group_size=nan made `tot < nan` False for every group, so a one-row group's rate of 1.0 came back with no warning (None raised TypeError), and a None prediction crashed as in its sibling. An unusable floor (is_measured False: NaN, None, inf) now gets the GroupManager refusal: a warning that it is not a usable size floor, naming every group's size; the rates themselves are unchanged and exact, as the docstring requires. The None prediction is excluded by the shared accumulation fix. Control: min_group_size=30 names only 'c' (n=1); min_group_size=1 is silent.",
+      "sabotage": "(S9) the unusable-floor branch disabled (`if False:`): `python -m pytest -o addopts=\"\" -q -p no:cacheprovider tests/test_fix_p2_09_toplevel.py -k Selection` -> 4 failed, 1 passed, 97 deselected (test_a_floor_that_is_not_a_number_is_named_and_every_size_disclosed[nan0|nan1|None|inf]); restored byte-identical (cmp)",
+      "test_file": "tests/test_fix_p2_09_toplevel.py",
+      "wave": "fix-1"
+    }
+  },
+  "measured_on": "2026-11-29",
+  "reports_glob": "",
+  "reports_read": 0,
+  "unresolved_by_this_method": 0,
+  "wave": "fix-1"
+}

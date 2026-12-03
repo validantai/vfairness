@@ -1,0 +1,42 @@
+{
+  "schema": "vfairness.precedents/1",
+  "domain": "hiring",
+  "jurisdiction": "de",
+  "entries": [
+    {
+      "id": "quillian2019-germany",
+      "jurisdiction": "de",
+      "countries": [
+        "DE"
+      ],
+      "kind": "meta_analysis",
+      "grounds": [
+        "race_ethnicity"
+      ],
+      "sector": "hiring",
+      "claim": "Field experiments in Germany found hiring discrimination against non-white minorities at a level about 8 percent lower than in the United States (not a statistically significant difference); the meta-analysis found significant discrimination against non-white natives in every country studied.",
+      "effect_size": {
+        "measure": "country discrimination ratio relative to the United States (Table 3, model 2)",
+        "value": 0.92,
+        "ci": null,
+        "ci_level": null,
+        "k_experiments": null
+      },
+      "source": {
+        "citation": "Quillian, L., Heath, A., Pager, D., Midtbøen, A. H., Fleischmann, F. & Hexel, O. (2019). Do Some Countries Discriminate More than Others? Evidence from 97 Field Experiments of Racial Discrimination in Hiring. Sociological Science 6: 467-496. doi:10.15195/v6.a18",
+        "short": "Quillian et al. 2019 (Sociological Science)",
+        "url": "https://sociologicalscience.com/download/vol-6/june/SocSci_v6_467to496.pdf",
+        "year": 2019,
+        "read": "2026-11-24",
+        "note": "Open-access article under a Creative Commons Attribution licence (as printed on p. 467); figures cited.",
+        "locator": "pp. 482-483 (text) and Figure 2, p. 483"
+      },
+      "used_by": [
+        "library",
+        "pulse"
+      ],
+      "library_role": "citation",
+      "year": 2019
+    }
+  ]
+}

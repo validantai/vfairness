@@ -7,7 +7,7 @@
     <meta name="description" content="End-to-end fairness audit walkthrough using vfairness — from data validation to EU AI Act model card. Credit scoring case study with code, SVG artifacts, and compliance documentation.">
     <meta name="keywords" content="AI fairness audit, EU AI Act, model card, bias detection, vfairness, credit scoring, algorithmic audit">
     <meta name="author" content="validant.ai">
-    <meta name="version" content="0.2.0">
+    <meta name="version" content="0.3.0">
 
     <title>Sample Assessment &mdash; End-to-End Fairness Audit | vfairness</title>
 
@@ -385,6 +385,13 @@
                                     <span class="nav-dropdown__desc">Fairness theory and metric foundations</span>
                                 </span>
                             </a>
+                            <a href="https://validant.ai/compendium" role="menuitem" class="nav-dropdown__item" target="_blank" rel="noopener">
+                                <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+                                <span class="nav-dropdown__text">
+                                    <span class="nav-dropdown__label">AI Trust &amp; Fairness Compendium</span>
+                                    <span class="nav-dropdown__desc">The reference work behind the library, on validant.ai</span>
+                                </span>
+                            </a>
                             <a href="../quality-and-hardening/index.html" role="menuitem" class="nav-dropdown__item">
                                 <span class="nav-dropdown__icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></span>
                                 <span class="nav-dropdown__text">
@@ -521,6 +528,7 @@
                 <a href="cv-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Computer Vision</a>
                 <a href="ranking-audit.html" class="mobile-nav-sublink" style="padding-left:0.75rem;">Ranking System</a>
                 <a href="../concepts/index.html" class="mobile-nav-sublink">Concepts</a>
+                <a href="https://validant.ai/compendium" class="mobile-nav-sublink" target="_blank" rel="noopener">AI Trust &amp; Fairness Compendium</a>
                 <a href="../quality-and-hardening/index.html" class="mobile-nav-sublink">Quality &amp; Hardening</a>
                 <a href="../release-pipeline/index.html" class="mobile-nav-sublink">Releasing</a>
             </div></div>
@@ -1712,7 +1720,7 @@ def evaluate_model(model, X_test, y_test, sensitive):
         <pre><code># .pre-commit-config.yaml
 repos:
   - repo: https://github.com/validantai/vfairness
-    rev: v0.2.0   # vfairness 0.2.0, released 26 Oct 2026
+    rev: v0.3.0   # vfairness 0.3.0, released 4 Dec 2026
     hooks:
       - id: vfairness-check-config    # validates fairness JSON configs
         additional_dependencies: ["PyYAML&gt;=6.0"]  # and .yml/.yaml ones

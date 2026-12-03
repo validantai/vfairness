@@ -982,9 +982,13 @@ class TestTheAttainedPermutationResolutionIsAlwaysRecorded:
         y_true, y_pred, attr = self._data()
         state = {"i": 0}
 
+        # Defined on the point estimate and the 300 bootstrap resamples (calls 1 to
+        # 301), then on one permutation in 20. Since the G2-R2 re-audit
+        # (2026-12-01) one undefined bootstrap replicate means no interval at all,
+        # so the attrition this pin is about has to come from the permutations.
         def flaky(yt, yp, sa, **kw):
             state["i"] += 1
-            if state["i"] > 1 and state["i"] % 20 != 0:
+            if state["i"] > 301 and state["i"] % 20 != 0:
                 return float("nan")
             groups = np.unique(sa)
             rates = [float(np.mean(yp[sa == g])) for g in groups]

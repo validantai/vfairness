@@ -192,11 +192,12 @@ class TestConstantScoreSelection:
     def test_varying_scores_unaffected(self):
         scores = np.array([0.1, 0.9] * 30)
         sens = np.array(["a", "b", "c"] * 20)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", UserWarning)
+        # The cut on scores is declared since follow-ups wave 2 (it was silent).
+        with pytest.warns(UserWarning, match="midpoint of the two scores"):
             out = selection_rate_disparity_matrix(scores, sens)
-        # Median threshold selects the 0.9 half in every group
+        # The midpoint cut selects the 0.9 half in every group
         assert all(v["rate"] == pytest.approx(0.5) for v in out["rates"].values())
+        assert out["selection_cut"]["threshold"] == pytest.approx(0.5)
 
     def test_constant_binary_ones_still_reported_as_selected(self):
         # All-1 BINARY labels are genuine observed selections, not a

@@ -1,4 +1,20 @@
 {
+ "_retired": {
+  "vfairness.preprocessing.bias_detection.geographic_data.fetch_holc_data": {
+   "audited": false,
+   "claimed_grade": "PROVEN",
+   "fabricated": true,
+   "fix_batch": "B4W2-all",
+   "fixed": true,
+   "grade": "PROVEN",
+   "judgement": "Overturned on audit and then fixed. Root cause: any HTTP 200 body was returned as HOLC data, and the city key was case-sensitive. Before: bodies {'message':'Not Found'}, None, {}, [1,2,3] and 'not json data' each returned verbatim with 0 warnings, so the docstring's own len(data.get('areas', [])) reports 0 REDLINED AREAS FOR A FETCH THAT FAILED; and 'detroit','mi' warned data was unavailable while 'Detroit','MI' returned it. After: the body is shape-checked and a non-document refused naming the type or keys; a well-formed EMPTY area list is returned AND warned; the lookup normalises case and whitespace and the remaining refusal says it is a miss against this curated table, not a fact about the city. Healthy control: Every pin is paired with an over-correction control asserting the healthy case's REAL number or rendering; the five fix batches report 325 passing pins and no control reddened by any sabotage.. The previous grade for this unit was overturned by an independent examiner; THIS grade has not been independently checked.",
+   "retired": "Retired 2026-11-21: the unit was removed from the library (G-44, stage 1 of the bias detection improvements). The HOLC map data is CC BY-NC-SA 4.0 and the ZIP table cited no source, so the functions that fetched or read them went with them. The row grades code that no longer exists, so it is kept here as history and no longer counted.",
+   "sabotage": "shape checks bypassed and the key reverted: 13 failed, 8 passed Pin RUN by the orchestrating session and green (325 tests across the 15 wave-2 pin files). The sabotage named is recorded in the pin's own docstring, a committed artifact a reader can re-apply.",
+   "test_file": "tests/test_bgl7_preprocessing_2_holc.py",
+   "unit_removed": true,
+   "wave": "bgl5"
+  }
+ },
  "_what_this_is": "The BGL5 fix wave: the defects the BGL4 audit proved, closed, each with a pin that was shown to go red when the defect is put back and a control showing healthy input still gets its real measurement.",
  "_why_this_matters": "Every grade in this file is UNAUDITED by construction. The audit checked the grade these rows replace and disproved it; nobody has yet attacked the fix. Marking them audited would be the defect this library is audited for, committed in the ledger.",
  "counts": {
@@ -316,18 +332,6 @@
    "judgement": "Overturned on audit and then fixed. Root cause: we taught alert_measured the store-versus-window distinction this morning and left the identical hole on metric_compliance, the 50 percent component. Before: six records through the public ingest_dataframe with four breaching: undatable timestamps scored 96.2 GREEN with metric_compliance 100.0 and zero warnings; the same six datable scored 33.8 RED. After: one shared record-timestamp reader counts undatable metric records, the composite is WITHHELD, and ingest_dataframe tests the timestamp at the door. Two routed siblings closed in the same change: get_metrics laundering the third privacy state as 'exact', and an unreadable CALLER window bound answering [] in all THREE readers. Healthy control: Every pin is paired with an over-correction control asserting the healthy case's REAL number or rendering; the five fix batches report 325 passing pins and no control reddened by any sabotage.. The previous grade for this unit was overturned by an independent examiner; THIS grade has not been independently checked.",
    "sabotage": "undatable_metrics forced empty: 2 failed showing score 96.2, the auditor's exact number; the window-bound guard disabled: 24 failed, 11 passed Pin RUN by the orchestrating session and green (325 tests across the 15 wave-2 pin files). The sabotage named is recorded in the pin's own docstring, a committed artifact a reader can re-apply.",
    "test_file": "tests/test_bgl7_operations_3_store.py",
-   "wave": "bgl5"
-  },
-  "vfairness.preprocessing.bias_detection.geographic_data.fetch_holc_data": {
-   "audited": false,
-   "claimed_grade": "PROVEN",
-   "fabricated": true,
-   "fix_batch": "B4W2-all",
-   "fixed": true,
-   "grade": "PROVEN",
-   "judgement": "Overturned on audit and then fixed. Root cause: any HTTP 200 body was returned as HOLC data, and the city key was case-sensitive. Before: bodies {'message':'Not Found'}, None, {}, [1,2,3] and 'not json data' each returned verbatim with 0 warnings, so the docstring's own len(data.get('areas', [])) reports 0 REDLINED AREAS FOR A FETCH THAT FAILED; and 'detroit','mi' warned data was unavailable while 'Detroit','MI' returned it. After: the body is shape-checked and a non-document refused naming the type or keys; a well-formed EMPTY area list is returned AND warned; the lookup normalises case and whitespace and the remaining refusal says it is a miss against this curated table, not a fact about the city. Healthy control: Every pin is paired with an over-correction control asserting the healthy case's REAL number or rendering; the five fix batches report 325 passing pins and no control reddened by any sabotage.. The previous grade for this unit was overturned by an independent examiner; THIS grade has not been independently checked.",
-   "sabotage": "shape checks bypassed and the key reverted: 13 failed, 8 passed Pin RUN by the orchestrating session and green (325 tests across the 15 wave-2 pin files). The sabotage named is recorded in the pin's own docstring, a committed artifact a reader can re-apply.",
-   "test_file": "tests/test_bgl7_preprocessing_2_holc.py",
    "wave": "bgl5"
   },
   "vfairness.preprocessing.bias_detection.statistical.detect_temporal_drift": {
