@@ -82,7 +82,7 @@ jobs:
           # the ledger, register and readiness tests failed on the environment
           # rather than on the documents. causal (dowhy) is added so this job runs
           # the causal battery instead of skipping it.
-          pip install -e ".[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp]"
+          pip install -e ".[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp,audio]"
 
       - name: Run test suite with coverage
         env:
@@ -248,7 +248,7 @@ jobs:
           # --python-platform x86_64-manylinux_2_28 --torch-backend cpu
           # --resolution lowest-direct`: torch==2.1.0+cpu, no CUDA torch wheels.
           uv pip install --system --torch-backend cpu --resolution lowest-direct \
-            -e ".[rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp]"
+            -e ".[rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp,audio]"
           # Test tooling is not part of the contract under test, so it resolves
           # normally. None of these depends on the scientific stack, so this
           # cannot lift the floors installed above. hypothesis and ipython come

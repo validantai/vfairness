@@ -113,7 +113,7 @@ jobs:
       - name: Install library + coverage tooling
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp]'
+          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp,audio]'
           pip install diff-cover
       - name: Run suite with coverage
         run: python -m pytest -q --cov=vfairness --cov-report=xml
@@ -146,7 +146,7 @@ jobs:
       - name: Install library
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch
-          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp]'
+          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp,audio]'
       # WHY THIS IS ITS OWN JOB. The suite already fails on a stale document, but it
       # fails as an assertion inside one of several hundred test files, and what a
       # reader of that failure learns is that a span holds the wrong digits. This job

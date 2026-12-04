@@ -319,7 +319,9 @@ def _stamp_legend(text: str, led: dict) -> str:
 # [ \t]*, never \s*: under re.M a trailing \s* also matched the row's line break, and
 # repl's rstrip() dropped it, so the blank line after a badged last row vanished and
 # GitHub read the paragraph below as one more table row (26 places on 2026-12-03).
-_MD_TABLE_ROW = re.compile(r"^\|[ \t]*[`@]?([A-Za-z_][A-Za-z0-9_.]*)\(?\)?`?[ \t]*\|(.*)\|[ \t]*$", re.M)
+_MD_TABLE_ROW = re.compile(
+    r"^\|[ \t]*[`@]?([A-Za-z_][A-Za-z0-9_.]*)\(?\)?`?[ \t]*\|(.*)\|[ \t]*$", re.M
+)
 _ROW_OPEN, _ROW_CLOSE = "<!--cs-->", "<!--/cs-->"
 
 _MD_HEADING = re.compile(r"^(#{2,4})\s+[`@]?([A-Za-z_][A-Za-z0-9_.]*)[`]?(?:\(\))?(\s+.*)?$", re.M)

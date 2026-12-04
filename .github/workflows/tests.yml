@@ -117,7 +117,7 @@ jobs:
           # vfairness-tests.yml already installs it, which is why the same commit
           # was green there. The checks now say COULD NOT CHECK, naming the extra,
           # when it is missing, instead of reporting a smaller count as stale.
-          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp]'
+          pip install -e '.[dev,rendering,viz,dashboard,monitoring,causal,xai,training,parity,cicd,mcp,audio]'
 
       - name: Install gitleaks (pinned + checksum-verified)
         # Two tests in this suite prove the secret-scan gate by RUNNING it, and
