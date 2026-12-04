@@ -52,11 +52,16 @@ REGISTER = AUDITS / "row-level-fabrication-register-2026-08-27.md"
 # no audits directory at all. Skip there rather than failing on day one, which
 # is a defect this project has already shipped once (a test that read a path
 # existing only in the private monorepo turned 39 tests red on the first push).
-# The skip is narrow on purpose: if the directory EXISTS, the register must, so
-# a rename cannot turn this file into a silent no-op in the repo that has it.
-if not AUDITS.is_dir():
+# Since 2026-11-30 the export republishes the mutation-testing records, so the
+# public repo HAS docs/audits but not this register; the export script is what
+# only the monorepo holds (v0.3.0's public suite failed here on 2026-12-04).
+# The skip is narrow on purpose: where the export script exists, the register
+# must, so a rename cannot turn this file into a silent no-op in the repo that has it.
+EXPORT_SCRIPT = LIB_ROOT.parent / "scripts" / "export-vfairness-to-public.sh"
+if not AUDITS.is_dir() or not EXPORT_SCRIPT.is_file():
     pytest.skip(
-        "docs/audits is not part of this checkout (it is excluded from the public export)",
+        "docs/audits/row-level-fabrication-register-2026-08-27.md is not part of this "
+        "checkout (it is excluded from the public export)",
         allow_module_level=True,
     )
 

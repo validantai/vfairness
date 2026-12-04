@@ -47,6 +47,7 @@ import copy
 import importlib
 import os
 import shutil
+import sys
 import tempfile
 
 import pytest
@@ -130,6 +131,25 @@ def pytest_runtest_protocol(item, nextitem):
         with open(marker, encoding="utf-8") as handle:
             session.shouldfail = _stop_message(handle.read().strip() or "some")
     return result
+
+
+@pytest.fixture(autouse=True)
+def _fresh_sidecar_outcomes(monkeypatch):
+    """Each test starts with no sidecar requests counted (2026-12-03).
+
+    scorer_status grades a sidecar rung by the requests it answered and failed in
+    this process (vfairness.llm.scorers._sidecar_outcomes, G2-09). A test that
+    scores through a stand-in bridge that fails left its failures there, and a later
+    test on the same worker that expects a live rung graded "production" read
+    "placeholder": two runs of the suite on main failed
+    test_control_a_live_sidecar_is_still_graded_production after
+    test_no_aggregator_fabricates_a_verdict.py had run on that worker. Patched only
+    once the module is loaded, so a test that never loads it pays nothing.
+    """
+    scorers = sys.modules.get("vfairness.llm.scorers")
+    if scorers is not None:
+        monkeypatch.setattr(scorers, "_sidecar_outcomes", {})
+    yield
 
 
 INJECTED_STATES = {

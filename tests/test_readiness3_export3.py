@@ -554,6 +554,7 @@ def _audit_document_stems() -> tuple[str, ...]:
     return tuple(stems)
 
 
+@monorepo_only
 @audits_present
 def test_only_the_republished_records_leave_the_audit_probe() -> None:
     """Over-correction control: the carve-out frees the published records only."""
