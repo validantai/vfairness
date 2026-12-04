@@ -890,7 +890,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
 <div class="rd-tile"><span class="rd-tile__big">56<small> / 56</small></span><span class="rd-tile__label">give the same number as an established library (fairlearn, scikit-learn, statsmodels, scipy)</span><div class="rd-bar"><span style="width:100%"></span></div></div>
 <div class="rd-tile"><span class="rd-tile__big">109<small> / 109</small></span><span class="rd-tile__label">capabilities that measure refuse to invent a number when the data cannot support one</span><div class="rd-bar"><span style="width:100%"></span></div></div>
 <div class="rd-tile"><span class="rd-tile__big">0</span><span class="rd-tile__label">known defects open. Every defect proved by running the code is fixed; 3 measured coverage limitations are disclosed</span><div class="rd-bar"><span style="width:100%"></span></div></div>
-<div class="rd-tile"><span class="rd-tile__big">30,978</span><span class="rd-tile__label">automated tests, reaching 92% of lines and branches</span><div class="rd-bar"><span style="width:92%"></span></div></div>
+<div class="rd-tile"><span class="rd-tile__big">30,967</span><span class="rd-tile__label">automated tests, reaching 92% of lines and branches</span><div class="rd-bar"><span style="width:92%"></span></div></div>
   </div>
   <div class="rd-line" id="the-line">
     <h3>Where the line is</h3>
@@ -924,7 +924,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
   <h2 id="rely">What you can rely on</h2>
   <div class="rd-cols">
 <div class="rd-col rd-col--ok"><h3>Guaranteed</h3><p class="rd-sub">A test fails the moment this stops being true.</p><ul><li><strong>Same answer as the reference libraries.</strong> 56 metrics are computed side by side with an established library on clean data, two groups and three groups of unequal size, and must match to the ninth decimal.</li><li><strong>No invented numbers.</strong> All 109 measuring capabilities are fed eight kinds of broken data. Each must refuse, or say it could not measure, and must still measure the healthy data alongside.<ul class="rd-chips"><li>only one group</li><li>no rows at all</li><li>every score missing</li><li>one outcome only</li><li>every score identical</li><li>two rows</li><li>a group of one row</li><li>a group with no positive outcomes</li></ul> 1 more is registered beside them but produces no number at all (run and confirmed), so there is nothing to invent.</li><li><strong>Three answers, never two.</strong> A result is measured, failed, or could-not-check, and the third is written into the result itself, not only into a warning that most programs never show.</li></ul></div>
-<div class="rd-col rd-col--mid"><h3>Tested</h3><p class="rd-sub">Checked by vfairness's own tests, not against an outside reference.</p><ul><li><strong>54 capabilities have no outside reference</strong> (LLM and agent analysis, LLM benchmarks, agent and multi-agent tracking, causal analysis, explainers and others). No other library computes these numbers, so their accuracy on normal data rests on vfairness's own tests. They are still checked never to invent a number.</li><li><strong>30,978 automated tests</strong> run on every change, reaching 92% of lines and branches. Covered code can still be wrong; this says it was exercised.</li></ul></div>
+<div class="rd-col rd-col--mid"><h3>Tested</h3><p class="rd-sub">Checked by vfairness's own tests, not against an outside reference.</p><ul><li><strong>54 capabilities have no outside reference</strong> (LLM and agent analysis, LLM benchmarks, agent and multi-agent tracking, causal analysis, explainers and others). No other library computes these numbers, so their accuracy on normal data rests on vfairness's own tests. They are still checked never to invent a number.</li><li><strong>30,967 automated tests</strong> run on every change, reaching 92% of lines and branches. Covered code can still be wrong; this says it was exercised.</li></ul></div>
 <div class="rd-col rd-col--open"><h3>Open</h3><p class="rd-sub">Not done yet, or not proven yet.</p><ul><li><strong>146 of 1,788 examined code units have not had a second, independent check</strong>, and 672 of the 1,612 re-checked so far were overturned. Treat those grades as evidence, not proof.</li><li><strong>3 small-sample coverage shortfalls are measured and disclosed, not fixed.</strong> A nominal 95% interval covers less in these regimes: bootstrap_ci.small_skewed_sample 0.893 to 0.917, bootstrap_ci.basic_rare_binary 0.892, stratified_bootstrap_ci.rare_outcome_small_stratum 0.901 to 0.919, NonDeterminismAnalyzer.bootstrap_ci.heavy_tailed_spread 0.888. The function warns and writes the figure into its result when the data look like the regime; a sample whose tail was not drawn can look healthy and get no warning.</li><li><strong>Two checks are narrower than their names</strong>: the OpenSSF Scorecard has not produced a result (the public repository does not carry that workflow, and the development repository's copy skips itself because that repository is private), and mutation testing: the weekly run mutates <code>_bands.py</code> only. Beyond that run, 4 more modules were mutated once, last on 30 Nov 2026, and every non-equivalent mutant there was killed after new tests; large parts of <code>_statistics.py</code>, <code>gate.py</code> and <code>report.py</code> were not mutated at all.</li></ul></div>
   </div>
 
@@ -1050,7 +1050,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
                     </p>
                     <p class="lead">
                         <strong>Most of it is ordinary testing</strong>, and there is a lot of it:
-                        <span class="kpi-tests">30,978</span> tests across the metric, mitigation,
+                        <span class="kpi-tests">30,967</span> tests across the metric, mitigation,
                         LLM, XAI, monitoring, Pulse and rendering paths. They check that the
                         library does what it says.
                     </p>
@@ -1526,7 +1526,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
                             <tr>
                                 <td>Behaviour and domain testing</td>
                                 <td>That the code does what it says on data where the answer is known: metrics, mitigation, LLM and multi-agent paths, XAI, monitoring, Pulse and rendering.</td>
-                                <td>The largest group. <span class="kpi-test-files">810</span> test files hold <span class="kpi-test-fns">15,385</span> test function definitions, which collect as <span class="kpi-tests">30,978</span> tests once parametrisation is expanded.</td>
+                                <td>The largest group. <span class="kpi-test-files">810</span> test files hold <span class="kpi-test-fns">15,385</span> test function definitions, which collect as <span class="kpi-tests">30,967</span> tests once parametrisation is expanded.</td>
                                 <td>Runs on every pull request (Python 3.13) and every push to <code>main</code> (Python 3.14), and on Python 3.11 and 3.12 every night. Coverage is <span class="kpi-cov">92</span>% of lines and branches, so at that measurement <span class="kpi-cov-unstmt">5,145</span> statements and <span class="kpi-cov-unbr">3,691</span> branches were reached by no test at all.</td>
                             </tr>
                             <tr>
@@ -2270,7 +2270,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
                         <tbody>
                             <tr>
                                 <td>Tests</td>
-                                <td><span class="kpi-tests">30,978</span> collected in the published tree, counted on <span class="kpi-counts-asof">2026-11-29</span>. That is a count of tests collected, not of tests that passed. The development repository collects more, because some tests are parametrised over files the export does not ship. CI runs the suite on Python 3.13 for a pull request, 3.14 on <code>main</code>, and 3.11 and 3.12 every night.</td>
+                                <td><span class="kpi-tests">30,967</span> collected in the published tree, counted on <span class="kpi-counts-asof">2026-11-29</span>. That is a count of tests collected, not of tests that passed. The development repository collects more, because some tests are parametrised over files the export does not ship. CI runs the suite on Python 3.13 for a pull request, 3.14 on <code>main</code>, and 3.11 and 3.12 every night.</td>
                             </tr>
                             <tr>
                                 <td>Coverage</td>
@@ -2409,7 +2409,7 @@ details.rd-more summary { cursor: pointer; color: var(--rd-mid); font-weight: 60
 
                     <p class="qa-note"><strong>This gate is not the test suite, and a failing
                     criterion is not a failing test.</strong> The suite is
-                    <span class="kpi-tests">30,978</span> tests and it passes. The gate measures
+                    <span class="kpi-tests">30,967</span> tests and it passes. The gate measures
                     something else: how much of the public surface has been adversarially audited
                     for one specific defect, and how much of it nobody has examined yet. It fails
                     on <em>coverage of the audit</em>, not on broken behaviour. Read the two
@@ -2939,7 +2939,7 @@ demographic_parity_ratio == 1.0  -&gt;  passed_metrics   (not failed_metrics)</c
                         findings. All were fixed across five waves to zero open items, and the
                         suite grew from 831 to more than 1,280 tests in the process. It has kept
                         growing since: the suite now collects
-                        <span class="kpi-tests">30,978</span> tests, the figure under
+                        <span class="kpi-tests">30,967</span> tests, the figure under
                         <a href="#tests-and-coverage">Tests and coverage</a> on this page. Later audit iterations run against later
                         code and keep their own registers, some with open entries, so
                         &ldquo;zero open&rdquo; describes this campaign rather than the library's
@@ -3023,7 +3023,7 @@ demographic_parity_ratio == 1.0  -&gt;  passed_metrics   (not failed_metrics)</c
                         <summary>The test suite <span class="qa-details__what">what the suite holds beyond the metric checks, and why a CI run reports a different number</span></summary>
                         <div class="qa-details__body">
                     <p>
-                        The published tree collects <span class="kpi-tests">30,978</span> tests,
+                        The published tree collects <span class="kpi-tests">30,967</span> tests,
                         counted on <span class="kpi-counts-asof">2026-11-29</span> with
                         <code>pytest --collect-only</code>. Beyond the correctness checks above, the
                         suite guards output stability, scale behavior, and the library's runtime
